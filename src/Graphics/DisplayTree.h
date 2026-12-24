@@ -449,6 +449,8 @@ public:
         displayed.
     */
     bool bounds(float *left, float *top, float *width, float *height);
+    /* What it covers, from the corner of the canvas it's shown in (shownIn()) : the box, or the text of a span */
+    bool area(SkRect *rect);
     /* The canvas it's displayed by, whose transforms are its own : bounds() is before them */
     CanvasHandler *shownIn() const;
 
@@ -489,6 +491,13 @@ public:
         is laid out, a few times per frame at most
     */
     void layOutNow(bool position);
+    /* The same before it reads a place in the window, which is the one of now every time */
+    void placeNow();
+    /*
+        Where it was laid out, from the inside of the borders of |from| (null, or one it isn't in : from the corner of
+        what the tree displays), without the transforms and the scrolls. False when it isn't displayed.
+    */
+    bool offset(const DisplayNode *from, SkRect *rect);
     void scrollPosition(double *left, double *top) const;
     /* Null : as it is. Kept in its limits after the next layout. */
     void scrollTo(const double *left, const double *top);
@@ -884,7 +893,8 @@ private:
     void holdAnchors(bool choose);
     /* }}} */
     /* Lays out what changed, out of a frame. False when it can't be now : the layout is the one of the last frame. */
-    bool layOut();
+    /* |always| : however many times it was in this frame */
+    bool layOut(bool always = false);
     void layOutAll();
     /* The walk after which it was, and how many times */
     uint64_t m_LaidWalk = UINT64_MAX;

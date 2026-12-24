@@ -212,7 +212,7 @@ window.addEventListener("unhandledrejection", (event) => {
 | `XMLHttpRequest` | [`fetch()`](../../api/globals.md#fetch), [`HTTP`](../../api/http.md) |
 | `localStorage`, `indexedDB` | [`DB`](../../api/db.md), [`File`](../../api/file.md) |
 | `Worker` | [`Thread`](../../api/thread.md) |
-| `getBoundingClientRect()`, `offsetWidth`... | [`clientWidth`](../../api/dom/element.md#clientwidth) and the like, from the last layout |
+| `getClientRects()` | [`getBoundingClientRect()`](../../api/dom/element.md#getboundingclientrect) |
 | `ResizeObserver` | the window's `resize` event |
 | `MutationObserver`, `IntersectionObserver` | |
 | `document.elementFromPoint()`, `Range`, `getSelection()` | |
@@ -220,4 +220,4 @@ window.addEventListener("unhandledrejection", (event) => {
 | `FormData`, `Blob`, `EventSource`, `BroadcastChannel` | |
 | `OffscreenCanvas`, `createImageBitmap()` | a `<canvas>` that isn't in the document |
 | `DOMParser`, `XMLSerializer` | `innerHTML` |
-| custom elements, shadow DOM | the components of React or Vue |
+| custom elements, shadow DOM | the components of your framework |

@@ -13,7 +13,7 @@
   ],
   "api": [
     {"title": "Essentials", "folder": "essentials", "pages": ["globals", "console", "process", "events", "thread", "vm", "os", "url", "urlsearchparams", "textencoder", "textdecoder", "crypto", "debug"]},
-    {"title": "DOM", "folder": "dom", "from": "dom", "pages": ["window", "document", "node", "element", "htmlelement", "web-animation", "text", "documentfragment", "domtokenlist", "nodelist"]},
+    {"title": "DOM", "folder": "dom", "from": "dom", "pages": ["window", "document", "node", "element", "htmlelement", "web-animation", "text", "documentfragment", "domtokenlist", "nodelist", "domrect"]},
     {"title": "HTML elements", "folder": "html", "from": "dom", "pages": ["htmlelements", "htmlinputelement", "htmlselectelement", "htmlformelement", "htmlimageelement", "htmlcanvaselement", "htmlmediaelement"]},
     {"title": "DOM events", "folder": "dom-events", "from": "dom", "pages": ["eventtarget", "event", "mouseevent", "keyboardevent", "inputevent", "abortsignal"]},
     {"title": "CSS", "folder": "css", "from": "dom", "pages": ["css-properties", "selectors", "cssstyledeclaration", "cssstylesheet", "mediaquerylist"]},

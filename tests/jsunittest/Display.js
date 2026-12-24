@@ -987,4 +987,30 @@ test("dropped nodes are collected for what they weigh", async ({ tree, page }) =
     Assert.equal(left < 80, true, `${left} of 100 are still there`);
 }, 60000);
 
+
+/* getBounds(true) and getOffset() : with what changed since the last frame */
+test("where a node is, at once", async ({ page }) => {
+    const box = element(block({ height: 30 })), inner = element(block({ height: 10 }));
+
+    box.appendChild(inner);
+    page.appendChild(box);
+    near(box.getBounds(true).height, 30, "before any frame");
+
+    for (let i = 1; i <= 20; i++) {
+        box.setStyle(block({ height: 30 + i }));
+        near(box.getBounds(true).height, 30 + i, `changed ${i} times`);
+    }
+
+    const next = element(block({ height: 10 }));
+
+    page.appendChild(next);
+    near(next.getOffset().top, 50, "under the other one");
+    near(inner.getOffset(box).top, 0, "in the one around");
+    near(next.getOffset(null).width, 400, "null is for no node");
+
+    next.remove();
+    Assert.equal(next.getBounds(true), null, "removed: no bounds");
+    Assert.equal(next.getOffset(), null, "removed: no offset");
+});
+
 })();

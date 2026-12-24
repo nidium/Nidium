@@ -52,6 +52,15 @@ The global object itself, under all its names.
 
 ## Styles
 
+### scrollX
+
+```ts
+readonly scrollX: number
+readonly scrollY: number
+```
+
+How far the window is scrolled, in points. `pageXOffset` and `pageYOffset` are the same numbers. Set `document.documentElement.scrollTop` to scroll it.
+
 ### getComputedStyle()
 
 ```ts

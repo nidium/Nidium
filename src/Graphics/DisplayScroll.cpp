@@ -54,6 +54,13 @@ void DisplayNode::scrollPosition(double *left, double *top) const
 
 void DisplayNode::scrollTo(const double *left, const double *top)
 {
+    if (!m_Canvas) {
+        /* It may just have been added */
+        if (DisplayTree *tree = this->tree()) {
+            tree->layOut(true);
+        }
+    }
+
     if (!this->scrolls()) {
         return;
     }

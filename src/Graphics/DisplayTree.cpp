@@ -973,6 +973,54 @@ CanvasHandler *DisplayNode::shownIn() const
 
 bool DisplayNode::bounds(float *left, float *top, float *width, float *height)
 {
+    SkRect rect;
+
+    if (!this->area(&rect)) {
+        return false;
+    }
+
+    CanvasHandler *canvas = this->shownIn();
+
+    *left   = canvas->getPropLeftAbsolute() + rect.left();
+    *top    = canvas->getPropTopAbsolute() + rect.top();
+    *width  = rect.width();
+    *height = rect.height();
+
+    return !std::isnan(*left);
+}
+
+bool DisplayNode::offset(const DisplayNode *from, SkRect *rect)
+{
+    if (!this->area(rect)) {
+        return false;
+    }
+
+    const CanvasHandler *host = this->tree()->m_Host, *until = from && from->m_Canvas ? from->m_Canvas : host;
+    float left = 0, top = 0;
+
+    for (const CanvasHandler *canvas = this->shownIn(); canvas != until; canvas = canvas->getParent()) {
+        if (!canvas || canvas == host) {
+            /* It isn't in |from| */
+            until = host;
+            break;
+        }
+
+        left += std::floor(canvas->getComputedLeft());
+        top += std::floor(canvas->getComputedTop());
+    }
+
+    if (until && until != host) {
+        left -= YGNodeLayoutGetBorder(until->getYogaNode(), YGEdgeLeft);
+        top -= YGNodeLayoutGetBorder(until->getYogaNode(), YGEdgeTop);
+    }
+
+    rect->offset(left, top);
+
+    return !std::isnan(left) && !std::isnan(top);
+}
+
+bool DisplayNode::area(SkRect *rect)
+{
     DisplayTree *tree = this->tree();
 
     if (!tree || !tree->displayed(this)) {
@@ -980,12 +1028,9 @@ bool DisplayNode::bounds(float *left, float *top, float *width, float *height)
     }
 
     if (m_Canvas) {
-        *left   = m_Canvas->getPropLeftAbsolute();
-        *top    = m_Canvas->getPropTopAbsolute();
-        *width  = m_Canvas->getComputedWidth();
-        *height = m_Canvas->getComputedHeight();
+        *rect = SkRect::MakeWH(m_Canvas->getComputedWidth(), m_Canvas->getComputedHeight());
 
-        return !std::isnan(*width) && !std::isnan(*left);
+        return !std::isnan(rect->width()) && !std::isnan(rect->height());
     }
 
     DisplayRun *run = m_Span ? m_PartOf : nullptr;
@@ -1015,10 +1060,7 @@ bool DisplayNode::bounds(float *left, float *top, float *width, float *height)
         insetTop  = insets.top;
     }
 
-    *left   = run->m_Leaf->getPropLeftAbsolute() + insetLeft + all.left();
-    *top    = run->m_Leaf->getPropTopAbsolute() + insetTop + all.top();
-    *width  = all.width();
-    *height = all.height();
+    *rect = all.makeOffset(insetLeft, insetTop);
 
     return true;
 }

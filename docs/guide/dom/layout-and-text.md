@@ -209,32 +209,40 @@ A loaded URL stays in memory for the life of the application: an image that chan
 
 ## Measuring
 
-There is no `getBoundingClientRect()`, `offsetWidth`, `offsetHeight`, `offsetLeft`, `offsetTop`, `getClientRects()`,
-`ResizeObserver` or `IntersectionObserver`. You can use:
-
-- `element.clientWidth`, `clientHeight`: the size of the box inside its borders, from the last layout (0 before
-  the first frame that showed it).
-- `scrollWidth`, `scrollHeight`, `scrollTop`, `scrollLeft`.
+- `element.getBoundingClientRect()`: where the element is in the window and its size, as it's displayed: scrolled, and with
+  its transforms.
+- `offsetWidth`, `offsetHeight`, `offsetLeft`, `offsetTop`, `offsetParent`: the box as it was laid out, without
+  transforms.
+- `clientWidth`, `clientHeight`: the size of the box inside its borders, from the last layout (0 before the first frame
+  that showed it).
+- `scrollWidth`, `scrollHeight`, `scrollTop`, `scrollLeft`, and `window.scrollX`, `window.scrollY`.
 - Mouse events: `clientX`/`clientY` (window) and `offsetX`/`offsetY` (inside the borders of the target).
 - The `resize` event, on a `<canvas autosize>` when its box changes size, and on `window`.
 
-So read sizes in a `requestAnimationFrame()` callback after the element was added (the first one may still be
-before its layout: wait two frames to be sure), and lay things out with flexbox rather than with measured
-numbers.
+There is no `getClientRects()`, `ResizeObserver` or `IntersectionObserver`.
 
-A slider or a handle that follows the pointer needs to know where its element is in the window. At `pointerdown` on
-the element, `event.clientX - event.offsetX` is the left edge inside its borders (and `clientY - offsetY` the top).
-Keep it, and follow the next moves on `document` (see [dragging](nodes-and-events.md)). `offsetX` is relative to the
-target, the innermost element under the pointer. A thumb inside the track would be the target itself, so make it a
-sibling that comes after the track (it's then drawn over it), or only start when `down.target === track`:
+The first two include what you just changed: nidium styles and lays out the document before it answers, only if something
+changed. Reading many elements in a row is cheap. Changing one, reading, changing the next and so on costs a layout each
+time, so read everything first, then change it.
+
+This puts a menu under the button that opens it:
+
+```js
+const rect = button.getBoundingClientRect();
+
+menu.style.left = `${rect.left}px`;
+menu.style.top = `${rect.bottom + 4}px`;
+```
+
+A slider or a handle that follows the pointer needs to know where its element is:
 
 ```js
 track.addEventListener("pointerdown", (down) => {
-    const left = down.clientX - down.offsetX;
+    const { left, width } = track.getBoundingClientRect();
     const controller = new AbortController();
     const { signal } = controller;
     const follow = (event) => {
-        const value = Math.min(1, Math.max(0, (event.clientX - left) / track.clientWidth));
+        const value = Math.min(1, Math.max(0, (event.clientX - left) / width));
         thumb.style.left = `${value * 100}%`;
     };
 
@@ -257,5 +265,4 @@ track.addEventListener("pointerdown", (down) => {
   `white-space: nowrap`, with `overflow: hidden` and `text-overflow: ellipsis`.
 - An atom (inline-block, button, image in a text) never breaks across lines.
 - Only the top left corner radius counts.
-- There is no geometry API: lay out with CSS, or read `clientWidth`/`clientHeight` after a frame.
 - The content of an `<svg>` is drawn from its attributes: CSS rules don't style it.

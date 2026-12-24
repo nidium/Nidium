@@ -2357,6 +2357,98 @@ window.addEventListener("load", async () => {
         }
         /* }}} */
 
+        /* {{{ Where an element is, for a script : with what it just changed */
+        {
+            const rectOf = (element) => {
+                const { left, top, width, height } = element.getBoundingClientRect();
+                const round = (value) => Math.round(value * 100) / 100;
+
+                return `${round(left)},${round(top)} ${round(width)}x${round(height)}`;
+            };
+            const make = (parent, css) => {
+                const element = document.createElement("div");
+
+                element.style.cssText = css;
+                parent.appendChild(element);
+
+                return element;
+            };
+            const outer = make(document.body, "position: absolute; left: 40px; top: 30px; width: 200px; height: 100px; "
+                               + "border: 5px solid black; overflow-y: auto");
+            const row = make(outer, "height: 50px; margin-left: 10px");
+            const tall = make(outer, "height: 400px");
+
+            check("at once, before any frame", rectOf(row), "55,35 190x50");
+            check("its box, borders included", rectOf(outer), "40,30 210x110");
+
+            row.style.marginLeft = "20px";
+            check("what was just changed", rectOf(row), "65,35 180x50");
+
+            for (let i = 0; i < 20; i++) {
+                row.style.height = `${60 + i}px`;
+                tall.textContent = String(i);
+
+                if (rectOf(tall) !== `45,${95 + i} 200x400`) {
+                    check(`however many times (${i})`, rectOf(tall), `45,${95 + i} 200x400`);
+                }
+            }
+
+            const rect = row.getBoundingClientRect();
+            check("a DOMRect", `${rect instanceof DOMRect} ${rect.x} ${rect.y} ${rect.right} ${rect.bottom} ${JSON.stringify(rect).length > 60}`,
+                  "true 65 35 245 114 true");
+
+            row.style.height = "50px";
+            outer.scrollTop = 20;
+            check("once it's scrolled", `${rectOf(row)} ${row.offsetTop}`, "65,15 180x50 0");
+            outer.scrollTop = 0;
+            check("its place in the one that is positioned", `${row.offsetLeft},${row.offsetTop} ${row.offsetWidth}x${row.offsetHeight} `
+                  + `${tall.offsetTop} ${row.offsetParent === outer}`, "20,0 180x50 50 true");
+            check("the inside of the borders", `${outer.clientLeft} ${outer.clientTop} ${row.clientTop}`, "5 5 0");
+            check("in the body", `${outer.offsetLeft},${outer.offsetTop} ${outer.offsetWidth} ${outer.offsetParent === document.body}`,
+                  "40,30 210 true");
+
+            row.style.transform = "translateX(10px) scale(0.5)";
+            check("with its transform", rectOf(row), "120,47.5 90x25");
+            check("which the layout doesn't know", `${row.offsetLeft} ${row.offsetWidth}`, "20 180");
+            outer.style.transform = "translate(100px, 50px)";
+            check("and the ones around", rectOf(row), "220,97.5 90x25");
+            outer.style.transform = row.style.transform = "";
+
+            const text = document.createElement("p"), span = document.createElement("span");
+
+            text.style.cssText = "position: absolute; left: 300px; top: 30px; margin: 0; padding: 8px; font-size: 20px; line-height: 30px";
+            span.textContent = "inline";
+            text.append("Some ", span, " text");
+            document.body.appendChild(text);
+
+            const inline = span.getBoundingClientRect();
+            check("a part of a text", `${inline.left > 330} ${inline.top >= 30 && inline.bottom <= 78} ${inline.width > 30 && inline.width < 80} `
+                  + `${span.offsetWidth === Math.round(inline.width)}`, "true true true true");
+
+            const added = make(outer, "height: 40px; overflow-y: auto"), content = make(added, "height: 100px");
+
+            added.scrollTop = 30;
+            check("a box is scrolled as soon as it's added", `${added.scrollTop} ${rectOf(content)}`, `30 45,${added.getBoundingClientRect().top - 30} 200x100`);
+            added.remove();
+
+            const hidden = make(outer, "display: none");
+            check("nothing for what isn't displayed", `${rectOf(hidden)} ${hidden.offsetWidth} ${hidden.offsetParent}`, "0,0 0x0 0 null");
+            text.remove();
+            check("nor in the document", `${rectOf(text)} ${rectOf(document.createElement("div"))} ${text.offsetWidth}`, "0,0 0x0 0,0 0x0 0");
+            outer.style.position = "fixed";
+            check("no parent for what is fixed", `${outer.offsetParent} ${document.body.offsetParent}`, "null null");
+            outer.remove();
+
+            const long = make(document.body, "height: 5000px");
+            await draw();
+            document.documentElement.scrollTop = 120;
+            check("the window scrolled", `${window.scrollY} ${window.pageYOffset} ${long.getBoundingClientRect().top - long.offsetTop}`, "120 120 -120");
+            document.documentElement.scrollTop = 0;
+            long.remove();
+            await draw();
+        }
+        /* }}} */
+
         /* {{{ Where a press moves the window (a window without title bar) */
         {
             const bar = document.createElement("div");

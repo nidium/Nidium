@@ -315,40 +315,68 @@ bool JSDisplayNode::JS_setStyle(v8::Isolate *cx, JSCallArgs &args)
     return true;
 }
 
-/* { left, top, width, height } in the window, from the last frame : null for what isn't displayed */
+/* (the macros of the properties take |m_Cx|) */
+static bool ReturnRect(v8::Isolate *m_Cx, JSCallArgs &args, const SkRect &rect)
+{
+    v8::Local<v8::Object> out = JSUtils::NewObject(m_Cx);
+
+    if (out.IsEmpty()) {
+        return false;
+    }
+
+    NIDIUM_JSOBJ_SET_PROP_FLOAT(out, "left", rect.left());
+    NIDIUM_JSOBJ_SET_PROP_FLOAT(out, "top", rect.top());
+    NIDIUM_JSOBJ_SET_PROP_FLOAT(out, "width", rect.width());
+    NIDIUM_JSOBJ_SET_PROP_FLOAT(out, "height", rect.height());
+
+    args.rval().setObject(out);
+
+    return true;
+}
+
+/*
+    { left, top, width, height } in the window : null for what isn't displayed. From the last frame, or with what
+    changed since : getBounds(true).
+*/
 bool JSDisplayNode::JS_getBounds(v8::Isolate *cx, JSCallArgs &args)
 {
     float left, top, width, height;
 
-    m_Node.makeNow();
+    if (JSUtils::ToBoolean(cx, args.get(0))) {
+        m_Node.placeNow();
+    } else {
+        m_Node.makeNow();
+    }
 
     if (!m_Node.bounds(&left, &top, &width, &height)) {
         args.rval().setNull();
         return true;
     }
 
-    v8::Local<v8::Object> out = JSUtils::NewObject(cx);
-
-    if (out.IsEmpty()) {
-        return false;
-    }
-
     SkRect rect = SkRect::MakeXYWH(left, top, width, height);
 
     m_Node.shownIn()->layoutTo(nullptr, &rect);
-    left   = rect.left();
-    top    = rect.top();
-    width  = rect.width();
-    height = rect.height();
 
-    NIDIUM_JSOBJ_SET_PROP_FLOAT(out, "left", left);
-    NIDIUM_JSOBJ_SET_PROP_FLOAT(out, "top", top);
-    NIDIUM_JSOBJ_SET_PROP_FLOAT(out, "width", width);
-    NIDIUM_JSOBJ_SET_PROP_FLOAT(out, "height", height);
+    return ReturnRect(cx, args, rect);
+}
 
-    args.rval().setObject(out);
+/*
+    getOffset(from) : { left, top, width, height } where it was laid out, with what changed since the last frame,
+    from the inside of the borders of the node |from| (the window for null). Without transforms nor scrolls.
+*/
+bool JSDisplayNode::JS_getOffset(v8::Isolate *cx, JSCallArgs &args)
+{
+    JSDisplayNode *from = args.get(0)->IsObject() ? JSDisplayNode::GetInstance(args[0].As<v8::Object>()) : nullptr;
+    SkRect rect;
 
-    return true;
+    m_Node.placeNow();
+
+    if (!m_Node.offset(from ? &from->m_Node : nullptr, &rect)) {
+        args.rval().setNull();
+        return true;
+    }
+
+    return ReturnRect(cx, args, rect);
 }
 
 /* A point of the window in the box of the node, or the other way : null for what isn't displayed */
@@ -1244,6 +1272,7 @@ JSFunctionSpec *JSDisplayNode::ListMethods()
         CLASSMAPPER_FN(JSDisplayNode, remove, 0),
         CLASSMAPPER_FN(JSDisplayNode, setStyle, 1),
         CLASSMAPPER_FN(JSDisplayNode, getBounds, 0),
+        CLASSMAPPER_FN(JSDisplayNode, getOffset, 0),
         CLASSMAPPER_FN(JSDisplayNode, fromWindow, 2),
         CLASSMAPPER_FN(JSDisplayNode, toWindow, 2),
         CLASSMAPPER_FN(JSDisplayNode, getRuns, 0),

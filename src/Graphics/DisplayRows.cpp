@@ -347,12 +347,12 @@ void DisplayTree::layOutAll()
     A script that adds lines one at a time, and reads the height after each, would have everything laid out as many
     times : after some of them it reads what the last one gave.
 */
-bool DisplayTree::layOut()
+bool DisplayTree::layOut(bool always)
 {
     static constexpr int kMostLaid = 8;
 
     if (!m_Host || !m_Root || m_Context->isWalking()
-        || (m_LaidWalk == m_Context->getWalk() && m_LaidCount >= kMostLaid)) {
+        || (!always && m_LaidWalk == m_Context->getWalk() && m_LaidCount >= kMostLaid)) {
         return false;
     }
 
@@ -364,6 +364,16 @@ bool DisplayTree::layOut()
     }
 
     return true;
+}
+
+void DisplayNode::placeNow()
+{
+    if (DisplayTree *tree = this->tree()) {
+        tree->layOut(true);
+        this->makeNow();
+        /* (something can have been scrolled, or moved, since the last frame) */
+        tree->m_Context->replace();
+    }
 }
 
 void DisplayNode::layOutNow(bool position)

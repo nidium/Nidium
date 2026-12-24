@@ -98,7 +98,7 @@ skip css/css-cascade/scope-implicit-external.html
 skip css/css-conditional/at-media-matches-002.html
 0/26 css/css-conditional/at-supports-at-rule-serialization.html
 0/2 css/css-conditional/at-supports-matches.html
-8/9 css/css-conditional/at-supports-named-feature-001.html
+9/9 css/css-conditional/at-supports-named-feature-001.html
 0/16 css/css-conditional/at-supports-whitespace.html
 0/1 css/css-conditional/container-queries-basic.html
 0/1 css/css-conditional/container-rule-malformed-prelude.html
@@ -314,7 +314,7 @@ skip css/cssom/CSSStyleSheet-template-adoption.html
 0/1 css/cssom/font-shorthand-serialization.html
 0/7 css/cssom/font-variant-shorthand-serialization.html
 1/7 css/cssom/functional-values-comma.html
-0/1 css/cssom/getComputedStyle-animations-replaced-into-ib-split.html
+1/1 css/cssom/getComputedStyle-animations-replaced-into-ib-split.html
 4/4 css/cssom/getComputedStyle-basic.html
 4/5 css/cssom/getComputedStyle-calc.html
 skip css/cssom/getComputedStyle-detached-subtree.html
@@ -637,7 +637,7 @@ skip css/selectors/hover-toplayer-001.html
 0/7 css/selectors/invalidation/child-indexed-pseudo-classes-in-has.html
 0/1 css/selectors/invalidation/defined-in-has.html
 0/1 css/selectors/invalidation/defined.html
-6/14 css/selectors/invalidation/empty-pseudo-in-has-display-none.html
+14/14 css/selectors/invalidation/empty-pseudo-in-has-display-none.html
 0/2 css/selectors/invalidation/empty-pseudo-in-has.html
 0/2 css/selectors/invalidation/enabled-disabled.html
 0/2 css/selectors/invalidation/first-child-last-child.html

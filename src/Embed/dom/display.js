@@ -28,6 +28,7 @@ import * as selectors from "./selectors.js";
 import * as events from "./events.js";
 import * as uievents from "./uievents.js";
 import * as focusing from "./focus.js";
+import * as geometry from "./geometry.js";
 import * as editing from "./editing.js";
 import * as images from "./images.js";
 import * as markup from "./markup.js";
@@ -2416,6 +2417,9 @@ function install(doc) {
 
     main = new Display(doc, sheets.stylesOf(doc));
     defineScrolling();
+    geometry.install(doc, {
+        node: (element) => element[s_Display], settle: () => main.settleStyles(), root: main.tree.root
+    });
 
     /* The fingers of a touch screen */
     windowing.hooks.finger = (native) => main.finger(native);

@@ -306,7 +306,7 @@ See also: [`toWindow()`](#towindow)
 ### getBounds()
 
 ```ts
-getBounds(): {
+getBounds(now?: boolean): {
   /** Left */
   left: number
   /** Top */
@@ -318,9 +318,30 @@ getBounds(): {
 } | null
 ```
 
-Returns the area where the node is displayed, as of the last frame. For a span, it's the area its text covers. For a node with a transform, or in one, it's the smallest rectangle around what is displayed.
+Returns the area where the node is displayed, as of the last frame. With `getBounds(true)`, what changed since is styled and laid out first. For a span, it's the area its text covers. For a node with a transform, or in one, it's the smallest rectangle around what is displayed.
 
+- `now`: True to include what changed since the last frame. False by default
 - Returns: the area in the window, or null if the node isn't displayed
+
+### getOffset()
+
+```ts
+getOffset(from?: DisplayNode | null): {
+  /** Left */
+  left: number
+  /** Top */
+  top: number
+  /** Width */
+  width: number
+  /** Height */
+  height: number
+} | null
+```
+
+Returns the area where the node was laid out, without transforms or scrolling. It includes what changed since the last frame.
+
+- `from`: The node around this one whose content the position is in, from the inside of its borders. By default, the position is in everything the tree displays
+- Returns: the area, or null if the node isn't displayed
 
 ### getRuns()
 

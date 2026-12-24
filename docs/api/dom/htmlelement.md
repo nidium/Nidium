@@ -57,6 +57,32 @@ The `data-…` attributes, by their camel case names.
 row.dataset.userId = 12;        // data-user-id="12"
 ```
 
+### offsetWidth
+
+```ts
+readonly offsetWidth: number
+readonly offsetHeight: number
+```
+
+The size of the box, borders included, as it was laid out: transforms don't change it. Rounded to a whole number, and 0 for an element that isn't displayed. It includes what you just changed.
+
+### offsetLeft
+
+```ts
+readonly offsetLeft: number
+readonly offsetTop: number
+```
+
+The position of the box in its `offsetParent`, from the inside of its borders. Scrolling and transforms don't change it.
+
+### offsetParent
+
+```ts
+readonly offsetParent: Element | null
+```
+
+The closest element around this one that has a `position` or a transform, or else the body. `null` for an element that isn't displayed, for one with `position: fixed`, and for the body.
+
 ### innerText
 
 ```ts

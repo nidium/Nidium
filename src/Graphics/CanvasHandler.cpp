@@ -1859,8 +1859,8 @@ bool CanvasHandler::undoTransform(float *x, float *y)
 
     SkMatrix back;
 
-    if (!this->transformMatrix(p_Left.getCachedValue(), p_Top.getCachedValue(), p_Width.getCachedValue(),
-                               p_Height.getCachedValue()).invert(&back)) {
+    if (!this->transformMatrix(p_Left.getCachedValue(), p_Top.getCachedValue(), this->getComputedWidth(),
+                               this->getComputedHeight()).invert(&back)) {
         return false;
     }
 
@@ -1891,7 +1891,7 @@ void CanvasHandler::layoutTo(const CanvasHandler *until, SkRect *rect)
         if (cur->isTransformed()) {
             cur->place();
             *rect = cur->transformMatrix(cur->p_Left.getCachedValue(), cur->p_Top.getCachedValue(),
-                                         cur->p_Width.getCachedValue(), cur->p_Height.getCachedValue()).mapRect(*rect);
+                                         cur->getComputedWidth(), cur->getComputedHeight()).mapRect(*rect);
         }
     }
 }

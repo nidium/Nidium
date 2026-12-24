@@ -21,6 +21,7 @@ import * as markup from "./markup.js";
 import * as sheets from "./stylesheets.js";
 import * as display from "./display.js";
 import * as animations from "./animations.js";
+import * as geometry from "./geometry.js";
 /* Times what the two above do, when nidium is asked for a profile */
 import "./profile.js";
 
@@ -210,6 +211,7 @@ function install() {
     };
 
     expose("getComputedStyle", sheets.getComputedStyle);
+    expose("DOMRect", geometry.DOMRect);
     expose("matchMedia", function matchMedia(query) {
         if (arguments.length < 1) {
             throw new TypeError("matchMedia: 1 argument required");

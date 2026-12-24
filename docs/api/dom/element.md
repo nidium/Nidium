@@ -283,7 +283,26 @@ Returns the descendants with these classes, or this tag name, as live lists.
 
 ## Size and scrolling
 
-Sizes are in points. `clientWidth` and `clientHeight` come from the last layout: an element you just added gets its size at the next frame. `scrollWidth`, `scrollHeight` and the scroll positions include what you just changed. `getBoundingClientRect()` and the `offset…` properties don't exist.
+Sizes are in points. `clientWidth` and `clientHeight` come from the last layout: an element you just added gets its size at the next frame. `getBoundingClientRect()`, `scrollWidth`, `scrollHeight` and the scroll positions include what you just changed. The [`offset…` properties](htmlelement.md#offsetwidth) are on `HTMLElement`.
+
+### getBoundingClientRect()
+
+```ts
+getBoundingClientRect(): DOMRect
+```
+
+Returns where the element is in the window and its size, borders included, as it's displayed: scrolled, and with the transforms of the element and of the ones around it. For a turned element, it's the smallest rectangle around it. For an inline element, it's the area its text covers. Everything is 0 for an element that isn't displayed.
+
+It includes what you just changed: the document is laid out first if needed. Read all the elements you need, then change them, rather than one after the other.
+
+```js
+const rect = button.getBoundingClientRect();
+
+menu.style.left = `${rect.left}px`;
+menu.style.top = `${rect.bottom + 4}px`;
+```
+
+- Returns: a [`DOMRect`](domrect.md)
 
 ### clientWidth
 
@@ -293,6 +312,15 @@ readonly clientHeight: number
 ```
 
 The size of the box, inside its borders.
+
+### clientLeft
+
+```ts
+readonly clientLeft: number
+readonly clientTop: number
+```
+
+The width of the left border and of the top one.
 
 ### scrollWidth
 
