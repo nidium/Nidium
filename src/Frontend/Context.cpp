@@ -166,10 +166,39 @@ bool ClippedAround(const Nidium::Graphics::TransformScope *scope, SkRect area, f
 }
 
 /* What clips a canvas in what moves as a whole, in pixels */
-SkRect InsideClip(const ComposeContext &com, float ratio)
+SkRect InsideClip(const Nidium::Graphics::Rect &inside, float ratio)
 {
-    return SkRect::MakeLTRB(com.inside.m_fLeft * ratio, com.inside.m_fTop * ratio, com.inside.m_fRight * ratio,
-                            com.inside.m_fBottom * ratio);
+    return SkRect::MakeLTRB(inside.m_fLeft * ratio, inside.m_fTop * ratio, inside.m_fRight * ratio, inside.m_fBottom * ratio);
+}
+
+/* |area| of |scope|, in the pixels of what moves as a whole. False when nothing of it shows there */
+bool InnerArea(const Nidium::Graphics::TransformScope *scope, float ratio, SkRect *area)
+{
+    for (; scope && scope->whole; scope = scope->outer) {
+        *area = InPixels(scope->own, ratio).mapRect(*area);
+
+        if (scope->clippedInside && !area->intersect(InsideClip(scope->inside, ratio))) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/* As EnterScope(), on a |canvas| in the pixels of what moves as a whole : the transforms that are in it */
+void EnterInner(SkCanvas *canvas, const Nidium::Graphics::TransformScope *scope, float ratio)
+{
+    if (!scope || !scope->whole) {
+        return;
+    }
+
+    EnterInner(canvas, scope->outer, ratio);
+
+    if (scope->clippedInside) {
+        canvas->clipRect(InsideClip(scope->inside, ratio), true);
+    }
+
+    canvas->concat(InPixels(scope->own, ratio));
 }
 
 /* Is all that |picture| draws in its rectangle */
@@ -220,7 +249,7 @@ enum
 };
 
 const Graphics::TransformScope *Context::addScope(const SkMatrix &own, const Graphics::TransformScope *outer,
-                                                  const Graphics::Rect *clip)
+                                                  const Graphics::Rect *clip, bool whole, const Graphics::Rect *inside)
 {
     Graphics::TransformScope &scope = m_Scopes.emplace_back();
 
@@ -238,6 +267,23 @@ const Graphics::TransformScope *Context::addScope(const SkMatrix &own, const Gra
     if (clip) {
         for (double value : { clip->m_fLeft, clip->m_fTop, clip->m_fRight, clip->m_fBottom }) {
             scope.id = MixFloat(scope.id, static_cast<float>(value));
+        }
+    }
+
+    if (whole) {
+        scope.whole         = true;
+        scope.clippedInside = inside != nullptr;
+        scope.inside        = inside ? *inside : Graphics::Rect();
+        scope.innerId       = outer && outer->whole ? outer->innerId : 1;
+
+        for (int i = 0; i < 6; i++) {
+            scope.innerId = MixFloat(scope.innerId, own.get(i));
+        }
+
+        if (inside) {
+            for (double value : { inside->m_fLeft, inside->m_fTop, inside->m_fRight, inside->m_fBottom }) {
+                scope.innerId = MixFloat(scope.innerId, static_cast<float>(value));
+            }
         }
     }
 
@@ -1424,8 +1470,8 @@ bool Context::frame(bool draw)
                 const Composed &item      = composed[i];
                 const Composition &key    = composition[i];
 
-                /* A transform in it, what is behind a canvas, a program of OpenGL : drawn as they are */
-                if (com.scope != unit.scope || !com.whole || key.content == 0 || com.handler->getBackgroundEffect()) {
+                /* What is behind a canvas, a program of OpenGL : drawn as they are */
+                if (!com.whole || key.content == 0 || com.handler->getBackgroundEffect()) {
                     can = false;
                     break;
                 }
@@ -1443,6 +1489,10 @@ bool Context::frame(bool draw)
                     content = mixFloat(content, value);
                 }
 
+                if (com.scope != unit.scope) {
+                    content = mix(content, com.scope->innerId);
+                }
+
                 /* The layers in it */
                 for (int group = com.group; group != unit.group && group != unit.outer && group >= 0; group = m_Groups[group].outer) {
                     content = mix(content, m_Groups[group].first - unit.first);
@@ -1450,7 +1500,7 @@ bool Context::frame(bool draw)
                 }
 
                 if (com.clippedInside) {
-                    const SkRect clip = InsideClip(com, ratio);
+                    const SkRect clip = InsideClip(com.inside, ratio);
 
                     for (float value : { clip.left(), clip.top(), clip.right(), clip.bottom() }) {
                         content = mixFloat(content, value);
@@ -1461,7 +1511,9 @@ bool Context::frame(bool draw)
                     }
                 }
 
-                bounds.join(area);
+                if (InnerArea(com.scope, ratio, &area)) {
+                    bounds.join(area);
+                }
             }
 
             const bool settled = moving.content == content;
@@ -1931,9 +1983,10 @@ bool Context::frame(bool draw)
                 paint.setAntiAlias(true);
                 paint.setAlphaf(static_cast<float>(com.opacity));
                 canvas->save();
+                EnterInner(canvas, com.scope, ratio);
 
                 if (com.clippedInside) {
-                    canvas->clipRect(InsideClip(com, ratio), true);
+                    canvas->clipRect(InsideClip(com.inside, ratio), true);
                 }
 
                 if (item.picture) {

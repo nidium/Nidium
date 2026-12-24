@@ -115,8 +115,9 @@ for one panel with 1,000 elements in it, at 120 frames a second:
 
 You have nothing to turn on, and the texture is freed when the panel stops. These cases are drawn without a texture:
 
-- something in the panel changes at each frame;
-- an element in the panel has its own transform or a background effect;
+- something in the panel changes at each frame, for example an icon that keeps turning. An icon with a transform that
+  doesn't change is fine;
+- an element in the panel has a background effect;
 - the panel is larger than twice the window;
 - the panel moves with `left` or `top` rather than with a transform.
 

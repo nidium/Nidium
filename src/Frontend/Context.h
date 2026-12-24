@@ -308,7 +308,7 @@ public:
     */
     /* For the walk : what a canvas with a transform is drawn in, until the next one */
     const Graphics::TransformScope *addScope(const SkMatrix &own, const Graphics::TransformScope *outer,
-                                             const Graphics::Rect *clip);
+                                             const Graphics::Rect *clip, bool whole, const Graphics::Rect *inside);
     /*
         What moves as a whole : a canvas whose transform or opacity isn't the one of the last frame (|moved|), and that has
         others (|content| in all), is drawn once in a texture, which is what moves for as long as what is in it is

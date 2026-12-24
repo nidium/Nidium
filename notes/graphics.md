@@ -434,7 +434,10 @@ usual, as sharp as it can be). `Context::m_Units` are the ones of a walk, each a
   going in and out of the texture is a change, that the partial redraw sees.
 - The textures made in the same frame are one image (`Moving::place`), in rows. One each took a pass each to draw, then a texture to bind
   each at every frame: 300 groups that fade took 3.2 ms a frame, 1.6 in one image.
-- Refused until it stops: another transform in it (that one is tried by itself then), an effect behind a canvas, a canvas placed in the
+- A transform in it is in the texture (2026-12-24): its `TransformScope` says so (`whole`), with what clips it there (`inside`) and what it is
+  without what is around (`innerId`, for the hash: `id` has the transform of what moves). `EnterInner()` draws in it, `InnerArea()` is where
+  it is. One that changes at each frame makes the outer one refused after 8 changes, then it's tried by itself.
+- Refused until it stops: an effect behind a canvas, a canvas placed in the
   window, a program of OpenGL, more than twice the window, 8 changes without its texture having been used. All the textures: 4 windows.
 - A scale: the texture is made 1.25 times larger than what is needed, and again when it's 1.1 times too small or twice too
   large. At most 3 times the pixels of the window.
@@ -444,7 +447,9 @@ One panel with 1,000 elements (M5 Max, 120 Hz, visible window, CPU ms a frame, C
 without a texture, Chrome 1.62), scale 0.91 (4.9, 0.83), rotate 0.94 (4.6, 2.09), opacity 0.90 (2.4, 1.89). 300 cards of three canvases,
 the build before the opacity of a group / after, the two in turn: fade 2.8 / 1.6, fade and slide 2.8 / 2.1, slide at half 2.7 / 2.1, fade
 while the inside changes 5.0 / 4.8, at half while the inside changes 3.5 / 4.5 (a layer each at every frame; Chrome 9.5). 300 cards of one canvas
-and 1,000 boxes: the same. `NIDIUM_NO_MOVING_TEXTURE=1` to compare, `getFrameStats().moving` counts the textures drawn. Tests: the last
+and 1,000 boxes: the same. The panel with 1 or 100 turned elements in it, that slides: 0.95 (4.9 when they refused
+the texture, Chrome 1.6); that fades: 0.93 (3.5, 0.8); with one that spins while it slides: 4.7, not in a texture (2.6).
+`NIDIUM_NO_MOVING_TEXTURE=1` to compare, `getFrameStats().moving` counts the textures drawn. Tests: the last
 section of `tests/dom/display`; with that variable only the ones that count textures fail (the picture is the same).
 
 ## Partial redraw

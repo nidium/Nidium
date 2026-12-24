@@ -3524,12 +3524,94 @@ window.addEventListener("load", async () => {
             check("a box that clips, in it", textures() - before, 1);
             check("clipped with it", at([130, 110], [145, 110], [165, 110], [175, 110]), [GREEN, BLUE, RED, GREEN].join(" "));
 
-            /* A transform in it : drawn as usual */
+            /* A transform in it is in the texture */
             panel = await show("", `${cells}<div style="position: absolute; left: 0px; top: 0px; width: 20px; height: 20px; background: rgb(0, 255, 0); transform: translateX(60px)"></div>`);
             before = textures();
             await move(panel, 1, 20);
-            check("no texture of what has a transform in it", textures() - before, 0);
+            check("a transform in it", textures() - before, 1);
             check("which is where it has to be", at([130, 110], [190, 110], [210, 110]), [RED, GREEN, RED].join(" "));
+
+            panel.lastChild.style.transform = "translateX(100px)";
+            await move(panel, 21, 22);
+            check("it changes at once", at([192, 110], [232, 110]), [BLUE, GREEN].join(" "));
+            await move(panel, 23, 30);
+            check("then it's drawn once more", textures() - before, 2);
+
+            /* The picture while it moves is the one it has once stopped, which is drawn without the texture. |css| : of the panel */
+            const inner = {
+                "turned": `<div style="position: absolute; left: 60px; top: 10px; width: 60px; height: 40px; background: rgb(0, 255, 0); transform: rotate(90deg)"><div style="position: absolute; left: 0px; top: 0px; width: 20px; height: 20px; background: rgb(0, 0, 0)"></div></div>`,
+                "a box that clips in what is turned": `<div style="position: absolute; left: 60px; top: 10px; width: 60px; height: 40px; background: rgb(0, 255, 0); overflow: hidden; transform: rotate(90deg)"><div style="position: absolute; left: 40px; top: 0px; width: 60px; height: 20px; background: rgb(0, 0, 0)"></div></div>`,
+                "turned in a box that clips": `<div style="position: absolute; left: 40px; top: 0px; width: 40px; height: 40px; overflow: hidden"><div style="position: absolute; left: 0px; top: 10px; width: 80px; height: 20px; background: rgb(0, 255, 0); transform: rotate(90deg)"></div></div>`,
+                "half turned in a box that clips": `<div style="position: absolute; left: 60px; top: 10px; width: 40px; height: 40px; overflow: hidden"><div style="position: absolute; left: -20px; top: -20px; width: 80px; height: 80px; background: rgb(0, 255, 0); transform: rotate(45deg)"></div></div>`,
+                "one in another, that both clip": `<div style="position: absolute; left: 40px; top: 0px; width: 80px; height: 60px; overflow: hidden; background: rgb(0, 255, 0); transform: scale(0.5)"><div style="position: absolute; left: 40px; top: 20px; width: 60px; height: 60px; overflow: hidden; background: rgb(0, 0, 0); transform: rotate(180deg)"><div style="position: absolute; left: 30px; top: 30px; width: 60px; height: 60px; background: rgb(255, 255, 255)"></div></div></div>`,
+                "translucent": `<div style="position: absolute; left: 60px; top: 10px; width: 60px; height: 40px; background: rgb(0, 255, 0); opacity: 0.5; transform: rotate(90deg)"><div style="position: absolute; left: 0px; top: 0px; width: 20px; height: 20px; background: rgb(0, 0, 0)"></div></div>`,
+                "a text": `<div style="position: absolute; left: 20px; top: 20px; width: 60px; height: 20px; background: rgb(255, 255, 255); font-size: 14px; transform: rotate(90deg)">nidium</div>`,
+                "out of the panel": `<div style="position: absolute; left: 0px; top: 0px; width: 40px; height: 40px; background: rgb(0, 0, 0); transform: translate(-60px, 60px)"></div>`
+            };
+            /* The pixels of the window from 0,0 to 400,300 that differ by more than what the edges are smoothed with */
+            const differences = (one, other) => {
+                let count = 0;
+
+                for (let y = 0; y < 300; y++) {
+                    for (let x = 0; x < 400; x++) {
+                        const a = pixelOf(one, x, y), b = pixelOf(other, x, y);
+
+                        if (a.some((value, k) => Math.abs(value - b[k]) > 40)) {
+                            count++;
+                        }
+                    }
+                }
+
+                return count;
+            };
+            const pixelOf = (image, x, y) => {
+                const k = image.width / window.innerWidth, i = (Math.floor(y * k) * image.width + Math.floor(x * k)) * 4;
+
+                return [image.data[i], image.data[i + 1], image.data[i + 2]];
+            };
+
+            for (const [name, html] of Object.entries(inner)) {
+                for (const [how, css, change] of [["slides", "", (n) => ({ transform: `translateX(${n * 2}px)` })],
+                                                  ["fades", "", (n) => ({ opacity: String(1 - n / 40) })]]) {
+                    panel = await show(css, cells + html);
+                    before = textures();
+
+                    for (let n = 1; n <= 12; n++) {
+                        Object.assign(panel.style, change(n));
+                        await frames(1);
+                    }
+
+                    /* (with OpenGL, what is read is a frame late) */
+                    await frames(2);
+                    const moving = document.getScreenData();
+                    const drawn = textures() - before;
+                    await frames(12);
+                    const wrong = differences(moving, document.getScreenData());
+                    check(`${name}, in what ${how}`, `${drawn} texture, ${wrong > 12 ? wrong : "no"} other pixels`, "1 texture, no other pixels");
+                }
+            }
+
+            /* It turns while the panel moves : the panel isn't drawn in a texture at each frame */
+            panel = await show("", cells + inner["turned"]);
+            before = textures();
+            for (let n = 1; n <= 30; n++) {
+                panel.style.transform = `translateX(${n}px)`;
+                panel.lastChild.style.transform = `rotate(${n * 3}deg)`;
+                await frames(1);
+            }
+            check("no texture when what is in it turns at each frame", textures() - before, 0);
+
+            /* From out of the window, with something turned */
+            panel = await show("left: -260px", cells + inner["turned"]);
+            before = textures();
+            await move(panel, 1, 150, (n) => `translateX(${(n * 12) / 5}px)`);
+            check("what comes in with a transform in it was drawn once", textures() - before <= 1, true);
+            await frames(2);
+            {
+                const moving = document.getScreenData();
+                await frames(12);
+                check("all of it", differences(moving, document.getScreenData()) <= 12, true);
+            }
 
             /* Larger : drawn again, a few times and not at each frame */
             panel = await show("transform-origin: 0 0");

@@ -695,10 +695,8 @@ public:
             m_Group = context.m_Group = nidium->addGroup(canvas, opacity, outer, list.size());
         }
 
-        if (context.m_Whole) {
-            /* In something that moves : what clips a transform in it is in the places of that one */
-            context.m_Whole = !transformed;
-        } else if ((transformed || faded || m_Group >= 0) && nidium->movesAsOne(canvas, moved || faded, faded || m_Group >= 0, canvas->m_ScopeContent)
+        /* (in something that moves already, it's in the texture of that one, with its transform) */
+        if (!context.m_Whole && (transformed || faded || m_Group >= 0) && nidium->movesAsOne(canvas, moved || faded, faded || m_Group >= 0, canvas->m_ScopeContent)
                    /* (what the last walk found, close enough : its real size is looked at when it's composed) */
                    && nidium->canKeep(width + canvas->m_InkLeft + canvas->m_InkRight, height + canvas->m_InkTop + canvas->m_InkBottom)) {
             context.m_Whole         = true;
@@ -804,23 +802,27 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
         const TransformScope *scope
             = m_NidiumContext->addScope(this->transformMatrix(tmpLeft + (inWindow ? 0 : layerContext.m_pLeft),
                                                               tmpTop + (inWindow ? 0 : layerContext.m_pTop), nwidth, nheight),
-                                        layerContext.m_Scope, layerContext.m_Clip);
+                                        layerContext.m_Scope, layerContext.m_Clip, layerContext.m_Whole,
+                                        layerContext.m_ClippedInside ? &layerContext.m_Inside : nullptr);
         SkMatrix back;
 
         if (!scope->own.invert(&back)) {
             return;
         }
 
-        if (layerContext.m_Clip) {
-            const Rect &clip   = *layerContext.m_Clip;
+        auto inScope = [&back](const Rect &clip) {
             const SkRect shown = back.mapRect(SkRect::MakeLTRB(clip.m_fLeft, clip.m_fTop, clip.m_fRight, clip.m_fBottom));
 
-            scopeClip.m_fLeft   = shown.left();
-            scopeClip.m_fTop    = shown.top();
-            scopeClip.m_fRight  = shown.right();
-            scopeClip.m_fBottom = shown.bottom();
+            return Rect{ .m_fLeft = shown.left(), .m_fTop = shown.top(), .m_fRight = shown.right(), .m_fBottom = shown.bottom() };
+        };
 
+        if (layerContext.m_Clip) {
+            scopeClip           = inScope(*layerContext.m_Clip);
             layerContext.m_Clip = &scopeClip;
+        }
+
+        if (layerContext.m_Whole && layerContext.m_ClippedInside) {
+            layerContext.m_Inside = inScope(layerContext.m_Inside);
         }
 
         layerContext.m_Scope = scope;

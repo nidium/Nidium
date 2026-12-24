@@ -98,6 +98,14 @@ struct TransformScope
     Rect clip;
     /* Another one when something of it, or of the ones around it, changes */
     uint64_t id;
+    /*
+        In what moves as a whole (Context::movesAsOne()) : what clips it there, and the same as |id| for what is in there
+        only. Not |whole| for the transform of what moves, nor out of it.
+    */
+    bool whole         = false;
+    bool clippedInside = false;
+    Rect inside        = {};
+    uint64_t innerId   = 0;
 
     /* A point of the window in the layout. False when what is there is clipped */
     bool fromWindow(double *x, double *y) const;
