@@ -19,7 +19,8 @@ staples the ticket to the `.dmg` (credentials: a profile of `xcrun notarytool st
 `NIDIUM_NOTARY_KEY`, `NIDIUM_NOTARY_KEY_ID`, `NIDIUM_NOTARY_ISSUER`). The hardened runtime is enforced
 with an ad hoc signature too, which is how it's tried without a certificate: `codesign --force --options
 runtime --entitlements resources/osx/nidium.entitlements --sign -` on a copy, then the tests. Signing
-with a real identity and notarizing were never run (2026-12-18).
+with the Developer ID and notarizing work on GitHub (2026-12-24: 53 seconds for the step, and Gatekeeper accepts the image and
+the application, "Notarized Developer ID"). The ticket is stapled to the image only.
 
 The identifier of the bundle is `org.nidium.nidium` (2026-12-24, `com.nidium.www` before: a domain that isn't the project's
 anymore). It never changes once a release is out: macOS gives the permissions (the microphone) to it. Not
