@@ -12,7 +12,10 @@
     The function runs once, now. The setters of the canvases know that it runs (Graphics::AnimatedSetter) : the time,
     the easings and the canvases are native, and no JS runs at each frame for them. The objects of the application
     have no setters of ours : they are given after the function, which gets proxies of them, and are changed here.
+    The styles of the elements know that it runs too, and Stylo has their values (dom/blocks.js).
 */
+
+import { StyleBlock, hold } from "../dom/blocks.js";
 
 const Native = globalThis.__Animation;
 
@@ -83,6 +86,88 @@ function native(ease) {
 
     return values;
 }
+
+function isSpring(values) {
+    return values.length === 6 && values[0] === SPRING;
+}
+
+/* {{{ For CSS */
+const texts = new WeakMap();
+
+/* linear(), with the points that are needed to be within |TOLERANCE| of the curve */
+function sampled(at) {
+    const TOLERANCE = 0.0005;
+    const values = Array.from({ length: SAMPLES + 1 }, (_, i) => at(i / SAMPLES));
+    const kept = [0], waiting = [[0, SAMPLES]];
+
+    while (waiting.length > 0) {
+        const [first, last] = waiting.pop();
+        let worst = TOLERANCE, middle = -1;
+
+        for (let i = first + 1; i < last; i++) {
+            const away = Math.abs(values[first] + (values[last] - values[first]) * (i - first) / (last - first) - values[i]);
+
+            if (away > worst) {
+                worst = away;
+                middle = i;
+            }
+        }
+
+        if (middle === -1) {
+            kept.push(last);
+        } else {
+            waiting.push([middle, last], [first, middle]);
+        }
+    }
+
+    return `linear(${kept.map((i) => `${+values[i].toFixed(5)} ${i / SAMPLES * 100}%`).join(", ")})`;
+}
+
+function cssOf(curve) {
+    let text = texts.get(curve);
+
+    if (text === undefined) {
+        const [kind, , a, b, c, d] = natives.get(curve) ?? [];
+
+        if (natives.get(curve)?.length !== 6) {
+            text = sampled(curve);
+        } else if (kind === 0) {
+            text = "linear";
+        } else if (kind === BEZIER) {
+            text = `cubic-bezier(${a}, ${b}, ${c}, ${d})`;
+        } else if (kind === STEPS) {
+            text = `steps(${a}, ${b ? "jump-start" : "jump-end"})`;
+        } else {
+            text = sampled(curve);
+        }
+
+        texts.set(curve, text);
+    }
+
+    return text;
+}
+
+/* The easing of what already goes at |velocity|, that only a spring keeps : its milliseconds, its text, the function */
+function easingAt({ ease: curve, duration }, velocity) {
+    const values = native(curve);
+
+    if (!isSpring(values)) {
+        return { duration, css: cssOf(curve), at: curve };
+    }
+
+    const own = duration < 0;
+    const lasts = own ? Native.springDuration(values, velocity) : duration;
+
+    if (velocity === 0) {
+        return { duration: lasts, css: cssOf(curve), at: curve };
+    }
+
+    const rate = own || duration === 0 ? 1 : Native.springDuration(values) / duration;
+    const at = (time) => time >= 1 ? 1 : Native.spring(values, time * lasts / 1000 * rate, velocity / rate);
+
+    return { duration: lasts, css: sampled(at), at };
+}
+/* }}} */
 
 const ease = { linear: easing(0), in: bezier(0.42, 0, 1, 1), out: bezier(0, 0, 0.58, 1), inOut: bezier(0.42, 0, 0.58, 1) };
 
@@ -217,6 +302,13 @@ class Animation {
     #reverse;
     #elapsed = 0;
     #finished = Promise.withResolvers();
+    /* The styles that aren't at their end, how many parts still play (them, and all that is native), and whether one ended */
+    #moves = [];
+    #parts = 1;
+    #ended = false;
+    #paused = false;
+    #starting = false;
+    #stopped = false;
 
     constructor(options, tracks, block) {
         const { duration, delay, loops, reverse, speed } = options;
@@ -225,12 +317,16 @@ class Animation {
         this.#reverse = reverse;
         this.#native = new Native(native(options.ease), () => this.#frame(), (finished) => this.#over(finished));
 
+        const styles = block === null ? null : new StyleBlock();
+
         if (block !== null) {
             this.#native.beginBlock();
+            styles.begin();
 
             try {
                 block();
             } catch (e) {
+                styles.end();
                 this.#native.endBlock();
                 /* What it set before is set */
                 tracks.forEach((track) => track.write(track.to));
@@ -239,6 +335,7 @@ class Animation {
                 throw e;
             }
 
+            styles.end();
             this.#native.endBlock();
         }
 
@@ -248,7 +345,33 @@ class Animation {
             }
         }
 
+        if (styles !== null) {
+            const easings = new Map();
+            const easingOf = (velocity) => easings.get(velocity) ?? easings.set(velocity, easingAt(options, velocity)).get(velocity);
+
+            this.#moves = styles.start(options, easingOf, isSpring(native(options.ease)));
+            this.#parts += this.#moves.length;
+
+            for (const move of this.#moves) {
+                move.over = (finished) => {
+                    this.#moves.splice(this.#moves.indexOf(move), 1);
+                    this.#part(finished);
+                };
+            }
+        }
+
+        this.#starting = true;
         this.#native.start(duration, delay, loops, reverse, speed, tracks.length > 0);
+        this.#starting = false;
+    }
+
+    /* A part of it is over */
+    #part(finished) {
+        this.#ended ||= finished;
+
+        if (--this.#parts === 0) {
+            this.#finished.resolve(this.#ended && !this.#stopped);
+        }
     }
 
     #frame() {
@@ -291,7 +414,8 @@ class Animation {
         }
 
         this.#tracks = [];
-        this.#finished.resolve(finished);
+        /* (at once, it had nothing : only the styles tell, when there are some) */
+        this.#part(finished && !(this.#starting && this.#moves.length > 0));
     }
 
     /** A promise : true once it's at its end, false when it was stopped, or when others took all it had */
@@ -300,7 +424,7 @@ class Animation {
     }
 
     get playing() {
-        return this.#native.playing;
+        return this.#native.playing || (this.#moves.length > 0 && !this.#paused);
     }
 
     /** Milliseconds, of one way */
@@ -309,20 +433,37 @@ class Animation {
     }
 
     pause() {
+        this.#paused = true;
         this.#native.pause();
+        this.#moves.forEach((move) => move.animation.pause());
     }
 
     resume() {
         this.#native.resume();
+
+        if (this.#paused) {
+            this.#paused = false;
+            this.#moves.forEach((move) => move.animation.play());
+        }
     }
 
     /** What it animates stays where it is */
     stop() {
+        if (this.#parts > 0) {
+            this.#stopped = true;
+        }
+
+        if (this.#moves.length > 0) {
+            hold([...this.#moves]);
+        }
+
         this.#native.stop();
     }
 
     /** What it animates goes to its end */
     finish() {
+        /* (the styles already say it) */
+        [...this.#moves].forEach((move) => move.cancel(true));
         this.#native.finish();
     }
 }
@@ -337,7 +478,7 @@ function read(options) {
 
     if (duration === undefined) {
         /* The one of a spring is its own */
-        duration = natives.get(curve)?.[0] === SPRING && natives.get(curve).length === 6 ? -1 : 250;
+        duration = isSpring(natives.get(curve) ?? []) ? -1 : 250;
     } else {
         number(duration, "duration", 0);
     }

@@ -1030,7 +1030,7 @@ pub struct Timing {
     pub paused: f64,
     /// 0 : normal, 1 : reverse, 2 : alternate, 3 : alternate-reverse
     pub direction: u32,
-    /// 0 : none, 1 : forwards, 2 : backwards, 3 : both
+    /// 0 : none, 1 : forwards, 2 : backwards, 3 : both. And 4 : what has nothing in between isn't animated
     pub fill: u32,
 }
 
@@ -1045,7 +1045,7 @@ impl Timing {
     }
 
     fn give(&self, one: &mut Animation, now: f64) {
-        let fill = match self.fill {
+        let fill = match self.fill & 3 {
             1 => AnimationFillMode::Forwards,
             2 => AnimationFillMode::Backwards,
             3 => AnimationFillMode::Both,
@@ -1118,6 +1118,8 @@ pub struct Doc {
     ways: std::collections::HashMap<u32, (WayOf, Vec<Moved>)>,
     /// What Element.animate() was given, once parsed : a list animates its rows with the same one
     keyframes: std::collections::HashMap<String, Arc<KeyframesAnimation>>,
+    /// The last easings of the scripts, by text
+    easings: std::collections::HashMap<String, Option<TimingFunction>>,
 }
 
 /// How a box is drawn while it moves without another style : see drawn()
@@ -1858,6 +1860,7 @@ impl Doc {
             found: Vec::new(),
             ways: Default::default(),
             keyframes: Default::default(),
+            easings: Default::default(),
         });
         let pointer: *const Doc = &*doc;
 
@@ -2014,6 +2017,13 @@ impl Doc {
             .collect();
 
         names.sort_unstable();
+        names.join("\n")
+    }
+
+    /// The longhands a property sets, one per line : see longhands_of()
+    pub fn longhands_set_by(name: &str) -> String {
+        let names: Vec<&'static str> = longhands_of(name).iter().flat_map(|set| set.iter()).map(|one| one.name()).collect();
+
         names.join("\n")
     }
 
@@ -3118,6 +3128,25 @@ impl Doc {
         }
     }
 
+    /// timing_function(), kept : a spring is a long list, that many elements can have
+    fn easing(&mut self, text: &str) -> Option<TimingFunction> {
+        const KEPT: usize = 64;
+
+        if let Some(easing) = self.easings.get(text) {
+            return easing.clone();
+        }
+
+        if self.easings.len() >= KEPT {
+            self.easings.clear();
+        }
+
+        let easing = timing_function(text);
+
+        self.easings.insert(text.into(), easing.clone());
+
+        easing
+    }
+
     /// What an @keyframes that has |css| animates. None when it's nothing.
     fn keyframes(&mut self, css: &str) -> Option<Arc<KeyframesAnimation>> {
         const KEPT: usize = 64;
@@ -3168,8 +3197,10 @@ impl Doc {
         let Some(keyframes) = self.keyframes(css) else {
             return false;
         };
-        let easing = timing_function(easing).filter(|easing| *easing != TimingFunction::Keyword(TimingKeyword::Linear));
+        let easing = self.easing(easing).filter(|easing| *easing != TimingFunction::Keyword(TimingKeyword::Linear));
         let mut one = Animation::for_script(id, &keyframes, easing);
+
+        one.smooth = timing.fill & 4 != 0;
 
         timing.give(&mut one, self.now);
         self.nodes[node as usize].animated.store(true, Ordering::Relaxed);
@@ -4766,6 +4797,32 @@ mod tests {
     }
 
     /// What Element.animate() asks for
+    #[test]
+    fn animations_of_blocks() {
+        let mut doc = doc("p { width: auto; height: 10px; top: 5px }");
+        let p = add(&mut doc, 0, "p", "");
+        let timing = |fill: u32| Timing { started_at: 0., duration: 1., iterations: 1., paused: 0.25, direction: 0, fill };
+        let css = "from { width: 100px; height: 50px; top: 25% }";
+
+        at(&mut doc, 10.);
+        assert!(doc.animate(p, 1, css, "linear", &timing(3)));
+        doc.flush();
+        assert_eq!((doc.computed(p, "width"), doc.computed(p, "height")), ("100px".into(), "40px".into()));
+        doc.time_animation(p, 1, None);
+
+        /* As a transition does : nothing is between a width and "auto" */
+        assert!(doc.animate(p, 2, css, "linear", &timing(3 | 4)));
+        doc.flush();
+        assert_eq!((doc.computed(p, "width"), doc.computed(p, "height")), ("auto".into(), "40px".into()));
+        assert!(doc.computed(p, "top").starts_with("calc("));
+
+        let mut names: Vec<_> = Doc::longhands_set_by("margin").lines().map(String::from).collect();
+
+        names.sort();
+        assert_eq!(names, ["margin-bottom", "margin-left", "margin-right", "margin-top"]);
+        assert_eq!((Doc::longhands_set_by("left"), Doc::longhands_set_by("--a")), ("left".into(), "".into()));
+    }
+
     #[test]
     fn animations_of_scripts() {
         let mut doc = doc(

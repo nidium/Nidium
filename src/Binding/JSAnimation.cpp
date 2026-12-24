@@ -189,12 +189,29 @@ bool JSAnimation::JSStatic_ease(v8::Isolate *cx, JSCallArgs &args)
 bool JSAnimation::JSStatic_springDuration(v8::Isolate *cx, JSCallArgs &args)
 {
     Easing easing;
+    double velocity = 0;
 
-    if (!ToEasing(cx, args.get(0), &easing)) {
+    if (!ToEasing(cx, args.get(0), &easing) || (args.length() > 1 && !JSUtils::ToNumber(cx, args[1], &velocity))) {
         return false;
     }
 
-    args.rval().setNumber(easing.duration());
+    args.rval().setNumber(easing.duration(velocity));
+
+    return true;
+}
+
+/* spring(easing, seconds, velocity) : where it is, from 0 to 1 */
+bool JSAnimation::JSStatic_spring(v8::Isolate *cx, JSCallArgs &args)
+{
+    Easing easing;
+    double seconds, velocity;
+
+    if (!ToEasing(cx, args.get(0), &easing) || !JSUtils::ToNumber(cx, args.get(1), &seconds)
+        || !JSUtils::ToNumber(cx, args.get(2), &velocity)) {
+        return false;
+    }
+
+    args.rval().setNumber(easing.spring(seconds, velocity));
 
     return true;
 }
@@ -241,7 +258,8 @@ JSFunctionSpec *JSAnimation::ListStaticMethods()
 {
     static JSFunctionSpec funcs[] = {
         CLASSMAPPER_FN_STATIC(JSAnimation, ease, 2),
-        CLASSMAPPER_FN_STATIC(JSAnimation, springDuration, 1),
+        CLASSMAPPER_FN_STATIC(JSAnimation, springDuration, 2),
+        CLASSMAPPER_FN_STATIC(JSAnimation, spring, 3),
         JS_FS_END
     };
 

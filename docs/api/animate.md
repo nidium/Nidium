@@ -1,6 +1,6 @@
 ---
 title: Animate
-description: "Animates the values a function sets: the properties of canvases, or the numbers of your own objects"
+description: "Animates the values a function sets: the properties of canvases, the style of elements, or the numbers of your own objects"
 group: Animation
 ---
 
@@ -60,13 +60,19 @@ Runs `block` once, immediately, and animates the values it sets. Returns an [`An
 
 A canvas reads as if it was already at its end: after the example above, `canvas.opacity` is `0.5` at once, and only the display is in between. With `reverse`, it ends where it started, so it keeps the value it had.
 
+**Elements** need nothing more either: what `block` writes in `element.style` is animated, from the displayed value to the one the new style gives. It works for every property CSS can animate, and `element.style` already has the final value. With `reverse`, the style is put back as it was before `block`. Classes, attributes and `setAttribute("style")` aren't animated.
+
+```js
+Animate(Animate.spring(), () => { panel.style.transform = "translateX(200px)"; });
+```
+
 **Your own objects** go after `block`, which gets them as arguments and must use those. Their numbers are animated, and so are texts made of a number and a unit (`"10px"`), read as a number in `block`. They change at each frame, before the `requestAnimationFrame()` callbacks.
 
 ```js
 Animate(500, Animate.ease.outBack, (p) => { p.x += 100; }, player);
 ```
 
-A value that can't be in between is set at once: a text, a value that wasn't set before, or points to a percentage. So are the changes `block` makes after an `await`.
+A value that can't be in between is set at once: a text, a value of a canvas that wasn't set before or that goes from points to a percentage, or `auto` in a style. So are the changes `block` makes after an `await`.
 
 Animate a property again and the new animation starts from the displayed value. Set it outside of `block`, and it stops being animated. When the user scrolls a canvas, its scroll animation stops.
 

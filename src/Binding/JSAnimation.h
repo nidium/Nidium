@@ -44,6 +44,7 @@ protected:
     /* An easing, for a time from 0 to 1 ; the duration of a spring */
     NIDIUM_DECL_JSCALL_STATIC(ease);
     NIDIUM_DECL_JSCALL_STATIC(springDuration);
+    NIDIUM_DECL_JSCALL_STATIC(spring);
     NIDIUM_DECL_JSGETTER(playing);
     NIDIUM_DECL_JSGETTER(elapsed);
     NIDIUM_DECL_JSGETTER(duration);

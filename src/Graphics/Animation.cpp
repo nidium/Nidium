@@ -24,9 +24,6 @@ static constexpr double kSpringLongest = 20;
 Easing::Easing(Kind kind, Mode mode, double a, double b, double c, double d)
     : m_Kind(kind), m_Mode(mode), m_A(a), m_B(b), m_C(c), m_D(d)
 {
-    if (m_Kind == kSpring) {
-        m_Duration = this->duration(0);
-    }
 }
 
 Easing::Easing(std::vector<float> table) : m_Kind(kTable), m_Table(std::move(table))
@@ -118,7 +115,7 @@ double Easing::at(double t) const
             return t >= 1 ? 1 : std::min(step / m_A, 1.);
         }
         case kSpring:
-            return t >= 1 ? 1 : this->spring(t * m_Duration / 1000, 0);
+            return t >= 1 ? 1 : this->spring(t * this->duration() / 1000, 0);
         case kTable: {
             const double at    = std::clamp(t, 0., 1.) * (m_Table.size() - 1);
             const size_t index = std::min(static_cast<size_t>(at), m_Table.size() - 2);
@@ -180,7 +177,13 @@ double Easing::duration(double velocity) const
         }
     }
 
-    return (last + 1. / 240) * 1000;
+    last = (last + 1. / 240) * 1000;
+
+    if (velocity == 0) {
+        m_Duration = last;
+    }
+
+    return last;
 }
 // }}}
 

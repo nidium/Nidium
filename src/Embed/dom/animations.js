@@ -22,8 +22,9 @@ const { Event, EventTarget, fire, defineEventHandler, finishInterface } = events
 const { Element } = tree;
 
 const DIRECTIONS = ["normal", "reverse", "alternate", "alternate-reverse"];
-/* The bits of the host : 1 (forwards), 2 (backwards) */
+/* The bits of the host : 1 (forwards), 2 (backwards), and 4 when what has nothing in between isn't animated */
 const FILLS = { none: 0, forwards: 1, backwards: 2, both: 3, auto: 0 };
+const SMOOTH = 4;
 const COMPOSITES = ["replace", "add", "accumulate"];
 
 /* On an element : its animations, in the order they were made, and the WeakRef that is in |animated| */
@@ -32,7 +33,7 @@ const s_Animations = Symbol("animations");
 const s_Private = Symbol("private");
 
 /* What displays the document (display.js), or nothing in a script without a window */
-const hooks = { node: null, now: null, changed: null };
+const hooks = { node: null, now: null, changed: null, settle: null, shown: null };
 
 /* {{{ The clock */
 /* From the clock of nidium to performance.now() */
@@ -561,6 +562,7 @@ class KeyframeEffect {
         },
         css: () => toCSS(this.#keyframes, this.#composite),
         properties: () => new Set(this.#keyframes.flatMap((keyframe) => [...keyframe.values.keys()].map(cssName))),
+        smooth: false,
         playedBy: (animation) => { this.#animation = animation; },
         isPlayed: () => this.#animation !== null
     };
@@ -845,6 +847,7 @@ class Animation extends EventTarget {
 
             this.#finished = new Later(this);
             this.#tell("cancel", null);
+            this[s_Private].ended?.(false);
         }
 
         this.#hold = this.#start = this.#before = null;
@@ -1113,6 +1116,7 @@ class Animation extends EventTarget {
 
     #over() {
         this.#finished.resolve();
+        this[s_Private].ended?.(true);
         this.#tell("finish", this.#time());
         this.#replaceOlder();
     }
@@ -1217,6 +1221,10 @@ class Animation extends EventTarget {
         }
 
         if (!this.#given || !node.timeAnimation(this.#id, ...at)) {
+            if (this.#effect[s_Private].smooth) {
+                at[5] |= SMOOTH;
+            }
+
             this.#given = node.animate(this.#id, this.#effect[s_Private].css(), this.#effect[s_Private].timing().easing, ...at);
         }
     }
@@ -1295,6 +1303,8 @@ class Animation extends EventTarget {
     /* For what is above */
     [s_Private] = {
         id: this.#id,
+        /* Called once it's finished, or canceled : for who plays it (playSmooth()) */
+        ended: null,
         ready: () => this.#begin(),
         give: () => this.#give(),
         endsAt: () => this.#endsAt(),
@@ -1368,12 +1378,32 @@ function install(doc) {
     Object.defineProperty(doc, "timeline", { value: timeline, enumerable: true, configurable: true });
 }
 
-/* |node| gives the display node of an element, |now| the seconds of nidium, |touch| says that something changed */
-function display(node, now, touch) {
+/* For Animate() (blocks.js) : as a transition does, only what has something in between is animated */
+function playSmooth(element, keyframes, timing, rate, ended) {
+    const effect = new KeyframeEffect(element, keyframes, timing);
+
+    effect[s_Private].smooth = true;
+
+    const animation = new Animation(effect);
+
+    animation[s_Private].ended = ended;
+    animation.playbackRate = rate;
+    animation.play();
+
+    return animation;
+}
+
+/*
+    |node| gives the display node of an element, |now| the seconds of nidium, |touch| says that something changed, |settle| styles
+    what did, |shown| gives a value of an element as it was last styled
+*/
+function display(node, now, touch, settle, shown) {
     origin = now() * 1000 - performance.now();
     hooks.node = node;
     hooks.now = now;
     hooks.changed = touch;
+    hooks.settle = settle;
+    hooks.shown = shown;
 }
 
 /* A node came in the document */
@@ -1392,4 +1422,4 @@ for (const name of Object.keys(interfaces)) {
     finishInterface(interfaces[name], name);
 }
 
-export { interfaces, install, display, inserted, frame, apply };
+export { interfaces, hooks, install, display, inserted, frame, apply, playSmooth };

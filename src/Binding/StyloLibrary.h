@@ -49,7 +49,7 @@
     X(mediaMatches, nstylo_media_matches, int32_t, (void *, const char *, size_t))                         \
     X(supports, nstylo_supports, int32_t, (const char *, size_t))                                          \
     X(declared, nstylo_declared, size_t, (const char *, size_t, const char *, size_t, char *, size_t))     \
-    X(longhands, nstylo_longhands, size_t, (char *, size_t))                                               \
+    X(longhands, nstylo_longhands, size_t, (const char *, size_t, char *, size_t))                         \
     X(createNode, nstylo_create, uint32_t, (void *, const char *, size_t))                                 \
     X(setHolder, nstylo_set_holder, void, (void *, uint32_t, bool))                                        \
     X(insert, nstylo_insert, void, (void *, uint32_t, uint32_t, uint32_t))                                 \
@@ -113,7 +113,7 @@ struct NstyloTiming
     double paused;
     /* 0 : normal, 1 : reverse, 2 : alternate, 3 : alternate-reverse */
     uint32_t direction;
-    /* 0 : none, 1 : forwards, 2 : backwards, 3 : both */
+    /* 0 : none, 1 : forwards, 2 : backwards, 3 : both. And 4 : what has nothing in between isn't animated */
     uint32_t fill;
 };
 

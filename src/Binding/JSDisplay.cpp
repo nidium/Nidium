@@ -1539,10 +1539,16 @@ bool JSDisplayTree::JSStatic_declared(v8::Isolate *cx, JSCallArgs &args)
     return true;
 }
 
-/* DisplayTree.longhands() : the names of the longhands of CSS, sorted */
+/* DisplayTree.longhands([property]) : the names of the longhands of CSS, sorted, or of the ones |property| sets */
 bool JSDisplayTree::JSStatic_longhands(v8::Isolate *cx, JSCallArgs &args)
 {
-    const std::string names = Graphics::DisplayTree::Longhands();
+    std::string property;
+
+    if (args.length() > 0 && !ToUtf8(cx, args[0], &property)) {
+        return false;
+    }
+
+    const std::string names = Graphics::DisplayTree::Longhands(property);
     std::vector<v8::Local<v8::Value>> list;
     size_t at = 0;
 

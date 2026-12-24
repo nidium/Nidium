@@ -96,6 +96,17 @@ the host: `timeAnimation()` then returns false, and it's given again. An animati
 Two corrections in Servo's code on the way: played in reverse, a timing function was not (`ease-in` has to end
 slowly), and a transition started from the value an animation gave (`style_without_animations()`). `composite: "add"` is computed with the
 keyframes, so it adds to the styles of the element only. Checked with Motion 15 (`motion/mini` and the whole of it).
+**`el.style` in a block of `Animate()`** (2026-12-24, `dom/blocks.js`). `style.js` calls `hooks.write` before a property of an element's
+style is set; it's null, one test, unless a block runs or something it started moves. The first write of a block styles what
+changed before it (`settle()`), then what each longhand shows is read without styling (`shown()`), which is where it starts from. The
+style is set at once, and one animation of `Element.animate()` per element has a keyframe `from` only: the end is the new style. With
+`reverse` the style is put back, and the end is written. It's `smooth` (`fill` with 4): `keep_smooth()` in the patch gives
+what has nothing in between (`auto`) the value of the element all along, where a keyframe would flip halfway. The easings that CSS doesn't have are
+`linear()` with the points it takes to be within 0.0005 (`cssOf()` in `animate.js`), parsed once (`Doc::easing()`). A spring that takes over goes on
+at the speed there was: the speeds of the numbers of the value, projected on the way to go (`towards()`), rounded to 0.1 so that elements
+that move together have the same curve (one each took 5 ms an element). A property that isn't between the two is dropped. Not animated: what a class or
+`setAttribute("style")` changes. With 1,000 elements: 6 ms for the block and 17 to style it, 12 and 15 when they are taken over while
+they move (M5 Max; `element.animate()` 1 and 19, the style alone 1 and 6).
 **Out of view** (2026-12-24). `DisplayTree::needsFrame()` is asked last, when nothing else needs a frame: only then `anyShows()` looks for
 one animated box that can be seen, the last one found first. When there is none, the next frame is the one of the next start, iteration or end
 (`Doc::next_step()`), so that the events come on time. Any other frame (a scroll) styles everything at its time, and it's looked at again

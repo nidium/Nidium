@@ -297,7 +297,9 @@ aren't:
 - **Layout**: flexbox only, with no grid or `z-index`. UI kits that rely on them look wrong.
 - **Animations**: CSS transitions and `@keyframes` work, and so does Vue's `<Transition>` with either.
   [`element.animate()`](../../api/dom/element.md#animate) works too, and so does the `animate()` function of
-  [Motion](https://motion.dev). Layout animations don't, because they measure elements (see below).
+  [Motion](https://motion.dev). Layout animations don't, because they measure elements (see below). With
+  [`Animate()`](../graphics/animation.md#elements-of-the-dom), set `el.style` through a ref: React and Vue
+  update the document after the function returned, so changing a state in it isn't animated.
 - **Measuring**: there is no `getBoundingClientRect()`, `ResizeObserver`, `IntersectionObserver` or
   `MutationObserver`. Tooltips, popovers, virtualized lists and autosizing components that measure don't work.
 - **Portals** work (they are plain DOM nodes elsewhere), but a portal on `document.body` is drawn above only if

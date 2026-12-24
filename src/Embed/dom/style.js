@@ -27,6 +27,9 @@ const s_Style = Symbol("style");
 const s_Lookup = Symbol("lookup");
 const s_Names = Symbol("names");
 
+/* What Animate() looks at (blocks.js), when it has something to : called before a property of the style of an element is set */
+const hooks = { write: null };
+
 /* {{{ The properties of CSS that have an accessor */
 const properties = `
 accent-color align-content align-items align-self all animation animation-composition animation-delay
@@ -326,7 +329,20 @@ class CSSStyleDeclaration {
 
     set cssText(value) {
         writable(this);
-        this[s_Declarations] = parseDeclarations(`${value}`);
+
+        const declarations = parseDeclarations(`${value}`);
+
+        if (hooks.write !== null && this[s_Owner] !== null) {
+            const before = declarationsOf(this);
+            const differs = (list, one) => !list.some((other) => other.name === one.name && other.value === one.value);
+
+            for (const { name } of [...before.filter((one) => differs(declarations, one)),
+                                    ...declarations.filter((one) => differs(before, one))]) {
+                hooks.write(this[s_Owner], name, true);
+            }
+        }
+
+        this[s_Declarations] = declarations;
         changed(this);
     }
 
@@ -390,6 +406,12 @@ class CSSStyleDeclaration {
             return;
         }
 
+        if (hooks.write !== null && this[s_Owner] !== null) {
+            const declarations = declarationsOf(this), index = find(declarations, name);
+
+            hooks.write(this[s_Owner], name, index == -1 || declarations[index].value !== value);
+        }
+
         if (set(declarationsOf(this), name, value, priority === "important")) {
             changed(this);
         }
@@ -404,6 +426,11 @@ class CSSStyleDeclaration {
 
         const parts = Object.hasOwn(longhands, name) ? longhands[name] : null;
         let value = "", removed = false;
+
+        if (hooks.write !== null && this[s_Owner] !== null) {
+            hooks.write(this[s_Owner], name, find(declarations, name) != -1
+                        || (parts !== null && declarations.some((one) => parts.test(one.name))));
+        }
 
         /* A shorthand goes with the longhands that were set apart */
         for (let i = declarations.length - 1; i >= 0; i--) {
@@ -515,4 +542,4 @@ function inlineStyle(cls) {
 
 const symbols = { s_Style, s_Declarations };
 
-export { CSSStyleDeclaration, inlineStyle, supported, createComputedStyle, symbols };
+export { CSSStyleDeclaration, inlineStyle, supported, createComputedStyle, symbols, hooks };

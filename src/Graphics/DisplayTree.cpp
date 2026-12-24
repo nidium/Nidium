@@ -1313,9 +1313,11 @@ std::string DisplayTree::Declared(const std::string &declarations, const std::st
     });
 }
 
-std::string DisplayTree::Longhands()
+std::string DisplayTree::Longhands(const std::string &property)
 {
-    return Styler::Text([](char *out, size_t capacity) { return Stylo::longhands(out, capacity); });
+    return Styler::Text([&](char *out, size_t capacity) {
+        return Stylo::longhands(property.data(), property.length(), out, capacity);
+    });
 }
 
 void DisplayTree::clearSheets()

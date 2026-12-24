@@ -122,8 +122,8 @@ The framework of 2016 (elements that were canvases, NSS styles, `.nc` components
    functions, or its runtime template compiler).
 6. The DOM's layout is **flexbox only** (a block is a flex column): no grid, floats, tables or `z-index`.
 7. An idle application must draw nothing: stop animation loops when there is nothing to animate.
-8. Animate with CSS transitions, `@keyframes` or `element.animate()` (`transform` and `opacity` are the cheapest), or with
-   [`Animate()`](guide/graphics/animation.md). In a loop of your own, change `el.style`
+8. Animate with CSS transitions, `@keyframes`, `element.animate()` or [`Animate()`](guide/graphics/animation.md), which
+   animates `el.style` as well as canvases (`transform` and `opacity` are the cheapest). In a loop of your own, change `el.style`
    rather than classes.
 9. Geometry comes from the last layout: read it in the next frame, not right after a change. The DOM has
    `clientWidth`/`scrollHeight`..., but no `getBoundingClientRect()` or `offset*`.

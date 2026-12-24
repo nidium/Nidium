@@ -468,7 +468,8 @@ class Display {
         /* The fonts of what says nothing are the ones the DOM has by default */
         this.tree.addSheet(sheets.defaultSheetText + "\n:root { font-family: system-ui; }", true);
         doc[s_Display] = this.tree.root;
-        animations.display((element) => element[s_Display], () => this.tree.now(), () => { this.dirty = true; });
+        animations.display((element) => element[s_Display], () => this.tree.now(), () => { this.dirty = true; }, () => this.settleStyles(),
+                           (element, name) => element[s_Display] === undefined ? "" : element[s_Display].computed(name));
 
         /* What the document already has */
         for (let node = doc[s_First]; node !== null; node = node[s_Next]) {
@@ -483,13 +484,18 @@ class Display {
                 return "";
             }
 
-            if (this.dirty) {
-                this.sync();
-                this.tree.flush();
-            }
+            this.settleStyles();
 
             return read(native, name, pseudo);
         }, (query) => this.tree.matchMedia(query));
+    }
+
+    /* Nidium styles what changed since the last frame */
+    settleStyles() {
+        if (this.dirty) {
+            this.sync();
+            this.tree.flush();
+        }
     }
 
     /* {{{ Nodes */

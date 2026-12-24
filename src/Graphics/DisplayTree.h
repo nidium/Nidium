@@ -671,8 +671,8 @@ public:
     static bool Supports(const std::string &condition);
     /* The value of a property in declarations ("margin: 1px 2px" has a "margin-top"), "" when they don't say */
     static std::string Declared(const std::string &declarations, const std::string &property);
-    /* The names of the longhands of CSS, one per line */
-    static std::string Longhands();
+    /* The names of the longhands of CSS, one per line, or of the ones |property| sets */
+    static std::string Longhands(const std::string &property = "");
     /* An element named |name| is styled by this tree from now on */
     void adopt(DisplayNode *node, const std::string &name);
     /*

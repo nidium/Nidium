@@ -2867,6 +2867,140 @@ window.addEventListener("load", async () => {
                 a.cancel();
             }
 
+            /* The styles in a block of Animate() */
+            {
+                const { linear } = Animate.ease;
+                const shown = (element, name) => getComputedStyle(element).getPropertyValue(name);
+                const near = (value, wanted, by = 15) => Math.abs(parseFloat(value) - wanted) <= by;
+                const go = (options, set) => Animate(typeof options === "number" ? { duration: options, ease: linear } : { ease: linear, ...options }, set);
+                const only = (element) => element.getAnimations()[0];
+
+                check("the longhands of a property", `${DisplayTree.longhands("inset").sort().join()} ${DisplayTree.longhands("left")} ${DisplayTree.longhands("--a").length}`,
+                      "bottom,left,right,top left 0");
+
+                box = make("one");
+                box.style.left = "50px";
+                let a = go(300, () => {
+                    box.style.left = "150px";
+                    box.style.transform = "translateX(100px)";
+                    box.style.backgroundColor = "rgb(0, 0, 255)";
+                    box.style.display = "flex";
+                });
+
+                check("the style says where it goes, the display where it is", `${box.style.left} ${shown(box, "left")} ${shown(box, "display")}`, "150px 50px flex");
+                check("it plays", `${a.playing} ${a.duration} ${box.getAnimations().length}`, "true 300 1");
+                await wait(150);
+                a.pause();
+                await draw();
+                const half = parseFloat(shown(box, "left"));
+                check("halfway", `${near(half, 100, 30)} ${near(shown(box, "transform").slice(11), half - 50, 1)} ${/^rgb\(\d+, 0, \d+\)$/.test(shown(box, "background-color"))}`,
+                      "true true true");
+                await wait(40);
+                check("paused", `${parseFloat(shown(box, "left")) === half} ${a.playing}`, "true false");
+                a.resume();
+                check("then over", `${a.playing} ${await a.finished} ${shown(box, "left")} ${a.playing} ${box.getAnimations().length}`, "true true 150px false 0");
+
+                /* What has nothing in between, a shorthand, a value that is taken away, the whole style */
+                box = make("one");
+                box.style.cssText = "height: auto; top: 40px; width: 20px";
+                a = go(1000, () => {
+                    box.style.height = "60px";
+                    box.style.margin = "100px 50px";
+                    box.style.removeProperty("top");
+                    box.style.cssText += "; width: 120px";
+                });
+                only(box).pause();
+                only(box).currentTime = 500;
+                check("nothing in between is set at once, the others go there",
+                      ["height", "margin-top", "margin-left", "top", "width"].map((name) => shown(box, name)).join(), "60px,50px,25px,20px,70px");
+                a.finish();
+                check("finish()", `${await a.finished} ${shown(box, "margin-top")} ${shown(box, "width")} ${box.getAnimations().length}`, "true 100px 120px 0");
+
+                /* reverse, loop */
+                box = make("one");
+                box.style.left = "10px";
+                a = go({ duration: 100, reverse: true, loop: 2 }, () => { box.style.left = "110px"; });
+                check("with reverse, the style is the one it ends with", `${box.style.cssText} ${only(box).effect.getTiming().iterations}`, "left: 10px; 4");
+                only(box).pause();
+                only(box).currentTime = 150;
+                const back = shown(box, "left");
+                only(box).play();
+                check("it comes back", `${back} ${await a.finished} ${shown(box, "left")}`, "60px true 10px");
+                a = go({ duration: 100, loop: true }, () => { box.style.left = "90px"; });
+                await wait(130);
+                a.finish();
+                check("one that never ends goes to its end", `${await a.finished} ${shown(box, "left")}`, "true 90px");
+
+                /* The last one that sets a property has it */
+                box = make("one");
+                a = go(400, () => { box.style.inset = "100px auto auto 100px"; });
+                await wait(150);
+                const left = parseFloat(shown(box, "left"));
+                let b = go(60, () => { box.style.left = "0px"; });
+                check("another block starts from what shows", `${left > 5} ${near(shown(box, "left"), left, 0.01)}`, "true true");
+                await b.finished;
+                await wait(20);
+                check("and only takes what it sets", `${shown(box, "left")} ${parseFloat(shown(box, "top")) > left} ${a.playing}`, "0px true true");
+                box.style.top = "7px";
+                check("a value that is set takes it back", `${shown(box, "top")} ${await a.finished} ${a.playing}`, "7px false false");
+                a = go(300, () => { box.style.top = "107px"; });
+                box.style.top = "107px";
+                check("the same one doesn't", a.playing, true);
+                await wait(100);
+                a.stop();
+                check("stop() leaves it there", `${box.style.top === shown(box, "top")} ${between(parseFloat(box.style.top), 8, 100)} ${await a.finished}`, "true true false");
+
+                /* A spring goes on at the speed there was */
+                const spring = Animate.spring({ stiffness: 200, damping: 15 });
+                box = make("one");
+                a = Animate(spring, () => { box.style.left = "200px"; });
+                check("a spring has its own duration", Math.abs(a.duration - Animate(spring, () => {}).duration) < 1 && a.duration > 500, true);
+                await wait(90);
+                await draw();
+                const start = parseFloat(shown(box, "left"));
+                b = Animate(spring, () => { box.style.left = "0px"; });
+                only(box).pause();
+                only(box).currentTime = 20;
+                check("it first goes further, then comes back", parseFloat(shown(box, "left")) > start, true);
+                b.finish();
+
+                /* The curves are the ones of the canvases */
+                box = make("one");
+                check("the easings", ["outBack", "outElastic", "outBounce", "inOutCubic", "inOut"].filter((name) => {
+                    const one = Animate(1000, Animate.ease[name], () => { box.style.left = "100px"; });
+
+                    only(box).pause();
+                    only(box).currentTime = 300;
+                    const right = near(shown(box, "left"), Animate.ease[name](0.3) * 100, 0.3);
+                    one.finish();
+                    box.style.left = "0px";
+
+                    return !right;
+                }).join(), "");
+
+                /* A block that throws, an element that isn't displayed, a canvas or an object with it, a block in another */
+                try {
+                    go(200, () => { box.style.left = "5px"; throw new Error("no"); });
+                } catch (e) {
+                    check("a block that throws sets what it set", `${e.message} ${shown(box, "left")} ${box.getAnimations().length}`, "no 5px 0");
+                }
+
+                const alone = document.createElement("div"), object = { x: 0 };
+                a = go(5000, () => { alone.style.left = "5px"; });
+                check("out of the document, it's set", `${alone.style.left} ${await a.finished}`, "5px true");
+                a = Animate({ duration: 100, ease: linear }, (o) => { o.x = 10; box.style.left = "105px"; }, object);
+                await wait(60);
+                check("with an object", `${object.x > 0 && object.x < 10} ${near(shown(box, "left"), 5 + object.x * 10, 20)}`, "true true");
+                check("both end", `${await a.finished} ${object.x} ${shown(box, "left")}`, "true 10 105px");
+                a = go(200, () => {
+                    b = go(1000, () => { box.style.top = "50px"; });
+                    box.style.left = "0px";
+                });
+                check("a block in another", box.getAnimations().map((one) => one.effect.getTiming().duration).join(), "1000,200");
+                a.finish();
+                b.finish();
+            }
+
             field.remove();
             style.remove();
         }

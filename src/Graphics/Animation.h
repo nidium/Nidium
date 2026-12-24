@@ -80,8 +80,8 @@ private:
     Kind m_Kind = kLinear;
     Mode m_Mode = kIn;
     double m_A = 0, m_B = 0, m_C = 0, m_D = 0;
-    /* Of a spring without speed */
-    double m_Duration = 0;
+    /* Of a spring without speed, once it's asked */
+    mutable double m_Duration = 0;
     std::vector<float> m_Table;
 };
 // }}}

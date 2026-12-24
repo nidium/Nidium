@@ -105,6 +105,13 @@ rows.forEach((row, i) => {
 });
 ```
 
+To go from what is displayed to a new style, set the style in a function you pass to
+[`Animate()`](../graphics/animation.md#elements-of-the-dom). You don't write the starting values, and you can use springs:
+
+```js
+Animate(Animate.spring(), () => { panel.style.transform = "translateX(200px)"; });
+```
+
 An animation that can't be seen doesn't run frames: scrolled out of view, a spinner costs nothing. This is true of the
 transforms, the opacity, the colors and the background. An animation of the layout, such as `height`, always runs.
 

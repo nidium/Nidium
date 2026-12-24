@@ -34,15 +34,15 @@ This way of writing animations is inspired by the
 Then, at every frame, nidium computes the value for the current time and displays it. There are two cases, depending on
 what you animate:
 
-| | Canvases | Everything else |
+| | Canvases and elements of the DOM | Everything else |
 |---|---|---|
-| For example | `panel.left`, `panel.opacity` | a number shown in a text, `player.x`, the `style` of an element |
-| How to write it | use the canvas directly | pass the object after the function, and use the argument |
-| Which properties | the position, the scale, the rotation, the sizes, the opacity, the scroll ([list](../../api/animate.md)) | any number, or a text such as `"10px"` |
-| At each frame | nidium moves the canvas, no JavaScript runs | nidium changes the property of your object |
+| For example | `panel.left`, `element.style.opacity` | a number shown in a text, `player.x` |
+| How to write it | use the canvas or the element directly | pass the object after the function, and use the argument |
+| Which properties | for a canvas, the position, the scale, the rotation, the sizes, the opacity, the scroll ([list](../../api/animate.md)); for an element, what CSS can animate | any number, or a text such as `"10px"` |
+| At each frame | nidium moves it, no JavaScript runs | nidium changes the property of your object |
 | The value you read | the final one, immediately | the current one, which changes at each frame |
 
-The `Canvas` class belongs to nidium, so its properties know when they are set inside an animation. Setting a property of
+Canvases and styles belong to nidium, so their properties know when they are set inside an animation. Setting a property of
 your own object doesn't run any code of nidium, so `Animate()` can't see it. That's why you pass the object: your function
 receives a [`Proxy`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Proxy) of it, which
 records the changes.
@@ -50,6 +50,9 @@ records the changes.
 ```js
 // A canvas: nothing to pass
 Animate(300, () => { panel.left = 200; });
+
+// An element: nothing to pass either
+Animate(300, () => { element.style.left = "200px"; });
 
 // Your own object: pass it, and use the argument
 Animate(300, (p) => { p.x = 200; }, player);
@@ -258,22 +261,39 @@ To animate several numbers together, put them in an object and pass it to `Anima
 
 ## Elements of the DOM
 
-Pass the `style` of an element as you would any other object:
+Set the style of an element in the function, and it goes there:
 
 ```js
-Animate(300, (style) => { style.left = "200px"; style.opacity = 0.5; }, element.style);
+Animate(300, () => {
+    card.style.transform = "translateX(200px)";
+    card.style.backgroundColor = "gold";
+});
 ```
 
-The properties must have a value in the `style` attribute first, with the same unit. [CSS
-transitions, `@keyframes`](../dom/performance.md#animating) and [`element.animate()`](../../api/dom/element.md#animate) work
-too, and cost less: no JavaScript runs during the frames.
+It starts from what is displayed, even if the value comes from a stylesheet. Every property that CSS can animate works,
+colors and shadows included, with all the easings of this page. That includes springs, which CSS doesn't have:
+
+```js
+const spring = Animate.spring({ stiffness: 300, damping: 20 });
+
+card.addEventListener("mousedown", () => Animate(spring, () => { card.style.transform = "scale(0.95)"; }));
+card.addEventListener("mouseup", () => Animate(spring, () => { card.style.transform = "scale(1)"; }));
+```
+
+As with canvases, `card.style.transform` is the final value right away. `getComputedStyle(card)` returns the displayed one.
+
+Only what the function writes in `style` is animated, not the effect of a class or an attribute. For those, use [CSS transitions
+or `@keyframes`](../dom/performance.md#animating). Don't give a CSS transition to a property that you also animate here.
+[`element.animate()`](../../api/dom/element.md#animate) is there too, for keyframes.
 
 ## Costs
 
 - **Canvases** are animated by nidium itself. No JavaScript runs during the frames.
 - **`translateX`, `translateY`, `scale`, `rotation`, `opacity`, `scrollLeft` and `scrollTop`** don't change the layout. The other properties compute it again at each frame, so give
   the canvases you move `position = "absolute"`: moving one then doesn't move its neighbors.
-- **Your own objects and the DOM** run some JavaScript at each frame. An element is also styled again.
+- **Elements** don't run JavaScript during the frames either. `transform` and `opacity` cost the least, because the element isn't
+  styled or laid out again.
+- **Your own objects** run some JavaScript at each frame.
 - When nothing is animated, no frame runs. An animation with `loop: true` keeps the application busy, so stop it when it's hidden.
 
 ## Pitfalls
@@ -281,5 +301,6 @@ too, and cost less: no JavaScript runs during the frames.
 - Only the changes made while the function runs are animated. After an `await` or in a timer, they are immediate.
 - A value needs a start: a canvas whose `width` was never set changes size immediately. So does a change from points to
   a percentage.
-- Colors can't be animated yet, except by drawing them yourself from a number.
+- In a style, `auto` has no value in between, so `height` can't go from `auto` to `200px`: it changes immediately.
+- Colors are animated in the style of an element. In a canvas, draw them yourself from a number.
 - `panel.left` is the final value. To know where a canvas is displayed, read `layoutLeft`.

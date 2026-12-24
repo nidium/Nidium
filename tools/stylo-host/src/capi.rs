@@ -91,10 +91,12 @@ pub unsafe extern "C" fn nstylo_declared(
     unsafe { give(&Doc::declared(text(declarations, length), text(property, property_length)), out, capacity) }
 }
 
-/// The names of the longhands, one per line : the same way
+/// The names of the longhands, one per line, or of the ones |property| sets when it has a name : the same way
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn nstylo_longhands(out: *mut u8, capacity: usize) -> usize {
-    unsafe { give(&Doc::longhands(), out, capacity) }
+pub unsafe extern "C" fn nstylo_longhands(property: *const u8, length: usize, out: *mut u8, capacity: usize) -> usize {
+    let names = if length == 0 { Doc::longhands() } else { Doc::longhands_set_by(unsafe { text(property, length) }) };
+
+    unsafe { give(&names, out, capacity) }
 }
 
 #[unsafe(no_mangle)]
