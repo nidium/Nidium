@@ -70,6 +70,10 @@ struct ComposeContext
     Rect   clip;
     /* What it's drawn in, null when neither it nor its parents have a transform */
     const TransformScope *scope;
+    /* In what moves as a whole (Context::movesAsOne()) : what clips it there, without what is around */
+    bool whole;
+    bool clippedInside;
+    Rect inside;
 };
 
 struct LayerizeContext
@@ -83,6 +87,13 @@ struct LayerizeContext
     /* A press here drags the window : what the closest parent that says so says */
     bool m_Drag;
     const TransformScope *m_Scope;
+    /*
+        What moves as a whole is walked with what is out of the clip too : it's drawn once, whatever shows of it. Only
+        what clips in it counts, if something does.
+    */
+    bool m_Whole         = false;
+    bool m_ClippedInside = false;
+    Rect m_Inside        = {};
 
     void reset()
     {
@@ -94,6 +105,7 @@ struct LayerizeContext
         m_Clip       = NULL;
         m_Drag       = false;
         m_Scope      = nullptr;
+        m_Whole      = m_ClippedInside = false;
     }
 };
 
@@ -1004,6 +1016,9 @@ private:
     DisplayNode *m_DisplayNode = nullptr;
     /* Its properties that are animated, most have none (Graphics/Animation.h) */
     AnimatedTrack *m_AnimatedTracks = nullptr;
+    /* Its transform at the last walk (TransformScope::id), and how many canvases were drawn in it */
+    uint64_t m_ScopeId    = 0;
+    size_t m_ScopeContent = 0;
     /* false : the 2D context records what is drawn, see SkiaContext::CreateRecording() */
     bool m_OwnSurface = true;
 

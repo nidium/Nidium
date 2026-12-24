@@ -239,7 +239,7 @@ Details: [Globals and threads](../system/system.md), and [React and Vue](../dom/
 - `console.log()` and friends write to stdout (and to nidium's console window, when it's open).
 - An uncaught exception is printed with its stack. In a standard DOM application it first fires `error` (or
   `unhandledrejection`) on `window`.
-- `document.getFrameStats()` returns `{frames, drawn, partial, pixels, backdrops, mismatches}`, with the number of
+- `document.getFrameStats()` returns `{frames, drawn, partial, pixels, backdrops, moving, mismatches}`, with the number of
   frames run and drawn.
 - `NIDIUM_HIDDEN_WINDOW=1 NIDIUM_MUTE=1` runs an application without a window or sound, and it can still read its
   own pixels. The tests run this way.

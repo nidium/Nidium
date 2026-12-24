@@ -379,6 +379,31 @@ Tests: `Canvas out of the clip, what it has` (CanvasPixels.js: places asked, som
 by its layout, shown, made opaque, what is scrolled), the list of `tests/dom/display`. Each fails when its part is
 taken out (the flag of Yoga ignored, `spilled()` or `place()` that do nothing).
 
+## What moves as a whole (`Context::movesAsOne()`, 2026-12-24)
+
+A canvas whose transform isn't the one of the last walk (`m_ScopeId`), and that had 16 canvases or more drawn in it
+(`m_ScopeContent`), is drawn once in a texture, which is what is composed while its content is the same. `Context::m_Moving`
+has one entry for each, gone 5 frames after it stopped (then it's drawn as usual, as sharp as it can be).
+
+- The walk goes through all of it (`LayerizeContext::m_Whole`), out of the clip of the window too: the texture is right
+  whatever shows of it later. `m_ClippedInside` and `m_Inside` are what clips *in* it (`ComposeContext::inside`); `clip` is
+  still what shows, which the events of the mouse use. What is drawn that way gets its `paint` before it's seen.
+- `Context::frame()` makes the groups: the items of one outermost scope, and a hash of what they are, without the transform.
+  The same hash as the frame before makes the texture. `Composition::moving` is that hash with the scale: going in and out of the
+  texture is a change, that the partial redraw sees.
+- Refused until it stops: another transform in it, an effect behind a canvas, a canvas placed in the window, a program
+  of OpenGL, more than twice the window, 8 changes without its texture having been used.
+- A scale: the texture is made 1.25 times larger than what is needed, and again when it's 1.1 times too small or twice too
+  large. At most 3 times the pixels of the window.
+- **The opacity is in the hash** (the one of each canvas has its parents'), so what moves and fades at once has no texture. A
+  texture with the opacity of the group wouldn't be the same picture: ours isn't the opacity of a group (what overlaps shows through).
+- `m_InkKnown` can't be asked of what moves: `setTransform()` calls `spilled()` at each frame.
+
+One panel with 1,000 elements (M5 Max, 120 Hz, visible window, CPU ms a frame, one run; Chrome in the same run): translate 0.96 (4.8
+without, Chrome 1.65), scale 0.92 (4.9, 0.85), rotate 0.92 (4.6, 2.14), opacity 2.4 (the same, 1.27). 300 cards and 1,000 boxes
+that move each: the same with and without. 5 MB more for a panel of 990x800. `NIDIUM_NO_MOVING_TEXTURE=1` to compare,
+`getFrameStats().moving` counts the textures drawn. Tests: the last section of `tests/dom/display`.
+
 ## Partial redraw
 
 A frame that is drawn only draws the parts of the window that changed (Metal only): the difference between the

@@ -3182,6 +3182,107 @@ window.addEventListener("load", async () => {
             style.remove();
         }
         /* }}} */
+
+        /* {{{ What moves as a whole : drawn once in a texture, for as long as it's the same (Context::movesAsOne()) */
+        {
+            const holder = document.createElement("div");
+
+            holder.style.cssText = "position: absolute; left: 0px; top: 0px; width: 600px; height: 400px; background: rgb(255, 255, 255); overflow: hidden; z-index: 100";
+            document.body.appendChild(holder);
+
+            const textures = () => document.getFrameStats().moving;
+            /* 40 cells of 20 pixels, one color in two, in a panel of 200x80 at 100,100 */
+            const cells = Array.from({ length: 40 }, (unused, i) => `<div style="position: absolute; left: ${(i % 10) * 20}px; top: ${Math.floor(i / 10) * 20}px; width: 20px; height: 20px; background: ${i % 2 ? "rgb(0, 0, 255)" : "rgb(255, 0, 0)"}"></div>`).join("");
+            const show = async (css = "", inner = cells) => {
+                holder.innerHTML = `<div style="position: absolute; left: 100px; top: 100px; width: 200px; height: 80px; background: rgb(0, 255, 0); ${css}">${inner}</div>`;
+                await frames(3);
+                return holder.firstChild;
+            };
+            const move = async (panel, from, to, transform = (n) => `translateX(${n}px)`) => {
+                const step = from < to ? 1 : -1;
+
+                for (let n = from; n !== to + step; n += step) {
+                    panel.style.transform = transform(n);
+                    await frames(1);
+                }
+            };
+            const at = (...points) => {
+                screen = document.getScreenData();
+                return points.map(([x, y]) => pixel(x, y)).join(" ");
+            };
+            const RED = "255,0,0", BLUE = "0,0,255", GREEN = "0,255,0", WHITE = "255,255,255";
+
+            let panel = await show(), before = textures();
+            await move(panel, 1, 20);
+            check("drawn once while it moves", textures() - before, 1);
+            check("its pixels", at([130, 110], [150, 110], [115, 110], [325, 110]), [RED, BLUE, WHITE, WHITE].join(" "));
+
+            panel.children[0].style.background = "rgb(0, 255, 0)";
+            await move(panel, 21, 22);
+            check("what changes in it shows at once", at([130, 110], [150, 110]), [GREEN, BLUE].join(" "));
+            await move(panel, 23, 30);
+            check("and it's drawn once more", textures() - before, 2);
+            check("still there", at([140, 110], [160, 110]), [GREEN, BLUE].join(" "));
+
+            before = textures();
+            await frames(12);
+            check("nothing is drawn again once it stopped", textures() - before, 0);
+            check("the same pixels", at([140, 110], [160, 110]), [GREEN, BLUE].join(" "));
+
+            /* It changes at each frame */
+            panel = await show();
+            before = textures();
+            for (let i = 1; i < 30; i++) {
+                panel.style.transform = `translateX(${i}px)`;
+                panel.children[0].style.width = `${10 + i % 7}px`;
+                await frames(1);
+            }
+            check("no texture of what changes at each frame", textures() - before, 0);
+
+            /* From out of the window */
+            panel = await show("left: -200px");
+            before = textures();
+            await move(panel, 1, 150, (n) => `translateX(${n * 2}px)`);
+            check("what comes in was drawn once", textures() - before <= 1, true);
+            check("all of it is there", at([110, 110], [130, 110], [290, 110]), [RED, BLUE, BLUE].join(" "));
+
+            /* What clips in it */
+            panel = await show("", `<div style="position: absolute; left: 20px; top: 0px; width: 30px; height: 80px; overflow: hidden"><div style="position: absolute; left: -20px; top: 0px; width: 200px; height: 80px">${cells}</div></div>${"<div style=\"position: absolute; left: 190px; top: 0px; width: 5px; height: 5px; background: rgb(0, 0, 0)\"></div>".repeat(16)}`);
+            before = textures();
+            await move(panel, 1, 20);
+            check("a box that clips, in it", textures() - before, 1);
+            check("clipped with it", at([130, 110], [145, 110], [165, 110], [175, 110]), [GREEN, BLUE, RED, GREEN].join(" "));
+
+            /* A transform in it : drawn as usual */
+            panel = await show("", `${cells}<div style="position: absolute; left: 0px; top: 0px; width: 20px; height: 20px; background: rgb(0, 255, 0); transform: translateX(60px)"></div>`);
+            before = textures();
+            await move(panel, 1, 20);
+            check("no texture of what has a transform in it", textures() - before, 0);
+            check("which is where it has to be", at([130, 110], [190, 110], [210, 110]), [RED, GREEN, RED].join(" "));
+
+            /* Larger : drawn again, a few times and not at each frame */
+            panel = await show("transform-origin: 0 0");
+            before = textures();
+            await move(panel, 1, 40, (n) => `scale(${1 + n / 40})`);
+            check("a scale draws it a few times", textures() - before >= 2 && textures() - before <= 6, true);
+            check("scaled", at([120, 120], [160, 120], [200, 120]), [RED, BLUE, RED].join(" "));
+
+            /* Under and over other things */
+            panel = await show();
+            holder.insertAdjacentHTML("beforeend", `<div style="position: absolute; left: 140px; top: 100px; width: 40px; height: 40px; background: rgb(0, 255, 0)"></div>`);
+            await move(panel, 1, 20);
+            check("what is over it stays over it", at([130, 110], [150, 110], [190, 110]), [RED, GREEN, BLUE].join(" "));
+
+            /* Translucent things over each other are the same as without it */
+            panel = await show("", `${cells}<div style="position: absolute; left: 0px; top: 0px; width: 200px; height: 80px; background: rgb(0, 0, 0); opacity: 0.5"></div>`);
+            await move(panel, 1, 20);
+            const during = at([130, 110], [150, 110]);
+            await frames(12);
+            check("the opacities in it", at([130, 110], [150, 110]), during);
+
+            holder.remove();
+        }
+        /* }}} */
     } catch (e) {
         console.log(`  FAIL ${e} ${e.stack}`);
     }

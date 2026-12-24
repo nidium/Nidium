@@ -75,6 +75,8 @@ getFrameStats(): {
   pixels: number
   /** How many times the content behind a canvas was filtered for its `BackgroundEffect` */
   backdrops: number
+  /** How many times something that moves was drawn in a texture, with everything in it */
+  moving: number
   /** With `NIDIUM_VERIFY_REDRAW=1`: the frames whose result differed from a full redraw */
   mismatches: number
 }

@@ -162,7 +162,7 @@ pixel by pixel).
   unless a listener called `preventDefault()`.
 - `NIDIUM_HIDDEN_WINDOW=1` runs without showing the window (frames are still drawn, `document.getScreenData()` reads
   them), and `NIDIUM_MUTE=1` turns the sound off. Set both for automated runs.
-- `document.getFrameStats()` returns `{ frames, drawn, partial, pixels, backdrops, mismatches }`. Compare the frames
+- `document.getFrameStats()` returns `{ frames, drawn, partial, pixels, backdrops, moving, mismatches }`. Compare the frames
   that ran with the frames that were drawn to check that an idle application draws nothing.
 - `tests/dom/run.sh display` and `tests/dom/display/display.js` show how to check what is displayed, by reading pixels
   with `document.getScreenData()` and sending mouse events to the canvases.

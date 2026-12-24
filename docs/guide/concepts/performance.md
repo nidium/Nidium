@@ -99,6 +99,27 @@ a transition at the same time, at 120 frames a second unless the table says othe
 nidium moves or fades an element without computing its style again. `left` needs the style and the layout of each
 element at each frame.
 
+### Moving a large panel
+
+When an element or a canvas moves with a transform and has 16 or more canvases in it, nidium draws all of it once in a
+texture, then only moves the texture. This is how a page slides in, or a drawer opens. The processor time of a frame,
+for one panel with 1,000 elements in it, at 120 frames a second:
+
+| | nidium | Chrome |
+|---|---|---|
+| `translate` | 1.0 ms | 1.6 ms |
+| `scale` | 0.9 ms | 0.9 ms |
+| `rotate` | 0.9 ms | 2.1 ms |
+| `opacity` | 2.4 ms | 1.3 ms |
+
+You have nothing to turn on, and the texture is freed when the panel stops. These cases are drawn without a texture:
+
+- the opacity of the panel, or of a parent, changes at the same time;
+- something in the panel changes at each frame;
+- an element in the panel has its own transform or a background effect;
+- the panel is larger than twice the window;
+- the panel moves with `left` or `top` rather than with a transform.
+
 **Where JavaScript can't be compiled.** iOS doesn't let an application generate machine code, so V8 runs there
 without its JIT, with its interpreter (Ignition). `NIDIUM_V8_FLAGS=--jitless` runs nidium that way on a desktop, so
 that you can measure the cost of your application. Native code costs the same with or without the JIT: styles
@@ -268,7 +289,7 @@ See [Network](../system/network.md), [Files and storage](../system/files.md), [G
 
 ## Measuring
 
-- `document.getFrameStats()`: `{frames, drawn, partial, pixels, backdrops, mismatches}`. Sample it twice and
+- `document.getFrameStats()`: `{frames, drawn, partial, pixels, backdrops, moving, mismatches}`. Sample it twice and
   compare the number of frames run, frames drawn and pixels drawn.
 - Timestamps passed to `requestAnimationFrame()` callbacks: the interval between frames (8.3 ms at 120 Hz). Count
   intervals over 1.5× the median to find missed refreshes, as `tests/bench/main.js` does.

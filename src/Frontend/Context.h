@@ -17,6 +17,7 @@
 
 #include <GLSLANG/ShaderLang.h>
 
+#include "include/core/SkImage.h"
 #include "Binding/NidiumJS.h"
 #include "Binding/ThreadLocalContext.h"
 
@@ -183,6 +184,12 @@ public:
     }
 
     /* How many times what is under a canvas was filtered for its background effect */
+    /* The textures that were drawn of what moves as a whole */
+    uint64_t getMovingCount() const
+    {
+        return m_MovingCount;
+    }
+
     uint64_t getBackdropCount() const
     {
         return m_BackdropCount;
@@ -301,6 +308,14 @@ public:
     /* For the walk : what a canvas with a transform is drawn in, until the next one */
     const Graphics::TransformScope *addScope(const SkMatrix &own, const Graphics::TransformScope *outer,
                                              const Graphics::Rect *clip);
+    /*
+        What moves as a whole : a canvas with a transform that isn't the one of the last frame (|before|), and that has many
+        others (|content|), is drawn once in a texture, which is what moves for as long as what is in it is the same.
+    */
+    bool movesAsOne(const Graphics::CanvasHandler *canvas, const Graphics::TransformScope *scope, uint64_t before,
+                    size_t content);
+    /* A texture can be made of what has this size, in points */
+    bool canKeep(float width, float height) const;
     uint64_t getPlacement() const
     {
         return m_Placement;
@@ -379,6 +394,8 @@ private:
         int32_t effectBounds[4] = { 0, 0, 0, 0 };
         /* The transforms it's drawn with (TransformScope::id) */
         uint64_t transform = 0;
+        /* The texture it's in, 0 when it's drawn on the window (see Moving) */
+        uint64_t moving = 0;
 
         bool operator==(const Composition &) const = default;
 
@@ -400,6 +417,29 @@ private:
     };
 
     std::vector<Composition> m_Drawn;
+
+    /* What moves as a whole, see movesAsOne() */
+    struct Moving
+    {
+        /* Of this walk */
+        const Graphics::TransformScope *scope = nullptr;
+        uint64_t frame                        = 0;
+        /* The frames since it moved */
+        int still = 0;
+        /* The frames that found something else in it, since its texture was used */
+        int changes = 0;
+        /* It has what can't be in a texture, or changes too often : drawn as usual until it stops */
+        bool refused = false;
+        /* What was in it at the last frame, and what is in its texture */
+        uint64_t content = 0, drawn = 0;
+        sk_sp<SkImage> image;
+        /* What the texture has, in pixels where the layout put it, and its pixels for one of these */
+        SkRect bounds = SkRect::MakeEmpty();
+        float scale   = 1;
+    };
+
+    std::unordered_map<const Graphics::CanvasHandler *, Moving> m_Moving;
+    uint64_t m_MovingCount = 0;
     /* Of the last walk. They don't move : the list of the canvases points to them */
     std::deque<Graphics::TransformScope> m_Scopes;
     /* Frames drawn with m_Drawn */

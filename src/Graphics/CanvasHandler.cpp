@@ -667,6 +667,12 @@ void CanvasHandler::dispatchMouseEvents(LayerizeContext &layerContext)
     }
 }
 
+/* What is out of it isn't walked, null when all is */
+static const Rect *CullOf(const LayerizeContext &context)
+{
+    return !context.m_Whole ? context.m_Clip : context.m_ClippedInside ? &context.m_Inside : nullptr;
+}
+
 void CanvasHandler::layerize(LayerizeContext &layerContext,
     std::vector<ComposeContext> &compList, bool draw, uint64_t frame)
 {
@@ -754,8 +760,22 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
             layerContext.m_Clip = &scopeClip;
         }
 
+        if (!layerContext.m_Scope && m_NidiumContext->movesAsOne(this, scope, m_ScopeId, m_ScopeContent)) {
+            const float width = nwidth + m_InkLeft + m_InkRight, height = nheight + m_InkTop + m_InkBottom;
+
+            /* (what the last walk found, close enough : its real size is looked at when it's composed) */
+            layerContext.m_Whole = m_NidiumContext->canKeep(width, height);
+        } else {
+            /* In another transform : what clips it is in the places of that one */
+            layerContext.m_Whole = false;
+        }
+
+        m_ScopeId            = scope->id;
+        m_ScopeContent       = 0;
         layerContext.m_Scope = scope;
     }
+
+    const size_t scopeFrom = compList.size();
 
     /*
         This is the base surface on top of the window frame buffer
@@ -782,8 +802,10 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
         /* How far around it something of it is drawn */
         const float reach = this->reach();
 
-        willDraw = (!layerContext.m_Clip || m_CoordPosition == COORD_ABSOLUTE
-                    || (layerContext.m_Clip->checkIntersect(
+        const Rect *cull = CullOf(layerContext);
+
+        willDraw = (!cull || m_CoordPosition == COORD_ABSOLUTE
+                    || (cull->checkIntersect(
                       p_Left.getCachedValue() - reach, p_Top.getCachedValue() - reach,
                       p_Left.getCachedValue() + reach + YGNodeLayoutGetWidth(m_YogaRef),
                       p_Top.getCachedValue() + reach + YGNodeLayoutGetHeight(m_YogaRef))));
@@ -803,7 +825,10 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                 .zoom     = m_Zoom,
                 .needClip = (m_CoordPosition != COORD_ABSOLUTE && layerContext.m_Clip),
                 .clip     = layerContext.m_Clip ? *layerContext.m_Clip : Rect(),
-                .scope    = layerContext.m_Scope
+                .scope    = layerContext.m_Scope,
+                .whole    = layerContext.m_Whole && m_CoordPosition != COORD_ABSOLUTE,
+                .clippedInside = layerContext.m_ClippedInside,
+                .inside        = layerContext.m_Inside
             };
 
             if (m_Context) {
@@ -871,6 +896,18 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
         }
     }
 
+    if (!m_Overflow && layerContext.m_Whole) {
+        const float left = p_Left.getCachedValue(), top = p_Top.getCachedValue();
+        const float right = left + p_Width.getCachedValue(), bottom = top + p_Height.getCachedValue();
+
+        if (!layerContext.m_ClippedInside) {
+            layerContext.m_ClippedInside = true;
+            layerContext.m_Inside        = { .m_fLeft = left, .m_fTop = top, .m_fRight = right, .m_fBottom = bottom };
+        } else if (!layerContext.m_Inside.intersect(left, top, right, bottom)) {
+            return;
+        }
+    }
+
     if (!m_Overflow) {
         if (layerContext.m_Clip == NULL) {
             layerContext.m_Clip            = &nclip;
@@ -890,9 +927,17 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                        p_Height.getCachedValue() + p_Top.getCachedValue())) {
 
             /* don't need to draw children (out of bounds) */
-            return;
+            if (!layerContext.m_Whole) {
+                return;
+            }
+
+            /* Nothing of them shows now, but they move with it */
+            layerContext.m_Clip->m_fRight  = layerContext.m_Clip->m_fLeft;
+            layerContext.m_Clip->m_fBottom = layerContext.m_Clip->m_fTop;
         }
     }
+
+    const Rect *cull = CullOf(layerContext);
 
     /*
         Out of the clip, with all it has : the last walk that went through
@@ -905,10 +950,10 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
         A point more than what is drawn : what the canvases it has are
         rounded to (the pixels of the display) can have moved by one.
     */
-    if (m_Overflow && m_InkKnown && layerContext.m_Clip
+    if (m_Overflow && m_InkKnown && cull
         && layerContext.m_Layer != this && m_CoordPosition != COORD_ABSOLUTE
         && !YGNodeGetHasNewLayout(m_YogaRef)
-        && !layerContext.m_Clip->checkIntersect(
+        && !cull->checkIntersect(
             p_Left.getCachedValue() - m_InkLeft - 1,
             p_Top.getCachedValue() - m_InkTop - 1,
             p_Left.getCachedValue() + YGNodeLayoutGetWidth(m_YogaRef)
@@ -918,7 +963,7 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
         return;
     }
 
-    const bool sameRows = m_RowsFrom && m_InkKnown && layerContext.m_Clip && layerContext.m_Layer != this
+    const bool sameRows = m_RowsFrom && m_InkKnown && cull && layerContext.m_Layer != this
                           && m_Zoom == 1.0 && !YGNodeGetHasNewLayout(m_YogaRef);
 
     YGNodeSetHasNewLayout(m_YogaRef, false);
@@ -954,9 +999,9 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                 return YGNodeLayoutGetTop(row->m_YogaRef) + YGNodeLayoutGetHeight(row->m_YogaRef);
             };
             const float base = tmpTop + layerContext.m_pTop + m_ChildrenScrollTop;
-            const float from = layerContext.m_Clip->m_fTop - base - m_RowsReach - 2;
+            const float from = cull->m_fTop - base - m_RowsReach - 2;
 
-            rowsTo = layerContext.m_Clip->m_fBottom - base + m_RowsReach + 2;
+            rowsTo = cull->m_fBottom - base + m_RowsReach + 2;
             cur    = m_RowsFrom;
 
             while (cur->m_Prev && bottomOf(cur->m_Prev) >= from) {
@@ -1005,7 +1050,10 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                    .m_aZoom      = m_Zoom,
                    .m_Clip       = layerContext.m_Clip,
                    .m_Drag       = drag,
-                   .m_Scope      = layerContext.m_Scope};
+                   .m_Scope      = layerContext.m_Scope,
+                   .m_Whole      = layerContext.m_Whole,
+                   .m_ClippedInside = layerContext.m_ClippedInside,
+                   .m_Inside     = layerContext.m_Inside};
 
             cur->layerize(ctx, compList, draw, frame);
 
@@ -1045,6 +1093,10 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
     }
     if (!sameRows) {
         this->findRows();
+    }
+
+    if (m_ScopeId) {
+        m_ScopeContent = compList.size() - scopeFrom;
     }
 
     m_InkKnown  = inkKnown;

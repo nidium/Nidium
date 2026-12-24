@@ -245,6 +245,7 @@ img.src = "images/logo.png";
 | `partial` | Frames that drew only a part of the window (macOS). |
 | `pixels` | Total number of pixels drawn. |
 | `backdrops` | Number of times the content under a canvas was filtered for its [background effect](canvas.md#background-effects-blur-filters-shaders). |
+| `moving` | Number of times a moving element or canvas was [drawn in a texture](../concepts/performance.md#moving-a-large-panel) with everything in it. |
 | `mismatches` | Frames whose partial redraw differed from a full one (only with `NIDIUM_VERIFY_REDRAW=1`). |
 
 Compare two readings. A timer at 30 Hz that changes nothing visible causes about 30 frames run and 0 drawn
@@ -262,6 +263,7 @@ its value (`NIDIUM_NO_FRAME_SKIP=0` turns it on).
 | `NIDIUM_CACHE_BUDGET=<megabytes>` | Replaces the default cache budget (`window.cacheBudget`), to try an application with less. |
 | `NIDIUM_TRACE_MEMORY=1` | Prints, at most once a second and only while frames run, the memory the system attributes to the process and the part of their budget the caches use (macOS and iOS). |
 | `NIDIUM_VERIFY_REDRAW` | Each partially drawn frame is compared with a full redraw; a difference prints `[redraw] MISMATCH` and counts in `getFrameStats().mismatches`. Slow; for checking. |
+| `NIDIUM_NO_MOVING_TEXTURE` | Draws the content of a moving panel at each frame instead of keeping it in a texture. |
 | `NIDIUM_NO_PARTIAL_REDRAW` | Draws the whole window at each frame drawn (macOS). |
 | `NIDIUM_NO_FRAME_SKIP` | Draws every frame that runs, even when nothing visible changed. |
 | `NIDIUM_CONTINUOUS_FRAMES` | Runs and draws a frame at every refresh of the display. |

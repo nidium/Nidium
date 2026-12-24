@@ -164,6 +164,13 @@ bool ClippedAround(const Nidium::Graphics::TransformScope *scope, SkRect area, f
     return false;
 }
 
+/* What clips a canvas in what moves as a whole, in pixels */
+SkRect InsideClip(const ComposeContext &com, float ratio)
+{
+    return SkRect::MakeLTRB(com.inside.m_fLeft * ratio, com.inside.m_fTop * ratio, com.inside.m_fRight * ratio,
+                            com.inside.m_fBottom * ratio);
+}
+
 /* Is all that |picture| draws in its rectangle */
 bool DrawsInside(const SkPicture *picture)
 {
@@ -234,6 +241,56 @@ const Graphics::TransformScope *Context::addScope(const SkMatrix &own, const Gra
     }
 
     return &scope;
+}
+
+/* The canvases it takes for a texture to cost less than drawing them again, and the frames it's kept once nothing moves */
+static constexpr size_t kMovingContent = 16;
+static constexpr int kMovingStill      = 4;
+/* The changes in a row after which it isn't tried anymore */
+static constexpr int kMovingChanges = 8;
+
+bool Context::movesAsOne(const Graphics::CanvasHandler *canvas, const Graphics::TransformScope *scope, uint64_t before,
+                         size_t content)
+{
+    /* NIDIUM_NO_MOVING_TEXTURE=1 draws all of it at each frame (to compare) */
+    static const bool never = getenv("NIDIUM_NO_MOVING_TEXTURE") != nullptr;
+    const bool moved        = before && before != scope->id;
+
+    if (content < kMovingContent || never || (!moved && m_Moving.empty())) {
+        return false;
+    }
+
+    auto found = m_Moving.find(canvas);
+
+    if (found == m_Moving.end()) {
+        if (!moved) {
+            return false;
+        }
+
+        found = m_Moving.emplace(canvas, Moving()).first;
+    }
+
+    Moving &moving = found->second;
+
+    moving.still = moved ? 0 : moving.still + 1;
+
+    if (moving.still > kMovingStill) {
+        /* It's drawn as sharp as it can be again */
+        m_Moving.erase(found);
+
+        return false;
+    }
+
+    moving.scope = scope;
+    moving.frame = m_FrameCount;
+
+    return !moving.refused;
+}
+
+bool Context::canKeep(float width, float height) const
+{
+    return width > 0 && height > 0
+           && width * height <= 2 * m_RootHandler->getComputedWidth() * m_RootHandler->getComputedHeight();
 }
 
 // {{{ Logging
@@ -1143,6 +1200,133 @@ bool Context::frame(bool draw)
         composition.push_back(key);
     }
 
+    /* What is drawn from a texture that moves (see movesAsOne()) : the canvases from |first|, before |end| */
+    struct Group
+    {
+        size_t first, end;
+        Moving *moving;
+        uint64_t content;
+    };
+
+    std::vector<Group> groups;
+
+    std::erase_if(m_Moving, [this](const auto &one) { return one.second.frame != m_FrameCount; });
+
+    if (!m_Moving.empty()) {
+        auto outermost = [](const TransformScope *scope) {
+            while (scope && scope->outer) {
+                scope = scope->outer;
+            }
+
+            return scope;
+        };
+
+        for (size_t i = 0; i < compList.size();) {
+            const TransformScope *scope = outermost(compList[i].scope);
+            const size_t first          = i;
+
+            if (!scope || !compList[i].whole) {
+                i++;
+                continue;
+            }
+
+            SkRect bounds    = SkRect::MakeEmpty();
+            uint64_t content = 1;
+            bool can         = true;
+
+            for (; i < compList.size() && outermost(compList[i].scope) == scope; i++) {
+                const ComposeContext &com = compList[i];
+                const Composed &item      = composed[i];
+                const Composition &key    = composition[i];
+
+                /* A transform in it, what is behind a canvas, a program of OpenGL : drawn as they are */
+                if (com.scope != scope || !com.whole || key.content == 0 || com.handler->getBackgroundEffect()) {
+                    can = false;
+                    continue;
+                }
+
+                if (item.empty || item.hidden) {
+                    continue;
+                }
+
+                SkRect area = item.picture ? item.picture->cullRect().makeOffset(com.left * ratio, com.top * ratio) : item.dst;
+
+                content = mix(content, reinterpret_cast<uintptr_t>(key.context));
+                content = mix(content, key.content);
+
+                for (float value : { com.left, com.top, static_cast<float>(com.opacity), area.width(), area.height() }) {
+                    content = mixFloat(content, value);
+                }
+
+                if (com.clippedInside) {
+                    const SkRect clip = InsideClip(com, ratio);
+
+                    for (float value : { clip.left(), clip.top(), clip.right(), clip.bottom() }) {
+                        content = mixFloat(content, value);
+                    }
+
+                    if (!area.intersect(clip)) {
+                        continue;
+                    }
+                }
+
+                bounds.join(area);
+            }
+
+            auto found = std::find_if(m_Moving.begin(), m_Moving.end(),
+                                      [scope](const auto &one) { return one.second.scope == scope; });
+
+            if (found == m_Moving.end()) {
+                continue;
+            }
+
+            Moving &moving     = found->second;
+            const bool settled = moving.content == content;
+
+            moving.content = content;
+            bounds         = SkRect::Make(bounds.roundOut());
+
+            if (!can || (!bounds.isEmpty() && !this->canKeep(bounds.width() / ratio, bounds.height() / ratio))
+                || (!settled && ++moving.changes > kMovingChanges)) {
+                moving.refused = true;
+                moving.image   = nullptr;
+                continue;
+            }
+
+            if (!settled || bounds.isEmpty()) {
+                moving.image = nullptr;
+                continue;
+            }
+
+            /* Not much larger than its texture, nor so small that pixels of it are skipped */
+            const float wanted = scope->toWindow.getMaxScale();
+
+            if (moving.image && moving.drawn == content && wanted <= moving.scale * 1.1f && wanted >= moving.scale / 2) {
+                moving.changes = 0;
+                groups.push_back({ first, i, &moving, content });
+            } else if (wanted > 0) {
+                moving.image  = nullptr;
+                moving.bounds = bounds;
+                moving.scale  = wanted > 0.5f && wanted <= 1.001f ? 1 : wanted * 1.25f;
+
+                /* A larger one is only less sharp */
+                const float most = sqrtf(3.f * windowSize.width() * windowSize.height() / (bounds.width() * bounds.height()));
+
+                moving.scale = nidium_min(moving.scale, nidium_max(most, 1.f));
+                groups.push_back({ first, i, &moving, content });
+            }
+        }
+
+        for (const Group &group : groups) {
+            for (size_t i = group.first; i < group.end; i++) {
+                composition[i].moving = mixFloat(group.content, group.moving->scale);
+            }
+        }
+
+        /* Something has to see that it doesn't move anymore */
+        this->requestFrame();
+    }
+
     /*
         The pixels that differ between two frames : where the canvases that
         changed (content, place, clip, opacity), came or went were and are.
@@ -1398,6 +1582,67 @@ bool Context::frame(bool draw)
         }
 #endif
 
+        /* The textures of what moves, the first time or when it changed */
+        for (Group &group : groups) {
+            Moving &moving = *group.moving;
+
+            if (moving.image) {
+                continue;
+            }
+
+            const SkISize pixels = SkSize::Make(moving.bounds.width() * moving.scale, moving.bounds.height() * moving.scale).toCeil();
+            sk_sp<SkSurface> surface
+                = rootCanvas->makeSurface(SkImageInfo::Make(pixels, rootCanvas->imageInfo().colorType(), kPremul_SkAlphaType,
+                                                            rootCanvas->imageInfo().refColorSpace()));
+
+            if (!surface) {
+                continue;
+            }
+
+            SkCanvas *canvas = surface->getCanvas();
+
+            canvas->clear(SK_ColorTRANSPARENT);
+            canvas->scale(moving.scale, moving.scale);
+            canvas->translate(-moving.bounds.left(), -moving.bounds.top());
+
+            for (size_t i = group.first; i < group.end; i++) {
+                const ComposeContext &com = compList[i];
+                const Composed &item      = composed[i];
+                SkPaint paint;
+
+                if (item.empty || item.hidden) {
+                    continue;
+                }
+
+                paint.setAntiAlias(true);
+                paint.setAlphaf(static_cast<float>(com.opacity));
+                canvas->save();
+
+                if (com.clippedInside) {
+                    canvas->clipRect(InsideClip(com, ratio), true);
+                }
+
+                if (item.picture) {
+                    canvas->translate(com.left * ratio, com.top * ratio);
+
+                    if (!item.inside) {
+                        canvas->clipRect(item.picture->cullRect(), true);
+                    }
+
+                    canvas->drawPicture(item.picture, nullptr, com.opacity < 1.0 ? &paint : nullptr);
+                } else {
+                    canvas->drawImageRect(item.image, item.src, item.dst, SkSamplingOptions(SkFilterMode::kLinear), &paint,
+                                          SkCanvas::kFast_SrcRectConstraint);
+                }
+
+                canvas->restore();
+            }
+
+            moving.image = surface->makeImageSnapshot();
+            moving.drawn = group.content;
+            m_MovingCount++;
+        }
+
         /*
             Compose the canvases on |canvas|, the framebuffer of the window :
             all of it, or only its |area|. Skia draws them, each run of
@@ -1436,7 +1681,35 @@ bool Context::frame(bool draw)
 
             canvas->clear(SK_ColorWHITE);
 
+            size_t group = 0;
+
             for (size_t i = 0; i < compList.size(); i++) {
+                while (group < groups.size() && groups[group].end <= i) {
+                    group++;
+                }
+
+                if (group < groups.size() && groups[group].first == i && groups[group].moving->image) {
+                    /* All of it at once */
+                    const Moving &moving = *groups[group].moving;
+                    SkPaint paint;
+
+                    paint.setAntiAlias(true);
+                    drawImages();
+                    canvas->save();
+                    EnterScope(canvas, moving.scope, ratio, true);
+                    canvas->drawImageRect(moving.image,
+                                          SkRect::MakeWH(moving.bounds.width() * moving.scale,
+                                                         moving.bounds.height() * moving.scale),
+                                          moving.bounds, SkSamplingOptions(SkFilterMode::kLinear), &paint,
+                                          SkCanvas::kFast_SrcRectConstraint);
+                    canvas->restore();
+
+                    m_Stats.composed++;
+                    i = groups[group].end - 1;
+
+                    continue;
+                }
+
                 const ComposeContext &com = compList[i];
                 CanvasContext *canvasctx  = com.handler->m_Context;
                 const Composed &item      = composed[i];
