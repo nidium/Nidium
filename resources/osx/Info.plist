@@ -58,7 +58,7 @@
 	<key>CFBundleIconFile</key>
 	<string>nidium.icns</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.nidium.www</string>
+	<string>org.nidium.nidium</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>

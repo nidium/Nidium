@@ -58,6 +58,7 @@ check "init leaves a main.js that is there" zsh -c "! '$NIDIUM' init mine && gre
 check "init: an identifier from a name with accents" zsh -c "'$NIDIUM' init 'Été' && grep -q '<identifier>com.example.ete<' 'Été/index.nml'"
 check "init: an identifier from a name without ASCII" zsh -c "'$NIDIUM' init '日本' && grep -q '<identifier>com.example.app<' '日本/index.nml'"
 check "the NML of init is XML" xmllint --noout app/index.nml
+check "build refuses the identifier of nidium" zsh -c "'$NIDIUM' build app --identifier org.nidium.nidium 2>&1 | grep -q \"nidium's identifier\""
 
 # What the application does in the test : a value kept from a run to the next, then it ends
 cat >> app/main.js <<'EOF'

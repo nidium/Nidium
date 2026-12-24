@@ -2,7 +2,7 @@
     <meta>
         <title>nidium</title>
         <viewport>375x667</viewport>
-        <identifier>com.nidium.app</identifier>
+        <identifier>org.nidium.nidium</identifier>
     </meta>
 
     <assets>

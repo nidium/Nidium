@@ -21,6 +21,11 @@ with an ad hoc signature too, which is how it's tried without a certificate: `co
 runtime --entitlements resources/osx/nidium.entitlements --sign -` on a copy, then the tests. Signing
 with a real identity and notarizing were never run (2026-12-18).
 
+The identifier of the bundle is `org.nidium.nidium` (2026-12-24, `com.nidium.www` before: a domain that isn't the project's
+anymore). It never changes once a release is out: macOS gives the permissions (the microphone) to it. Not
+`org.nidium.app`: a directory named after it (caches, saved state) would be an application for the Finder. nidium's own data
+doesn't depend on it (`Caches/nidium`), and `nidium build` refuses it for an application.
+
 ## Releases
 
 A release is a tag `v1.2.3` on a commit whose `CMakeLists.txt` has that version (`project(nidium VERSION`:

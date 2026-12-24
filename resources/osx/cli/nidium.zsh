@@ -649,7 +649,7 @@ cmd_build() {
     [[ "$identifier" =~ '^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$' ]] \
         || die "\"$identifier\" isn't an identifier of a bundle" \
                "Letters, digits and dashes, in parts separated by dots: com.example.notes."
-    [[ "$identifier" == "com.nidium.www" ]] && die "com.nidium.www is nidium's identifier" "Give the application its own."
+    [[ "$identifier" == "org.nidium.nidium" ]] && die "org.nidium.nidium is nidium's identifier" "Give the application its own."
     if (( ${IN_PUBLISH:-0} )) && [[ "${identifier:l}" == com.example.* ]]; then
         die "$identifier is an example" "Give the application an identifier of yours before it's published (it can't" \
             "change after): <identifier> in the <meta> of ${nml:t}, or --identifier."
