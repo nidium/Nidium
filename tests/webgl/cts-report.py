@@ -101,7 +101,7 @@ def main():
         merged.update(results)
         pages = expected_order + [page for page in order if page not in expected]
 
-        with open(expected_path, "w", encoding="utf-8") as out:
+        with open(expected_path, "w", encoding="utf-8", newline="\n") as out:
             out.write("# The WebGL conformance tests of Khronos : what each page passes (run.sh --update writes it)\n")
 
             for page in pages:

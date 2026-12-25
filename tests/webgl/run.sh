@@ -32,6 +32,16 @@ case "$version" in
     *) list=1.0.4; expected=cts.expected ;;
 esac
 
+# Windows, in the sh of Git : Direct3D 11 has less than Metal, and Python isn't python3
+python=python3
+case "$(uname)" in
+    MINGW*|MSYS*)
+        python=python
+        expected=${expected%.expected}.windows.expected
+        NIDIUM=${NIDIUM:-$PWD/../../bin/nidium.exe}
+        export NIDIUM ;;
+esac
+
 # Another file to compare with (a build that isn't the default one), from where run.sh was started
 case "$given" in
     "") ;;
@@ -51,13 +61,13 @@ case "$options" in *--verbose*) export CTS_VERBOSE=1 ;; esac
 mkdir -p gen
 pages=$(mktemp)
 # The pages are files of somebody else : read without the directory of the script nor the environment
-python3 -I cts-pages.py khronos/sdk/tests gen "$list" > "$pages" || exit 1
+"$python" -I cts-pages.py khronos/sdk/tests gen "$list" > "$pages" || exit 1
 
 results=$(mktemp)
 start=$(date +%s)
 grep -F -- "$filter" "$pages" | xargs -P "$jobs" -n 1 ./cts-one.sh > "$results"
 # In the order of the list, whatever ended first
-python3 -I cts-report.py "$results" "$expected" $options
+"$python" -I cts-report.py "$results" "$expected" $options
 status=$?
 echo "CTS seconds=$(( $(date +%s) - start ))"
 rm -f "$results" "$pages"

@@ -21,6 +21,7 @@ usage: cts-pages.py SDK_TESTS_DIR OUT_DIR VERSION      (VERSION : 1.0.4, 2.0.1)
 
 import json
 import os
+import posixpath
 import sys
 
 from html.parser import HTMLParser
@@ -62,7 +63,8 @@ def expand(root, listfile, version, out, lo=None, hi=None):
             if (low and version < low) or (high and version > high):
                 continue
 
-            path = os.path.normpath(os.path.join(base, parts[0]))
+            # (a slash on Windows too)
+            path = posixpath.normpath(posixpath.join(base, parts[0]))
 
             if path.endswith(".txt"):
                 if os.path.exists(os.path.join(root, path)):
@@ -181,7 +183,7 @@ def main():
         write(target + ".page.js",
               "globalThis.__ctsPage = %s;\n" % json.dumps({"steps": parser.steps, "onload": parser.onload}))
 
-        print(page)
+        sys.stdout.buffer.write((page + "\n").encode())
 
 
 main()

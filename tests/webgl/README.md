@@ -20,6 +20,7 @@ WebGL 2 context (`CTS_VERSION=2`: what `create3DContext()` of the suite asks for
 `run.sh` fails when a page passes less checks than `cts.expected` says (a line starting with `-`), or ends in
 a way it didn't (`TIMEOUT`, `THREW`, `CRASH`, `HANG`). After making WebGL better: check that nothing went down,
 then `--update` and commit `cts.expected` with the change.
+On Windows it's `cts.windows.expected` and `cts2.windows.expected`, in the `sh` of Git, in the session of somebody who is logged in.
 
 ## How a page is run
 
