@@ -20,7 +20,7 @@ the Mac is `host.orb.internal` from there: give `--tests-server host.orb.interna
 `--tests-server-port`, `--tests-server-secure-port` when it doesn't listen on 8888 and 8443), their default
 is 127.0.0.1. Expected (2026-12-25): the 239 server tests, 547 of the 558 frontend ones
 (`ROADMAP.md` has the others), and `tests/dom/run.sh` with `NIDIUM=bin-linux/nidium`: the same counts as on macOS for
-`wpt`, `interact`, `styles` and the targets (three-scene is skipped; `react-todo` and `vue-sfc` are built on the Mac, the machine has no node), 288 of 293 for `display` (2026-12-25). On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
+`wpt`, `interact`, `styles` and the targets (three-scene is skipped; `react-todo` and `vue-sfc` are built on the Mac, the machine has no node), 616 of 620 for `display` (2026-12-25: fonts and a pixel of rounding; a build of the day before stopped at 293, a video test timing out). On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
 
 ## The Linux of a release
 
