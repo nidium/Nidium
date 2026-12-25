@@ -217,7 +217,6 @@ void BoxImage::draw(SkiaContext *skia, const SkRect &src, const SkRect &dst) con
     SkPaint paint;
 
     paint.setAntiAlias(true);
-    paint.setDither(true);
     canvas->drawImageRect(image, part, dst, skia->getSampling(), &paint,
                           part.contains(SkRect::MakeWH(image->width(), image->height())) ? SkCanvas::kFast_SrcRectConstraint
                                                                                      : SkCanvas::kStrict_SrcRectConstraint);
@@ -711,9 +710,9 @@ void BoxLayer::paint(SkiaContext *skia, float boxWidth, float boxHeight, float r
     SkPaint paint;
 
     paint.setAntiAlias(true);
-    paint.setDither(true);
 
     if (kind != kPicture) {
+        paint.setDither(true);
         paint.setShader(this->shader(tileWidth, tileHeight));
     }
 

@@ -106,8 +106,10 @@ Drawing on a canvas is the same with both. What isn't is behind `Graphics/SkiaGP
 - `NIDIUM_GRAPHITE_LABELS=1` names the textures and the passes, for the debugger of Metal.
 
 The pipelines are compiled by 4 threads (`GraphiteWorkers`, `NIDIUM_GRAPHITE_THREADS=<n>`, 0 for none).
+`GraphitePipelines` describes the ones about any application needs (boxes, texts, pictures, gradients, shadows, paths, with and without
+round clips: some 150) and Skia queues them on these threads when the context starts, behind what a frame waits for. `NIDIUM_NO_PRECOMPILE=1`: none.
 `NIDIUM_GRAPHITE_PIPELINES=<file>` adds the ones a run needs to a file, and compiles the ones of the file when the
-next run starts (`PrecompileContext::precompile()`): what an application could ship. Only the same version of Skia
+next run starts: what an application could ship besides. Only the same version of Skia
 reads them. Ganesh has something close (`GrContextOptions::fPersistentCache` and `precompileShader()`, on the thread
 of the context), which nidium doesn't use.
 
@@ -123,6 +125,15 @@ grow for 0.9 s), the first click with nothing in the shader cache of macOS:
 
 The next clicks make 30 to 55 textures with Ganesh (the blur of a shadow is a mask made for each size) and 0 to 4 with
 Graphite, which computes it in the shader.
+
+What the precompilation gives (2026-12-25, `dom-showcase`, frames over 25 ms added up, nothing in the caches): the page "Controls" 345 to 43 ms on Windows
+(195 to 66 on the Mac), "Animation" 1,000 to 255 (430 to 370). Nothing measurable in the next runs, in memory or in CPU; the first one
+takes some 7 s of CPU more, on the threads (Windows). 8 or 12 threads don't do better than 4. Left out: the blur of a
+`backdrop-filter`, that Skia only describes with a hundred variants (130 ms, once).
+
+- With `DrawTypeFlags::kAnalyticClip` it's the pipelines with a clip instead of the ones without, not both.
+- `PrecompileMaskFilters::Blur()` brings every blur of an image (more than 200 pipelines); `kDropShadows` has the ones of shapes.
+- A picture isn't dithered: it had its own pipelines for nothing.
 
 Measured 2026-12-25 with `tests/bench/probe/run.py`, per frame, Ganesh then Graphite (4 threads), at 120 frames a second unless
 said otherwise:
@@ -195,7 +206,7 @@ smoothed", which wants 8 samples), every suite of `tests/dom/run.sh` but `dev`, 
 - `ShaderCache` keeps what Dawn compiled in `shaders/` of the cache directory (its `CachingInterface`; 64 MB at most,
   `NIDIUM_NO_SHADER_CACHE=1` without). 2026-12-25, at 360 Hz, the first opening of the page "Animation" of `dom-showcase`: about 900 ms
   of late frames in the first run, 190 in the next ones, which are its JS and its pictures. No gain from
-  `d3d_skip_shader_optimizations`, nor from `NIDIUM_GRAPHITE_PIPELINES` once the files are there.
+  `d3d_skip_shader_optimizations`, nor from `GraphitePipelines` once the files are there: it's what makes the first run shorter.
 - The driver of NVIDIA has about a hundred threads that sleep.
 - Not done: the scale of a window that goes to another display, a device that is lost, the contrast of small text (thinner
   than in the other applications of Windows).

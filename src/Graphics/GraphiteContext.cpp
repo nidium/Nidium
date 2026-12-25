@@ -27,7 +27,6 @@
 #include "include/gpu/graphite/GraphiteTypes.h"
 #include "include/gpu/graphite/Image.h"
 #include "include/gpu/graphite/ImageProvider.h"
-#include "include/gpu/graphite/PrecompileContext.h"
 #include "include/gpu/graphite/Recording.h"
 #include "include/gpu/graphite/Surface.h"
 #include "include/gpu/graphite/YUVABackendTextures.h"
@@ -42,6 +41,7 @@
 #endif
 
 #include "Core/Utils.h"
+#include "Graphics/GraphitePipelines.h"
 #include "Graphics/SkiaGPU.h"
 
 namespace Nidium {
@@ -216,90 +216,6 @@ private:
     bool m_Ended = false;
 };
 
-/*
-    NIDIUM_GRAPHITE_PIPELINES=<file> : the pipelines an earlier run needed are compiled when this one starts,
-    on another thread, and the ones it needs besides are added to the file. A record is the size of its key
-    (4 bytes) and the key, which only the same version of Skia reads.
-*/
-class GraphitePipelines
-{
-public:
-    explicit GraphitePipelines(const char *path) : m_Path(path)
-    {
-        if (FILE *file = fopen(path, "rb")) {
-            uint32_t size = 0;
-
-            while (fread(&size, sizeof(size), 1, file) == 1 && size > 0 && size < 1024 * 1024) {
-                sk_sp<SkData> key = SkData::MakeUninitialized(size);
-
-                if (fread(key->writable_data(), 1, size, file) != size) {
-                    break;
-                }
-
-                m_Keys.push_back(std::move(key));
-            }
-
-            fclose(file);
-        }
-    }
-
-    ~GraphitePipelines()
-    {
-        if (m_Thread.joinable()) {
-            m_Thread.join();
-        }
-    }
-
-    void precompile(graphite::Context *context)
-    {
-        if (m_Keys.empty()) {
-            return;
-        }
-
-        m_Thread = std::thread([keys = m_Keys, compiler = context->makePrecompileContext()] {
-            /* One of another version of Skia is refused. No log : it's for the threads of nidium */
-            for (const sk_sp<SkData> &key : keys) {
-                compiler->precompile(key);
-            }
-        });
-    }
-
-    /* From any thread */
-    static void Used(void *arg, graphite::ContextOptions::PipelineCacheOp op, const std::string &, uint32_t,
-                     bool fromPrecompile, sk_sp<SkData> key)
-    {
-        GraphitePipelines *self = static_cast<GraphitePipelines *>(arg);
-
-        if (op != graphite::ContextOptions::PipelineCacheOp::kAddingPipeline || fromPrecompile || !key) {
-            return;
-        }
-
-        std::lock_guard<std::mutex> lock(self->m_Lock);
-
-        for (const sk_sp<SkData> &known : self->m_Keys) {
-            if (known->equals(key.get())) {
-                return;
-            }
-        }
-
-        if (FILE *file = fopen(self->m_Path.c_str(), "ab")) {
-            const uint32_t size = static_cast<uint32_t>(key->size());
-
-            fwrite(&size, sizeof(size), 1, file);
-            fwrite(key->data(), 1, size, file);
-            fclose(file);
-        }
-
-        self->m_Keys.push_back(std::move(key));
-    }
-
-private:
-    std::string m_Path;
-    std::mutex m_Lock;
-    std::vector<sk_sp<SkData>> m_Keys;
-    std::thread m_Thread;
-};
-
 // {{{ GraphiteContext
 GraphiteContext::GraphiteContext() = default;
 
@@ -314,11 +230,8 @@ void GraphiteContext::prepare(graphite::ContextOptions *options)
         options->fExecutor = m_Workers.get();
     }
 
-    if (const char *path = getenv("NIDIUM_GRAPHITE_PIPELINES")) {
-        m_Pipelines                       = std::make_unique<GraphitePipelines>(path);
-        options->fPipelineCallbackContext = m_Pipelines.get();
-        options->fPipelineCachingCallback = GraphitePipelines::Used;
-    }
+    m_Pipelines = std::make_unique<GraphitePipelines>();
+    m_Pipelines->prepare(options);
 
     /* There is one recorder, and what it records is sent in order */
     options->fRequireOrderedRecordings = true;
@@ -344,7 +257,7 @@ bool GraphiteContext::start(std::unique_ptr<graphite::Context> context)
     }
 
     if (m_Pipelines) {
-        m_Pipelines->precompile(m_Context.get());
+        m_Pipelines->start(m_Context.get());
     }
 
     m_Images               = sk_make_sp<GraphiteImages>();

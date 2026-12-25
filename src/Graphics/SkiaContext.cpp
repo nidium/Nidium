@@ -1864,6 +1864,8 @@ void SkiaContext::drawImageWithShadow(Image *image, F draw)
     /* DrawImage must not takes the paint alpha, nor its gradient or pattern */
     paint.setColor(SK_ColorBLACK);
     paint.setShader(nullptr);
+    /* For the gradients. It would only change the pixels of a picture, with shaders of its own to compile */
+    paint.setDither(false);
 
     if (shadow.m_Blur > 0 && SkColorGetA(shadow.m_Color) != 0) {
         /* The shadow follows the transparency of the image */
