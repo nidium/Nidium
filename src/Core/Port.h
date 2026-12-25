@@ -25,6 +25,7 @@
 /* Winsock before windows.h, strcasecmp(), vasprintf(), ssize_t : what libapenetwork needs too */
 #include <port/windows.h>
 
+#include <process.h>
 #include <stdlib.h>
 #include <time.h>
 

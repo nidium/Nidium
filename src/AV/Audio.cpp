@@ -16,6 +16,10 @@
 #include <AudioToolbox/AudioWorkInterval.h>
 #include <mach/mach.h>
 #include <mach/mach_time.h>
+#elif defined(_WIN32)
+#include "Core/Port.h"
+
+#include <avrt.h>
 #endif
 
 #include <algorithm>
@@ -212,6 +216,10 @@ void *Audio::queueThread(void *args)
 
 #ifdef __APPLE__
     DeadlineThread deadline;
+#elif defined(_WIN32)
+    /* As the thread of the device (cubeb) : scheduled before what isn't sound, whatever the machine does */
+    DWORD task   = 0;
+    HANDLE sound = AvSetMmThreadCharacteristicsW(L"Pro Audio", &task);
 #endif
 
     while (true) {
@@ -318,6 +326,12 @@ void *Audio::queueThread(void *args)
     audio->readMessages(true);
 
     SPAM(("Exiting queueThread\n"));
+
+#ifdef _WIN32
+    if (sound) {
+        AvRevertMmThreadCharacteristics(sound);
+    }
+#endif
 
     return NULL;
 }

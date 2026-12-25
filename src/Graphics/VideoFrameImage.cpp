@@ -26,7 +26,9 @@ extern "C" {
 #include <libavutil/pixfmt.h>
 }
 
-#if defined(NIDIUM_METAL)
+#ifdef _WIN32
+#include "Graphics/D3D11Context.h"
+#elif defined(NIDIUM_METAL)
 #include <CoreVideo/CoreVideo.h>
 
 #include "Graphics/MetalContext.h"
@@ -315,14 +317,49 @@ static sk_sp<SkImage> ImageFromSurface(SkiaGPU *gpu, const AVFrame *frame)
 }
 #endif
 
+#ifdef _WIN32
+/* A frame decoded by the GPU : two planes in a texture of Direct3D 11, which is copied, see D3D11Context */
+static sk_sp<SkImage> ImageFromSurface(SkiaGPU *gpu, const AVFrame *frame)
+{
+    ID3D11Texture2D *texture = reinterpret_cast<ID3D11Texture2D *>(frame->data[0]);
+    const bool full          = frame->color_range == AVCOL_RANGE_JPEG;
+    const int slice          = static_cast<int>(reinterpret_cast<intptr_t>(frame->data[1]));
+    SkiaTexture planes[SkYUVAInfo::kMaxPlanes];
+    void *copy = nullptr;
+    bool deep  = false;
+
+    if (frame->hw_frames_ctx) {
+        deep = reinterpret_cast<AVHWFramesContext *>(frame->hw_frames_ctx->data)->sw_format == AV_PIX_FMT_P010LE;
+    }
+
+    if (!D3D11Context::WrapVideoFrame(gpu, texture, slice, frame->width, frame->height, planes, &copy)) {
+        D3D11Context::ReleaseVideoFrame(copy);
+        return nullptr;
+    }
+
+    SkYUVAInfo info({ frame->width, frame->height }, SkYUVAInfo::PlaneConfig::kY_UV,
+                    SkYUVAInfo::Subsampling::k420, FrameColorSpace(frame, full, deep));
+
+    /* Calls ReleaseVideoFrame() in every case */
+    return ImageFromYUVA(gpu, info, planes, D3D11Context::ReleaseVideoFrame, copy);
+}
+#endif
+
+/* The format of what the hardware decodes, for ImageFromSurface() */
+#ifdef __APPLE__
+#define NIDIUM_HARDWARE_FORMAT AV_PIX_FMT_VIDEOTOOLBOX
+#elif defined(_WIN32)
+#define NIDIUM_HARDWARE_FORMAT AV_PIX_FMT_D3D11
+#endif
+
 sk_sp<SkImage> VideoFrameImage(SkiaGPU *gpu, const AVFrame *frame)
 {
     if (!frame) {
         return nullptr;
     }
 
-#ifdef __APPLE__
-    if (frame->format == AV_PIX_FMT_VIDEOTOOLBOX) {
+#ifdef NIDIUM_HARDWARE_FORMAT
+    if (frame->format == NIDIUM_HARDWARE_FORMAT) {
         sk_sp<SkImage> image = ImageFromSurface(gpu, frame);
         if (image) {
             return image;

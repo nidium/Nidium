@@ -82,6 +82,11 @@ process ended with `Assertion '!negative' failed`). The call fails instead, and 
 it was told last (`AudioOutputCubeb.cpp`), so that the clocks don't jump. Not reproduced on purpose: the
 patched build wasn't seen getting such an answer.
 
+On Windows cubeb plays and listens with WASAPI (`"cubeb/wasapi"`). The queue thread has the scheduling of what makes sound ("Pro
+Audio" of MMCSS, as cubeb's own thread). Measured on 2026-12-25 with the default block, a device at 48 kHz: 0.08 to 0.1 s of latency, no
+underrun with the main thread busy 60 ms out of 65. The microphone wasn't tried (the suites open the devices of the tests), nor a default
+device that changes.
+
 On iOS (`NIDIUM_AUDIO_BACKEND=audiounit`, the only one there, `AudioContext.backend` is `"audiounit"`) the output
 and the microphone are the AudioUnit of the system that is both (RemoteIO, `AV/AudioUnit.mm`): cubeb doesn't build
 for iOS (its AudioUnit backend calls the HAL of macOS everywhere, 159 errors). The session of the application
@@ -217,7 +222,14 @@ with its canvas when nothing refers to it. Durations are in seconds with their d
   drawn, with the matrix and the range of the frame: BT.601/709/2020, limited or full). On macOS, H.264/HEVC/VP9... are
   decoded by VideoToolbox (`hw_device_ctx`) and the two planes of the IOSurface of a frame are textures of Metal
   (`MetalContext::WrapIOSurface()`), or rectangle textures of OpenGL (`CGLTexImageIOSurface2D`), so a frame never
-  leaves the GPU. `NIDIUM_NO_HW_DECODING=1` decodes with the CPU (several threads): its planes are uploaded as
+  leaves the GPU. On Windows, Direct3D 11 decodes them (`av1` too, which has no other decoder), with the device that draws: a frame is a
+  slice of the texture array of the decoder, which can't be read by a shader. The GPU copies it to a texture of ours when it's displayed
+  (`D3D11Context::WrapVideoFrame()`: NV12 or P010, whose planes are two textures for Skia), used again for a next picture. Its array is
+  allocated once, when the decoder starts: `extra_hw_frames` is what waits in our buffer plus the ones held elsewhere (being displayed,
+  being decoded...). Too few and pictures are lost ("Static surface pool size exceeded", one in five of an AV1 file). 8 pictures wait
+  above 1080p rather than 16. A device that is lost: `Video::DeviceLost()`, another decoder, from the keyframe before.
+  Measured on 2026-12-25 (RTX 4080 SUPER): 4K at 60 pictures per second with its sound, H.264, HEVC 10 bits, VP9 and AV1, 5 s of each, none
+  dropped; 2 s of processor for the four, 16 s when it decodes (without AV1). `NIDIUM_NO_HW_DECODING=1` decodes with the CPU (several threads): its planes are uploaded as
   they are. A video of 10 bits is drawn the same way, with textures of 16 bits: the planes of VideoToolbox have
   the 10 bits in the high ones, and the planes the decoders of the CPU give (the samples in the low bits) are
   first made planes of 16 bits by swscale (`Video::convertFrame()`: a shift, 4K at 24 pictures per second was 6

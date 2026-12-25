@@ -9,6 +9,7 @@
 #include <dxgi1_6.h>
 #include <wrl/client.h>
 
+#include <mutex>
 #include <thread>
 #include <vector>
 
@@ -26,6 +27,7 @@
 #include "Graphics/D3D11Context.h"
 #include "Graphics/DawnDevice.h"
 #include "Graphics/GraphiteContext.h"
+#include "Graphics/SkiaContext.h"
 #include "Interface/FrameTrace.h"
 
 using Microsoft::WRL::ComPtr;
@@ -208,6 +210,9 @@ static CurrentDevice &Current()
 
     return *current;
 }
+
+/* For the threads that open a video, while the main one makes another device */
+static std::mutex g_DeviceLock;
 
 static bool MakeDevice(CurrentDevice *made, D3D_DRIVER_TYPE type)
 {
@@ -433,7 +438,13 @@ bool D3D11Context::recover()
     }
 
     made.tried = true;
-    Current()  = std::move(made);
+
+    {
+        std::lock_guard<std::mutex> lock(g_DeviceLock);
+
+        Current() = std::move(made);
+    }
+
     Current().device->GetImmediateContext(&m_Window->context);
 
     RECT size = {};
@@ -660,6 +671,151 @@ void D3D11Context::ReleaseTexture(const SkiaTexture &texture)
 
     wgpuTextureRelease(skgpu::graphite::BackendTextures::GetDawnTexturePtr(texture));
 }
+
+// {{{ Videos
+namespace {
+/* A texture that has a picture of a video. The main thread uses them */
+struct VideoFrame
+{
+    ComPtr<ID3D11Texture2D> texture;
+    WGPUTexture imported = nullptr;
+    DXGI_FORMAT format;
+    int width, height;
+    uint32_t generation;
+
+    ~VideoFrame()
+    {
+        if (imported) {
+            wgpuTextureRelease(imported);
+        }
+    }
+};
+
+/* The ones nothing draws, for the next pictures : of the last size used, and a few */
+std::vector<std::unique_ptr<VideoFrame>> g_FreeVideoFrames;
+constexpr size_t kMostFreeVideoFrames = 4;
+} // namespace
+
+ID3D11Device *D3D11Context::DeviceForDecoding()
+{
+    std::lock_guard<std::mutex> lock(g_DeviceLock);
+    ID3D11Device *device = Current().device.Get();
+    ComPtr<ID3D11DeviceContext> context;
+    ComPtr<ID3D11Multithread> threads;
+
+    if (!device) {
+        return nullptr;
+    }
+
+    device->GetImmediateContext(&context);
+
+    if (FAILED(context.As(&threads))) {
+        return nullptr;
+    }
+
+    threads->SetMultithreadProtected(TRUE);
+    device->AddRef();
+
+    return device;
+}
+
+bool D3D11Context::WrapVideoFrame(SkiaGPU *gpu, ID3D11Texture2D *decoded, int slice, int width, int height,
+                                  SkiaTexture planes[2], void **out)
+{
+    namespace graphite = skgpu::graphite;
+
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    D3D11_TEXTURE2D_DESC desc;
+
+    if (!gpu || !decoded) {
+        return false;
+    }
+
+    decoded->GetDevice(&device);
+    decoded->GetDesc(&desc);
+
+    const bool deep = desc.Format == DXGI_FORMAT_P010;
+
+    /* (a picture that was decoded before the device was lost) */
+    if (device.Get() != Device() || (desc.Format != DXGI_FORMAT_NV12 && !deep)
+        || !gpu->dawn()->has(deep ? WGPUFeatureName_MultiPlanarFormatP010 : WGPUFeatureName_DawnMultiPlanarFormats)) {
+        return false;
+    }
+
+    /* The sizes of these formats are even */
+    width  = nidium_min((width + 1) & ~1, static_cast<int>(desc.Width));
+    height = nidium_min((height + 1) & ~1, static_cast<int>(desc.Height));
+
+    const uint32_t generation = SkiaContext::DeviceGeneration();
+    std::unique_ptr<VideoFrame> frame;
+
+    while (!frame && !g_FreeVideoFrames.empty()) {
+        frame = std::move(g_FreeVideoFrames.back());
+        g_FreeVideoFrames.pop_back();
+
+        if (frame->generation != generation || frame->format != desc.Format || frame->width != width
+            || frame->height != height) {
+            frame.reset();
+        }
+    }
+
+    if (!frame) {
+        CD3D11_TEXTURE2D_DESC shape(desc.Format, width, height, 1, 1, D3D11_BIND_SHADER_RESOURCE);
+
+        frame             = std::make_unique<VideoFrame>();
+        frame->format     = desc.Format;
+        frame->width      = width;
+        frame->height     = height;
+        frame->generation = generation;
+
+        if (FAILED(device->CreateTexture2D(&shape, nullptr, &frame->texture))) {
+            return false;
+        }
+
+        frame->imported = Import(gpu, frame->texture.Get(), WGPUTextureUsage_TextureBinding);
+
+        if (!frame->imported) {
+            return false;
+        }
+    }
+
+    const D3D11_BOX visible = { 0, 0, 0, static_cast<UINT>(width), static_cast<UINT>(height), 1 };
+
+    device->GetImmediateContext(&context);
+    context->CopySubresourceRegion(frame->texture.Get(), 0, 0, 0, 0, decoded, slice, &visible);
+
+    const wgpu::TextureFormat format
+        = deep ? wgpu::TextureFormat::R10X6BG10X6Biplanar420Unorm : wgpu::TextureFormat::R8BG8Biplanar420Unorm;
+
+    planes[0] = graphite::BackendTextures::MakeDawn(
+        { width, height },
+        graphite::DawnTextureInfo(graphite::SampleCount::k1, skgpu::Mipmapped::kNo, format,
+                                  deep ? wgpu::TextureFormat::R16Unorm : wgpu::TextureFormat::R8Unorm,
+                                  wgpu::TextureUsage::TextureBinding, wgpu::TextureAspect::Plane0Only, 0),
+        frame->imported);
+    planes[1] = graphite::BackendTextures::MakeDawn(
+        { width / 2, height / 2 },
+        graphite::DawnTextureInfo(graphite::SampleCount::k1, skgpu::Mipmapped::kNo, format,
+                                  deep ? wgpu::TextureFormat::RG16Unorm : wgpu::TextureFormat::RG8Unorm,
+                                  wgpu::TextureUsage::TextureBinding, wgpu::TextureAspect::Plane1Only, 0),
+        frame->imported);
+
+    *out = frame.release();
+
+    return planes[0].isValid() && planes[1].isValid();
+}
+
+void D3D11Context::ReleaseVideoFrame(void *arg)
+{
+    std::unique_ptr<VideoFrame> frame(static_cast<VideoFrame *>(arg));
+
+    if (frame && frame->generation == SkiaContext::DeviceGeneration()
+        && g_FreeVideoFrames.size() < kMostFreeVideoFrames) {
+        g_FreeVideoFrames.push_back(std::move(frame));
+    }
+}
+// }}}
 
 sk_sp<SkSurface> D3D11Context::MakeSharedSurface(SkiaGPU *gpu, int width, int height, void **out)
 {

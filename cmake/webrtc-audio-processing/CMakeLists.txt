@@ -5,7 +5,7 @@
 # The audio processing of WebRTC (echo cancellation, noise suppression, gain), from
 # the release of https://gitlab.freedesktop.org/pulseaudio/webrtc-audio-processing,
 # built here rather than by its Meson : the lists are the ones of its meson.build files
-# (v2.1), for macOS, iOS and Linux on arm64 and x86_64. One static library, with what it
+# (v2.1), for macOS, iOS, Linux and Windows on arm64 and x86_64. One static library, with what it
 # uses of abseil (ABSL_DIR) : abseil's own namespace (absl::lts_20240722) keeps it apart
 # from the one V8 has (absl::).
 
@@ -25,14 +25,16 @@ endif()
 set(w ${WEBRTC_AP_SRC}/webrtc)
 
 # {{{ Platform
-set(defines WEBRTC_LIBRARY_IMPL WEBRTC_APM_DEBUG_DUMP=0 NDEBUG WEBRTC_POSIX)
+set(defines WEBRTC_LIBRARY_IMPL WEBRTC_APM_DEBUG_DUMP=0 NDEBUG)
 if(APPLE)
-    list(APPEND defines WEBRTC_MAC)
+    list(APPEND defines WEBRTC_POSIX WEBRTC_MAC)
     if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         list(APPEND defines WEBRTC_IOS)
     endif()
+elseif(WIN32)
+    list(APPEND defines WEBRTC_WIN NOMINMAX _USE_MATH_DEFINES _WINSOCKAPI_)
 else()
-    list(APPEND defines WEBRTC_LINUX)
+    list(APPEND defines WEBRTC_POSIX WEBRTC_LINUX)
 endif()
 
 set(arm64 OFF)

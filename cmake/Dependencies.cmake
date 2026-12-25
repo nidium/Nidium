@@ -833,11 +833,14 @@ elseif(NIDIUM_AUDIO_BACKEND STREQUAL "cubeb")
               "${cmake_build} --target cubeb"
         ${cubeb_depends}
         INCLUDES include ${cubeb_out}/exports
-        LIBRARIES ${cubeb_out}/libcubeb.a ${cubeb_libraries})
+        LIBRARIES ${cubeb_out}/${lib}cubeb${a} ${cubeb_libraries})
     if(APPLE)
         foreach(framework AudioUnit AudioToolbox CoreAudio CoreServices CoreFoundation)
             target_link_libraries(dep::cubeb INTERFACE "-framework ${framework}")
         endforeach()
+    elseif(WIN32)
+        # WASAPI
+        target_link_libraries(dep::cubeb INTERFACE avrt ksuser ole32 oleaut32 user32 winmm)
     else()
         target_link_libraries(dep::cubeb INTERFACE ${CMAKE_DL_LIBS} -lpthread)
     endif()
@@ -878,16 +881,23 @@ nidium_dependency(abseil VERSION 20240722.0
 nidium_dependency(webrtc-audio-processing VERSION 2.1
     URL https://gitlab.freedesktop.org/pulseaudio/webrtc-audio-processing/-/archive/v2.1/webrtc-audio-processing-v2.1.tar.gz
     SHA256 2358883a8551711f3b6169f6799c003dc1a6efd37bdb24a135a015cc9e3d7713
+    # The fields of the vectors of Microsoft's compiler, that clang doesn't have
+    PATCHES ${patches}/webrtc_clang_windows.patch
     BUILD_DIR out
     BUILD "${cmake_configure} -DWEBRTC_AP_SRC='${NIDIUM_DEPS_DIR}/webrtc-audio-processing' -DABSL_DIR='${NIDIUM_DEPS_DIR}/abseil' '${CMAKE_SOURCE_DIR}/cmake/webrtc-audio-processing'"
           "${cmake_build}"
     DEPENDS abseil
     WATCH ${CMAKE_SOURCE_DIR}/cmake/webrtc-audio-processing
     INCLUDES webrtc
-    LIBRARIES out/libwebrtc-audio-processing.a)
+    LIBRARIES out/${lib}webrtc-audio-processing${a})
 target_link_libraries(dep::webrtc-audio-processing INTERFACE dep::abseil)
-target_compile_definitions(dep::webrtc-audio-processing INTERFACE WEBRTC_POSIX
-    $<IF:$<BOOL:${APPLE}>,WEBRTC_MAC,WEBRTC_LINUX>)
+if(WIN32)
+    target_compile_definitions(dep::webrtc-audio-processing INTERFACE WEBRTC_WIN)
+    target_link_libraries(dep::webrtc-audio-processing INTERFACE winmm)
+else()
+    target_compile_definitions(dep::webrtc-audio-processing INTERFACE WEBRTC_POSIX
+        $<IF:$<BOOL:${APPLE}>,WEBRTC_MAC,WEBRTC_LINUX>)
+endif()
 
 # Installed in out/ : the root of its sources can't be an include directory, its
 # VERSION file would be included as <version> by the C++ library.
@@ -898,7 +908,7 @@ target_compile_definitions(dep::webrtc-audio-processing INTERFACE WEBRTC_POSIX
 # by configure. A format that doesn't open ("Invalid data found when processing input") is a line to add here :
 # `ffprobe` names its demuxer and its decoders.
 set(ffmpeg_decoders
-    # video. av1 has no decoder of its own, only the hardware one (macOS)
+    # video. av1 has no decoder of its own, only the hardware one (macOS, Windows)
     h264 hevc vp8 vp9 av1 theora
     # audio
     aac aac_latm mp3float mp3 vorbis opus flac alac ac3 eac3
@@ -928,21 +938,50 @@ if(APPLE)
     # The decoders of VideoToolbox are "hwaccels" of the decoders above
     string(APPEND ffmpeg_options " --disable-autodetect --enable-videotoolbox --enable-audiotoolbox"
         " --enable-hwaccel=h264_videotoolbox,hevc_videotoolbox,vp9_videotoolbox,av1_videotoolbox")
+elseif(WIN32)
+    # The decoders of the GPU, through Direct3D 11. The C library is the one of everything else (-MT)
+    string(APPEND ffmpeg_options " --disable-autodetect --enable-d3d11va"
+        " --enable-hwaccel=h264_d3d11va2,hevc_d3d11va2,vp9_d3d11va2,av1_d3d11va2"
+        # Never used, but its Makefile only builds the files of the ones above with them
+        " --enable-hwaccel=h264_d3d11va,hevc_d3d11va,vp9_d3d11va,av1_d3d11va"
+        " --toolchain=msvc --target-os=win64 --arch=x86_64 --cc=clang-cl --cxx=clang-cl --ld=lld-link"
+        " --extra-cflags=-MT")
 else()
     # Nothing of the system it would find by itself (libdrm, xlib, ALSA...)
     string(APPEND ffmpeg_options " --disable-autodetect")
 endif()
+set(ffmpeg_build BUILD "./configure ${ffmpeg_options}" "${make}" "make install")
+if(WIN32)
+    # Only FFmpeg needs a make there, and Git comes without one : it's built, nothing is to be installed
+    nidium_dependency(gnu-make VERSION 4.4.1
+        URL https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz
+        SHA256 dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3
+        # (its linker is the link of Visual Studio, not the one of the shell)
+        BUILD "export PATH=\"$(dirname \"$(command -v cl)\"):$PATH\""
+              "cmd //c 'build_w32.bat --without-guile'"
+        FILES WinRel/gnumake.exe)
+    set(ffmpeg_make "'${NIDIUM_DEPS_DIR}/gnu-make/WinRel/gnumake.exe'")
+    set(ffmpeg_build
+        BUILD "export PATH=\"$(cygpath -u '${nasm_dir}'):$PATH\""
+              "./configure ${ffmpeg_options}"
+              "${ffmpeg_make} -j${NIDIUM_JOBS}"
+              # (not its install : a command that is too long for this make)
+              "mkdir -p out/lib"
+              "for l in avcodec avformat avutil swresample swscale; do mkdir -p out/include/lib$l; cp lib$l/*.h out/include/lib$l/; cp lib$l/$l.lib out/lib/; done"
+        DEPENDS gnu-make)
+endif()
 nidium_dependency(ffmpeg VERSION 9.1
     URL https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
     SHA256 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
-    BUILD "./configure ${ffmpeg_options}"
-          "${make}"
-          "make install"
+    ${ffmpeg_build}
     INCLUDES out/include
-    LIBRARIES out/lib/libswresample.a out/lib/libswscale.a out/lib/libavformat.a
-              out/lib/libavcodec.a out/lib/libavutil.a)
+    LIBRARIES out/lib/${lib}swresample${a} out/lib/${lib}swscale${a} out/lib/${lib}avformat${a}
+              out/lib/${lib}avcodec${a} out/lib/${lib}avutil${a})
 if(APPLE)
     foreach(framework CoreVideo CoreMedia VideoToolbox AudioToolbox Security)
         target_link_libraries(dep::ffmpeg INTERFACE "-framework ${framework}")
     endforeach()
+endif()
+if(WIN32)
+    target_link_libraries(dep::ffmpeg INTERFACE bcrypt ole32 user32)
 endif()

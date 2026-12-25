@@ -1,0 +1,12 @@
+diff --color -ru a/webrtc/modules/audio_processing/aec3/matched_filter_avx2.cc b/webrtc/modules/audio_processing/aec3/matched_filter_avx2.cc
+--- a/webrtc/modules/audio_processing/aec3/matched_filter_avx2.cc	2026-12-25 21:24:45
++++ b/webrtc/modules/audio_processing/aec3/matched_filter_avx2.cc	2026-12-25 21:24:45
+@@ -13,7 +13,7 @@
+ #include "modules/audio_processing/aec3/matched_filter.h"
+ #include "rtc_base/checks.h"
+ 
+-#ifdef _MSC_VER
++#if defined(_MSC_VER) && !defined(__clang__)
+ // Visual Studio
+ #define LOOKUP_M128(v, i) v.m128_f32[i]
+ #define LOOKUP_M256(v, i) v.m256_f32[i]

@@ -31,6 +31,7 @@ as URL of a GitHub archive, only a commit.
 | webrtc-audio-processing | 2.1 | the audio processing of WebRTC (AEC3, noise suppression, AGC2) for `openInput()`, from PulseAudio's project (gitlab.freedesktop.org/pulseaudio/webrtc-audio-processing: WebRTC's sources, without the rest). Built by `cmake/webrtc-audio-processing`, whose lists are the ones of its `meson.build` files (no Meson); its output was checked against its Meson build (the same results, 2026-12-19). To update: the lists again, from its `meson.build` files |
 | abseil | 20240722.0 | the release webrtc-audio-processing 2.1 asks for: only the 11 files it links, compiled in its library. Its namespace is `absl::lts_20240722`: V8's copy is `absl::`, so the two never meet |
 | PortAudio | v19.7.0 | only with `-DNIDIUM_AUDIO_BACKEND=portaudio` (its last release, from 2021) |
+| GNU make | 4.4.1 | only on Windows, to build FFmpeg |
 | googletest | 1.17.0 | only with `NIDIUM_UNIT_TESTS` |
 | libpng, libjpeg-turbo, libwebp | 1.6.59, 3.2.2, 1.6.0 | Linux only, static, for the codecs of Skia (CoreGraphics decodes on macOS) |
 
@@ -61,6 +62,8 @@ anymore (unused or dead recipes), libnotify is the one of the system, loaded whe
   to the padding box of its parent, it was the content box with the old Yoga.
 - `patch/sdl_windows_hit_test.patch` (Windows only): with a hit test (`canvas.windowDrag`), SDL answers that all that isn't dragged is the
   content, the frame included: no edge could resize the window. Windows is asked first.
+- `patch/webrtc_clang_windows.patch`: the fields of the vectors of Microsoft's compiler, that clang doesn't have.
+- `patch/skia_lost_device.patch`, `patch/skia_snapshot_warning.patch`: a GPU that is lost, and a warning for each frame ([skia.md](skia.md)).
 - SDL3 is built without its audio (`SDL_AUDIO=OFF`): window and events only. It doesn't enable text input by default: `SDLUIInterface` calls `SDL_StartTextInput()` (when a field gets the focus where the keyboard is on the screen). Native handles come from the
   properties of the window (`SDL_PROP_WINDOW_COCOA_WINDOW_POINTER`...); nothing asks for them on Linux.
   Its video drivers are the ones whose headers were installed when it was built (X11, Wayland, KMS), loaded at

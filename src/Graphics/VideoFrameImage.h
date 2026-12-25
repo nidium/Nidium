@@ -23,11 +23,12 @@ namespace Graphics {
 
     - A frame of VideoToolbox isn't copied : the planes of its IOSurface are
       the textures, and its buffer is kept until the GPU has drawn the image.
+    - A frame decoded through Direct3D 11 is copied once, by the GPU.
     - The planes of a YUV frame in memory are uploaded as they are (1.5 bytes
       per pixel in 4:2:0), nothing refers to the frame once this returns.
     - A RGBA frame is copied.
 
-    In the first two cases the GPU converts to RGB when the image is drawn,
+    But for RGBA the GPU converts to RGB when the image is drawn,
     with the matrix and the range of the frame.
 */
 sk_sp<SkImage> VideoFrameImage(SkiaGPU *gpu, const AVFrame *frame);

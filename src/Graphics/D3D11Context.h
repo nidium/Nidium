@@ -62,6 +62,20 @@ public:
     static void ReleaseTexture(const SkiaTexture &texture);
 
     /*
+        A picture the GPU decoded (NV12, or P010 : 10 bits), the |slice| of |decoded|, as the two textures of
+        its planes. The textures of a decoder can't be drawn : it's copied, by the GPU, to one of ours, that
+        is used again once |*frame| was given to ReleaseVideoFrame(). |width| and |height| : what is visible.
+    */
+    static bool WrapVideoFrame(SkiaGPU *gpu, ID3D11Texture2D *decoded, int slice, int width, int height,
+                               SkiaTexture planes[2], void **frame);
+    static void ReleaseVideoFrame(void *frame);
+    /*
+        The device, to release, that several threads can use from now on. From any thread, null before the
+        window has made it
+    */
+    static ID3D11Device *DeviceForDecoding();
+
+    /*
         A surface of Skia whose texture is known, for who isn't Skia (ANGLE). |texture|, an ID3D11Texture2D,
         lives as long as the surface.
     */

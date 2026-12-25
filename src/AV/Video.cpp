@@ -5,7 +5,9 @@
 */
 #include "Video.h"
 
+#include <algorithm>
 #include <chrono>
+#include <thread>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,6 +26,22 @@ extern "C" {
 
 #ifdef __APPLE__
 #include <CoreVideo/CoreVideo.h>
+
+#define NIDIUM_HARDWARE_FORMAT AV_PIX_FMT_VIDEOTOOLBOX
+#define NIDIUM_HARDWARE_DEVICE AV_HWDEVICE_TYPE_VIDEOTOOLBOX
+#elif defined(_WIN32)
+#include "Core/Port.h"
+
+#include <d3d11.h>
+
+extern "C" {
+#include <libavutil/hwcontext_d3d11va.h>
+}
+
+#include "Graphics/D3D11Context.h"
+
+#define NIDIUM_HARDWARE_FORMAT AV_PIX_FMT_D3D11
+#define NIDIUM_HARDWARE_DEVICE AV_HWDEVICE_TYPE_D3D11VA
 #endif
 
 
@@ -37,6 +55,30 @@ namespace AV {
 // XXX : Well, Video need a better interaction with Audio.
 // There's a lot of little hack to work nicely with it.
 
+/* The videos there are, for DeviceLost() (main thread) */
+static std::vector<Video *> &Video_All()
+{
+    static std::vector<Video *> videos;
+
+    return videos;
+}
+
+/*
+    How many pictures are decoded in advance (a power of two). On Windows the
+    decoder allocates them all when it starts, in the memory of the GPU : fewer
+    of them above 1080p, where each one is 12 MB or more.
+*/
+static int Video_FramesInAdvance(const AVCodecContext *context)
+{
+#ifdef _WIN32
+    if ((int64_t)context->width * context->height > 1920 * 1088) {
+        return NIDIUM_VIDEO_BUFFER_SAMPLES / 2;
+    }
+#endif
+
+    return NIDIUM_VIDEO_BUFFER_SAMPLES;
+}
+
 Video::Video(ape_global *n)
     : m_Net(n),
       m_AudioSource(NULL), m_FrameCbk(NULL), m_FrameCbkArg(NULL),
@@ -49,6 +91,7 @@ Video::Video(ape_global *n)
 {
 
     m_ReadPacket = av_packet_alloc();
+    Video_All().push_back(this);
 
     m_DoSemek   = false;
     m_SeekFlags = 0;
@@ -184,50 +227,13 @@ int Video::openInitInternal()
 
     stream = m_Container->streams[m_VideoStream];
 
-    codec = avcodec_find_decoder(stream->codecpar->codec_id);
-    //codec = avcodec_find_decoder_by_name ("h264_mediacodec");
-    if (!codec) {
+    if (!avcodec_find_decoder(stream->codecpar->codec_id) || !(m_CodecCtx = this->openDecoder())) {
         DPRINT("Codec not found");
         return ERR_NO_CODEC;
     }
 
-    /*
-        The context of the decoder belongs to the video,
-        it's released by Video::closeFFMpeg()
-    */
-    m_CodecCtx = avcodec_alloc_context3(codec);
-    if (!m_CodecCtx
-        || avcodec_parameters_to_context(m_CodecCtx, stream->codecpar) < 0) {
-        avcodec_free_context(&m_CodecCtx);
-        return ERR_NO_CODEC;
-    }
-
-    m_CodecCtx->pkt_timebase = stream->time_base;
-
-    /*
-        When it's decoded by the CPU : by several cores, more of them for the
-        big frames (2 threads up to 720p, 4 for 1080p, 10 for 4K). Each
-        thread keeps frames of its own, as many as there are cores would
-        use hundreds of MB for nothing.
-    */
-    int64_t pixels = (int64_t)m_CodecCtx->width * m_CodecCtx->height;
-    int threads    = 1 + (int)((pixels + 1280 * 720 - 1) / (1280 * 720));
-    int cores      = (int)sysconf(_SC_NPROCESSORS_ONLN);
-
-    m_CodecCtx->thread_count = nidium_max(1, nidium_min(nidium_min(threads, cores), 16));
-    m_CodecCtx->thread_type  = FF_THREAD_FRAME | FF_THREAD_SLICE;
-
-    this->setupHardwareDecoding(codec);
-
-    if (avcodec_open2(m_CodecCtx, codec, NULL) < 0) {
-        DPRINT("Could not find or open the needed codec\n");
-        avcodec_free_context(&m_CodecCtx);
-        return ERR_NO_CODEC;
-    }
-
-
     // Ringbuffer that hold reference to decoded frames
-    m_rBuff = new RingBuffer(sizeof(Video::Frame), NIDIUM_VIDEO_BUFFER_SAMPLES);
+    m_rBuff = new RingBuffer(sizeof(Video::Frame), Video_FramesInAdvance(m_CodecCtx));
 
     if (!m_rBuff->valid()) {
         DPRINT("Failed to alloc buffer\n");
@@ -251,6 +257,72 @@ int Video::openInitInternal()
     return 0;
 }
 #undef RETURN_WITH_ERROR
+// }}}
+
+AVCodecContext *Video::openDecoder()
+{
+    const AVStream *stream  = m_Container->streams[m_VideoStream];
+    const AVCodec *codec    = avcodec_find_decoder(stream->codecpar->codec_id);
+    AVCodecContext *context = codec ? avcodec_alloc_context3(codec) : nullptr;
+
+    if (!context || avcodec_parameters_to_context(context, stream->codecpar) < 0) {
+        avcodec_free_context(&context);
+        return nullptr;
+    }
+
+    context->pkt_timebase = stream->time_base;
+
+    /*
+        When it's decoded by the CPU : by several cores, more of them for the
+        big frames (2 threads up to 720p, 4 for 1080p, 10 for 4K). Each
+        thread keeps frames of its own, as many as there are cores would
+        use hundreds of MB for nothing.
+    */
+    int64_t pixels = (int64_t)context->width * context->height;
+    int threads    = 1 + (int)((pixels + 1280 * 720 - 1) / (1280 * 720));
+    int cores      = (int)nidium_max(1u, std::thread::hardware_concurrency());
+
+    context->thread_count = nidium_max(1, nidium_min(nidium_min(threads, cores), 16));
+    context->thread_type  = FF_THREAD_FRAME | FF_THREAD_SLICE;
+
+    this->setupHardwareDecoding(context, codec);
+
+    if (avcodec_open2(context, codec, NULL) < 0) {
+        DPRINT("Could not find or open the needed codec\n");
+        avcodec_free_context(&context);
+    }
+
+    return context;
+}
+
+// {{{ A GPU that is lost
+void Video::DeviceLost()
+{
+    for (Video *video : Video_All()) {
+        if (!video->m_Opened) {
+            continue;
+        }
+
+        AVCodecContext *next = video->openDecoder();
+
+        if (next && (next = video->m_NextCodecCtx.exchange(next))) {
+            avcodec_free_context(&next);
+        }
+
+        /* From the keyframe before, with the new one */
+        video->seek(video->getClock());
+    }
+}
+
+void Video::changeDecoder()
+{
+    if (AVCodecContext *next = m_NextCodecCtx.exchange(nullptr)) {
+        m_OldCodecCtx.push_back(m_CodecCtx);
+        m_CodecCtx   = next;
+        /* (what seekInternal() doesn't go on from) */
+        m_DecodedPts = -1;
+    }
+}
 // }}}
 
 void Video::frameCallback(VideoCallback cbk, void *arg)
@@ -920,6 +992,8 @@ void *Video::decode(void *args)
         }
 
         if (v->m_Opened) {
+            v->changeDecoder();
+
             if (v->m_DoSemek == true) {
                 DPRINT("seeking\n");
                 v->seekInternal(v->m_DoSeekTime);
@@ -1127,8 +1201,9 @@ int Video::decodePacket(AVPacket *packet, AVFrame *frame)
 }
 
 /*
-    A frame of VideoToolbox that can be drawn without leaving the GPU : an
-    IOSurface with a plane of luma and one of chroma, 8 or 10 bits.
+    A frame of the hardware that can be drawn without leaving the GPU : a plane
+    of luma and one of chroma, 8 or 10 bits, in an IOSurface (VideoToolbox) or
+    in a texture (Direct3D 11).
 */
 static bool Video_IsDrawableHardwareFrame(const AVFrame *frame)
 {
@@ -1152,6 +1227,14 @@ static bool Video_IsDrawableHardwareFrame(const AVFrame *frame)
         default:
             return false;
     }
+#elif defined(_WIN32)
+    if (frame->format != AV_PIX_FMT_D3D11 || !frame->data[0] || !frame->hw_frames_ctx) {
+        return false;
+    }
+
+    int format = reinterpret_cast<AVHWFramesContext *>(frame->hw_frames_ctx->data)->sw_format;
+
+    return format == AV_PIX_FMT_NV12 || format == AV_PIX_FMT_P010LE;
 #else
     return false;
 #endif
@@ -1357,13 +1440,13 @@ bool Video::convertFrame(const AVFrame *src, AVFrame *dst)
     return true;
 }
 
-#ifdef __APPLE__
+#ifdef NIDIUM_HARDWARE_FORMAT
 static enum AVPixelFormat
 Video_GetHardwareFormat(AVCodecContext *ctx, const enum AVPixelFormat *formats)
 {
     for (const enum AVPixelFormat *format = formats;
          *format != AV_PIX_FMT_NONE; format++) {
-        if (*format == AV_PIX_FMT_VIDEOTOOLBOX) {
+        if (*format == NIDIUM_HARDWARE_FORMAT) {
             return *format;
         }
     }
@@ -1371,16 +1454,50 @@ Video_GetHardwareFormat(AVCodecContext *ctx, const enum AVPixelFormat *formats)
     /* The hardware can't decode this stream */
     return avcodec_default_get_format(ctx, formats);
 }
+
+/* The device that decodes. On Windows it's the one that draws : its pictures are textures of ours */
+static AVBufferRef *Video_OpenHardware()
+{
+    AVBufferRef *device = nullptr;
+
+#ifdef _WIN32
+    ID3D11Device *direct = Graphics::D3D11Context::DeviceForDecoding();
+
+    if (!direct) {
+        return nullptr;
+    }
+
+    if (!(device = av_hwdevice_ctx_alloc(NIDIUM_HARDWARE_DEVICE))) {
+        direct->Release();
+        return nullptr;
+    }
+
+    AVHWDeviceContext *context = reinterpret_cast<AVHWDeviceContext *>(device->data);
+
+    /* Released with the context */
+    static_cast<AVD3D11VADeviceContext *>(context->hwctx)->device = direct;
+
+    if (av_hwdevice_ctx_init(device) < 0) {
+        av_buffer_unref(&device);
+    }
+#else
+    if (av_hwdevice_ctx_create(&device, NIDIUM_HARDWARE_DEVICE, nullptr, nullptr, 0) < 0) {
+        return nullptr;
+    }
+#endif
+
+    return device;
+}
 #endif
 
 /*
-    Let VideoToolbox decode what it can (H.264, HEVC...) : libavcodec goes
-    back to the CPU by itself when it can't. NIDIUM_NO_HW_DECODING=1
+    Let VideoToolbox, or Direct3D 11, decode what it can (H.264, HEVC...) :
+    libavcodec goes back to the CPU by itself when it can't. NIDIUM_NO_HW_DECODING=1
     disables it.
 */
-void Video::setupHardwareDecoding(const AVCodec *codec)
+void Video::setupHardwareDecoding(AVCodecContext *context, const AVCodec *codec)
 {
-#ifdef __APPLE__
+#ifdef NIDIUM_HARDWARE_FORMAT
     if (getenv("NIDIUM_NO_HW_DECODING")) {
         return;
     }
@@ -1393,21 +1510,26 @@ void Video::setupHardwareDecoding(const AVCodec *codec)
         }
 
         if ((config->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX)
-            && config->device_type == AV_HWDEVICE_TYPE_VIDEOTOOLBOX) {
+            && config->device_type == NIDIUM_HARDWARE_DEVICE) {
             break;
         }
     }
 
-    AVBufferRef *device = nullptr;
+    AVBufferRef *device = Video_OpenHardware();
 
-    if (av_hwdevice_ctx_create(&device, AV_HWDEVICE_TYPE_VIDEOTOOLBOX, nullptr,
-                               nullptr, 0) < 0) {
+    if (!device) {
         return;
     }
 
+#ifdef _WIN32
+    /* Its pictures are allocated once : the ones the decoder needs, and the ones that wait here */
+    context->extra_hw_frames
+        = Video_FramesInAdvance(context) + 6;
+#endif
+
     /* Released with the context */
-    m_CodecCtx->hw_device_ctx = device;
-    m_CodecCtx->get_format    = Video_GetHardwareFormat;
+    context->hw_device_ctx = device;
+    context->get_format    = Video_GetHardwareFormat;
 #endif
 }
 
@@ -1520,6 +1642,16 @@ void Video::unlockDecodeThread()
 
 void Video::closeFFMpeg()
 {
+    if (AVCodecContext *next = m_NextCodecCtx.exchange(nullptr)) {
+        avcodec_free_context(&next);
+    }
+
+    for (AVCodecContext *old : m_OldCodecCtx) {
+        avcodec_free_context(&old);
+    }
+
+    m_OldCodecCtx.clear();
+
     if (m_Opened) {
         std::lock_guard<std::mutex> lock(AVSource::m_FfmpegLock);
         avcodec_free_context(&m_CodecCtx);
@@ -1614,6 +1746,9 @@ void Video::closeInternal(bool reset)
 
 Video::~Video()
 {
+    std::vector<Video *> &videos = Video_All();
+
+    videos.erase(std::remove(videos.begin(), videos.end(), this), videos.end());
     this->closeInternal(false);
 }
 

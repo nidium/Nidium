@@ -43,7 +43,7 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
 
 ## Windows (2026-12-25)
 
-The frontend, without sound yet, and never nidium-server (it forks). Windows 11, x64: Visual Studio Build Tools with their clang, the SDK, CMake, Ninja,
+The frontend, and never nidium-server (it forks). Windows 11, x64: Visual Studio Build Tools with their clang, the SDK, CMake, Ninja,
 Python, Git, Rust, NASM, and a Perl of Windows for OpenSSL (the one of MSYS2 `ucrt64`, or Strawberry). In the environment of `vcvars64.bat`:
 
 ```sh
@@ -57,6 +57,9 @@ cmake --build --preset windows    # -> bin/nidium.exe, bin/libnidiumcore-unittes
 - The shell commands of the dependencies run in the `sh` of Git, whose tools aren't in the PATH (`NidiumDependency.cmake`). An option
   that starts with `/` is a path for that shell: `nmake -nologo`, or `MSYS_NO_PATHCONV=1` before the command. It also has a `link`
   that isn't the linker, which Rust would take: `CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=lld-link`.
+- FFmpeg is built by its `configure` with `clang-cl`. It needs a make, which Git doesn't have: GNU make is built first, from its sources
+  (`gnu-make`), so there is nothing to install. Its `install` isn't used (a command too long for this make): the files are copied. Its
+  Makefile only builds the decoders of Direct3D 11 when their older variants (`h264_d3d11va`...) are enabled too.
 - The macros of `windows.h` have the names of ours (`MOUSE_EVENT`, `near`, `far`, `ERROR_TIMEOUT`...): `Core/Port.h` removes them.
 - An executable needs `nidium_windows_executable()` (its manifest: UTF-8; binary files; an 8 MB stack).
 - No debug build: V8 and the others would need the debug C library.

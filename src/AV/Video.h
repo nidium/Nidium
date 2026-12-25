@@ -10,6 +10,7 @@
 
 #include <atomic>
 #include <deque>
+#include <vector>
 
 #include <ape_netlib.h>
 
@@ -69,6 +70,12 @@ class Video : public AVSource
 
 public:
     Video(ape_global *n);
+
+    /*
+        The GPU was lost, and there is another one (main thread) : every video
+        that is open gets another decoder, and its picture is displayed again.
+    */
+    static void DeviceLost();
 
     /*
         The packets of a stream that wait for its decoder. A packet that is
@@ -137,6 +144,10 @@ public:
 
     SwsContext *m_SwsCtx;
     AVCodecContext *m_CodecCtx;
+    /* The one to go on with (changeDecoder()) */
+    std::atomic<AVCodecContext *> m_NextCodecCtx{ nullptr };
+    /* What it replaced : the main thread reads the size of m_CodecCtx, they last until the video is closed */
+    std::vector<AVCodecContext *> m_OldCodecCtx;
     int m_VideoStream;
     int m_AudioStream;
 
@@ -241,7 +252,11 @@ private:
     void releaseFrame(int index);
     int decodePacket(AVPacket *packet, AVFrame *frame);
     bool convertFrame(const AVFrame *frame, AVFrame *dst);
-    void setupHardwareDecoding(const AVCodec *codec);
+    /* The decoder of the pictures, that wasn't given any. Null when there is none */
+    AVCodecContext *openDecoder();
+    void setupHardwareDecoding(AVCodecContext *context, const AVCodec *codec);
+    /* Decode thread : from now on with the decoder deviceLost() made, if any */
+    void changeDecoder();
 
     double getPts(const AVFrame *frame);
 

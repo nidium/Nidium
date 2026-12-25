@@ -612,6 +612,10 @@ void Context::deviceLost()
         m_ContextCache.recover(gpu);
     }
 
+#ifdef NIDIUM_AUDIO_ENABLED
+    AV::Video::DeviceLost();
+#endif
+
     this->forceDraw();
     this->requestFrame();
 #endif

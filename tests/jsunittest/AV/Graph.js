@@ -399,9 +399,10 @@ Tests.registerAsync("Graph : a delay node delays each channel", function(next) {
     var source = dsp.createNode("custom-source", 0, 2);
     var mute = dsp.createNode("gain", 2, 2);
     var target = dsp.createNode("target", 2, 0);
-    var name = OS.platform == "mac" ? "libSystem.dylib" : "libc.so.6";
+    var windows = OS.platform == "windows";
+    var name = OS.platform == "mac" ? "libSystem.dylib" : (windows ? "kernel32.dll" : "libc.so.6");
     var libc = ctypes.open(name);
-    var pid = libc.declare("getpid", ctypes.default_abi, ctypes.int32_t)();
+    var pid = libc.declare(windows ? "GetCurrentProcessId" : "getpid", ctypes.default_abi, ctypes.int32_t)();
     var said = null;
 
     for (var i = 0; i < 2; i++) {
@@ -416,8 +417,9 @@ Tests.registerAsync("Graph : a delay node delays each channel", function(next) {
         if (key == "library") {
             var lib = ctypes.open(value);
 
-            this.getpid = lib.declare("getpid", ctypes.default_abi, ctypes.int32_t);
-            this.memset = lib.declare("memset", ctypes.default_abi, ctypes.voidptr_t, ctypes.voidptr_t,
+            this.getpid = lib.declare(value == "kernel32.dll" ? "GetCurrentProcessId" : "getpid", ctypes.default_abi, ctypes.int32_t);
+            // (kernel32.dll has none)
+            this.memset = (value == "kernel32.dll" ? ctypes.open("ntdll.dll") : lib).declare("memset", ctypes.default_abi, ctypes.voidptr_t, ctypes.voidptr_t,
                                       ctypes.int32_t, ctypes.size_t);
         }
     });

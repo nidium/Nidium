@@ -50,7 +50,7 @@ Two runs of the suites at once (server and frontend) listen on the same ports: t
 ## On Windows (2026-12-25)
 
 The frontend needs the session of somebody who is logged in, even with a hidden window (`notes/skia.md`): over ssh, a scheduled task
-with `-LogonType Interactive` runs it. Without sound: 483 of 486. Failing: the two of `skdiff`, and one for the 4 samples
+with `-LogonType Interactive` runs it. 579 of 582. Failing: the two of `skdiff`, and one for the 4 samples
 per pixel ("The edges of a path are smoothed"). DOM: styles 71112 and interact 118, all pass; react-todo and vue-sfc
 8 of 8; display 577 of 581, the four being the ones of Linux (the size of the fonts, and a ratio of 1).
 

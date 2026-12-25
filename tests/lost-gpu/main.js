@@ -127,6 +127,14 @@ if (navigator.gpu) {
     context.configure({ device, format: navigator.gpu.getPreferredCanvasFormat() });
 }
 
+/* Paused, on the first picture of the file : it's decoded again, by the next GPU */
+if (typeof HTMLVideoElement !== "undefined") {
+    const video = box("video", 10, 210);
+
+    video.muted = true;
+    video.src = "colors.mp4";
+}
+
 let count = 0;
 const spinner = box("div", 410, 10, "background: #888888");
 
@@ -153,7 +161,7 @@ const places = {
     "an image": [350, 50, "0,0,255"], "what turns": [450, 50, "136,136,136"],
     "a bitmap": [50, 150, "255,0,255"], "one that isn't drawn again": [150, 150, "0,255,255", "255,255,255"],
     "a copy of it": [250, 150, "0,255,255", "255,255,255"], "WebGL": [350, 150, "255,128,0"],
-    "WebGPU": [450, 150, device ? "0,128,0" : "255,255,255"], "the page": [550, 300, "255,255,255"]
+    "WebGPU": [450, 150, device ? "0,128,0" : "255,255,255"], "a video": [25, 230, "255,1,0"], "the page": [550, 300, "255,255,255"]
 };
 
 function check(when, after) {
