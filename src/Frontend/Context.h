@@ -21,6 +21,7 @@
 #include "Binding/NidiumJS.h"
 #include "Binding/ThreadLocalContext.h"
 
+#include "Graphics/BoxLayers.h"
 #include "Graphics/Geometry.h"
 #include "Graphics/Transform.h"
 
@@ -138,6 +139,7 @@ public:
 
     void callFrame();
     void createDebugCanvas();
+    void paintWindowButtons();
 #if DEBUG
 #endif
     void postDraw();
@@ -243,6 +245,25 @@ public:
         m_DragRegions.push_back({ rect, drag });
     }
     bool isWindowDragAt(double x, double y) const;
+
+    /*
+        The buttons of a window whose title bar isn't drawn by the system (Windows) : over everything, at the top
+        right. They only show here, the platform says what the mouse does to them. |dark| of |buttons| is what the
+        application says, unless |automatic| : it's then what the boxes under them are, as of the last frame.
+        Null : without them.
+    */
+    void setWindowButtons(const Graphics::BoxWindowButtons *buttons, bool automatic);
+    bool hasWindowButtons() const
+    {
+        return m_ButtonsHandler != nullptr;
+    }
+    /* What each frame says : a box is drawn there with this color, over the ones before */
+    void paintedUnderButtons(const Graphics::Rect &rect, uint32_t color);
+    /* The background of the window is this color */
+    void setWindowBackground(uint32_t color)
+    {
+        m_WindowBackground = color;
+    }
 
     /*
         Time of the refresh of the display the next frame is drawn for, given
@@ -527,6 +548,12 @@ private:
     std::vector<DragRegion> m_DragRegions;
     std::vector<Graphics::DisplayTree *> m_DisplayTrees;
     bool m_TrackDragRegions = false;
+
+    Graphics::CanvasHandler *m_ButtonsHandler = nullptr;
+    Graphics::BoxWindowButtons m_Buttons;
+    bool m_ButtonsAutomatic     = true;
+    uint32_t m_WindowBackground = 0xFFFFFFFF;
+    uint32_t m_UnderButtons     = 0xFFFFFFFF;
 
     uint64_t m_FrameEntryCount   = 0;
     uint64_t m_FrameMessageCount = 0;

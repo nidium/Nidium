@@ -37,6 +37,8 @@
                      vw and vh
     setSafeArea      what the system covers at the edges of the window (top, right, bottom, left, in
                      points), when it changes : env(safe-area-inset-*)
+    setTitleBarArea  what the buttons of a window without title bar leave at its top (x, y, width, height, in
+                     points, no height : it has one), when it changes : env(titlebar-area-*)
 */
 #define NIDIUM_STYLO_FUNCTIONS(X)                                                                          \
     X(create, nstylo_new, void *, (float, float, float))                                                   \
@@ -90,6 +92,7 @@
     X(styleChanges, nstylo_style_changes, uint32_t, (void *, uint64_t, uint32_t))                          \
     X(setViewport, nstylo_set_viewport, void, (void *, float, float, float))                              \
     X(setSafeArea, nstylo_set_safe_area, void, (void *, float, float, float, float))                      \
+    X(setTitleBarArea, nstylo_set_titlebar_area, void, (void *, float, float, float, float))              \
     X(setColorScheme, nstylo_set_color_scheme, void, (void *, int))                                         \
     X(matches, nstylo_matches, int32_t, (void *, uint32_t, const char *, size_t))                          \
     X(closest, nstylo_closest, int32_t, (void *, uint32_t, const char *, size_t, uint32_t *))              \

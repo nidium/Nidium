@@ -708,7 +708,10 @@ bool JSCanvas::JS_getChildren(v8::Isolate *cx, JSCallArgs &args)
     uint32_t count = 0;
 
     for (CanvasHandler *child = m_CanvasHandler->getFirstChild(); child; child = child->m_Next) {
-        JSUtils::SetElement(cx, children, count++, JSUtils::ObjectOrNullValue(cx, LiveObject(child)));
+        /* Without the ones nidium puts there itself (the buttons of the window) */
+        if (v8::Local<v8::Object> object = LiveObject(child); !object.IsEmpty()) {
+            JSUtils::SetElement(cx, children, count++, JSUtils::ObjectOrNullValue(cx, object));
+        }
     }
 
     args.rval().setObjectOrNull(children);

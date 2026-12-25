@@ -86,6 +86,34 @@ struct BoxThumb
     void paint(SkiaContext *skia, float width, float height) const;
 };
 
+/*
+    The buttons of a window whose title bar the system doesn't draw (Windows) : as the ones it draws, with its font and
+    its colors. In the order they are shown.
+*/
+struct BoxWindowButtons
+{
+    enum Button : int8_t
+    {
+        kNone = -1,
+        kMinimize,
+        kMaximize,
+        kClose,
+        kCount
+    };
+
+    /* In points */
+    static constexpr float kWidth = 46, kHeight = 32;
+
+    Button hot = kNone, pressed = kNone;
+    bool maximized = false, canMaximize = true, active = true;
+    /* What is under them is dark */
+    bool dark = false;
+
+    bool operator==(const BoxWindowButtons &other) const = default;
+
+    void paint(SkiaContext *skia, float width, float height) const;
+};
+
 /* What an element shows in its box (an <img>) : object-fit and object-position say where */
 struct BoxContent
 {
@@ -101,6 +129,7 @@ struct BoxContent
     std::shared_ptr<const BoxImage> image;
     /* In place of an image */
     std::shared_ptr<const BoxThumb> thumb;
+    std::shared_ptr<const BoxWindowButtons> buttons;
     Fit fit = kFill;
     BoxPosition position;
     /* The corners of its box, which are its own when it has no border nor padding */

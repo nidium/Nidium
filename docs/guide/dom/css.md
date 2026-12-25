@@ -211,6 +211,9 @@ body {
 }
 ```
 
+A desktop window without title bar has its own values, `env(titlebar-area-*)`: the room its buttons leave, see
+[A window without title bar](../getting-started/first-application.md#a-window-without-title-bar).
+
 While a phone's keyboard is shown, the window is the part above it: `innerHeight` is smaller, `resize` fires, and
 `env(safe-area-inset-bottom)` is `0` (the keyboard covers the home bar). An element at the bottom of the window, such
 as the text field of a chat, then sits right above the keyboard and moves with it as it opens and closes. This takes a

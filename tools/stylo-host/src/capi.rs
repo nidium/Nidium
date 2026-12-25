@@ -281,6 +281,13 @@ pub unsafe extern "C" fn nstylo_set_safe_area(pointer: *mut c_void, top: f32, ri
     unsafe { doc(pointer).set_safe_area(top, right, bottom, left) };
 }
 
+/// What the buttons of a window without title bar leave at its top, for env(titlebar-area-*), when it changes. No
+/// height : it has a title bar
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_set_titlebar_area(pointer: *mut c_void, x: f32, y: f32, width: f32, height: f32) {
+    unsafe { doc(pointer).set_titlebar_area((height > 0.).then_some([x, y, width, height])) };
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nstylo_clear_author_sheets(pointer: *mut c_void) {
     unsafe { doc(pointer).clear_author_sheets() };

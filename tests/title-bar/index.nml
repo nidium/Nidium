@@ -1,0 +1,12 @@
+<application>
+    <meta>
+        <title>Title bar</title>
+        <viewport>600x400</viewport>
+        <resizable>true</resizable>
+        <titlebar>hidden</titlebar>
+        <minsize>400x300</minsize>
+    </meta>
+    <assets>
+        <script type="module" src="main.js"></script>
+    </assets>
+</application>

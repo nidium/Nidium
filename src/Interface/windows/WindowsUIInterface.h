@@ -8,6 +8,7 @@
 
 #include <memory>
 
+#include "Graphics/BoxLayers.h"
 #include "Interface/sdl/SDLUIInterface.h"
 
 namespace Nidium {
@@ -34,6 +35,8 @@ public:
                         void (*cb)(void *nof, const char *lst[], uint32_t len),
                         void *arg,
                         int flags = 0) override;
+    void onNMLLoaded() override;
+    void setTitleBarHidden(int buttonsX, int buttonsY) override;
     UIConsole *getConsole(bool create = false, bool *created = NULL) override;
 
 protected:
@@ -59,6 +62,23 @@ private:
 
     void waitAtRest(int64_t timeout);
     float windowScale() const;
+
+    /* {{{ A window without title bar, see setTitleBarHidden() */
+    static intptr_t __stdcall TitleBarProc(void *window, unsigned int message, uintptr_t wParam, intptr_t lParam);
+    bool titleBarMessage(unsigned int message, uintptr_t wParam, intptr_t lParam, intptr_t *result);
+    intptr_t titleBarHit(intptr_t at);
+    void updateTitleBar(int width);
+    void onTitleBarButtons() override
+    {
+        this->updateTitleBar(m_Width);
+    }
+
+    bool m_TitleBarHidden = false;
+    /* What the window had before (WNDPROC) */
+    void *m_WindowProc = nullptr;
+    /* What they show : the one under the mouse, the one that is pressed... */
+    Graphics::BoxWindowButtons m_Buttons;
+    /* }}} */
 
     std::unique_ptr<DisplayClock> m_Clock;
     std::unique_ptr<UIConsole> m_Log;

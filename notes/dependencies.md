@@ -62,6 +62,8 @@ anymore (unused or dead recipes), libnotify is the one of the system, loaded whe
   to the padding box of its parent, it was the content box with the old Yoga.
 - `patch/sdl_windows_hit_test.patch` (Windows only): with a hit test (`canvas.windowDrag`), SDL answers that all that isn't dragged is the
   content, the frame included: no edge could resize the window. Windows is asked first.
+- `patch/sdl_windows_no_title.patch` (Windows only): a window that has the property `nidium.NoTitle` has nothing over its client area,
+  in the sizes SDL works out (`<titlebar>hidden</titlebar>`, `notes/applications.md`).
 - `patch/webrtc_clang_windows.patch`: the fields of the vectors of Microsoft's compiler, that clang doesn't have.
 - `patch/skia_lost_device.patch`, `patch/skia_snapshot_warning.patch`: a GPU that is lost, and a warning for each frame ([skia.md](skia.md)).
 - SDL3 is built without its audio (`SDL_AUDIO=OFF`): window and events only. It doesn't enable text input by default: `SDLUIInterface` calls `SDL_StartTextInput()` (when a field gets the focus where the keyboard is on the screen). Native handles come from the

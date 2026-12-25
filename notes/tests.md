@@ -120,3 +120,6 @@ the other platforms nothing is lost, and it fails.
 
 `NIDIUM_CHANGE_SCALE=2000:1.25 bin\nidium.exe tests/display-scale/index.nml` (in the session of somebody logged in): as if the window went to a
 display with that scale. Reads the pixels before and after; passes with 1.25, 1.5, 1.75 and 2. Fails elsewhere, where the scale doesn't change.
+
+`nidium tests/title-bar/index.nml` (macOS and Windows): a window without title bar, its size, the room its buttons leave and their colors;
+with `NIDIUM_CHANGE_SCALE=10:1.5` too on Windows. Ends with 0 when all is as expected.

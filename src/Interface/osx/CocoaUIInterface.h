@@ -32,6 +32,10 @@ public:
     void setTitleBarRGBAColor(uint8_t r, uint8_t g, uint8_t b, uint8_t a);
     void setWindowControlsOffset(double x, double y);
     void setTitleBarHidden(int buttonsX, int buttonsY) override;
+    void onTitleBarButtons() override
+    {
+        this->applyTitleBar();
+    }
     /* Puts the window back as a window without title bar is : AppKit and SDL undo parts of it */
     void applyTitleBar();
     void initControls();

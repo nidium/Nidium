@@ -62,8 +62,8 @@ NML is XML: well formed, attributes quoted, `<br/>` closed, `&amp;` for `&`.
                                               on a smaller screen (a phone) the window is scaled down to fit -->
         <orientation>landscape</orientation>  <!-- a phone: the only way the window turns (default: both) -->
         <statusbar>light</statusbar>     <!-- a phone: the text of the status bar, "dark", "light" or "hidden" -->
-        <titlebar>hidden</titlebar>      <!-- no title bar: see "A window without title bar" below (macOS) -->
-        <windowbuttons>20,24</windowbuttons>  <!-- with it: the left of the first button and their top -->
+        <titlebar>hidden</titlebar>      <!-- no title bar: see "A window without title bar" below -->
+        <windowbuttons>20,24</windowbuttons>  <!-- with it, on macOS: the left of the first button and their top -->
         <identifier>org.example.myapp</identifier>  <!-- max 128 chars; names the private:// directory -->
     </meta>
     <assets>
@@ -99,9 +99,15 @@ NML is XML: well formed, attributes quoted, `<br/>` closed, `&amp;` for `&`.
 ## A window without title bar
 
 `<titlebar>hidden</titlebar>` in `<meta>` removes the title bar: your application draws up to the top of the
-window, and the three system buttons stay over it, at the top left. `<windowbuttons>20,24</windowbuttons>` moves
-them (the left of the first button, and their top, in points), for example lower when your bar is taller than a
-title bar. This only works on macOS; elsewhere the tags are ignored and the window keeps its title bar.
+window, and the three buttons that minimize, maximize and close it stay over what you draw. This works on macOS and
+Windows; on Linux the tag is ignored and the window keeps its title bar.
+
+- On macOS the buttons are at the top left. `<windowbuttons>20,24</windowbuttons>` moves them (the left of the first
+  button, and their top, in points), for example lower when your bar is taller than a title bar.
+- On Windows they are at the top right, with the size, the icons and the behavior of the ones of Windows 11 (the
+  snap layouts show over the maximize button). Their color follows the background that is under them:
+  [`window.titleBarButtons`](../../api/window.md#titlebarbuttons) sets it when it isn't the right one, over a picture
+  for example.
 
 Without a title bar, the application chooses where the window can be dragged from. In a standard application, use
 CSS:
@@ -117,8 +123,26 @@ where the window can be dragged does the same as on a title bar (zoom or minimiz
 settings). With native canvases it's a property: `canvas.windowDrag = true`, `false`, or `null` to follow the
 parent. `window.dragsWindowAt(x, y)` returns true if a press at a point would move the window.
 
-Leave room for the buttons: they are about 60 points wide, and they hide what is under them. In full screen, the
-system hides them, and brings its own bar down when the mouse is at the top of the display.
+Leave room for the buttons: they hide what is under them. In CSS, `env(titlebar-area-x)`, `env(titlebar-area-y)`,
+`env(titlebar-area-width)` and `env(titlebar-area-height)` are the part of the top of the window they leave, on the
+right on macOS and on the left on Windows. The second value of `env()` is used where the window has a title bar, and in
+full screen, where there are no buttons:
+
+```css
+.bar {
+    position: absolute;
+    top: 0;
+    left: env(titlebar-area-x, 0);
+    width: env(titlebar-area-width, 100%);
+    height: env(titlebar-area-height, 40px);
+}
+```
+
+For buttons of your own, `window.titleBarButtons = "none"` removes the ones of the window, and
+[`window.minimize()`](../../api/window.md#minimize), [`maximize()`](../../api/window.md#maximize),
+[`restore()`](../../api/window.md#restore) and [`close()`](../../api/window.md#close) do what they do.
+
+In full screen on macOS, the system brings its own bar down when the mouse is at the top of the display.
 
 ## What runs when
 

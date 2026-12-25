@@ -287,9 +287,40 @@ public:
     /*
         A window without title bar : what is drawn fills it, the buttons of the system stay
         (at |buttonsX|, |buttonsY| from its top left corner, -1 : where the system puts them).
-        Only where the system has such windows (macOS).
+        Where the system has no such windows (Windows), nidium draws the buttons, at the top right.
     */
     virtual void setTitleBarHidden(int buttonsX, int buttonsY){};
+
+    /*
+        The buttons of a window without title bar (window.titleBarButtons) : without them (the application has its
+        own), or the color of what they show where nidium draws them, which otherwise follows what is under them
+    */
+    enum TitleBarButtons
+    {
+        kTitleBarButtons_Auto,
+        kTitleBarButtons_Dark,
+        kTitleBarButtons_Light,
+        kTitleBarButtons_None
+    };
+    void setTitleBarButtons(TitleBarButtons buttons)
+    {
+        m_TitleBarButtons = buttons;
+        this->onTitleBarButtons();
+    }
+    TitleBarButtons getTitleBarButtons() const
+    {
+        return m_TitleBarButtons;
+    }
+
+    /* What the buttons of a window do */
+    virtual void minimizeWindow(){};
+    virtual void maximizeWindow(){};
+    /* Back from either */
+    virtual void restoreWindow(){};
+    virtual bool isWindowMaximized() const
+    {
+        return false;
+    }
 
     /*
         The window alone on its display, without its title bar nor what the desktop has around
@@ -415,6 +446,8 @@ public:
         home...), in points : top, right, bottom, left. What env(safe-area-inset-*) gives. Set by the
         platform (iOS), 0 elsewhere.
     */
+    void setTitleBarArea(float x, float y, float width, float height);
+    virtual void onTitleBarButtons(){};
     void setSafeArea(float top, float right, float bottom, float left);
 
     /*
@@ -429,6 +462,15 @@ public:
     const float *getSafeArea() const
     {
         return m_SafeArea;
+    }
+
+    /*
+        What the buttons leave at the top of a window without title bar : x, y, width, height, in points.
+        All 0 when it has one (or in full screen, without buttons).
+    */
+    const float *getTitleBarArea() const
+    {
+        return m_TitleBarArea;
     }
 
     /*
@@ -860,6 +902,8 @@ protected:
     */
     bool m_Suspended = false;
     float m_SafeArea[4] = { 0, 0, 0, 0 };
+    float m_TitleBarArea[4] = { 0, 0, 0, 0 };
+    TitleBarButtons m_TitleBarButtons = kTitleBarButtons_Auto;
     float m_KeyboardRect[4]         = { 0, 0, 0, 0 };
     KeyboardResize m_KeyboardResize = kKeyboardResize_Animated;
     SystemBars m_SystemBars;

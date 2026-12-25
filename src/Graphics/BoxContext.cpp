@@ -26,6 +26,19 @@ bool BoxStyle::hasUniformBorders() const
     return true;
 }
 
+uint32_t BoxStyle::mainColor() const
+{
+    if (layers) {
+        for (const BoxLayer &layer : *layers) {
+            if (!layer.stops.empty() && SkColorGetA(layer.stops[0].color) >= 128) {
+                return layer.stops[0].color;
+            }
+        }
+    }
+
+    return background;
+}
+
 int BoxStyle::reach() const
 {
     double reach = 0;

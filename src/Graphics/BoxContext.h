@@ -62,6 +62,9 @@ struct BoxStyle
 
     /* How far around the box it draws : the coating of its canvas */
     int reach() const;
+
+    /* What its background mostly is, transparent when that can't be told (a picture) */
+    uint32_t mainColor() const;
 };
 
 /*

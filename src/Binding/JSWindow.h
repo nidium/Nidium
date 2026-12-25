@@ -164,6 +164,10 @@ protected:
                               double start,
                               double end);
     bool JS_dragsWindowAt(v8::Isolate *cx, double x, double y);
+    void JS_minimize(v8::Isolate *cx);
+    void JS_maximize(v8::Isolate *cx);
+    void JS_restore(v8::Isolate *cx);
+    bool JS_isMaximized(v8::Isolate *cx);
     void JS_touch(v8::Isolate *cx,
                   v8::Local<v8::String> phase,
                   double id,
@@ -187,6 +191,7 @@ protected:
     NIDIUM_DECL_JSGETTERSETTER(innerWidth);
     NIDIUM_DECL_JSGETTERSETTER(keyboardResize);
     NIDIUM_DECL_JSGETTERSETTER(statusBarText);
+    NIDIUM_DECL_JSGETTERSETTER(titleBarButtons);
     NIDIUM_DECL_JSGETTERSETTER(statusBarHidden);
     NIDIUM_DECL_JSGETTERSETTER(homeIndicatorHidden);
     NIDIUM_DECL_JSGETTERSETTER(edgeGesturesDeferred);

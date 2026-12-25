@@ -822,6 +822,33 @@ bool SDLUIInterface::isWindowFullscreen() const
            && (SDL_GetWindowFlags(m_Win) & SDL_WINDOW_FULLSCREEN) != 0;
 }
 
+void SDLUIInterface::minimizeWindow()
+{
+    if (m_Win != nullptr) {
+        SDL_MinimizeWindow(m_Win);
+    }
+}
+
+void SDLUIInterface::maximizeWindow()
+{
+    /* One that can't be resized can't be maximized either */
+    if (m_Win != nullptr && (SDL_GetWindowFlags(m_Win) & SDL_WINDOW_RESIZABLE)) {
+        SDL_MaximizeWindow(m_Win);
+    }
+}
+
+void SDLUIInterface::restoreWindow()
+{
+    if (m_Win != nullptr) {
+        SDL_RestoreWindow(m_Win);
+    }
+}
+
+bool SDLUIInterface::isWindowMaximized() const
+{
+    return m_Win != nullptr && (SDL_GetWindowFlags(m_Win) & SDL_WINDOW_MAXIMIZED) != 0;
+}
+
 void SDLUIInterface::hideWindow()
 {
     if (!m_Hidden) {

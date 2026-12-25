@@ -569,7 +569,8 @@ void UICocoaInterface::applyTitleBar()
     [window setMovable:NO];
 
     /* In full screen the system has its own bar, which comes down from the top of the display */
-    if (m_ButtonsX < 0 || m_ButtonsY < 0 || ([window styleMask] & NSWindowStyleMaskFullScreen) != 0) {
+    if (([window styleMask] & NSWindowStyleMaskFullScreen) != 0) {
+        this->setTitleBarArea(0, 0, 0, 0);
         return;
     }
 
@@ -580,6 +581,25 @@ void UICocoaInterface::applyTitleBar()
     NSView *holder  = [bar superview];
 
     if (!close || !mini || !zoom || !bar || !holder) {
+        return;
+    }
+
+    const BOOL none = m_TitleBarButtons == kTitleBarButtons_None;
+
+    for (NSButton *button in @[close, mini, zoom]) {
+        [button setHidden:none];
+    }
+
+    /* What they leave, with as much after them as before */
+    auto leave = [&] {
+        const CGFloat width = [[window contentView] bounds].size.width;
+        const CGFloat x     = none ? 0 : NSMaxX([zoom frame]) + NSMinX([close frame]);
+
+        this->setTitleBarArea(x, 0, width - x, [holder frame].size.height);
+    };
+
+    if (m_ButtonsX < 0 || m_ButtonsY < 0) {
+        leave();
         return;
     }
 
@@ -601,6 +621,8 @@ void UICocoaInterface::applyTitleBar()
     for (NSButton *button in @[close, mini, zoom]) {
         [button setFrameOrigin:NSMakePoint(m_ButtonsX + spacing * n++, (height - side) / 2)];
     }
+
+    leave();
 }
 
 void UICocoaInterface::openFileDialog(const char *files[],

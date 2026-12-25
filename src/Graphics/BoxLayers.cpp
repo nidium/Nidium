@@ -11,6 +11,8 @@
 #include <cstdlib>
 
 #include "include/core/SkCanvas.h"
+#include "include/core/SkFont.h"
+#include "include/core/SkFontMgr.h"
 #include "include/core/SkRRect.h"
 #include "include/effects/SkGradient.h"
 
@@ -247,8 +249,57 @@ void BoxThumb::paint(SkiaContext *skia, float width, float height) const
     skia->drawRect(width - across - 2, top, across, size, across / 2, across / 2, 0);
 }
 
+void BoxWindowButtons::paint(SkiaContext *skia, float width, float height) const
+{
+    /* Minimize, maximize, close, restore : the font of the icons of Windows 11, or the one before it */
+    static const SkUnichar glyphs[] = { 0xE921, 0xE922, 0xE8BB, 0xE923 };
+    static const sk_sp<SkTypeface> icons = [] {
+        sk_sp<SkTypeface> found = SkiaContext::GetFontMgr()->matchFamilyStyle("Segoe Fluent Icons", SkFontStyle());
+
+        return found ? found : SkiaContext::GetFontMgr()->matchFamilyStyle("Segoe MDL2 Assets", SkFontStyle());
+    }();
+
+    SkCanvas *canvas = skia->getCanvas();
+    SkFont font(icons, 10);
+    SkPaint paint;
+
+    font.setEdging(SkFont::Edging::kAntiAlias);
+    paint.setAntiAlias(true);
+
+    for (int8_t i = 0; i < kCount; i++) {
+        const float left = width - kWidth * (kCount - i);
+        const bool over = hot == i, down = over && pressed == i, close = i == kClose;
+        /* The colors of the controls of Windows 11 (SubtleFillColor, TextFillColor) */
+        SkColor color = dark ? 0xFFFFFFFF : 0xE4000000;
+
+        if (over) {
+            paint.setColor(close ? (down ? 0xE6C42B1C : 0xFFC42B1C)
+                                 : dark ? (down ? 0x0AFFFFFF : 0x0FFFFFFF) : (down ? 0x06000000 : 0x09000000));
+            canvas->drawRect(SkRect::MakeXYWH(left, 0, kWidth, height), paint);
+            color = close ? (down ? 0xB3FFFFFF : 0xFFFFFFFF) : !down ? color : dark ? 0xC5FFFFFF : 0x9E000000;
+        } else if (!active || (i == kMaximize && !canMaximize)) {
+            color = dark ? 0x5DFFFFFF : 0x5C000000;
+        }
+
+        /* A glyph fills the square of the font, from its line up */
+        const SkUnichar glyph = glyphs[i == kMaximize && maximized ? 3 : i];
+
+        paint.setColor(color);
+        canvas->drawSimpleText(&glyph, sizeof(glyph), SkTextEncoding::kUTF32, left + (kWidth - 10) / 2,
+                               (height + 10) / 2, font, paint);
+    }
+
+    skia->willDraw(kCount * 2);
+}
+
 void BoxContent::paint(SkiaContext *skia, float width, float height, const float insets[4]) const
 {
+    if (buttons) {
+        buttons->paint(skia, width, height);
+
+        return;
+    }
+
     if (thumb) {
         thumb->paint(skia, width, height);
 

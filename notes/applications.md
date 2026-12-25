@@ -124,7 +124,7 @@ framework and don't run anymore).
   the DOM that takes text on a touch screen calls them itself.
 - `<resizable>true</resizable>` in `<meta>` lets the user resize the window (the default is a fixed size), down to
   320 by 240 points, or to what `<minsize>900x600</minsize>` says: what the layout of the application needs (under
-  it flex items shrink below their content). `minWidth` and `minHeight` in the Vite plugin. `<titlebar>hidden</titlebar>` (macOS; `titleBar: "hidden"` in the
+  it flex items shrink below their content). `minWidth` and `minHeight` in the Vite plugin. `<titlebar>hidden</titlebar>` (on macOS; Windows is below; `titleBar: "hidden"` in the
   plugin) makes a window without title bar: the content view fills it (`NSWindowStyleMaskFullSizeContentView`, a
   title bar that is transparent and says nothing), and the three buttons of the system stay over what is drawn, where
   `<windowbuttons>x,y</windowbuttons>` says (`UICocoaInterface::applyTitleBar()` makes the title bar as high as it
@@ -152,6 +152,23 @@ framework and don't run anymore).
   drawn from there, and nothing else runs between two steps (while an edge is dragged AppKit keeps the loop:
   no timer, no frame of the display). `window.setSize()` goes another way: the root canvas is resized by the
   call and the next frame is an ordinary one.
+- `<titlebar>hidden</titlebar>` on Windows (`WindowsUIInterface.cpp`, "A window without title bar", 2026-12-25): the
+  window keeps the style of any window, so its shadow, corners, animations and edges are the system's; only
+  `WM_NCCALCSIZE` gives the top of the frame to the client area. The system draws no buttons then: nidium does
+  (`BoxWindowButtons`, a box over the root canvas, `Context::setWindowButtons()`), with the font of the icons of
+  Windows ("Segoe Fluent Icons") and the metrics of Windows 11 (46 x 32 points). `WM_NCHITTEST` says which button is
+  where, which is all the menu of the snap layouts needs; the presses are ours (`WM_NCLBUTTON*`), since the system would
+  draw its own buttons, and what they do is posted as `WM_SYSCOMMAND`: closing asks the application as usual. The
+  drag regions are `HTCAPTION`, for the double click, the snapping and the menu of the window. A maximized window goes
+  past its display by the thickness of its frame: the client area starts that much lower. SDL works out sizes from the
+  style, with a title: `patch/sdl_windows_no_title.patch` asks for the property `nidium.NoTitle` of the window.
+  The icons are light or dark after the last box drawn under them (`paintedUnderButtons()`, called by the walk of each
+  frame: its color, or the first one of its gradient), else the background of the window; what a canvas draws isn't
+  known (`window.titleBarButtons`).
+  `env(titlebar-area-*)`, on both: Stylo has no such `env()` and it can't be added from outside, so the host writes
+  `var(--nidium-titlebar-area-*)` instead (`known()`), set by a sheet of its own, made only if an application uses them
+  (`titlebar_area()`): without a value the fallback is used, as on the web. Test: `tests/title-bar`, with a hidden
+  window; with `--stay` it says what changes, for a script that sends messages to the window.
 - `fontFamily` of the native contexts also accepts the fonts installed on the system ("Menlo", "Hiragino Sans").
 
 ## Loading again (Cmd+R, Ctrl+R, SIGHUP, `document.run()`)

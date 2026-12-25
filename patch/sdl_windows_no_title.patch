@@ -1,0 +1,41 @@
+--- a/src/video/windows/SDL_windowswindow.c
++++ b/src/video/windows/SDL_windowswindow.c
+@@ -165,6 +165,14 @@
+ }
+ #endif
+ 
++// A window that has the frame of Windows but no title (nidium, which answers WM_NCCALCSIZE) : nothing is over its client area
++static void WIN_AdjustWindowRectForTitle(HWND hwnd, LPRECT rect, LONG top)
++{
++    if (hwnd && GetProp(hwnd, TEXT("nidium.NoTitle"))) {
++        rect->top = top;
++    }
++}
++
+ /**
+  * Returns arguments to pass to SetWindowPos - the window rect, including frame, in Windows coordinates.
+  * Can be called before we have a HWND.
+@@ -235,6 +243,7 @@
+             }
+         }
+ #endif
++        WIN_AdjustWindowRectForTitle(window->internal ? window->internal->hwnd : NULL, &rect, 0);
+     }
+ 
+     // Final rect in Windows screen space, including the frame
+@@ -277,6 +286,7 @@
+     SDL_VideoData *videodata = videodevice ? videodevice->internal : NULL;
+     DWORD style, styleEx;
+     BOOL menu;
++    const LONG top = lpRect->top;
+ 
+     style = GetWindowLong(hwnd, GWL_STYLE);
+     styleEx = GetWindowLong(hwnd, GWL_EXSTYLE);
+@@ -303,6 +313,7 @@
+         }
+     }
+ #endif
++    WIN_AdjustWindowRectForTitle(hwnd, lpRect, top);
+     return true;
+ }
+ 

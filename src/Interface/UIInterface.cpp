@@ -797,6 +797,8 @@ void UIInterface::onNMLLoaded()
     this->setWindowResizable(this->m_Nml->getMetaResizable(), this->m_Nml->getMetaMinWidth(),
                              this->m_Nml->getMetaMinHeight());
 
+    m_TitleBarButtons = kTitleBarButtons_Auto;
+
     if (this->m_Nml->getMetaTitleBarHidden()) {
         this->setTitleBarHidden(this->m_Nml->getMetaButtonsX(), this->m_Nml->getMetaButtonsY());
     }
@@ -940,6 +942,21 @@ void UIInterface::setSafeArea(float top, float right, float bottom, float left)
     if (JSWindow *window = this->eventWindow()) {
         window->safeAreaChanged(m_SafeArea);
     }
+
+    if (m_NidiumCtx) {
+        m_NidiumCtx->requestFrame();
+    }
+}
+
+void UIInterface::setTitleBarArea(float x, float y, float width, float height)
+{
+    const float area[4] = { x, y, width, height };
+
+    if (memcmp(area, m_TitleBarArea, sizeof(area)) == 0) {
+        return;
+    }
+
+    memcpy(m_TitleBarArea, area, sizeof(area));
 
     if (m_NidiumCtx) {
         m_NidiumCtx->requestFrame();

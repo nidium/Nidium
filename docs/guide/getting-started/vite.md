@@ -86,7 +86,7 @@ can open yourself: `nidium http://127.0.0.1:5173/index.nml`.
 | `orientation` | | `"landscape"` or `"portrait"` (`<orientation>`): on a screen that turns (a phone), the only orientation the window takes |
 | `statusBar` | | `"dark"`, `"light"` (the color of its text) or `"hidden"`: the status bar of a phone (`<statusbar>`) |
 | `titleBar` | | `"hidden"`: no title bar (`<titlebar>`), see [Getting started](first-application.md) |
-| `windowButtons` | | with `titleBar`, the position of the window's buttons, `[x, y]` (`<windowbuttons>`) |
+| `windowButtons` | | with `titleBar`, the position of the window's buttons on macOS, `[x, y]` (`<windowbuttons>`) |
 | `title` | the `<title>` of the page | window title |
 | `identifier` | | `<identifier>` of the NML file: set it if the application uses `private://` |
 | `keepHtml` | `false` | keep `index.html` next to `index.nml` |

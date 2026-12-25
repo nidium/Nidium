@@ -749,7 +749,7 @@ set(sdl_patches "")
 if(WIN32)
     set(sdl_library out/SDL3-static.lib)
     # Only there : the others don't build SDL again for nothing
-    set(sdl_patches PATCHES ${patches}/sdl_windows_hit_test.patch)
+    set(sdl_patches PATCHES ${patches}/sdl_windows_hit_test.patch ${patches}/sdl_windows_no_title.patch)
 endif()
 nidium_dependency(SDL3 VERSION 3.4.22
     URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz

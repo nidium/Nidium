@@ -815,6 +815,73 @@ bool Context::isWindowDragAt(double x, double y) const
     return false;
 }
 
+void Context::setWindowButtons(const Graphics::BoxWindowButtons *buttons, bool automatic)
+{
+    if (!buttons) {
+        delete m_ButtonsHandler;
+        m_ButtonsHandler = nullptr;
+        this->requestFrame();
+        return;
+    }
+
+    const bool dark = m_Buttons.dark;
+
+    if (!m_ButtonsHandler) {
+        using Buttons = Graphics::BoxWindowButtons;
+
+        m_ButtonsHandler = new CanvasHandler(NAN, NAN, this);
+        m_ButtonsHandler->p_EventReceiver = false;
+        m_ButtonsHandler->setPositioning(CanvasHandler::COORD_ABSOLUTE);
+        m_ButtonsHandler->setPropWidth(Buttons::kWidth * Buttons::kCount);
+        m_ButtonsHandler->setPropHeight(Buttons::kHeight);
+        m_ButtonsHandler->setPropTop(0);
+        m_ButtonsHandler->setPropRight(0);
+        m_RootHandler->addChild(m_ButtonsHandler);
+        this->requestFrame();
+    } else if (buttons->dark == dark || automatic) {
+        Graphics::BoxWindowButtons same = *buttons;
+
+        same.dark = dark;
+
+        if (same == m_Buttons && automatic == m_ButtonsAutomatic) {
+            return;
+        }
+    }
+
+    m_Buttons          = *buttons;
+    m_ButtonsAutomatic = automatic;
+
+    if (automatic) {
+        m_Buttons.dark = dark;
+    }
+
+    this->paintWindowButtons();
+}
+
+void Context::paintWindowButtons()
+{
+    auto content = std::make_shared<Graphics::BoxContent>();
+
+    content->buttons = std::make_shared<Graphics::BoxWindowButtons>(m_Buttons);
+    m_ButtonsHandler->setBox(nullptr, nullptr, std::move(content));
+    this->requestFrame();
+}
+
+void Context::paintedUnderButtons(const Graphics::Rect &rect, uint32_t color)
+{
+    if (!m_ButtonsHandler || SkColorGetA(color) < 128) {
+        return;
+    }
+
+    /* The middle of them */
+    const float x = m_UI->getWidth() - Graphics::BoxWindowButtons::kWidth * Graphics::BoxWindowButtons::kCount / 2;
+    const float y = Graphics::BoxWindowButtons::kHeight / 2;
+
+    if (rect.contains(x, y)) {
+        m_UnderButtons = color;
+    }
+}
+
 bool Context::needsFrame()
 {
     /* NIDIUM_CONTINUOUS_FRAMES=1 draws every frame, as it used to */
@@ -1112,6 +1179,10 @@ bool Context::frame(bool draw)
     /* Then what has something to prepare for the layout (the boxes of a document) */
     m_JSWindow->callBeforeLayout();
 
+    if (m_ButtonsHandler) {
+        m_ButtonsHandler->bringToFront();
+    }
+
     /* The boxes of the nodes that changed, natively (see Graphics::DisplayTree) */
     if (!m_DisplayTrees.empty()) {
         NIDIUM_PROFILE_SCOPE("display trees: boxes and text (flush)");
@@ -1161,8 +1232,20 @@ bool Context::frame(bool draw)
     m_Walk++;
     m_Placement++;
     m_Walking = true;
+    m_UnderButtons = m_WindowBackground;
     m_RootHandler->layerize(ctx, compList, draw, getCurrentFrame());
     m_Walking = false;
+
+    if (m_ButtonsHandler && m_ButtonsAutomatic) {
+        const bool dark = SkColorGetR(m_UnderButtons) * 0.299 + SkColorGetG(m_UnderButtons) * 0.587
+                              + SkColorGetB(m_UnderButtons) * 0.114 < 128;
+
+        /* From the next frame on */
+        if (dark != m_Buttons.dark) {
+            m_Buttons.dark = dark;
+            this->paintWindowButtons();
+        }
+    }
 
     /*
         What each canvas displays, asked before anything is drawn on the
@@ -2810,6 +2893,8 @@ Context::~Context()
     m_VerifySurface.reset();
 
     m_ContextCache.emptyCache();
+
+    delete m_ButtonsHandler;
 
     if (m_DebugHandler != NULL) {
         delete m_DebugHandler->getContext();

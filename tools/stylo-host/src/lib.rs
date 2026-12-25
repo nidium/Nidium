@@ -1102,6 +1102,9 @@ pub struct Doc {
     /// agent, the sheet
     sheets: Vec<(u32, bool, DocumentStyleSheet)>,
     next_sheet: u32,
+    /// What the buttons of a window without title bar leave (x, y, width, height), and the sheet that says it
+    titlebar: Option<[f32; 4]>,
+    titlebar_sheet: Option<([f32; 4], u32)>,
     /// Who reads what an @import names
     importer: Option<(ImportFn, *mut std::ffi::c_void)>,
     /// The properties computed_list() gives the values of, in order : what each is and the bit of the style
@@ -1193,8 +1196,21 @@ const RENAMED: [(&str, &str); 8] = [
     ("-moz-appearance", "appearance"),
 ];
 
+/// The values of env() Stylo doesn't have (what a window without title bar has left beside its buttons) are custom
+/// properties of the root : the ones the platform doesn't have leave the fallback, as on the web
+const TITLEBAR_AREA: (&str, &str) = ("env(titlebar-area-", "var(--nidium-titlebar-area-");
+
+/// Something asked for them : a window that is resized doesn't style everything again for nothing
+static TITLEBAR_AREA_USED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// A stylesheet, or the style of an element, with the names of RENAMED as Stylo knows them
 fn known(css: &str) -> std::borrow::Cow<'_, str> {
+    if css.contains(TITLEBAR_AREA.0) {
+        TITLEBAR_AREA_USED.store(true, std::sync::atomic::Ordering::Relaxed);
+
+        return std::borrow::Cow::Owned(known(&css.replace(TITLEBAR_AREA.0, TITLEBAR_AREA.1)).into_owned());
+    }
+
     if !["app-region", "content-visibility", "overflow-anchor", "-webkit-", "-moz-"].iter().any(|name| css.contains(name)) {
         return std::borrow::Cow::Borrowed(css);
     }
@@ -1853,6 +1869,8 @@ impl Doc {
             kept: HashMap::new(),
             sheets: Vec::new(),
             next_sheet: 1,
+            titlebar: None,
+            titlebar_sheet: None,
             importer: None,
             properties: Vec::new(),
             has: Has::default(),
@@ -2078,6 +2096,33 @@ impl Doc {
             for root in self.roots() {
                 self.hint(root, RestyleHint::recascade_subtree());
             }
+        }
+    }
+
+    /// What the buttons of the system leave at the top of a window without title bar, for env(titlebar-area-*). None :
+    /// there is a title bar
+    pub fn set_titlebar_area(&mut self, area: Option<[f32; 4]>) {
+        self.titlebar = area;
+    }
+
+    fn titlebar_area(&mut self) {
+        if self.titlebar == self.titlebar_sheet.map(|(area, _)| area)
+            || !TITLEBAR_AREA_USED.load(std::sync::atomic::Ordering::Relaxed)
+        {
+            return;
+        }
+
+        if let Some((_, sheet)) = self.titlebar_sheet.take() {
+            self.remove_sheet(sheet);
+        }
+
+        if let Some(area) = self.titlebar {
+            let [x, y, width, height] = area;
+            let name = "--nidium-titlebar-area";
+            let css = format!(":root{{{name}-x:{x}px;{name}-y:{y}px;{name}-width:{width}px;{name}-height:{height}px}}");
+            let sheet = self.add_sheet(&css, true, "", "", 0);
+
+            self.titlebar_sheet = Some((area, sheet));
         }
     }
 
@@ -3524,6 +3569,8 @@ impl Doc {
 
     /// Styles what has to be : the elements that came, and the ones that may match something else
     pub fn flush(&mut self) -> u32 {
+        self.titlebar_area();
+
         let roots = self.roots();
 
         self.styled = 0;
@@ -3890,6 +3937,27 @@ mod tests {
         doc.set_safe_area(0.0, 0.0, 0.0, 0.0);
         doc.flush();
         assert_eq!(doc.computed(root, "padding-top"), "0px");
+    }
+
+    #[test]
+    fn titlebar_area_is_what_the_embedder_says() {
+        let mut doc = doc("div { padding-left: env(titlebar-area-x, 7px); width: calc(env(titlebar-area-width, 100px) - 10px) }");
+        let root = add(&mut doc, 0, "div", "");
+
+        doc.flush();
+        assert_eq!(doc.computed(root, "padding-left"), "7px");
+        assert_eq!(doc.computed(root, "width"), "90px");
+
+        for width in [462.0, 300.0] {
+            doc.set_titlebar_area(Some([0.0, 0.0, width, 32.0]));
+            doc.flush();
+            assert_eq!(doc.computed(root, "padding-left"), "0px");
+            assert_eq!(doc.computed(root, "width"), format!("{}px", width - 10.0));
+        }
+
+        doc.set_titlebar_area(None);
+        doc.flush();
+        assert_eq!(doc.computed(root, "width"), "90px");
     }
 
     #[test]

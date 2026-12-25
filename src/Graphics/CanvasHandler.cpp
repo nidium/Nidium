@@ -927,7 +927,7 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                 drawn on it : it still gets the mouse events, and the paint
                 event during which its context can be created.
             */
-            if (m_NidiumContext->tracksDragRegions()) {
+            if (m_NidiumContext->tracksDragRegions() || m_NidiumContext->hasWindowButtons()) {
                 Rect seen;
 
                 seen.m_fLeft   = p_Left.getCachedValue();
@@ -950,7 +950,13 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                         seen.m_fBottom = around.bottom();
                     }
 
-                    m_NidiumContext->addDragRegion(seen, drag);
+                    if (m_NidiumContext->tracksDragRegions()) {
+                        m_NidiumContext->addDragRegion(seen, drag);
+                    }
+
+                    if (const BoxStyle *style = this->boxStyle(); style && p_Opacity >= 0.5) {
+                        m_NidiumContext->paintedUnderButtons(seen, style->mainColor());
+                    }
                 }
             }
 

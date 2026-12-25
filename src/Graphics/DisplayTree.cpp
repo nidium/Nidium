@@ -631,6 +631,11 @@ void DisplayNode::paintBackground(SkiaContext *skia, float width, float height) 
         skia->save();
         BoxContext::PaintStyle(skia, style, width, height, none);
         skia->restore();
+
+        /* It's the one of the window */
+        if (const DisplayTree *tree = this->tree()) {
+            tree->m_Context->setWindowBackground(style.mainColor());
+        }
     }
 }
 
@@ -806,6 +811,11 @@ void DisplayNode::setNoBackground(bool none)
     if (none != m_NoBackground) {
         m_NoBackground = none;
         DisplayTree::Paints(this);
+
+        /* The one of the window was this one : white, until another one is painted (paintBackground()) */
+        if (DisplayTree *tree = none ? nullptr : this->tree()) {
+            tree->m_Context->setWindowBackground(0xFFFFFFFF);
+        }
     }
 }
 
@@ -1261,6 +1271,8 @@ struct DisplayTree::Styler
     float width = 0, height = 0, ratio = 0;
     /* What the platform says the system covers at the edges (UIInterface::getSafeArea()) */
     float safeArea[4] = { 0, 0, 0, 0 };
+    /* UIInterface::getTitleBarArea() */
+    float titleBar[4] = { 0, 0, 0, 0 };
     /* What the platform says of the system (UIInterface::isDark()) : -1 before it was told */
     int dark = -1;
 };
@@ -1488,6 +1500,13 @@ void DisplayTree::syncViewport()
         if (memcmp(area, styler.safeArea, sizeof(styler.safeArea)) != 0) {
             memcpy(styler.safeArea, area, sizeof(styler.safeArea));
             Stylo::setSafeArea(styler.document, area[0], area[1], area[2], area[3]);
+        }
+
+        const float *bar = ui->getTitleBarArea();
+
+        if (memcmp(bar, styler.titleBar, sizeof(styler.titleBar)) != 0) {
+            memcpy(styler.titleBar, bar, sizeof(styler.titleBar));
+            Stylo::setTitleBarArea(styler.document, bar[0], bar[1], bar[2], bar[3]);
         }
 
         /* prefers-color-scheme */

@@ -1169,6 +1169,49 @@ bool JSWindow::JSSetter_statusBarText(v8::Isolate *cx, v8::Local<v8::Value> vp)
     return true;
 }
 
+/*
+    titleBarButtons : the buttons of a window without title bar (<titlebar>hidden</titlebar>). "none" : without
+    them. Where nidium draws them (Windows) : "dark" or "light", the color of what they show; "auto", the one that
+    is read over what is under them.
+*/
+static const char *const kTitleBarButtons[] = { "auto", "dark", "light", "none" };
+
+bool JSWindow::JSGetter_titleBarButtons(v8::Isolate *cx, JSRval vp)
+{
+    const UIInterface::TitleBarButtons buttons
+        = Context::GetObject<Frontend::Context>(cx)->getUI()->getTitleBarButtons();
+    v8::Local<v8::String> str = JSUtils::NewString(cx, kTitleBarButtons[buttons]);
+
+    if (str.IsEmpty()) {
+        return false;
+    }
+
+    vp.setString(str);
+
+    return true;
+}
+
+bool JSWindow::JSSetter_titleBarButtons(v8::Isolate *cx, v8::Local<v8::Value> vp)
+{
+    v8::Local<v8::String> str = JSUtils::ToString(cx, vp);
+
+    if (str.IsEmpty()) {
+        return false;
+    }
+
+    JSAutoByteString text(cx, str);
+
+    /* What it doesn't know is ignored, as a value of CSS */
+    for (int i = 0; text.ptr() && i < 4; i++) {
+        if (strcmp(text.ptr(), kTitleBarButtons[i]) == 0) {
+            Context::GetObject<Frontend::Context>(cx)->getUI()->setTitleBarButtons(
+                static_cast<UIInterface::TitleBarButtons>(i));
+        }
+    }
+
+    return true;
+}
+
 /* A flag of the bars : read, and given back to the platform once changed */
 static bool SystemBarFlag(v8::Isolate *cx,
                           bool UIInterface::SystemBars::*flag,
@@ -1892,6 +1935,27 @@ void JSWindow::JS_setTextInputState(v8::Isolate *cx,
         static_cast<int>(end));
 }
 
+/* minimize(), maximize(), restore() : what the buttons of the window do */
+void JSWindow::JS_minimize(v8::Isolate *cx)
+{
+    Context::GetObject<Frontend::Context>(cx)->getUI()->minimizeWindow();
+}
+
+void JSWindow::JS_maximize(v8::Isolate *cx)
+{
+    Context::GetObject<Frontend::Context>(cx)->getUI()->maximizeWindow();
+}
+
+void JSWindow::JS_restore(v8::Isolate *cx)
+{
+    Context::GetObject<Frontend::Context>(cx)->getUI()->restoreWindow();
+}
+
+bool JSWindow::JS_isMaximized(v8::Isolate *cx)
+{
+    return Context::GetObject<Frontend::Context>(cx)->getUI()->isWindowMaximized();
+}
+
 /*
     setFullscreen(on) : the window alone on its display, or back to what it was. Its size
     changes as when the user resizes it, a moment later (the system does it).
@@ -2130,6 +2194,7 @@ JSPropertySpec *JSWindow::ListProperties()
             CLASSMAPPER_PROP_GS(JSWindow, innerHeight),
             CLASSMAPPER_PROP_GS(JSWindow, keyboardResize),
             CLASSMAPPER_PROP_GS(JSWindow, statusBarText),
+            CLASSMAPPER_PROP_GS(JSWindow, titleBarButtons),
             CLASSMAPPER_PROP_GS(JSWindow, statusBarHidden),
             CLASSMAPPER_PROP_GS(JSWindow, homeIndicatorHidden),
             CLASSMAPPER_PROP_GS(JSWindow, edgeGesturesDeferred),
@@ -2168,6 +2233,10 @@ JSFunctionSpec *JSWindow::ListMethods()
             CLASSMAPPER_FN_TYPED(JSWindow, touch),
             CLASSMAPPER_FN_TYPED(JSWindow, scrollWheel),
             CLASSMAPPER_FN_TYPED(JSWindow, dragsWindowAt),
+            CLASSMAPPER_FN_TYPED(JSWindow, minimize),
+            CLASSMAPPER_FN_TYPED(JSWindow, maximize),
+            CLASSMAPPER_FN_TYPED(JSWindow, restore),
+            CLASSMAPPER_FN_TYPED(JSWindow, isMaximized),
             CLASSMAPPER_FN_TYPED(JSWindow, resizeByUser),
             CLASSMAPPER_FN(JSWindow, exec, 1),
             CLASSMAPPER_FN(JSWindow, alert, 1),

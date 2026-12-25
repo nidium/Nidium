@@ -212,6 +212,18 @@ title: string
 
 The window title.
 
+### titleBarButtons
+
+```ts
+titleBarButtons: "auto" | "dark" | "light" | "none"
+```
+
+The buttons of a window [without title bar](../guide/getting-started/first-application.md#a-window-without-title-bar) (`<titlebar>hidden</titlebar>`). `"none"` removes them, for an application that draws its own. On Windows, `"dark"` and `"light"` set the color of their icons, and `"auto"` (default) follows the background that is under them. On macOS, the system chooses their colors: these three values do the same.
+
+```js
+window.titleBarButtons = "light"; // over a dark picture
+```
+
 ### top
 
 ```ts
@@ -316,6 +328,38 @@ isFullscreen(): boolean
 Checks if the window fills the display.
 
 - Returns: true if it does
+
+### isMaximized()
+
+```ts
+isMaximized(): boolean
+```
+
+Checks if the window is maximized.
+
+- Returns: true if it is
+
+See also: [`maximize()`](#maximize)
+
+### maximize()
+
+```ts
+maximize(): void
+```
+
+Makes the window as large as its display allows, as its button does. A window that can't be resized doesn't change. The `resize` event fires when the size changes.
+
+See also: [`restore()`](#restore), [`isMaximized()`](#ismaximized)
+
+### minimize()
+
+```ts
+minimize(): void
+```
+
+Hides the window in the Dock or the taskbar, as its button does. The application keeps running.
+
+See also: [`restore()`](#restore)
 
 ### nativeModule()
 
@@ -434,6 +478,16 @@ Resizes the window several times in a row, as when the user drags its edge. Mean
 ```js
 window.resizeByUser([800, 600, 820, 610, 840, 620]);
 ```
+
+### restore()
+
+```ts
+restore(): void
+```
+
+Gives a maximized or minimized window the size and the place it had before.
+
+See also: [`maximize()`](#maximize), [`minimize()`](#minimize)
 
 ### scrollWheel()
 
