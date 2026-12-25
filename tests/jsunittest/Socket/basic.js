@@ -253,6 +253,31 @@ Tests.register("Socket listen twice on the same port fails", function() {
     second.disconnect();
 });
 
+/*
+    A server that is closed has no native socket anymore. Until 2026-12-25 it
+    kept a pointer to the one the loop had freed : it couldn't listen() again,
+    and the application crashed when it ended.
+*/
+Tests.registerAsync("Socket listen again once closed", function(next) {
+    var server = new Socket("127.0.0.1", 9044).listen();
+
+    server.disconnect();
+    Assert.strictEqual(server.disconnect(), -1, "it's closed already");
+
+    // The loop frees the native socket
+    setTimeout(function() {
+        Assert.strictEqual(server.listen(), server);
+
+        server.onaccept = function(peer) {
+            peer.disconnect();
+            server.disconnect();
+            next();
+        };
+
+        new Socket("127.0.0.1", 9044).connect();
+    }, 50);
+}, 2000);
+
 Tests.registerAsync("Socket ssl (untrusted certificate)", function(next) {
     var connect = function(options, callback) {
         var socket = new Socket(TESTS_SERVER_HOST, TESTS_SERVER_SECURE_PORT), data = "";

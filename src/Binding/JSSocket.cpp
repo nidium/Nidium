@@ -357,7 +357,17 @@ static void nidium_socket_wrapper_client_disconnect(ape_socket *socket_client,
     JSSocketClientConnection *csocket =
         static_cast<JSSocketClientConnection *>(socket_client->ctx);
 
-    if (!csocket || !csocket->isClientFromOwnServer()) {
+    if (!csocket) {
+        return;
+    }
+
+    /*
+        The loop frees the socket after this, whatever is done here : also the
+        one of a server that is closed, which has the same callbacks
+    */
+    csocket->dettach();
+
+    if (!csocket->isClientFromOwnServer()) {
         return;
     }
 
@@ -376,8 +386,6 @@ static void nidium_socket_wrapper_client_disconnect(ape_socket *socket_client,
     v8::Local<v8::Value> jparams[1];
 
     jparams[0] = csocket->getJSObject();
-
-    csocket->dettach();
 
     v8::Local<v8::Object> obj = ssocket->getJSObject();
     if (JSUtils::GetProperty(cx, obj, "ondisconnect", &ondisconnect)
@@ -741,7 +749,14 @@ static void nidium_socket_wrapper_disconnect(ape_socket *s,
     v8::Isolate *cx;
     JSSocket *nsocket = static_cast<JSSocket *>(s->ctx);
 
-    if (nsocket == NULL || !nsocket->isJSCallable()) {
+    if (nsocket == NULL) {
+        return;
+    }
+
+    /* The loop frees the socket after this, whatever is done here */
+    nsocket->dettach();
+
+    if (!nsocket->isJSCallable()) {
         return;
     }
 
@@ -753,8 +768,6 @@ static void nidium_socket_wrapper_disconnect(ape_socket *s,
 
     v8::Local<v8::Value> ondisconnect;
     v8::Local<v8::Value> rval;
-
-    nsocket->dettach();
 
     v8::Local<v8::Object> obj = nsocket->getJSObject();
     if (JSUtils::GetProperty(cx, obj, "ondisconnect", &ondisconnect)

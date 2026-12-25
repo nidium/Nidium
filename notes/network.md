@@ -116,3 +116,10 @@ masks in a copy, a frame's buffer grows as its payload comes (`data_size`), `ape
 `WebSocketClientConnection` and `WebSocketClient`. Hash tables compare keys with their case, and a key given again
 cleans the value it replaces. `File` frees the buffer of an async read whole (`buffer_destroy()`), and a 304 whose
 `Cache-Control` says `no-store` isn't stored again (`HTTPCache::Renew()` returns false).
+
+2026-12-25: a `Socket` that listens has the disconnect callback of the clients it accepts, which returned before it
+detached a server: after `server.disconnect()` the object kept a pointer to the socket the loop had freed. It couldn't
+`listen()` again, and its destructor crashed when the window was closed (`process.exit()` doesn't destroy the
+context, so a test that ends with it sees nothing: quit with a SIGTERM). The callbacks of a disconnection detach first,
+whatever they do next. A server that is closed stays rooted until the application ends: the clients it accepted
+have a pointer to it (`m_ParentServer`) that nothing traces.
