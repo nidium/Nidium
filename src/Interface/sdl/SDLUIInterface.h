@@ -74,12 +74,32 @@ protected:
     void applyUserResize(int width, int height) override;
     void shutdownWindowSystem() override;
     void onNMLLoaded() override;
+    /* The cursors of SDL */
+    void setSystemCursor(CURSOR_TYPE cursor) override;
 
     /* Gives an event of SDL to UIInterface */
     void handleEvent(const SDL_Event *ev);
     /* An event of SDL as if the window wasn't shown turned (m_Turn) */
     void turnEvent(SDL_Event *event) const;
     static bool WatchEvents(void *arg, SDL_Event *event);
+    /* The size of the window changed (in points), and what the system calls while the user drags its edge */
+    virtual void sizeChanged(int width, int height)
+    {
+        this->windowResized(width, height);
+    }
+    virtual void whileResized()
+    {
+        this->liveResizeUpdate();
+    }
+
+    /*
+        What a point is for SDL : 1 where it counts in points (macOS), the scale of the display where it
+        counts in pixels (Windows)
+    */
+    float m_Unit = 1;
+    /* Rounded so that fromSDL() gives the points back, and covers the last pixels */
+    int toSDL(int points) const;
+    int fromSDL(int units) const;
 
     SDL_Window *m_Win = nullptr;
 #ifdef NIDIUM_METAL

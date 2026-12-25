@@ -44,6 +44,13 @@
 #define NIDIUM_BIG_PATH_AREA (256 * 256)
 #define NIDIUM_MAX_BIG_PATHS_PER_FRAME 10
 
+/* The font of a canvas that asked for none */
+#ifdef _WIN32
+#define NIDIUM_DEFAULT_FONT "Segoe UI"
+#else
+#define NIDIUM_DEFAULT_FONT "sans-serif"
+#endif
+
 #if defined(__linux__) && !defined(UINT32_MAX)
 #define UINT32_MAX 4294967295u
 #endif
@@ -76,6 +83,9 @@
 #endif
 #ifdef __APPLE__
 #include "include/ports/SkFontMgr_mac_ct.h"
+#elif defined(_WIN32)
+#include "Core/Port.h"
+#include "include/ports/SkTypeface_win.h"
 #else
 #include "include/ports/SkFontMgr_fontconfig.h"
 #include "include/ports/SkFontScanner_FreeType.h"
@@ -682,6 +692,8 @@ SkFontMgr *SkiaContext::GetFontMgr()
 {
 #ifdef __APPLE__
     static sk_sp<SkFontMgr> fontMgr = SkFontMgr_New_CoreText(nullptr);
+#elif defined(_WIN32)
+    static sk_sp<SkFontMgr> fontMgr = SkFontMgr_New_DirectWrite();
 #else
     static sk_sp<SkFontMgr> fontMgr
         = SkFontMgr_New_FontConfig(nullptr, SkFontScanner_Make_FreeType());
@@ -698,7 +710,7 @@ sk_sp<SkTypeface> SkiaContext::CreateTypeface(const void *data, size_t len)
 void SkiaContext::initPaints()
 {
     static sk_sp<SkTypeface> defaultTypeface
-        = GetFontMgr()->legacyMakeTypeface("sans-serif", SkFontStyle());
+        = GetFontMgr()->legacyMakeTypeface(NIDIUM_DEFAULT_FONT, SkFontStyle());
 
     for (SkPaint *paint : { PAINT, PAINT_STROKE }) {
         paint->setColor(SK_ColorBLACK);
@@ -716,6 +728,9 @@ void SkiaContext::initPaints()
 #ifdef __APPLE__
     /* CoreText doesn't hint. For Skia anything else than kNone means bolder glyphs */
     FONT->setHinting(SkFontHinting::kNone);
+#elif defined(_WIN32)
+    /* DirectWrite aligns the glyphs with the lines of pixels, and leaves their width */
+    FONT->setHinting(SkFontHinting::kSlight);
 #else
     FONT->setHinting(SkFontHinting::kFull);
 #endif
@@ -1949,7 +1964,7 @@ void SkiaContext::setFontStyle(const char *style)
     FONT->setSkewX(strcasestr(style, "italic") ? m_FontSkew : 0);
 }
 
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(_WIN32)
 /*
     A font of another system (Consolas, DejaVu Sans Mono) : CoreText gives
     Helvetica for what it doesn't have, where the columns of a code aren't
@@ -1984,7 +1999,16 @@ void SkiaContext::setFontType(const char *str, JSDocument *doc)
         } else {
             const char *name = str;
 
-#ifdef __APPLE__
+#ifdef _WIN32
+            /* DirectWrite doesn't know the generic names, and gives any font for what it doesn't have */
+            if (strcasecmp(str, "sans-serif") == 0 || strcasecmp(str, "system-ui") == 0) {
+                name = NIDIUM_DEFAULT_FONT;
+            } else if (strcasecmp(str, "serif") == 0) {
+                name = "Times New Roman";
+            } else if (IsMonospaceName(str) && !GetFontMgr()->matchFamilyStyle(str, SkFontStyle())) {
+                name = "Consolas";
+            }
+#elif defined(__APPLE__)
             if (IsMonospaceName(str) && !GetFontMgr()->matchFamilyStyle(str, SkFontStyle())) {
                 name = "Menlo";
             }

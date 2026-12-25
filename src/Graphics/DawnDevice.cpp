@@ -22,6 +22,9 @@ static const WGPUFeatureName kNeeded[] = {
     /* The images of the window, and what WebGL and WebGPU draw */
     WGPUFeatureName_SharedTextureMemoryIOSurface,
     WGPUFeatureName_SharedFenceMTLSharedEvent,
+#elif defined(_WIN32)
+    /* The image of the window, and what ANGLE draws : textures of the same device */
+    WGPUFeatureName_SharedTextureMemoryD3D11Texture2D,
 #endif
 };
 
@@ -61,7 +64,7 @@ static bool Wait(WGPUInstance instance, WGPUFuture future)
     return wgpuInstanceWaitAny(instance, 1, &info, UINT64_MAX) == WGPUWaitStatus_Success;
 }
 
-std::unique_ptr<DawnDevice> DawnDevice::Create(WGPUBackendType backend)
+std::unique_ptr<DawnDevice> DawnDevice::Create(WGPUBackendType backend, WGPUChainedStruct *chain)
 {
     std::unique_ptr<DawnDevice> self(new DawnDevice());
     static const WGPUInstanceFeatureName instanceFeatures[] = { WGPUInstanceFeatureName_TimedWaitAny };
@@ -79,6 +82,7 @@ std::unique_ptr<DawnDevice> DawnDevice::Create(WGPUBackendType backend)
     WGPURequestAdapterOptions options         = WGPU_REQUEST_ADAPTER_OPTIONS_INIT;
     WGPURequestAdapterCallbackInfo onAdapter = WGPU_REQUEST_ADAPTER_CALLBACK_INFO_INIT;
 
+    options.nextInChain = chain;
     options.backendType = backend;
     onAdapter.mode      = WGPUCallbackMode_WaitAnyOnly;
     onAdapter.userdata1 = &adapter;

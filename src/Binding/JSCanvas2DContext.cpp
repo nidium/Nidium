@@ -26,7 +26,7 @@
 #include "Binding/JSImage.h"
 #include "Binding/JSParagraph.h"
 
-#ifdef NIDIUM_METAL
+#ifdef NIDIUM_NO_OPENGL
 #include "Graphics/ShaderLayer.h"
 #include "Core/Port.h"
 
@@ -1008,7 +1008,7 @@ bool Canvas2DContext::JS_attachFragmentShader(v8::Isolate *cx, JSCallArgs &args)
     }
 
     JSCanvasGLProgram *glProgram = new JSCanvasGLProgram(cx, program);
-#ifdef NIDIUM_METAL
+#ifdef NIDIUM_NO_OPENGL
     glProgram->m_Layer = m_ShaderLayer;
 #endif
     v8::Local<v8::Object> canvasProgram = glProgram->getJSObject();
@@ -1556,7 +1556,7 @@ static const char *getCoopFragmentShader()
 
 void Canvas2DContext::drawTexture(uint32_t textureID, bool border)
 {
-#ifndef NIDIUM_METAL
+#ifndef NIDIUM_NO_OPENGL
     NIDIUM_GL_CALL_MAIN(BindTexture(GL_TEXTURE_2D, textureID));
     /*
         Skia leaves the sampler it last drew with on the unit, and a sampler
@@ -1619,7 +1619,7 @@ sk_sp<SkImage> Canvas2DContext::composeImage(Composed *info)
 {
     sk_sp<SkImage> image;
 
-#ifdef NIDIUM_METAL
+#ifdef NIDIUM_NO_OPENGL
     /* A shader or deformed vertices : the image is what the program draws */
     if (m_ShaderLayer) {
         Graphics::CanvasHandler *handler = this->getHandler();
@@ -1665,7 +1665,7 @@ sk_sp<SkImage> Canvas2DContext::composeImage(Composed *info)
     return image;
 }
 
-#ifdef NIDIUM_METAL
+#ifdef NIDIUM_NO_OPENGL
 bool Canvas2DContext::useShaderLayer()
 {
     if (!m_ShaderLayer) {
@@ -1678,7 +1678,7 @@ bool Canvas2DContext::useShaderLayer()
 
 uint32_t Canvas2DContext::attachShader(const char *string)
 {
-#ifdef NIDIUM_METAL
+#ifdef NIDIUM_NO_OPENGL
     /* No OpenGL : the program is run by ANGLE, see Graphics::ShaderLayer */
     if (!this->useShaderLayer() || !m_ShaderLayer->setShader(string)) {
         return 0;
@@ -1723,7 +1723,7 @@ uint32_t Canvas2DContext::attachShader(const char *string)
 
 void Canvas2DContext::setVertexDeformation(uint32_t vertex, float x, float y)
 {
-#ifdef NIDIUM_METAL
+#ifdef NIDIUM_NO_OPENGL
     if (this->useShaderLayer()) {
         m_ShaderLayer->setVertexDeformation(vertex, x, y);
     }

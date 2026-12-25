@@ -2792,8 +2792,8 @@ Context::~Context()
     /* The next application has its own */
     Paragraph::ForgetTypefaces();
 
-#ifndef NIDIUM_METAL
-    /* Without OpenGL (Metal) there is none */
+#ifndef NIDIUM_NO_OPENGL
+    /* Without OpenGL there is none */
     delete m_GLState;
 #endif
     m_InputHandler.clear();

@@ -89,7 +89,7 @@ public:
     JSCanvasGLProgram(v8::Isolate *cx, int32_t program);
     static JSFunctionSpec *ListMethods();
 
-#ifdef NIDIUM_METAL
+#ifdef NIDIUM_NO_OPENGL
     /* What the program belongs to : it can outlive the context of its canvas */
     std::shared_ptr<Graphics::ShaderLayer> m_Layer;
 #endif
@@ -145,7 +145,7 @@ public:
     /* Whether the canvas is drawn on the window by a program rather than as it is */
     bool hasProgram() const
     {
-#ifdef NIDIUM_METAL
+#ifdef NIDIUM_NO_OPENGL
         return m_ShaderLayer != nullptr;
 #else
         return this->hasOwnGLState();
@@ -295,7 +295,7 @@ protected:
 
 private:
     Graphics::SkiaContext *m_Skia;
-#ifdef NIDIUM_METAL
+#ifdef NIDIUM_NO_OPENGL
     /* The shader or the deformed vertices of the canvas, if any */
     std::shared_ptr<Graphics::ShaderLayer> m_ShaderLayer;
     bool useShaderLayer();

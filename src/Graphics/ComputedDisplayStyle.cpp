@@ -524,6 +524,11 @@ std::vector<SkString> Families(const std::string &list)
         { "monospace", "Menlo" }, { "ui-monospace", ".AppleSystemUIFontMonospaced" },
         { "system-ui", ".AppleSystemUIFont" }, { "ui-sans-serif", ".AppleSystemUIFont" },
         { "-apple-system", ".AppleSystemUIFont" }, { "blinkmacsystemfont", ".AppleSystemUIFont" }
+#elif defined(_WIN32)
+        { "serif", "Times New Roman" }, { "ui-serif", "Times New Roman" }, { "cursive", "Comic Sans MS" },
+        { "sans-serif", "Segoe UI" }, { "ui-sans-serif", "Segoe UI" }, { "ui-rounded", "Segoe UI" },
+        { "monospace", "Consolas" }, { "ui-monospace", "Consolas" }, { "system-ui", "Segoe UI" },
+        { "-apple-system", "Segoe UI" }, { "blinkmacsystemfont", "Segoe UI" }
 #else
         /*
             fontconfig knows the generic names (its aliases : the fonts the system

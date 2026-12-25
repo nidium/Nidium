@@ -55,6 +55,11 @@ if(WIN32)
     # The C library is in the executable, as in everything it's linked with
     string(APPEND cmake_configure " -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded")
 endif()
+# For the ones whose CMake files only know the command line of Microsoft there (warnings, assembler, names)
+set(cmake_configure_cl "${cmake_configure}")
+if(WIN32)
+    string(APPEND cmake_configure_cl " -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl")
+endif()
 # What a configure script that cross-compiles is given (--host)
 set(autoconf_host "")
 
@@ -369,7 +374,7 @@ nidium_dependency(harfbuzz VERSION 13.1.0
 # The allocator of the Vulkan backend of Skia (Linux), at the commit Skia m159 uses : a header,
 # cmake/skia compiles it in libskia.a
 set(skia_vulkan)
-if(NOT APPLE)
+if(NOT APPLE AND NOT WIN32)
     nidium_dependency(vulkanmemoryallocator VERSION eb744ea7
         URL https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/archive/eb744ea7a2b17040121b4bbb4d6f9e8a77e3cae7.tar.gz
         SHA256 882fcdc62506062c8f7b1e05194ac9d71b7df52ddf10d51d6bd31ce1eb8717a2)
@@ -384,8 +389,11 @@ endif()
 # Its abseil gets a namespace of its own (absl::dawn_absl) : V8 has abseil too, another
 # build of the same names, and the linker would keep one function of each for both
 # (the baseline compiler of V8 then crashed in a hash table of the other).
-if(NIDIUM_FRONTEND AND NIDIUM_WEBGPU)
-    if(NOT APPLE)
+#
+# On Windows it's what Graphite draws with (NIDIUM_DAWN) : Direct3D 11 and 12, with the compiler of shaders of the
+# system (d3dcompiler_47.dll : FXC).
+if(NIDIUM_FRONTEND AND (NIDIUM_WEBGPU OR NIDIUM_DAWN))
+    if(NOT APPLE AND NOT WIN32)
         message(FATAL_ERROR "NIDIUM_WEBGPU is for macOS")
     endif()
     cmake_options(dawn_off OFF
@@ -396,29 +404,42 @@ if(NIDIUM_FRONTEND AND NIDIUM_WEBGPU)
         TINT_BUILD_TESTS TINT_BUILD_CMD_TOOLS TINT_BUILD_SPV_READER TINT_BUILD_SPV_WRITER
         TINT_BUILD_GLSL_WRITER TINT_BUILD_GLSL_VALIDATOR TINT_BUILD_HLSL_WRITER
         TINT_BUILD_IR_BINARY BUILD_SHARED_LIBS)
-    cmake_options(dawn_on ON DAWN_ENABLE_METAL TINT_BUILD_WGSL_READER TINT_BUILD_MSL_WRITER)
+    if(WIN32)
+        cmake_options(dawn_windows_off OFF DAWN_USE_BUILT_DXC DAWN_USE_WINDOWS_UI TINT_BUILD_MSL_WRITER)
+        string(APPEND dawn_off "${dawn_windows_off}")
+        # The last value given is the one that counts. Without DAWN_FORCE_SYSTEM_COMPONENT_LOAD it looks for a d3dcompiler_47.dll next to the executable
+        cmake_options(dawn_on ON DAWN_ENABLE_D3D11 DAWN_ENABLE_D3D12 TINT_BUILD_WGSL_READER TINT_BUILD_HLSL_WRITER
+            DAWN_FORCE_SYSTEM_COMPONENT_LOAD ABSL_MSVC_STATIC_RUNTIME)
+    else()
+        cmake_options(dawn_on ON DAWN_ENABLE_METAL TINT_BUILD_WGSL_READER TINT_BUILD_MSL_WRITER)
+    endif()
     set(dawn ${CMAKE_SOURCE_DIR}/tools/dawn)
     set(dawn_patches "")
+    set(dawn_fetch "'${dawn}/fetch.sh'")
     if(NIDIUM_IOS)
         set(dawn_link "-framework Metal" "-framework IOSurface" "-framework QuartzCore" "-framework UIKit")
         # Dawn gives no vendor to a GPU of iOS (0, no name, and none of what it does for Apple's GPUs): every one
         # is Apple's. Only on iOS, so that the desktop doesn't fetch and build Dawn again for nothing
         set(dawn_patches PATCHES ${patches}/dawn_ios_vendor.patch)
+    elseif(WIN32)
+        set(dawn_link dxguid onecore)
+        # The shell of Git gives git.exe "/webgpu.idl" as a path of Windows otherwise
+        set(dawn_fetch "MSYS_NO_PATHCONV=1 ${dawn_fetch}")
     else()
         set(dawn_link "-framework Metal" "-framework IOSurface" "-framework QuartzCore"
             "-framework Cocoa" "-framework IOKit")
     endif()
     nidium_dependency(dawn VERSION chromium/8154
-        FETCH "'${dawn}/fetch.sh' 0628d9c29036aa59b0a6a27b9586ae8bf5340719"
+        FETCH "${dawn_fetch} 0628d9c29036aa59b0a6a27b9586ae8bf5340719"
         FETCH_WATCH ${dawn}/fetch.sh
         ${dawn_patches}
         BUILD_DIR out
         BUILD "perl -pi -e 's/^(#define ABSL_OPTION_USE_INLINE_NAMESPACE) 0/$1 1/' ../third_party/abseil-cpp/absl/base/options.h"
               "perl -pi -e 's/^(#define ABSL_OPTION_INLINE_NAMESPACE_NAME) head/$1 dawn_absl/' ../third_party/abseil-cpp/absl/base/options.h"
-              "${cmake_configure} ${dawn_off} ${dawn_on} -DDAWN_BUILD_MONOLITHIC_LIBRARY=STATIC .."
+              "${cmake_configure_cl} ${dawn_off} ${dawn_on} -DDAWN_BUILD_MONOLITHIC_LIBRARY=STATIC .."
               "${cmake_build} --target webgpu_dawn"
         INCLUDES include out/gen/include
-        LIBRARIES out/src/dawn/native/libwebgpu_dawn.a
+        LIBRARIES out/src/dawn/native/${lib}webgpu_dawn${a}
         FILES src/dawn/dawn.json third_party/gpuweb/webgpu.idl
         LINK ${dawn_link})
 endif()
@@ -466,29 +487,37 @@ if(NIDIUM_IOS)
 elseif(APPLE)
     set(skia_link "-framework Metal" "-framework Foundation")
 else()
-    # The libraries Skia decodes and encodes images with on Linux (CoreGraphics does it on macOS).
+    # The libraries Skia decodes and encodes images with on Linux and Windows (CoreGraphics does it on macOS).
     # Not the ones of the system : their names differ from a distribution to the other
     # (libjpeg.so.8 for Debian and Ubuntu, libjpeg.so.62 for the others), and an executable
     # linked with one doesn't start where the other is.
     set(image_options "-DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_SHARED_LIBS=OFF")
+    set(png_library out/libpng16.a)
+    set(jpeg_library out/libjpeg.a)
+    set(libm -lm)
+    if(WIN32)
+        set(png_library out/libpng16_static.lib)
+        set(jpeg_library out/jpeg-static.lib)
+        set(libm "")
+    endif()
     nidium_dependency(libpng VERSION 1.6.59
         URL https://github.com/pnggroup/libpng/archive/cd952f49f95bb27154ae77dbb103032d95f6e580.tar.gz
         SHA256 ef1bccad2b2a58eb3c09e06ffe3b72b8604abda8b5011e4c4bb5391989040f26
         DEPENDS zlib
         BUILD_DIR out
-        BUILD "${cmake_configure} ${image_options} -DPNG_SHARED=OFF -DPNG_TESTS=OFF -DPNG_TOOLS=OFF -DZLIB_INCLUDE_DIR='${NIDIUM_DEPS_DIR}/zlib' -DZLIB_LIBRARY='${NIDIUM_DEPS_DIR}/zlib/libz.a' .."
+        BUILD "${cmake_configure_cl} ${image_options} -DPNG_SHARED=OFF -DPNG_TESTS=OFF -DPNG_TOOLS=OFF -DZLIB_INCLUDE_DIR='${NIDIUM_DEPS_DIR}/zlib' -DZLIB_LIBRARY='${NIDIUM_DEPS_DIR}/zlib/${zlib_library}' .."
               "${cmake_build} --target png_static"
         INCLUDES . out
-        LIBRARIES out/libpng16.a
-        LINK dep::zlib -lm)
+        LIBRARIES ${png_library}
+        LINK dep::zlib ${libm})
     nidium_dependency(libjpeg-turbo VERSION 3.2.2
         URL https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.2.2/libjpeg-turbo-3.2.2.tar.gz
         SHA256 6d47c2b56790451c118a7a5d6a905c7a0f0ca51ba7adeaf5321f576d95ed385a
         BUILD_DIR out
-        BUILD "${cmake_configure} ${image_options} -DENABLE_SHARED=OFF -DWITH_TURBOJPEG=OFF -DWITH_TOOLS=OFF -DWITH_TESTS=OFF .."
+        BUILD "${cmake_configure_cl} ${image_options} -DENABLE_SHARED=OFF -DWITH_TURBOJPEG=OFF -DWITH_TOOLS=OFF -DWITH_TESTS=OFF .."
               "${cmake_build} --target jpeg-static"
         INCLUDES src out
-        LIBRARIES out/libjpeg.a)
+        LIBRARIES ${jpeg_library})
     cmake_options(webp_options OFF
         WEBP_BUILD_ANIM_UTILS WEBP_BUILD_CWEBP WEBP_BUILD_DWEBP WEBP_BUILD_GIF2WEBP WEBP_BUILD_IMG2WEBP
         WEBP_BUILD_VWEBP WEBP_BUILD_WEBPINFO WEBP_BUILD_WEBPMUX WEBP_BUILD_EXTRAS)
@@ -496,18 +525,23 @@ else()
         URL https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz
         SHA256 e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564
         BUILD_DIR out
-        BUILD "${cmake_configure} ${image_options} ${webp_options} .."
+        BUILD "${cmake_configure_cl} ${image_options} ${webp_options} .."
               "${cmake_build}"
         INCLUDES src
-        LIBRARIES out/libwebpmux.a out/libwebpdemux.a out/libwebp.a out/libsharpyuv.a
-        LINK -lm)
+        LIBRARIES out/libwebpmux${a} out/libwebpdemux${a} out/libwebp${a} out/libsharpyuv${a}
+        LINK ${libm})
     set(skia_images libpng libjpeg-turbo libwebp)
 
     # What cmake/skia builds it with on Linux besides : FreeType and fontconfig for the
     # fonts, GLX for OpenGL, and the ICU of the system, which it loads (dlopen)
-    find_package(PkgConfig REQUIRED)
-    pkg_check_modules(SKIA_SYSTEM REQUIRED IMPORTED_TARGET freetype2 fontconfig gl)
-    set(skia_link dep::libpng dep::libjpeg-turbo dep::libwebp PkgConfig::SKIA_SYSTEM ${CMAKE_DL_LIBS})
+    if(WIN32)
+        # DirectWrite
+        set(skia_link dep::libpng dep::libjpeg-turbo dep::libwebp dwrite usp10 ole32 user32 gdi32)
+    else()
+        find_package(PkgConfig REQUIRED)
+        pkg_check_modules(SKIA_SYSTEM REQUIRED IMPORTED_TARGET freetype2 fontconfig gl)
+        set(skia_link dep::libpng dep::libjpeg-turbo dep::libwebp PkgConfig::SKIA_SYSTEM ${CMAKE_DL_LIBS})
+    endif()
 endif()
 # cmake/skia replaces GN : no depot_tools, no third party sources.
 # The bidi files of ICU are the ones that come with V8 (fetched above ; not a
@@ -531,7 +565,7 @@ nidium_dependency(skia VERSION m159
           "${cmake_build}"
     DEPENDS harfbuzz ${skia_vulkan} ${skia_images} ${skia_dawn}
     WATCH ${CMAKE_SOURCE_DIR}/cmake/skia
-    LIBRARIES ${skia_out}/libskia.a
+    LIBRARIES ${skia_out}/${lib}skia${a}
     LINK ${skia_link})
 # The first directory has the SkUserConfig.h of nidium, which replaces the one of Skia
 target_include_directories(dep::skia INTERFACE
@@ -569,6 +603,10 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(angle_metal ${angle_out}/libangle_gl.a)
     set(angle_metal_includes ${angle_out}/include)
     set(angle_link LINK ${CMAKE_DL_LIBS})
+elseif(WIN32)
+    set(angle_metal ${angle_out}/angle_d3d11.lib)
+    set(angle_metal_includes ${angle_out}/include)
+    set(angle_link LINK d3d9 dxguid setupapi user32 gdi32)
 else()
     set(angle_metal)
     set(angle_metal_includes)
@@ -584,8 +622,8 @@ nidium_dependency(angle VERSION chromium/8154
     WATCH ${CMAKE_SOURCE_DIR}/cmake/angle
     ${angle_variant}
     INCLUDES include ${angle_metal_includes}
-    LIBRARIES ${angle_metal} ${angle_out}/libtranslator.a ${angle_out}/libpreprocessor.a
-              ${angle_out}/libangle_common.a
+    LIBRARIES ${angle_metal} ${angle_out}/${lib}translator${a} ${angle_out}/${lib}preprocessor${a}
+              ${angle_out}/${lib}angle_common${a}
     ${angle_link})
 
 # Stylo, the style engine of Servo and Firefox, is what styles everything nidium displays from stylesheets: a part of
@@ -624,7 +662,14 @@ if(NIDIUM_FRONTEND)
         set(stylo_library target/${NIDIUM_RUST_TARGET}/release/libnidium_stylo.a)
     endif()
     set(stylo_private)
-    if(NOT APPLE)
+    set(stylo_env "")
+    if(WIN32)
+        # What isn't the C interface isn't made local : COFF has no partial link. To see with the native modules
+        set(stylo_library target/release/nidium_stylo.lib)
+        # The linker by its name : the shell of Git has a "link" that isn't one. And the C library in the
+        # executable, as the rest
+        set(stylo_env "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=lld-link CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS='-C target-feature=+crt-static' ")
+    elseif(NOT APPLE)
         # Another Rust library has the standard library of Rust too (a native module made with
         # nidium_cargo_library()), and the linkers of Linux refuse a symbol that is there twice (the one of
         # macOS keeps the first) : what isn't the C interface is made local to this library
@@ -639,7 +684,7 @@ if(NIDIUM_FRONTEND)
     nidium_dependency(stylo-host VERSION 1660a7f
         FETCH "mkdir -p target"
         BUILD "cargo fetch --locked --manifest-path '${stylo_host}/Cargo.toml'${stylo_patch}"
-              "cargo rustc ${stylo_cargo}${stylo_patch} --lib --crate-type staticlib --target-dir target"
+              "${stylo_env}cargo rustc ${stylo_cargo}${stylo_patch} --lib --crate-type staticlib --target-dir target"
               ${stylo_private}
         # One unit for the whole library : what the C interface doesn't reach isn't kept. The executable exports
         # its symbols (-rdynamic, for the native modules), so its linker would keep everything : 13.7 MB of the
@@ -648,7 +693,10 @@ if(NIDIUM_FRONTEND)
         DEPENDS stylo
         WATCH ${stylo_host}/src ${stylo_host}/Cargo.toml ${stylo_host}/Cargo.lock
         LIBRARIES ${stylo_library})
-    if(NOT APPLE)
+    if(WIN32)
+        # What the standard library of Rust calls
+        target_link_libraries(dep::stylo-host INTERFACE kernel32 ntdll userenv ws2_32 dbghelp bcrypt advapi32)
+    elseif(NOT APPLE)
         target_link_libraries(dep::stylo-host INTERFACE ${CMAKE_DL_LIBS} -lpthread -lm)
     endif()
 endif()
@@ -664,42 +712,53 @@ nidium_dependency(yoga VERSION 3.2.2
           "${cmake_build}"
     WATCH ${CMAKE_SOURCE_DIR}/cmake/yoga
     INCLUDES .
-    LIBRARIES out/libyogacore.a)
+    LIBRARIES out/${lib}yogacore${a})
 
 cmake_options(libzip_options OFF
     BUILD_SHARED_LIBS BUILD_TOOLS BUILD_REGRESS BUILD_OSSFUZZ BUILD_EXAMPLES BUILD_DOC
     ENABLE_BZIP2 ENABLE_LZMA ENABLE_ZSTD
     ENABLE_COMMONCRYPTO ENABLE_GNUTLS ENABLE_MBEDTLS ENABLE_OPENSSL ENABLE_WINDOWS_CRYPTO)
 set(zlib ${NIDIUM_DEPS_DIR}/zlib)
+set(zip_library out/lib/libzip.a)
+if(WIN32)
+    set(zip_library out/lib/zip.lib)
+endif()
 nidium_dependency(libzip VERSION 1.12.1
     URL https://libzip.org/download/libzip-1.12.1.tar.gz
         https://github.com/nih-at/libzip/releases/download/v1.12.1/libzip-1.12.1.tar.gz
     SHA256 3b66fe92cbc768d8d4d16e1427bfb7399e15d9c2795c2fc482e7b30a6332a422
     DEPENDS zlib
     BUILD_DIR out
-    BUILD "${cmake_configure} ${libzip_options} -DZLIB_INCLUDE_DIR='${zlib}' -DZLIB_LIBRARY='${zlib}/libz.a' .."
+    BUILD "${cmake_configure_cl} ${libzip_options} -DZLIB_INCLUDE_DIR='${zlib}' -DZLIB_LIBRARY='${zlib}/${zlib_library}' .."
           "${cmake_build} --target zip"
     INCLUDES lib out
-    LIBRARIES out/lib/libzip.a)
+    LIBRARIES ${zip_library})
 
 # Window, events and OpenGL context only. Not on iOS, where the window is the one of UIKit (Interface/ios)
 if(NOT NIDIUM_IOS)
 cmake_options(sdl_options OFF
     SDL_SHARED SDL_TEST_LIBRARY SDL_TESTS SDL_EXAMPLES SDL_INSTALL
     SDL_AUDIO SDL_CAMERA SDL_JOYSTICK SDL_HAPTIC SDL_HIDAPI SDL_SENSOR SDL_GPU)
+set(sdl_library out/libSDL3.a)
+if(WIN32)
+    set(sdl_library out/SDL3-static.lib)
+endif()
 nidium_dependency(SDL3 VERSION 3.4.22
     URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz
     SHA256 60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
     BUILD_DIR out
-    BUILD "${cmake_configure} -DSDL_STATIC=ON ${sdl_options} .."
+    BUILD "${cmake_configure_cl} -DSDL_STATIC=ON ${sdl_options} .."
           "${cmake_build}"
     INCLUDES include
-    LIBRARIES out/libSDL3.a)
+    LIBRARIES ${sdl_library})
 if(APPLE)
     foreach(framework Carbon ForceFeedback UniformTypeIdentifiers Metal QuartzCore IOKit Cocoa)
         target_link_libraries(dep::SDL3 INTERFACE "-framework ${framework}")
     endforeach()
     target_link_libraries(dep::SDL3 INTERFACE -liconv)
+elseif(WIN32)
+    target_link_libraries(dep::SDL3 INTERFACE
+        user32 gdi32 imm32 ole32 oleaut32 shell32 setupapi version uuid winmm advapi32 cfgmgr32)
 endif()
 endif()
 

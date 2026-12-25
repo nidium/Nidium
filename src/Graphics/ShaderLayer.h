@@ -24,7 +24,7 @@ struct _Vertices;
 
 /*
     The shader (or the deformed vertices) of a 2D canvas in a build with
-    NIDIUM_METAL, where there is no OpenGL : what the GLState and
+    NIDIUM_NO_OPENGL (Metal, Direct3D) : what the GLState and
     CanvasContext::preComposeOn() do with OpenGL.
 
     The program is a GLES one, run by ANGLE in a context of its own. At each

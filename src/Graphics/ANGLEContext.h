@@ -9,10 +9,8 @@
 #include "include/core/SkImage.h"
 #include "include/core/SkRefCnt.h"
 
-#ifdef __APPLE__
+#ifndef __linux__
 #include "Graphics/SharedImage.h"
-
-typedef struct __IOSurface *IOSurfaceRef;
 #else
 #include "Graphics/VulkanContext.h"
 #endif
@@ -29,6 +27,10 @@ namespace Graphics {
     of ANGLE is its own, and its functions are the GL_Xxx() ones
     (<angle_entry_points.h>). The IOSurface is what the two share : image()
     is what was drawn, for the compositor.
+
+    On Windows it's the same with Direct3D 11 : ANGLE has the device of nidium,
+    and a texture of it instead of the IOSurface. Such a surface has one sample
+    per pixel (TODO : the antialiasing of WebGL).
 
     On Linux ANGLE draws with the OpenGL ES of the system, without a window
     (the "surfaceless" display of Mesa), and nidium with Vulkan : what the
@@ -113,17 +115,18 @@ public:
     */
     bool present();
 
-#ifdef NIDIUM_METAL
+#ifdef NIDIUM_NO_OPENGL
     /*
         A texture of the context (the current one) that is |texture|, an
-        id<MTLTexture> of the device of nidium : the same memory. The last one
-        is kept, 0 if it can't be done.
+        id<MTLTexture> or an ID3D11Texture2D of the device of nidium : the same
+        memory. The last one is kept, 0 if it can't be done.
     */
-    uint32_t wrapMetalTexture(void *texture);
+    uint32_t wrapTexture(void *texture);
 
     /*
         What the context (the current one) draws from now on is executed by
-        the GPU once |event|, an id<MTLSharedEvent>, has reached |value|
+        the GPU once |event|, an id<MTLSharedEvent>, has reached |value|.
+        Nothing to do with Direct3D 11, whose device has one queue of commands
     */
     void waitEvent(void *event, uint64_t value);
 #endif
@@ -161,7 +164,7 @@ private:
     int m_Width  = 0;
     int m_Height = 0;
 
-#ifdef __APPLE__
+#ifndef __linux__
     /* What the surfaces draw in, and Skia shows */
     SharedImage m_Images[2];
 #else
@@ -179,7 +182,7 @@ private:
     void resolve();
 #endif
 
-    /* wrapMetalTexture() : the id<MTLTexture>, its EGLImage and its texture */
+    /* wrapTexture() : the texture of the device, its EGLImage and its texture */
     void *m_Wrapped         = nullptr;
     void *m_WrappedImage    = nullptr;
     uint32_t m_WrappedTexture = 0;

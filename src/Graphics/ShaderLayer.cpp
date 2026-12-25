@@ -19,7 +19,7 @@
 #include "Core/Utils.h"
 #include "Graphics/ANGLEContext.h"
 #include "Graphics/CanvasContext.h"
-#include "Graphics/MetalContext.h"
+#include "Graphics/NativeDevice.h"
 #include "Graphics/SkiaContext.h"
 
 #include <angle_entry_points.h>
@@ -28,7 +28,7 @@
 #define SHADER_LAYER_GRID_RESOLUTION 4
 /* The room for the vertices out of the canvas grows by steps, in pixels */
 #define SHADER_LAYER_OUTSET_STEP 64
-/* Textures of Metal : 16384 at most */
+/* The textures of Metal and of Direct3D : 16384 at most */
 #define SHADER_LAYER_MAX_SIZE 16384
 
 namespace Nidium {
@@ -343,14 +343,14 @@ sk_sp<SkImage> ShaderLayer::render(SkSurface *content, float padding,
 #ifdef NIDIUM_GRAPHITE
     if (gr && content
         && (!m_Source || m_Source->width() != content->width() || m_Source->height() != content->height())) {
-        m_Source         = MetalContext::MakeSharedSurface(gr, content->width(), content->height(), &m_SourceTexture);
+        m_Source         = NativeDevice::MakeSharedSurface(gr, content->width(), content->height(), &m_SourceTexture);
         m_ContentTexture = nullptr;
     }
 
     void *texture = m_Source ? m_SourceTexture : nullptr;
 #else
     /* Also has Skia draw what the canvas still waits for */
-    void *texture = MetalContext::TextureOf(content);
+    void *texture = NativeDevice::TextureOf(content);
 #endif
 
     if (!gr || !texture || !m_Program) {
@@ -401,7 +401,7 @@ sk_sp<SkImage> ShaderLayer::render(SkSurface *content, float padding,
         copy->restore();
     }
 #endif
-    uint64_t drawn = sameContent ? 0 : MetalContext::SignalWhenDrawn(gr, content);
+    uint64_t drawn = sameContent ? 0 : NativeDevice::SignalWhenDrawn(gr, content);
 
     if (!m_ANGLE->makeCurrent()) {
         return nullptr;
@@ -421,10 +421,10 @@ sk_sp<SkImage> ShaderLayer::render(SkSurface *content, float padding,
     m_Dirty          = false;
 
     if (drawn) {
-        m_ANGLE->waitEvent(MetalContext::Event(), drawn);
+        m_ANGLE->waitEvent(NativeDevice::Event(), drawn);
     }
 
-    uint32_t source = m_ANGLE->wrapMetalTexture(texture);
+    uint32_t source = m_ANGLE->wrapTexture(texture);
 
     if (!source) {
         return nullptr;

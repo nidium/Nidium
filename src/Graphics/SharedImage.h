@@ -11,7 +11,11 @@
 #include "include/core/SkImage.h"
 #include "include/core/SkRefCnt.h"
 
+#ifdef _WIN32
+struct ID3D11Texture2D;
+#else
 typedef struct __IOSurface *IOSurfaceRef;
+#endif
 
 namespace Nidium {
 namespace Graphics {
@@ -22,6 +26,7 @@ namespace Graphics {
     copied, the image follows what is drawn in it.
 
     On macOS and iOS it's an IOSurface, that Skia has as a texture of Metal or a rectangle texture of OpenGL.
+    On Windows it's a texture of the Direct3D 11 device that Skia and ANGLE share (SharedImageD3D11.cpp).
 */
 class SharedImage
 {
@@ -33,9 +38,13 @@ public:
     };
 
     /* What the system has for it, to give to who draws */
+#ifdef _WIN32
+    typedef ID3D11Texture2D *Handle;
+#else
     typedef IOSurfaceRef Handle;
+#endif
 
-    /* A new handle, to release with CFRelease(). Null when it can't be made */
+    /* A new handle, to release with CFRelease() (Release() on Windows). Null when it can't be made */
     static Handle CreateHandle(int width, int height, Format format);
 
     SharedImage() = default;
@@ -67,7 +76,7 @@ public:
     */
     sk_sp<SkImage> image(bool bottomUp, bool opaque = false, uint64_t version = 0, bool straight = false);
 
-    /* Transparent black, by the processor : nothing may be drawing in it */
+    /* Transparent black, by the processor except on Windows : nothing may be drawing in it */
     void clear();
 
     /* Who draws in it has to be done with it */

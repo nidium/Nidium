@@ -107,15 +107,6 @@ if (args["file"]) {
 
     if (args["frontend"]) {
         Suites = Suites.concat([
-            'AV/AudioContext.js',
-            'AV/AudioInput.js',
-            'AV/SourceNode.js',
-            'AV/CustomeNode.js',
-            'AV/CustomSourceNode.js',
-            'AV/AudioThread.js',
-            'AV/GainNode.js',
-            'AV/Graph.js',
-            'AV/Video.js',
             'OS.js',
             'Image.js',
             'ImageFormats.js',
@@ -133,6 +124,21 @@ if (args["file"]) {
             'HTTP/Fetch.js', // fetch() is in the JS of the frontend (src/Embed/additions)
             'Modules/Modules_linked.js', // Native modules : nativeModule() is the frontend's
         ]);
+
+        // A build option (NIDIUM_AUDIO)
+        if (globalThis.Audio) {
+            Suites.push(
+                'AV/AudioContext.js',
+                'AV/AudioInput.js',
+                'AV/SourceNode.js',
+                'AV/CustomeNode.js',
+                'AV/CustomSourceNode.js',
+                'AV/AudioThread.js',
+                'AV/GainNode.js',
+                'AV/Graph.js',
+                'AV/Video.js'
+            );
+        }
 
         // A build option (NIDIUM_WEBGPU)
         if (__nidium__.gpu) {

@@ -39,6 +39,14 @@
 #undef PostMessage
 #undef ERROR
 #undef ERROR_TIMEOUT
+#undef MOUSE_EVENT
+/* (16 bits pointers. FAR is still in the headers of Windows that come after) */
+#undef near
+#undef far
+#undef NEAR
+#undef FAR
+#define NEAR
+#define FAR
 
 #ifndef MAXPATHLEN
 #define MAXPATHLEN 4096

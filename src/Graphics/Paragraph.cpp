@@ -56,6 +56,9 @@ sk_sp<FontCollection> Paragraph::Fonts()
             letters)
         */
         fonts->setDefaultFontManager(sk_ref_sp(SkiaContext::GetFontMgr()), "Helvetica Neue");
+#elif defined(_WIN32)
+        /* DirectWrite knows no generic name either */
+        fonts->setDefaultFontManager(sk_ref_sp(SkiaContext::GetFontMgr()), "Segoe UI");
 #else
         fonts->setDefaultFontManager(sk_ref_sp(SkiaContext::GetFontMgr()));
 #endif

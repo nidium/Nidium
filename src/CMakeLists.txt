@@ -197,7 +197,7 @@ function(nidium_executable_exports target)
             # The options nidium has for the sanitizer (NidiumJS.cpp), which its library looks for
             target_link_options(${target} PRIVATE -Wl,-exported_symbol,___asan_default_options)
         endif()
-    else()
+    elseif(NOT WIN32) # TODO: the native modules of Windows need an import library
         target_link_options(${target} PRIVATE -Wl,--dynamic-list=${exports}/linux.txt)
         set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${exports}/linux.txt)
         # An executable that runs on another distribution than the one it was built on : the
@@ -396,17 +396,18 @@ if(NIDIUM_WEBGPU)
     endif()
     target_include_directories(nidiumfrontend PRIVATE ${webgpu_gen})
     target_link_libraries(nidiumfrontend PUBLIC dep::dawn)
-    if(NIDIUM_DAWN)
-        target_sources(nidiumfrontend PRIVATE Graphics/DawnDevice.cpp)
-    endif()
     target_compile_definitions(nidiumfrontend PUBLIC NIDIUM_WEBGPU)
+endif()
+if(NIDIUM_DAWN)
+    target_sources(nidiumfrontend PRIVATE Graphics/DawnDevice.cpp)
+    target_link_libraries(nidiumfrontend PUBLIC dep::dawn)
 endif()
 # Stylo : its host is a part of the executable (Binding/StyloLibrary.h)
 target_link_libraries(nidiumfrontend PUBLIC dep::stylo-host)
 # The window drawn with the OpenGL of the system : its contexts, and the programs that
-# draw the canvases that have one (a shader, deformed vertices). Not with Metal, which
-# has no OpenGL at all (Vulkan has no OpenGL context either, but still builds them)
-if(NOT NIDIUM_METAL)
+# draw the canvases that have one (a shader, deformed vertices). Not with Metal nor Direct3D,
+# which have no OpenGL at all : NIDIUM_NO_OPENGL (Vulkan has no OpenGL context either, but still builds them)
+if(NOT NIDIUM_METAL AND NOT WIN32)
     target_sources(nidiumfrontend PRIVATE
         Graphics/GLContext.cpp
         Graphics/GLState.cpp)
@@ -421,11 +422,24 @@ if(NIDIUM_METAL)
     endif()
     target_sources(nidiumfrontend PRIVATE Graphics/MetalContext.mm Graphics/ShaderLayer.cpp)
     # NIDIUM_WINDOW_RENDERER : the window isn't drawn with OpenGL (Graphics/WindowRenderer.h)
-    target_compile_definitions(nidiumfrontend PUBLIC NIDIUM_METAL NIDIUM_WINDOW_RENDERER)
+    target_compile_definitions(nidiumfrontend PUBLIC NIDIUM_METAL NIDIUM_NO_OPENGL NIDIUM_WINDOW_RENDERER)
     # The shader of a 2D canvas is run by ANGLE, whether there is WebGL or not
     if(NOT (NIDIUM_WEBGL AND NIDIUM_WEBGL_ANGLE))
         target_sources(nidiumfrontend PRIVATE Graphics/ANGLEContext.cpp Graphics/SharedImage.cpp)
     endif()
+endif()
+# Windows : Graphite on Dawn, in a texture of Direct3D 11 that is copied to the window, and ANGLE on the same device
+if(WIN32)
+    if(NIDIUM_WEBGL OR NIDIUM_WEBGPU)
+        message(FATAL_ERROR "Windows : NIDIUM_WEBGL and NIDIUM_WEBGPU aren't ported yet")
+    endif()
+    target_sources(nidiumfrontend PRIVATE
+        Graphics/ANGLEContext.cpp
+        Graphics/D3D11Context.cpp
+        Graphics/ShaderLayer.cpp
+        Graphics/SharedImageD3D11.cpp)
+    target_compile_definitions(nidiumfrontend PUBLIC NIDIUM_NO_OPENGL NIDIUM_WINDOW_RENDERER)
+    target_link_libraries(nidiumfrontend PUBLIC d3d11 dxgi dxguid)
 endif()
 # Skia draws with Vulkan, in an image that is copied to the window : no OpenGL context either
 if(NIDIUM_VULKAN)
@@ -701,6 +715,16 @@ if(APPLE)
         COMMENT "Finishing nidium.app"
         VERBATIM)
     add_custom_target(nidium-app ALL DEPENDS nidium.app.stamp)
+elseif(WIN32)
+    list(APPEND app_sources
+        Frontend/app/windows/main.cpp
+        Interface/windows/System.cpp
+        Interface/windows/WindowsUIInterface.cpp)
+    add_executable(nidium ${app_sources})
+    target_link_libraries(nidium PRIVATE nidiumfrontend dcomp dwmapi ole32 shell32 user32 uuid)
+    # No terminal of its own (its main() uses the one it's started from)
+    target_link_options(nidium PRIVATE LINKER:/SUBSYSTEM:WINDOWS LINKER:/ENTRY:mainCRTStartup)
+    nidium_windows_executable(nidium)
 else()
     list(APPEND app_sources
         Frontend/app/linux/main.cpp

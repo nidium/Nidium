@@ -265,61 +265,6 @@ void UIX11Interface::processGtkPendingEvents()
     }
 }
 
-/* The cursors of SDL : the same with X11 and with Wayland */
-void UIX11Interface::setSystemCursor(CURSOR_TYPE cursorvalue)
-{
-    static SDL_Cursor *cursors[UIInterface::HIDDEN + 1] = {};
-
-    if (cursorvalue == UIInterface::HIDDEN) {
-        this->hideCursor(true);
-        return;
-    }
-
-    this->hideCursor(false);
-
-    SDL_Cursor *cursor = cursors[cursorvalue];
-
-    if (!cursor) {
-        SDL_SystemCursor id = SDL_SYSTEM_CURSOR_DEFAULT;
-
-        switch (cursorvalue) {
-            case UIInterface::BEAM:
-                id = SDL_SYSTEM_CURSOR_TEXT;
-                break;
-            case UIInterface::CROSS:
-                id = SDL_SYSTEM_CURSOR_CROSSHAIR;
-                break;
-            case UIInterface::POINTING:
-                id = SDL_SYSTEM_CURSOR_POINTER;
-                break;
-            case UIInterface::CLOSEDHAND:
-            case UIInterface::OPENHAND:
-                /* SDL has no hand that grabs */
-                id = SDL_SYSTEM_CURSOR_MOVE;
-                break;
-            case UIInterface::RESIZELEFT:
-            case UIInterface::RESIZERIGHT:
-            case UIInterface::RESIZELEFTRIGHT:
-                id = SDL_SYSTEM_CURSOR_EW_RESIZE;
-                break;
-            case UIInterface::RESIZEUP:
-            case UIInterface::RESIZEDOWN:
-            case UIInterface::RESIZEUPDOWN:
-                id = SDL_SYSTEM_CURSOR_NS_RESIZE;
-                break;
-            default:
-                break;
-        }
-
-        cursor = SDL_CreateSystemCursor(id);
-        cursors[cursorvalue] = cursor;
-    }
-
-    if (cursor) {
-        SDL_SetCursor(cursor);
-    }
-}
-
 void tray_icon_on_click(GtkStatusIcon *status_icon, gpointer user_data)
 {
     ndm_log(NDM_LOG_DEBUG, "X11UI", "Clicked on tray icon");

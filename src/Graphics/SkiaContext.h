@@ -503,7 +503,6 @@ public:
     ~SkiaContext();
 
     friend class CanvasHandler;
-    friend class JSCanvas;
 
 
 private:

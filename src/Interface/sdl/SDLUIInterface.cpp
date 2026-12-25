@@ -5,6 +5,7 @@
 */
 #include "Interface/sdl/SDLUIInterface.h"
 
+#include <math.h>
 #include <string.h>
 #include <utility>
 
@@ -24,6 +25,9 @@
 #ifdef NIDIUM_VULKAN
 #include "Graphics/VulkanContext.h"
 #endif
+#ifdef _WIN32
+#include "Graphics/D3D11Context.h"
+#endif
 #include "Interface/sdl/SDL_keycode_translate.h"
 
 #define NIDIUM_VSYNC 1
@@ -41,8 +45,19 @@ SDLUIInterface::~SDLUIInterface()
 {
 }
 
+int SDLUIInterface::toSDL(int points) const
+{
+    return m_Unit == 1 ? points : static_cast<int>(floorf(points * m_Unit + 0.001f));
+}
+
+int SDLUIInterface::fromSDL(int units) const
+{
+    return m_Unit == 1 ? units : static_cast<int>(ceilf(units / m_Unit - 0.001f));
+}
+
 void SDLUIInterface::setGLContextAttribute()
 {
+#ifndef NIDIUM_NO_OPENGL
     SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
     SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
     SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
@@ -54,6 +69,7 @@ void SDLUIInterface::setGLContextAttribute()
                         SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
+#endif
 }
 
 bool SDLUIInterface::createWindow(int width, int height)
@@ -122,6 +138,10 @@ bool SDLUIInterface::createWindow(int width, int height)
         m_Win = SDL_CreateWindow("nidium", width, height,
                                  SDL_WINDOW_METAL
                                      | SDL_WINDOW_HIGH_PIXEL_DENSITY | hidden);
+#elif defined(_WIN32)
+        /* Direct3D makes its swap chain itself */
+        m_Win = SDL_CreateWindow("nidium", this->toSDL(width), this->toSDL(height),
+                                 SDL_WINDOW_HIGH_PIXEL_DENSITY | hidden);
 #else
 #ifdef __linux__
         /*
@@ -172,6 +192,12 @@ bool SDLUIInterface::createWindow(int width, int height)
         if ((m_Renderer
              = Graphics::MetalContext::Create(SDL_Metal_GetLayer(view), view))
             == NULL) {
+            return false;
+        }
+#elif defined(_WIN32)
+        void *hwnd = SDL_GetPointerProperty(SDL_GetWindowProperties(m_Win), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
+
+        if ((m_Renderer = Graphics::D3D11Context::Create(hwnd)) == NULL) {
             return false;
         }
 #elif defined(NIDIUM_VULKAN)
@@ -256,7 +282,7 @@ void SDLUIInterface::onNMLLoaded()
             SDLUIInterface *ui = static_cast<SDLUIInterface *>(data);
 
             return ui->m_Turn == 0 && ui->m_NidiumCtx
-                           && ui->m_NidiumCtx->isWindowDragAt(at->x, at->y)
+                           && ui->m_NidiumCtx->isWindowDragAt(at->x / ui->m_Unit, at->y / ui->m_Unit)
                        ? SDL_HITTEST_DRAGGABLE
                        : SDL_HITTEST_NORMAL;
         },
@@ -272,6 +298,28 @@ bool SDLUIInterface::hasFixedSize() const
 
 void SDLUIInterface::turnEvent(SDL_Event *event) const
 {
+    if (m_Unit != 1) {
+        switch (event->type) {
+            case SDL_EVENT_MOUSE_MOTION:
+                event->motion.x /= m_Unit;
+                event->motion.y /= m_Unit;
+                event->motion.xrel /= m_Unit;
+                event->motion.yrel /= m_Unit;
+                break;
+            case SDL_EVENT_MOUSE_BUTTON_UP:
+            case SDL_EVENT_MOUSE_BUTTON_DOWN:
+                event->button.x /= m_Unit;
+                event->button.y /= m_Unit;
+                break;
+            case SDL_EVENT_MOUSE_WHEEL:
+                event->wheel.mouse_x /= m_Unit;
+                event->wheel.mouse_y /= m_Unit;
+                break;
+            default:
+                break;
+        }
+    }
+
     if (m_Turn == 0) {
         return;
     }
@@ -469,13 +517,13 @@ bool SDLUIInterface::WatchEvents(void *arg, SDL_Event *event)
 
         bool side = UI->m_Turn == 90 || UI->m_Turn == 270;
 
-        UI->windowResized(side ? event->window.data2 : event->window.data1,
-                          side ? event->window.data1 : event->window.data2);
+        UI->sizeChanged(UI->fromSDL(side ? event->window.data2 : event->window.data1),
+                        UI->fromSDL(side ? event->window.data1 : event->window.data2));
     } else if (event->type == SDL_EVENT_WINDOW_EXPOSED
                && event->window.data1 == 1
                && event->window.windowID == SDL_GetWindowID(UI->m_Win)) {
         /* SDL says so 60 times a second while an edge of the window is dragged */
-        UI->liveResizeUpdate();
+        UI->whileResized();
     }
 
     return true;
@@ -487,7 +535,7 @@ void SDLUIInterface::applyUserResize(int width, int height)
         The window is given a size nidium doesn't have : the event that comes
         (WatchEvents()) is the one of a resize by the user
     */
-    SDL_SetWindowSize(m_Win, width, height);
+    SDL_SetWindowSize(m_Win, this->toSDL(width), this->toSDL(height));
     SDL_SyncWindow(m_Win);
     this->windowResized(width, height);
 }
@@ -664,7 +712,7 @@ void SDLUIInterface::stopTextInput()
 
 void SDLUIInterface::setTextInputArea(int x, int y, int width, int height)
 {
-    SDL_Rect rect = { x, y, width, height };
+    SDL_Rect rect = { this->toSDL(x), this->toSDL(y), this->toSDL(width), this->toSDL(height) };
 
     if (m_Win) {
         SDL_SetTextInputArea(m_Win, &rect, 0);
@@ -684,11 +732,11 @@ void SDLUIInterface::getScreenSize(int *width, int *height)
 
     SDL_GetDisplayBounds(SDL_GetDisplayForWindow(this->m_Win), &bounds);
 
-    if (width) *width = bounds.w;
-    if (height) *height = bounds.h;
+    if (width) *width = this->fromSDL(bounds.w);
+    if (height) *height = this->fromSDL(bounds.h);
 }
 
-static int SDLWindowPos(int pos)
+static int SDLWindowPos(int pos, float unit)
 {
     if (pos == NIDIUM_WINDOWPOS_UNDEFINED_MASK) {
         return SDL_WINDOWPOS_UNDEFINED_MASK;
@@ -698,17 +746,22 @@ static int SDLWindowPos(int pos)
         return SDL_WINDOWPOS_CENTERED;
     }
 
-    return pos;
+    return unit == 1 ? pos : static_cast<int>(lroundf(pos * unit));
 }
 
 void SDLUIInterface::setWindowPosition(int x, int y)
 {
-    SDL_SetWindowPosition(this->m_Win, SDLWindowPos(x), SDLWindowPos(y));
+    SDL_SetWindowPosition(this->m_Win, SDLWindowPos(x, m_Unit), SDLWindowPos(y, m_Unit));
 }
 
 void SDLUIInterface::getWindowPosition(int *x, int *y)
 {
-    SDL_GetWindowPosition(this->m_Win, x, y);
+    int left = 0, top = 0;
+
+    SDL_GetWindowPosition(this->m_Win, &left, &top);
+
+    if (x) *x = m_Unit == 1 ? left : static_cast<int>(lroundf(left / m_Unit));
+    if (y) *y = m_Unit == 1 ? top : static_cast<int>(lroundf(top / m_Unit));
 }
 
 void SDLUIInterface::setWindowSize(int w, int h)
@@ -723,7 +776,7 @@ void SDLUIInterface::setWindowSize(int w, int h)
         std::swap(w, h);
     }
 
-    SDL_SetWindowSize(this->m_Win, w, h);
+    SDL_SetWindowSize(this->m_Win, this->toSDL(w), this->toSDL(h));
 }
 
 void SDLUIInterface::setWindowResizable(bool resizable,
@@ -742,8 +795,8 @@ void SDLUIInterface::setWindowResizable(bool resizable,
 
     if (resizable) {
         /* What the application says it needs (<minsize>), or a size nothing is readable under */
-        SDL_SetWindowMinimumSize(this->m_Win, minWidth > 0 ? minWidth : 320,
-                                 minHeight > 0 ? minHeight : 240);
+        SDL_SetWindowMinimumSize(this->m_Win, this->toSDL(minWidth > 0 ? minWidth : 320),
+                                 this->toSDL(minHeight > 0 ? minHeight : 240));
     }
 }
 
@@ -778,6 +831,61 @@ void SDLUIInterface::showWindow()
     }
 
     UIInterface::showWindow();
+}
+
+/* macOS has its own */
+void SDLUIInterface::setSystemCursor(CURSOR_TYPE cursorvalue)
+{
+    static SDL_Cursor *cursors[UIInterface::HIDDEN + 1] = {};
+
+    if (cursorvalue == UIInterface::HIDDEN) {
+        this->hideCursor(true);
+        return;
+    }
+
+    this->hideCursor(false);
+
+    SDL_Cursor *cursor = cursors[cursorvalue];
+
+    if (!cursor) {
+        SDL_SystemCursor id = SDL_SYSTEM_CURSOR_DEFAULT;
+
+        switch (cursorvalue) {
+            case UIInterface::BEAM:
+                id = SDL_SYSTEM_CURSOR_TEXT;
+                break;
+            case UIInterface::CROSS:
+                id = SDL_SYSTEM_CURSOR_CROSSHAIR;
+                break;
+            case UIInterface::POINTING:
+                id = SDL_SYSTEM_CURSOR_POINTER;
+                break;
+            case UIInterface::CLOSEDHAND:
+            case UIInterface::OPENHAND:
+                /* SDL has no hand that grabs */
+                id = SDL_SYSTEM_CURSOR_MOVE;
+                break;
+            case UIInterface::RESIZELEFT:
+            case UIInterface::RESIZERIGHT:
+            case UIInterface::RESIZELEFTRIGHT:
+                id = SDL_SYSTEM_CURSOR_EW_RESIZE;
+                break;
+            case UIInterface::RESIZEUP:
+            case UIInterface::RESIZEDOWN:
+            case UIInterface::RESIZEUPDOWN:
+                id = SDL_SYSTEM_CURSOR_NS_RESIZE;
+                break;
+            default:
+                break;
+        }
+
+        cursor = SDL_CreateSystemCursor(id);
+        cursors[cursorvalue] = cursor;
+    }
+
+    if (cursor) {
+        SDL_SetCursor(cursor);
+    }
 }
 
 void SDLUIInterface::hideCursor(bool state)

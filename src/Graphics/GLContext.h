@@ -45,9 +45,9 @@ namespace Graphics {
     } while (false)
 #endif
 
-#ifdef NIDIUM_METAL
+#ifdef NIDIUM_NO_OPENGL
 /*
-    No OpenGL at all with Metal (and none on iOS) : nothing has a context of it, these
+    No OpenGL at all with Metal nor on Windows : nothing has a context of it, these
     calls are never reached. The program of a canvas is run by ANGLE (ShaderLayer).
 */
 #define NIDIUM_GL_CALL(IFACE, X)                                           \

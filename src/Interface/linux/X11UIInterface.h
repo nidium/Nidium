@@ -85,7 +85,6 @@ public:
 
 protected:
     void renderSystemTray();
-    void setSystemCursor(CURSOR_TYPE cursor);
     double getScrollWheelStep() override
     {
         return 64;
