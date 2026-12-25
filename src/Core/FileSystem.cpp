@@ -198,7 +198,34 @@ bool Remove(const char *path)
 
 bool Rename(const char *from, const char *to)
 {
-    if (!MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING)) {
+    /*
+        As on POSIX : a file that is open is replaced, who has it keeps the old one. MoveFileEx()
+        refuses, and is for the disks that can't (FAT, some of the network)
+    */
+    HANDLE file = CreateFileA(from, DELETE | SYNCHRONIZE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                              OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+
+    if (file == INVALID_HANDLE_VALUE) {
+        SetErrno();
+        return false;
+    }
+
+    std::error_code error;
+    const std::wstring name = std::filesystem::absolute(to, error).make_preferred().wstring();
+    std::vector<uint64_t> buffer((sizeof(FILE_RENAME_INFO) + (name.size() + 1) * sizeof(wchar_t)) / sizeof(uint64_t) + 1);
+    FILE_RENAME_INFO *info = reinterpret_cast<FILE_RENAME_INFO *>(buffer.data());
+
+    info->Flags          = FILE_RENAME_FLAG_REPLACE_IF_EXISTS | FILE_RENAME_FLAG_POSIX_SEMANTICS;
+    info->FileNameLength = static_cast<DWORD>(name.size() * sizeof(wchar_t));
+    memcpy(info->FileName, name.c_str(), (name.size() + 1) * sizeof(wchar_t));
+
+    const bool renamed = !error
+                         && SetFileInformationByHandle(file, FileRenameInfoEx, info,
+                                                       static_cast<DWORD>(buffer.size() * sizeof(uint64_t)));
+
+    CloseHandle(file);
+
+    if (!renamed && !MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING)) {
         SetErrno();
         return false;
     }

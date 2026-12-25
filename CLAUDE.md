@@ -75,8 +75,8 @@ tests/webgl/run.sh [--version 2]                        # WebGL conformance (see
 
 Expected on macOS: the 239 server tests, and 582 of the 584 frontend ones (`Canvas.fillRect` and `Canvas.left`
 need `skdiff`, which isn't built). On Linux: 239, and 547 of 558. On an iPhone the
-frontend: 431 of 433 (`notes/tests.md` says how). C++ tests (`-DNIDIUM_UNIT_TESTS=ON`): 134
-and 82 (135 and 82 on Windows: `cmake --preset windows`, `notes/build.md`). The other counts are in `notes/tests.md` and in the note of each area.
+frontend: 431 of 433 (`notes/tests.md` says how). C++ tests (`-DNIDIUM_UNIT_TESTS=ON`): 140
+and 82 (141 and 82 on Windows: `cmake --preset windows`, `notes/build.md`). The other counts are in `notes/tests.md` and in the note of each area.
 
 What to run after a change, beyond the suites of what changed:
 

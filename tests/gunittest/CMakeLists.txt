@@ -10,6 +10,7 @@ add_executable(libnidiumcore-unittests
     db.cpp
     events.cpp
     file.cpp
+    filesystem.cpp
     hash.cpp
     messages.cpp
     http.cpp
