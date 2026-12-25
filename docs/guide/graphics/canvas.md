@@ -290,8 +290,8 @@ A 2D context either draws into a **surface** (a GPU texture the size of the canv
 Ask for a context that records, `canvas.getContext("2d", { record: true })`, for canvases that are
 painted as a whole in their `paint` listener (UI pieces, labels, shapes). The option is read when the first
 `getContext()` of the canvas creates the context. Measured with 2,000 canvases of 40 px at 120 Hz:
-static, 59 % of a core with surfaces / 49 % with records; all repainted at each frame, 40 ms per frame
-(25 fps) with surfaces / 8.6 ms (120 fps) with records. A canvas that is drawn bit by bit over time (a
+moving, 59% of a core with surfaces / 56% with records; all repainted at each frame, 38 ms per frame
+(26 fps) with surfaces / 4.7 ms (120 fps) with records. A canvas that is drawn bit by bit over time (a
 paint program, a plot that accumulates) should keep its surface.
 
 A recording context switches to a surface for good (`canvas.ownSurface` then reads `true`, and the surface is
@@ -316,14 +316,15 @@ Other costs to know:
   Canvas surfaces don't count: a canvas keeps its own.
 - **Translucent records.** A recorded canvas with `opacity < 1` that draws one shape (a rect, a rounded
   rect, a path) is replayed with the opacity in its paints. One that draws several shapes, or a paragraph,
-  needs a layer (about 20 µs per canvas per frame) while it changes. After 3 frames without a change it's
-  kept in a texture. 1,000 moving translucent discs, one shape each, take less than 8.3 ms per frame.
+  needs a layer (about 15 µs per canvas per frame) while it changes. After 3 frames without a change it's
+  kept in a texture. 1,000 moving translucent discs, one shape each, take 3.5 ms per frame.
 - **Translucent parents.** A translucent canvas and its children are drawn in a layer when some of them overlap. While its
   opacity or its transform changes, they are [kept in a texture](../concepts/performance.md#moving-a-large-panel) if they
   don't change themselves. When a child has a background effect that reads the window, or with a shader or WebGL on
   OpenGL (Linux), each canvas gets the opacity separately, and the parent shows through.
-- **Big paths.** A path is drawn by the CPU (about 0.2 ms each for a big one) unless the surface is
-  multisampled. A surface that draws 10 paths of more than 256×256 pixels in one frame becomes
+- **Big paths.** With Metal (macOS, iOS), the GPU draws the paths, whatever their size: about 0.03 ms for a curve as
+  large as the window. With OpenGL (Linux), a path is drawn by the CPU (about 0.2 ms each for a big one) unless the
+  surface is multisampled. A surface that draws 10 paths of more than 256×256 pixels in one frame becomes
   multisampled (8 samples, about 40 bytes per pixel) for good.
 - **Surfaces are reused.** The surface of a destroyed canvas is reused by the next canvas of the same size,
   or released after 1 to 2 s. The surface of a canvas that wasn't displayed for 3 frames is reused too, when another
@@ -654,7 +655,7 @@ displayed (no frame skipping).
 3. When you have many canvases or repaint them often, avoid anything that switches a recording canvas to a
    surface (reading pixels, partial `clearRect()`, other blend modes).
 4. Translucent canvases are cheap when they draw one shape. Several shapes in a translucent recorded
-   canvas cost a layer (20 µs each) in every frame where the canvas changes.
+   canvas cost a layer (15 µs each) in every frame where the canvas changes.
 5. Move a canvas instead of redrawing it: it keeps its texture or record. [`Animate()`](animation.md) does it without
    running JavaScript at each frame, and `translateX`, `translateY`, `scale` and `rotation` don't change the layout.
 6. Stop `requestAnimationFrame()` loops and timers when nothing moves: any JS that runs causes a frame

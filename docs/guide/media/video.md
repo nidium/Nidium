@@ -199,8 +199,8 @@ These numbers were measured on an Apple Silicon Mac with VideoToolbox (December 
 
 | video | CPU | memory |
 |---|---|---|
-| 1080p, 60 frames per second | 17% of a core | 428 MB |
-| 4K, 60 frames per second | 20% of a core | 549 MB |
+| 1080p, 60 frames per second | 10% of a core | 415 MB |
+| 4K, 60 frames per second | 12% of a core | 632 MB |
 | 4K HEVC 10 bits (HDR film), 24 frames per second | 7% of a core, none dropped | |
 
 - Decoding with the CPU (`NIDIUM_NO_HW_DECODING=1`, codecs VideoToolbox doesn't have, Linux) costs much more.

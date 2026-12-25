@@ -26,7 +26,7 @@ Blink. It's made of these parts:
 | Part | Library | What it does for you |
 |---|---|---|
 | JavaScript | V8 15.9 (Chrome's engine) | modern JS: ES modules, async/await, classes with private fields, `Intl`, typed arrays, `WeakRef`... |
-| 2D drawing | Skia m159 (Chrome's 2D library) on Metal (macOS, iOS) or OpenGL 3.2 (Linux) | the 2D context, text, images, composition of the window |
+| 2D drawing | Skia m159 (Chrome's 2D library) on Metal (macOS, iOS, with Graphite, its new renderer) or OpenGL 3.2 (Linux) | the 2D context, text, images, composition of the window |
 | Layout | Yoga 3 (flexbox) | the position and size of every canvas |
 | Text | Skia paragraphs, HarfBuzz 13 | shaping, bidi, line breaking, font fallback |
 | WebGL | ANGLE (OpenGL ES on Metal) | WebGL 1 and 2, with WebGL's validation |
@@ -143,7 +143,7 @@ With Metal (the default on macOS) a frame only redraws the parts of the window t
 between two compositions gives the damaged rectangles, and only the canvases that touch them are drawn.
 
 Opacity is cheap when a canvas draws one shape (a rectangle, a rounded rectangle, a circle): it's applied to the
-paint. A translucent canvas that draws several things is drawn in a layer first (about 20 µs each per frame).
+paint. A translucent canvas that draws several things is drawn in a layer first (about 15 µs each per frame).
 
 **What it means for you**: animating the position, the transform, the opacity or the size of a few boxes redraws only the
 area they cover. A full-window animation (a WebGL scene) redraws the window each frame, which is expected. Translucent

@@ -34,7 +34,7 @@ same way (see [Measuring](#measuring)).
    costs 0.3 ms of JavaScript per frame, and no rule is matched again. Adding or removing nodes, or changing a
    class that an ancestor selector reads, restyles whole parts of the document.
 4. **When there are many elements, keep them opaque and simple.** A translucent element that draws one shape is as
-   cheap as an opaque one; a translucent element that draws several things costs a layer (20 µs per element per
+   cheap as an opaque one; a translucent element that draws several things costs a layer (15 µs per element per
    frame).
 5. **Use a surface only when you need pixels.** Recorded canvases (every DOM element) cost no memory for pixels and
    no render pass. A `<canvas>` or a native `Canvas` with a surface costs 4 bytes per device pixel.
@@ -58,7 +58,7 @@ Chrome:
 
 | | nidium | Electron |
 |---|---|---|
-| From the launch to the first frame | 0.21 s | 0.26 s |
+| From the launch to the first frame | 0.20 s | 0.26 s |
 | Memory | 60 MB | 80 MB |
 | Processes | 1 | 4 |
 | Size, without the application | 67 MB | 250 MB |
@@ -90,11 +90,11 @@ a transition at the same time, at 120 frames a second unless the table says othe
 
 | | nidium | Chrome |
 |---|---|---|
-| 1,000 elements, `transform: translateX()` | 2.9 ms | 4.6 ms |
-| 1,000 elements, `opacity` | 2.8 ms | 3.7 ms |
-| 1,000 elements, `left` | 4.6 ms | 6.2 ms |
-| 5,000 elements, `opacity` | 4.8 ms | 15 ms, 63 frames a second |
-| 5,000 elements, `left` | 18 ms, 58 frames a second | 19 ms, 77 frames a second |
+| 1,000 elements, `transform: translateX()` | 3.2 ms | 4.6 ms |
+| 1,000 elements, `opacity` | 3.3 ms | 3.7 ms |
+| 1,000 elements, `left` | 4.8 ms | 6.2 ms |
+| 5,000 elements, `opacity` | 5.6 ms | 15 ms, 63 frames a second |
+| 5,000 elements, `left` | 19 ms, 50 frames a second | 19 ms, 77 frames a second |
 
 nidium moves or fades an element without computing its style again. `left` needs the style and the layout of each
 element at each frame.
@@ -108,9 +108,9 @@ for one panel with 1,000 elements in it, at 120 frames a second:
 
 | | nidium | Chrome |
 |---|---|---|
-| `translate` | 1.0 ms | 1.6 ms |
-| `scale` | 0.9 ms | 0.9 ms |
-| `rotate` | 0.9 ms | 2.1 ms |
+| `translate` | 0.9 ms | 1.6 ms |
+| `scale` | 1.0 ms | 0.9 ms |
+| `rotate` | 1.1 ms | 2.1 ms |
 | `opacity` | 0.9 ms | 1.9 ms |
 
 You have nothing to turn on, and the texture is freed when the panel stops. These cases are drawn without a texture:
@@ -139,9 +139,9 @@ waits. It only draws when the composition changed, and with Metal it redraws onl
 |---|---|
 | Idle application | about 0.1% of a core: no frame, no JavaScript |
 | A timer that changes nothing visible (30 Hz) | its JS and the layout; 30 frames run, none drawn |
-| A 20×20 rectangle redrawn every frame, alone, 120 fps | 6.6% of a core |
-| The same with 1,000 other (still) elements | 10.2% of a core: only the part that changed is drawn |
-| 2,000 canvases composed every frame at 120 fps | 58% of a core |
+| A 20×20 rectangle redrawn every frame, alone, 120 fps | 5.4% of a core |
+| The same with 1,000 other (still) elements | 8.5% of a core: only the part that changed is drawn |
+| 2,000 canvases that move at every frame, 120 fps | 56% of a core |
 
 Three environment variables turn these optimizations off, so that you can see how much each one saves in your
 application: `NIDIUM_NO_FRAME_SKIP=1` draws every frame that runs, `NIDIUM_NO_PARTIAL_REDRAW=1` draws the whole
@@ -151,13 +151,12 @@ window each time and `NIDIUM_CONTINUOUS_FRAMES=1` runs a frame at every refresh.
 
 | Situation | Cost |
 |---|---|
-| 1,000 translucent discs that move (one shape each: no layer) | under 8.3 ms per frame |
-| The same discs opaque | about 3 ms per frame |
-| A translucent recorded canvas that draws several things | about 20 µs per frame each (drawn in a layer) |
+| 1,000 discs that move, opaque or translucent (one shape each: no layer) | 3.5 ms per frame |
+| A translucent recorded canvas that draws several things | about 15 µs per frame each (drawn in a layer) |
 | A recorded canvas expensive to replay (paths, shadows), unchanged for 3 frames | cached in a texture, then free to compose |
-| 2,000 canvases of 40 px, all repainted every frame: surfaces vs records | 40 ms (25 fps) vs 8.6 ms (120 fps) per frame |
-| The same 2,000 canvases, still / moving: surfaces vs records | 59% / 49% and 58% / 55% of a core |
-| Big paths without multisampling | drawn by the CPU, about 0.2 ms each |
+| 2,000 canvases of 40 px, all repainted every frame: surfaces vs records | 38 ms (26 fps) vs 4.7 ms (120 fps) per frame |
+| The same 2,000 canvases, moving: surfaces vs records | 59% vs 56% of a core |
+| A curve as large as the window, that changes at every frame | about 0.03 ms (drawn by the GPU with Metal, by the CPU with OpenGL: about 0.2 ms) |
 | Looking up a font by name | once per name: setting `fontFamily` to a name already used costs nothing |
 
 - A canvas without a context has no surface and only costs its layout: use plain canvases as containers.
@@ -223,8 +222,8 @@ See [Text](../graphics/text.md).
 
 | Situation | Cost |
 |---|---|
-| 1080p60 video, hardware decoding, GPU frames | 17% of a core, 428 MB |
-| 4K60 video | 20% of a core, 549 MB |
+| 1080p60 video, hardware decoding, GPU frames | 10% of a core, 415 MB |
+| 4K60 video | 12% of a core, 632 MB |
 | 4K HEVC 10-bit video (HDR), 24 frames per second | 7% of a core, none dropped: drawn as 16-bit textures |
 | Audio output latency (block of 1024 frames + device) | about 0.11 s with the speakers of a display |
 
@@ -284,8 +283,8 @@ See [Network](../system/network.md), [Files and storage](../system/files.md), [G
   of images only has textures for the images it showed recently. `window.cacheUsage` returns the current usage.
 - A small application takes 60 MB (the memory shown by Activity Monitor), in one process, in a window of 800x600
   points. The rest is mostly pixels, at 4 bytes each. The window itself counts: at 1440x900 points on a Retina
-  display, it takes about 30 MB more. So does each surface (a `<canvas>`, an image, a video frame). A surface that
-  became multisampled ([Canvas and 2D](../graphics/canvas.md)) takes 40 bytes per pixel.
+  display, it takes about 30 MB more. So does each surface (a `<canvas>`, an image, a video frame). With OpenGL,
+  a surface that became multisampled ([Canvas and 2D](../graphics/canvas.md)) takes 40 bytes per pixel.
 - On macOS, the graphics driver keeps memory of its own while an application draws at each frame: about 180 MB on an M5
   Max, for any application that uses Metal. Activity Monitor counts it, and it's freed a few seconds after the last
   frame. Measure the memory of an application when nothing moves.

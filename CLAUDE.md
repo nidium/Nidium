@@ -8,7 +8,7 @@ there, not here ("Keeping this up to date", at the end).
 ## What this is
 
 nidium is a C++ rendering engine/runtime for apps written in JavaScript, without a browser: V8 15.9 (JS;
-SpiderMonkey until 2026-12-19), Skia m159 (2D: on Metal on macOS, on OpenGL 3.2 core otherwise), ANGLE (WebGL), Dawn (WebGPU, macOS), Stylo
+SpiderMonkey until 2026-12-19), Skia m159 (2D: Graphite on Metal on macOS and iOS, Ganesh on OpenGL 3.2 core otherwise), ANGLE (WebGL), Dawn (WebGPU, macOS), Stylo
 (CSS), Yoga 3 (layout), HarfBuzz (text, through the paragraphs of Skia), SDL3 (window/input), FFmpeg 9 and cubeb
 (audio/video) and libapenetwork (event loop, sockets, TLS with OpenSSL 4, DNS with the resolver of the system on macOS and iOS, c-ares on Linux).
 
@@ -73,7 +73,7 @@ tests/dom/run.sh wpt|interact|display|styles|targets|reload|dev    # the DOM (se
 tests/webgl/run.sh [--version 2]                        # WebGL conformance (see tests/webgl/README.md)
 ```
 
-Expected on macOS: the 239 server tests, and 581 of the 583 frontend ones (`Canvas.fillRect` and `Canvas.left`
+Expected on macOS: the 239 server tests, and 582 of the 584 frontend ones (`Canvas.fillRect` and `Canvas.left`
 need `skdiff`, which isn't built). On Linux: 223, and 529 of 540. On an iPhone the
 frontend: 431 of 433 (`notes/tests.md` says how). C++ tests (`-DNIDIUM_UNIT_TESTS=ON`): 134
 and 77 before V8. The other counts are in `notes/tests.md` and in the note of each area.
@@ -83,7 +83,7 @@ What to run after a change, beyond the suites of what changed:
 | Changed | Also run |
 |---|---|
 | Bindings (`src/Binding`) | the tests with the debug V8 and its stress flags (`NIDIUM_V8_FLAGS`, `notes/bindings.md`) |
-| What draws (canvases, compositor, Skia, WebGL, WebGPU) | the frontend tests of the two OpenGL builds (`build/gl`, and `-DNIDIUM_METAL=OFF`: `notes/skia.md`), and a run with `NIDIUM_VERIFY_REDRAW=1` |
+| What draws (canvases, compositor, Skia, WebGL, WebGPU) | the frontend tests of the two OpenGL builds (`build/gl`, and `-DNIDIUM_METAL=OFF`: `notes/skia.md`; they draw with Ganesh), and a run with `NIDIUM_VERIFY_REDRAW=1` |
 | Something static, or what lives with the window or the isolate | `tests/dom/run.sh reload` (also with `build/gl` and the debug V8) |
 | `src/AV` | its suites with the other output (`-DNIDIUM_AUDIO_BACKEND=portaudio`: `notes/av.md`) |
 | The display tree, `dom/display.js` | `tests/dom/run.sh interact`, `display`, `styles`, `targets` |
@@ -102,7 +102,7 @@ New graphical tests go in `CanvasPixels.js` (colors of pixels), layout ones in `
 For any change:
 
 - `nidium.com` and its subdomains don't belong to the project anymore: nothing (test, example, link) may use them.
-- OpenGL is what Linux has, Metal is the default on macOS: both paths must keep building and working, and so must
+- OpenGL (Ganesh) is what Linux has, Metal (Graphite) is the default on macOS: both paths must keep building and working, and so must
   the two implementations of WebGL (ANGLE, and the binding of 2016 that Linux has by default).
 - A process never ends with `exit()` nor by returning from `main()` once the JS engine runs: `Core::Utils::Exit()`.
 - There is no `require()` and no CommonJS: ES modules only (`import`, native modules included).

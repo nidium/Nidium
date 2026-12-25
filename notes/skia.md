@@ -1,6 +1,6 @@
 # Skia: Metal, Vulkan, OpenGL, text
 
-The sources are the `chrome/m159` branch with three patches (`patch/skia_*.patch`, see the text below). Include its
+The sources are the `chrome/m159` branch with four patches (`patch/skia_*.patch`, see below). Include its
 headers from its root (`"include/core/SkCanvas.h"`).
 
 - `cmake/skia/config/include/config/SkUserConfig.h` replaces the file of the same name of Skia, for both Skia and nidium: an
@@ -57,17 +57,18 @@ image starts (`Composed::origin`). Difference with OpenGL: `u_opacity` doesn't e
 The images of the window keep what was drawn in them: a frame only draws what changed (see the frames, in
 [graphics.md](graphics.md)).
 
-Metal is the default on macOS since December 2026: Skia (Ganesh) for the window, ANGLE for WebGL and the shaders of the 2D canvases, and the
+Metal is the default on macOS since December 2026: Skia (Graphite, below) for the window, ANGLE for WebGL and the shaders of the 2D canvases, and the
 video frames as textures of Metal. `cmake/angle` builds libANGLE with its Metal backend as a static library
 (`ANGLE_METAL`), with only the `EGL_Xxx()`/`GL_Xxx()` entry points (a static `glClear()` would replace the one of
 the system for the whole executable). It's a choice made at build time: Linux stays a target, so the OpenGL path
 must keep building and working.
 
-## Graphite (`NIDIUM_GRAPHITE`), a trial
+## Graphite (`NIDIUM_GRAPHITE`)
 
-`-DNIDIUM_GRAPHITE=ON` (macOS, needs `NIDIUM_METAL`, off by default) has Skia draw with Graphite instead of Ganesh:
-`cmake --preset release -B build/graphite -DNIDIUM_GRAPHITE=ON -DNIDIUM_SERVER=OFF -DNIDIUM_BIN_DIR=$PWD/bin-graphite`.
-Its Skia is another library (`out/Static-graphite`, with Ganesh too, which `VideoFrameImage` and others still include).
+With Metal (macOS, iOS) Skia draws with Graphite, by default since 2026-12-25. `-DNIDIUM_GRAPHITE=OFF` gives Ganesh back,
+which is also what OpenGL and Vulkan have: it must keep building and working. Next to the default build:
+`cmake --preset release -B build/ganesh -DNIDIUM_GRAPHITE=OFF -DNIDIUM_SERVER=OFF -DNIDIUM_BIN_DIR=$PWD/bin-ganesh`.
+The Skia of Graphite is another library (`out/Static-graphite`, with Ganesh too, which the linker drops).
 
 Drawing on a canvas is the same with both. What isn't is behind `Graphics/SkiaGPU.h`: `SkiaGPU` (the context),
 `SkiaTexture`, making a surface, wrapping a texture, submitting, reading pixels. `SkiaGPU.cpp` is the one of Ganesh
@@ -86,6 +87,15 @@ Drawing on a canvas is the same with both. What isn't is behind `Graphics/SkiaGP
   function `GetMtlEvent` as the event, instead of calling it. `SignalWhenDrawn()` signals with its own commands, in
   the same queue.
 - The Metal files of Graphite are built without ARC, the ones of Ganesh with it.
+- The edges of the paths have 8 samples per pixel (`fInternalMultisampleCount`; 4 by default, which shows on icons: 5
+  levels instead of 9). `fMinimumPathSizeForMSAA`, which has the CPU draw the small paths in an atlas, is smoother (42
+  levels) but costs twice the time and 290 MB more when 500 paths change at each frame. The big paths are drawn by the GPU, so
+  no surface becomes multisampled (`updateMultisampling()`); Ganesh drew them with the CPU, smoother (198 levels).
+- `patch/skia_graphite_dependencies.patch`: a surface that was drawn in another one looked for its readers among all the
+  surfaces each time it was drawn on again, also the readers of the frame before (`fMustFlushDependencies` was never
+  reset). With 2,000 canvases painted again at each frame: 17 frames a second, 25 with the patch, 34 with Ganesh
+  (what is left is Metal opening 2,000 render passes).
+- `NIDIUM_GRAPHITE_LABELS=1` names the textures and the passes, for the debugger of Metal.
 
 The pipelines are compiled by 4 threads (`GraphiteWorkers`, `NIDIUM_GRAPHITE_THREADS=<n>`, 0 for none).
 `NIDIUM_GRAPHITE_PIPELINES=<file>` adds the ones a run needs to a file, and compiles the ones of the file when the
@@ -104,13 +114,36 @@ grow for 0.9 s), the first click with nothing in the shader cache of macOS:
 | Graphite, 4 threads, precompiled (2 runs) | 10 ms, none late | 0 (nothing to compile) | 15 |
 
 The next clicks make 30 to 55 textures with Ganesh (the blur of a shadow is a mask made for each size) and 0 to 4 with
-Graphite, which computes it in the shader. Both hold 120 Hz then. An 11 s run of the page: 1.08 s of CPU with
-Ganesh, 1.01 with Graphite; 473 to 480 MB at most, and 459 to 470. The executable isn't
-bigger (71 MB both, stripped). Not measured: the time of the GPU, long texts, other machines.
+Graphite, which computes it in the shader.
 
-Tests with Graphite, the same day: 581 of the 583 of the frontend (as Ganesh), the redraws the same as the whole window
-(`NIDIUM_VERIFY_REDRAW=1`), `tests/dom/run.sh`: `interact`, `styles`, `targets`, `reload`, `dev` and `wpt` as Ganesh,
-`display` 632 of 633 (128 instead of 127 in an opacity). Not run: WebGL conformance, iOS.
+Measured 2026-12-25 with `tests/bench/probe/run.py`, per frame, Ganesh then Graphite (4 threads), at 120 frames a second unless
+said otherwise:
+
+| | Mac (M5 Max): CPU ms | GPU ms | MB | iPhone 18 Pro Max: CPU ms | GPU ms | MB |
+|---|---|---|---|---|---|---|
+| 20 curves as large as the window | 4.7, 0.7 | 1.0, 0.2 | 646, 253 | 3.9, 1.3 | 3.8, 1.7 | 173, 106 |
+| 500 gradients | 4.6, 2.4 | 0.3, 0.3 | 342, 352 | 5.0, 3.8 | 1.6, 1.6 | 234, 223 |
+| 200 round clips | 1.7, 1.3 | 1.1, 0.2 | 341, 261 | 2.8, 2.4 | 4.2, 2.9 | 178, 100 |
+| 500 small paths | 2.0, 2.3 | 0.6, 0.2 | 285, 255 | 4.0, 4.1 | 3.1, 1.8 | 176, 108 |
+| 60 blurred shadows whose size changes | 8.2, 7.0 | 5.5, 5.5 | 304, 290 | 6.4, 4.1 (107, 110 a second) | 6.9, 7.3 | 130, 132 |
+| text whose size changes | 0.6, 0.7 | 0.1, 0.1 | 266, 270 | 1.0, 1.5 (0, 8 late in 8 s) | 1.4, 0.5 | 122, 140 |
+| 1,000 translucent discs that move | 2.7, 3.5 | 0.3, 0.3 | 358, 356 | | | |
+| 2,000 surfaces painted again | 37.5, 39.5 (34, 26 a second) | 25, 27 | 540, 525 | | | |
+| 1,000 elements that move, DOM | 4.7, 4.7 | 0.2, 0.3 | 426, 434 | 4.1, 4.1 | 0.8, 0.6 | 131, 142 |
+| `kitchen`, effects | 1.8, 1.1 | 0.8, 0.8 | 594, 486 | 3.8, 2.2 | 3.4, 3.3 | 206, 164 |
+| `minipouce-explore`, scrolled | 1.4, 1.4 | 0.2, 0.2 | 718, 724 | 2.2, 2.2 | 2.6, 1.6 | 323, 298 |
+| video 4K, 60 frames a second | 4.7, 2.0 | 2.3, 0.8 | 776, 632 | | | |
+
+A video of 480p or 1080p takes some 140 MB more on the Mac (408 instead of 270), 10 on the phone: not our objects
+(`currentAllocatedSize`: 36 MB, 46 with Ganesh), what the driver keeps while something is drawn. Stripped, the executable
+has 70.7 MB (71.2 with Ganesh), 51.1 on iOS (51.6).
+
+Tests on the Mac, the same day: 582 of the 584 of the frontend (the two of `skdiff`), the redraws the same as the whole
+window (`NIDIUM_VERIFY_REDRAW=1`), every suite of `tests/dom/run.sh` (`display` accepts 127 or 128 for a half) and of
+`tests/webgl/run.sh`, none worse than what is expected.
+
+Tests on the phone, the same day: `CanvasPixels`, `Display`, `Layout`, `Transform`, `Paragraph`, `ImageFormats`, `Box`, `BackgroundEffect`,
+`Animate`, `WebGPU` and `AV/Video` pass. Not tried: a phone whose GPU is older, Intel Macs.
 
 ## Vulkan (`NIDIUM_VULKAN`)
 
@@ -240,7 +273,7 @@ aligned; fontconfig finds one of the same kind by itself.
 
 ## Paths, strokes, state
 
-- Big paths are drawn by the CPU (0.2ms each) unless the surface supports multisampling, which needs ~40 bytes per pixel. Every
+- With Ganesh, big paths are drawn by the CPU (0.2ms each) unless the surface supports multisampling, which needs ~40 bytes per pixel. Every
   element is a canvas, so it's only enabled for the ones that draw a lot of them, see `SkiaContext::updateMultisampling()`.
 - The path of a canvas (`m_CurrentPath`) is in device pixels: points are transformed when they are added. Reset the matrix
   before using it.
