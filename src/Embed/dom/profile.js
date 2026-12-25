@@ -21,7 +21,9 @@ function timed(proto, names, label) {
         const method = proto[name];
 
         if (typeof method != "function") {
-            throw new Error(`profile: ${label} has no ${name}()`);
+            /* The application goes on : it runs as without a profile */
+            console.log(`profile: ${label} has no ${name}(), see profile.js`);
+            continue;
         }
 
         proto[name] = function() {
@@ -43,7 +45,9 @@ if (profile?.enabled) {
 
     /* The display : once a frame before the layout (flush), and after it (place) */
     timed(Display.prototype, ["flush", "place"], "dom: flush and place");
-    timed(Display.prototype, ["scriptBox", "refresh", "release"], "dom: the boxes that are drawn by a script");
+    timed(Display.prototype, ["settleStyles", "stylesChanged"], "dom: styles that changed");
+    timed(Display.prototype, ["loadPicture", "showImage", "showVector"], "dom: pictures");
+    timed(Display.prototype, ["scriptBox", "createBox", "refresh"], "dom: the boxes that are drawn by a script");
     timed(Display.prototype, ["scrollPass"], "dom: scrolling");
     timed(Display.prototype, ["paint", "paintViewport", "paintField"], "dom: paint");
     timed(Display.prototype, ["mouse", "updateCursor"], "dom: mouse events");
