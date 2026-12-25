@@ -31,6 +31,7 @@ GLES_EXT = [
 ]
 
 EGL_EXT = [
+    "EGL_CreateDeviceANGLE",
     "EGL_QueryDmaBufFormatsEXT",
     "EGL_QueryDmaBufModifiersEXT",
     "EGL_WaitUntilWorkScheduledANGLE",

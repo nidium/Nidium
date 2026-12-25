@@ -14,8 +14,13 @@
 // layout of the public classes
 #define SK_RELEASE
 
+#ifdef _WIN32
+// Graphite only, on Dawn (Direct3D)
+#define SK_DAWN
+#else
 #define SK_GANESH
 #define SK_GL
+#endif
 #ifdef NIDIUM_GRAPHITE
 // The renderer that replaces Ganesh, on Metal (NIDIUM_GRAPHITE), with what compiles its pipelines ahead
 #define SK_GRAPHITE
@@ -41,13 +46,19 @@
 #define SK_FONTMGR_CORETEXT_AVAILABLE
 #define SK_TYPEFACE_FACTORY_CORETEXT
 #else
+#ifndef _WIN32
 // The Vulkan backend of Ganesh, next to the OpenGL one
 #define SK_VULKAN
-// The boundaries and the bidi of ICU (the one of SpiderMonkey)
-#define SK_UNICODE_ICU_IMPLEMENTATION
 // The fonts of fontconfig, read by FreeType
 #define SK_FONTMGR_FONTCONFIG_AVAILABLE
 #define SK_TYPEFACE_FACTORY_FREETYPE
+#else
+// The fonts of DirectWrite
+#define SK_FONTMGR_DIRECTWRITE_AVAILABLE
+#define SK_TYPEFACE_FACTORY_DIRECTWRITE
+#endif
+// The boundaries and the bidi of ICU (the one of SpiderMonkey)
+#define SK_UNICODE_ICU_IMPLEMENTATION
 // The images of libpng, libjpeg and libwebp
 #define SK_CODEC_DECODES_PNG_WITH_LIBPNG
 #define SK_CODEC_ENCODES_PNG_WITH_LIBPNG

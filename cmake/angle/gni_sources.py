@@ -28,7 +28,7 @@ def main(angle, *lists):
         with open(os.path.join(angle, path)) as f:
             content = re.sub(r"#.*", "", f.read())
 
-        match = re.search(r"^%s\s*=\s*(?:\w+\s*\+\s*)?\[(.*?)\]" % re.escape(name),
+        match = re.search(r"^\s*%s\s*=\s*(?:\w+\s*\+\s*)?\[(.*?)\]" % re.escape(name),
                           content, re.S | re.M)
         if not match:
             sys.exit("%s not found in %s" % (name, path))
@@ -42,7 +42,7 @@ def main(angle, *lists):
             if source not in out:
                 out.append(source)
 
-    sys.stdout.write(";".join(out))
+    sys.stdout.write(";".join(out).replace(os.sep, "/"))
 
 
 if __name__ == "__main__":

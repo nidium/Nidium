@@ -17,6 +17,9 @@
 #     needs expat
 #   - no PDF, skottie, ...
 #
+# On Windows : Graphite on Dawn only (no Ganesh, which no list of below adds), the fonts of DirectWrite, the images
+# as on Linux, and the ICU of the system (icu.dll). Compiled by clang++ (not clang-cl), with the C++ library of Microsoft.
+#
 # usage: cmake -G Ninja -DSKIA_SRC=path/to/skia -DHARFBUZZ_SRC=path/to/harfbuzz
 #              -DICU_SRC=path/to/icu/source -DVMA_SRC=path/to/vulkanmemoryallocator (Linux)
 #              path/to/this/dir
@@ -35,7 +38,8 @@ endif()
 set(SKIA_SRC "" CACHE PATH "Root of the skia sources")
 set(HARFBUZZ_SRC "" CACHE PATH "Root of the HarfBuzz sources")
 set(VMA_SRC "" CACHE PATH "Root of the sources of the Vulkan Memory Allocator (Linux)")
-option(SKIA_GRAPHITE "Graphite too, on Metal (macOS)" OFF)
+set(DAWN_SRC "" CACHE PATH "Root of the sources of Dawn, built in out (Windows : what Graphite draws with)")
+option(SKIA_GRAPHITE "Graphite too, on Metal (macOS)" ${WIN32})
 set(ICU_SRC "" CACHE PATH "The source directory of ICU (only its bidi files are built)")
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
@@ -47,6 +51,10 @@ function(gni_sources OUT)
         OUTPUT_VARIABLE list COMMAND_ERROR_IS_FATAL ANY)
     set(${OUT} ${list} PARENT_SCOPE)
 endfunction()
+
+if(NOT WIN32)
+    set(GANESH_LISTS gn/gpu.gni:skia_ganesh_private gn/gpu.gni:skia_gpu_gl_private)
+endif()
 
 gni_sources(SOURCES
     gn/core.gni:skia_core_sources
@@ -66,8 +74,7 @@ gni_sources(SOURCES
     gn/sksl.gni:skia_sksl_pipeline_sources
     gn/sksl.gni:skia_sksl_codegen_sources
     gn/gpu.gni:skia_shared_gpu_sources
-    gn/gpu.gni:skia_ganesh_private
-    gn/gpu.gni:skia_gpu_gl_private
+    ${GANESH_LISTS}
     modules/skcms/skcms.gni:skcms_public
     modules/skcms/skcms.gni:skcms_TransformBaseline)
 
@@ -76,11 +83,14 @@ set(PORT_SOURCES
     src/codec/SkAndroidCodecAdapter.cpp
     src/codec/SkSampledCodec.cpp
     src/ports/SkDiscardableMemory_none.cpp
-    src/ports/SkLog_stdio.cpp
     src/ports/SkMemory_malloc.cpp
-    src/ports/SkOSFile_posix.cpp
     src/sfnt/SkOTTable_name.cpp
     src/sfnt/SkOTUtils.cpp)
+if(WIN32)
+    list(APPEND PORT_SOURCES src/ports/SkLog_win.cpp src/ports/SkOSFile_win.cpp)
+else()
+    list(APPEND PORT_SOURCES src/ports/SkLog_stdio.cpp src/ports/SkOSFile_posix.cpp)
+endif()
 if(APPLE)
     gni_sources(PLATFORM_SOURCES gn/ports.gni:skia_ports_fontmgr_coretext_sources)
     list(APPEND PORT_SOURCES src/ports/SkImageGeneratorCG.cpp)
@@ -91,13 +101,19 @@ if(APPLE)
         list(APPEND PORT_SOURCES src/gpu/ganesh/gl/mac/GrGLMakeNativeInterface_mac.cpp)
     endif()
 else()
+    if(WIN32)
+        set(FONT_LISTS gn/ports.gni:skia_ports_windows_fonts_sources)
+    else()
+        set(FONT_LISTS
+            gn/ports.gni:skia_ports_freetype_sources
+            gn/ports.gni:skia_ports_fontmgr_fontconfig_sources
+            gn/ports.gni:skia_ports_typeface_proxy_sources)
+    endif()
     # What "skia_use_freetype", "skia_use_fontconfig", "skia_use_libpng_decode|encode",
     # "skia_use_libjpeg_turbo_decode|encode" and "skia_use_libwebp_decode|encode" add
     # (the defines they make public are in SkUserConfig.h)
     gni_sources(PLATFORM_SOURCES
-        gn/ports.gni:skia_ports_freetype_sources
-        gn/ports.gni:skia_ports_fontmgr_fontconfig_sources
-        gn/ports.gni:skia_ports_typeface_proxy_sources
+        ${FONT_LISTS}
         gn/codec.gni:skia_codec_png_base
         gn/codec.gni:skia_codec_libpng_srcs
         gn/core.gni:skia_encode_png_base
@@ -110,16 +126,23 @@ else()
         src/codec/SkJpegMetadataDecoderImpl.cpp
         src/codec/SkJpegSourceMgr.cpp
         src/codec/SkJpegUtility.cpp
-        src/codec/SkWebpCodec.cpp
-        src/gpu/ganesh/gl/glx/GrGLMakeGLXInterface.cpp
-        src/gpu/ganesh/gl/glx/GrGLMakeNativeInterface_glx.cpp)
-    find_package(PkgConfig REQUIRED)
-    pkg_check_modules(SYSTEM REQUIRED IMPORTED_TARGET freetype2 fontconfig gl)
+        src/codec/SkWebpCodec.cpp)
+    if(NOT WIN32)
+        list(APPEND PORT_SOURCES
+            src/gpu/ganesh/gl/glx/GrGLMakeGLXInterface.cpp
+            src/gpu/ganesh/gl/glx/GrGLMakeNativeInterface_glx.cpp)
+        find_package(PkgConfig REQUIRED)
+        pkg_check_modules(SYSTEM REQUIRED IMPORTED_TARGET freetype2 fontconfig gl)
+    endif()
 endif()
 list(TRANSFORM PORT_SOURCES PREPEND ${SKIA_SRC}/)
 
 if(SKIA_GRAPHITE)
     add_compile_definitions(NIDIUM_GRAPHITE)
+endif()
+if(WIN32)
+    # The headers of the C++ library of Microsoft have try blocks without the first one (-fno-exceptions)
+    add_compile_definitions(_HAS_EXCEPTIONS=0 NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
 endif()
 
 add_library(skia STATIC ${SOURCES} ${PLATFORM_SOURCES} ${PORT_SOURCES})
@@ -129,8 +152,11 @@ else()
     target_include_directories(skia PRIVATE
         ${IMAGES_SRC}/libpng ${IMAGES_SRC}/libpng/out
         ${IMAGES_SRC}/libjpeg-turbo/src ${IMAGES_SRC}/libjpeg-turbo/out
-        ${IMAGES_SRC}/libwebp/src
-        $<TARGET_PROPERTY:PkgConfig::SYSTEM,INTERFACE_INCLUDE_DIRECTORIES>)
+        ${IMAGES_SRC}/libwebp/src)
+    if(NOT WIN32)
+        target_include_directories(skia PRIVATE
+            $<TARGET_PROPERTY:PkgConfig::SYSTEM,INTERFACE_INCLUDE_DIRECTORIES>)
+    endif()
 endif()
 
 # The Metal backend of Ganesh (SK_METAL in SkUserConfig.h) : "skia_use_metal" in BUILD.gn
@@ -151,15 +177,22 @@ if(SKIA_GRAPHITE)
         gn/graphite.gni:skia_graphite_sources
         gn/graphite.gni:skia_graphite_precompile_sources
         gn/sksl.gni:skia_sksl_graphite_modules_sources)
-    # Without ARC, which the ones of Ganesh are built with (above)
-    gni_sources(GRAPHITE_METAL_SOURCES gn/graphite.gni:skia_graphite_mtl_sources:objc)
-    set_source_files_properties(${GRAPHITE_METAL_SOURCES} PROPERTIES COMPILE_OPTIONS -fno-objc-arc)
-    target_sources(skia PRIVATE ${GRAPHITE_SOURCES} ${GRAPHITE_METAL_SOURCES})
+    target_sources(skia PRIVATE ${GRAPHITE_SOURCES})
+    if(WIN32)
+        gni_sources(GRAPHITE_DAWN_SOURCES gn/graphite.gni:skia_graphite_dawn_sources)
+        target_sources(skia PRIVATE ${GRAPHITE_DAWN_SOURCES})
+        target_include_directories(skia PRIVATE ${DAWN_SRC}/include ${DAWN_SRC}/out/gen/include)
+    else()
+        # Without ARC, which the ones of Ganesh are built with (above)
+        gni_sources(GRAPHITE_METAL_SOURCES gn/graphite.gni:skia_graphite_mtl_sources:objc)
+        set_source_files_properties(${GRAPHITE_METAL_SOURCES} PROPERTIES COMPILE_OPTIONS -fno-objc-arc)
+        target_sources(skia PRIVATE ${GRAPHITE_METAL_SOURCES})
+    endif()
 endif()
 
 # The Vulkan backend of Ganesh (SK_VULKAN in SkUserConfig.h) : "skia_use_vulkan" and "skia_use_vma" in
 # BUILD.gn. The headers of Vulkan are the ones of Skia, and its functions are given by nidium
-if(NOT APPLE)
+if(NOT APPLE AND NOT WIN32)
     gni_sources(VULKAN_SOURCES
         gn/gpu.gni:skia_shared_vk_sources
         gn/gpu.gni:skia_gpu_vk_private
@@ -230,7 +263,11 @@ else()
     gni_sources(UNICODE_SOURCES
         modules/skunicode/skunicode.gni:skia_unicode_icu_sources
         modules/skunicode/skunicode.gni:skia_unicode_bidi_full_sources)
-    list(APPEND UNICODE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/SkUnicode_icu_runtime_linux.cpp)
+    if(WIN32)
+        list(APPEND UNICODE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/SkUnicode_icu_runtime_win.cpp)
+    else()
+        list(APPEND UNICODE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/SkUnicode_icu_runtime_linux.cpp)
+    endif()
     set(ICU_DEFINES U_USING_ICU_NAMESPACE=0)
 endif()
 
@@ -248,7 +285,7 @@ target_compile_options(skiatext PRIVATE -w -ffp-contract=off -fno-exceptions -fn
 target_compile_definitions(skiatext PRIVATE
     SKSHAPER_IMPLEMENTATION=1
     SKUNICODE_IMPLEMENTATION=1
-    SK_USING_THIRD_PARTY_ICU
+    $<$<NOT:$<BOOL:${WIN32}>>:SK_USING_THIRD_PARTY_ICU> # there it loads the data of ICU from a file
     ${ICU_DEFINES})
 target_include_directories(skiatext PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/config

@@ -37,7 +37,7 @@ def main(skia, *lists):
             if source not in out:
                 out.append(source)
 
-    sys.stdout.write(";".join(out))
+    sys.stdout.write(";".join(out).replace(os.sep, "/"))
 
 
 if __name__ == "__main__":

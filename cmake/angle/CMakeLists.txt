@@ -108,6 +108,23 @@ if(ANGLE_GL)
     set(ANGLE_INCLUDES ${CMAKE_CURRENT_SOURCE_DIR} ${ZLIB_INCLUDE} ${ANGLE_SRC}/third_party/khronos)
 endif()
 
+# The GLES implementation (libANGLE) on Direct3D 11 (Windows)
+option(ANGLE_D3D11 "Build libANGLE with its Direct3D 11 backend (Windows)" ${WIN32})
+
+if(ANGLE_D3D11)
+    # What the "angle_static_config", "libANGLE_config", "angle_frame_capture_disabled", "angle_d3d_shared_config"
+    # and "angle_d3d11_backend_config" configs of BUILD.gn define
+    set(ANGLE_DEFINITIONS
+        ANGLE_ENABLE_D3D11 ANGLE_ENABLE_HLSL
+        "ANGLE_PRELOADED_D3DCOMPILER_MODULE_NAMES={ \"d3dcompiler_47.dll\" }"
+        ANGLE_STATIC=1 ANGLE_EXPORT= ANGLE_UTIL_EXPORT= EGLAPI= GL_APICALL= GL_API=
+        LIBANGLE_IMPLEMENTATION LIBGLESV2_IMPLEMENTATION
+        ANGLE_CAPTURE_ENABLED=0
+        # clang++ is given -fno-exceptions : the headers of the C++ library of Microsoft have to know
+        _HAS_EXCEPTIONS=0 NOMINMAX _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE)
+    set(ANGLE_INCLUDES ${CMAKE_CURRENT_SOURCE_DIR} ${ZLIB_INCLUDE} ${ANGLE_SRC}/third_party/khronos)
+endif()
+
 # What src/libGLESv2.gni adds to libangle_common_sources for a platform
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     set(ANGLE_COMMON_PLATFORM
@@ -126,6 +143,10 @@ elseif(APPLE)
     set(ANGLE_METAL_PLATFORM
         src/libGLESv2.gni:libangle_mac_sources
         src/libGLESv2.gni:libangle_gpu_info_util_mac_sources)
+elseif(WIN32)
+    set(ANGLE_COMMON_PLATFORM
+        src/common/system_utils_win.cpp
+        src/common/system_utils_win32.cpp)
 else()
     set(ANGLE_COMMON_PLATFORM
         src/common/system_utils_linux.cpp
@@ -149,6 +170,8 @@ angle_library(preprocessor
 # The lists of the "translator" target of BUILD.gn, for the ESSL and GLSL outputs
 if(APPLE)
     set(ANGLE_TRANSLATOR_PLATFORM src/compiler.gni:angle_translator_glsl_apple_sources)
+elseif(WIN32)
+    set(ANGLE_TRANSLATOR_PLATFORM src/compiler.gni:angle_translator_hlsl_sources)
 endif()
 
 angle_library(translator
@@ -222,6 +245,34 @@ if(ANGLE_GL)
             src/libANGLE/capture/FrameCapture_mock.cpp
             src/libANGLE/capture/serialize_mock.cpp)
     target_sources(angle_gl PRIVATE compression_utils_portable.cc)
+
+    execute_process(
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/entry_points.py
+                ${ANGLE_SRC} ${CMAKE_CURRENT_BINARY_DIR}/include/angle_entry_points.h
+        COMMAND_ERROR_IS_FATAL ANY)
+endif()
+
+# libANGLE with the Direct3D 11 backend, and the same entry points
+if(ANGLE_D3D11)
+    angle_library(angle_d3d11
+        LISTS
+            src/libGLESv2.gni:libangle_sources
+            src/libGLESv2.gni:libangle_image_util_sources
+            src/libGLESv2.gni:libangle_gpu_info_util_sources
+            src/libGLESv2.gni:libangle_gpu_info_util_win_sources
+            src/libGLESv2.gni:libglesv2_entry_point_sources
+            src/libANGLE/renderer/d3d/d3d_backend.gni:d3d_shared_sources:src/libANGLE/renderer/d3d
+            src/libANGLE/renderer/d3d/d3d_backend.gni:d3d11_backend_sources:src/libANGLE/renderer/d3d
+        SOURCES
+            src/libANGLE/renderer/d3d/d3d11/win32/NativeWindow11Win32.cpp
+            src/libANGLE/renderer/dxgi_format_map_autogen.cpp
+            src/libANGLE/renderer/dxgi_support_table_autogen.cpp
+            src/image_util/AstcDecompressorNoOp.cpp
+            src/common/gl_enum_utils.cpp
+            src/common/gl_enum_utils_autogen.cpp
+            src/libANGLE/capture/FrameCapture_mock.cpp
+            src/libANGLE/capture/serialize_mock.cpp)
+    target_sources(angle_d3d11 PRIVATE compression_utils_portable.cc)
 
     execute_process(
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/entry_points.py
