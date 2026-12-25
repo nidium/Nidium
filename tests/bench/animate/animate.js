@@ -9,6 +9,7 @@
     docs/guide/concepts/performance.md.
 
         --what=elements  --n=1000 elements with a transition each (240 points in 1.9 s : they move at each frame), --property=transform | opacity | left
+                         --look=plain | round | border | shadow | clip | all, what each one is drawn with (plain by default)
         --what=panel     a panel with 1,000 elements in it, --property=translate | scale | rotate | opacity
 
     How it's measured : ../probe/run.py
@@ -38,10 +39,20 @@ if (arg("what", "elements") === "panel") {
         opacity: (i, on) => (on ? "0.2" : "1"),
         left: (i, on) => `${x(i) + on * 240}px`,
     }[property];
+    const looks = {
+        plain: "",
+        round: "border-radius:5px",
+        border: "border-radius:5px;border:1px solid rgb(20,20,60)",
+        shadow: "border-radius:5px;box-shadow:0 2px 6px rgba(0,0,0,0.4)",
+        clip: "border-radius:5px;overflow:hidden",
+        all: "border-radius:5px;border:1px solid rgb(20,20,60);box-shadow:0 2px 6px rgba(0,0,0,0.4)",
+    };
+    const look = looks[arg("look", "plain")], inside = arg("look", "plain") === "clip" ? '<div style="width:30px;height:12px;background:gold"></div>' : "";
     const elements = Array.from({ length: parseInt(arg("n", "1000")) }, (_, i) => {
         const e = document.createElement("div");
 
-        e.style.cssText = `position:absolute;left:${x(i)}px;top:${(Math.floor(i / 50) * 40) % 800}px;width:15px;height:30px;background:rgb(${i % 255},80,120);transition:${property} 1900ms linear`;
+        e.style.cssText = `position:absolute;left:${x(i)}px;top:${(Math.floor(i / 50) * 40) % 800}px;width:15px;height:30px;background:rgb(${i % 255},80,120);transition:${property} 1900ms linear;${look}`;
+        e.innerHTML = inside;
         root.appendChild(e);
         return e;
     });
