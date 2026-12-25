@@ -9,7 +9,7 @@ libdecor-0-dev libfontconfig-dev libfreetype-dev libgl-dev libegl-dev libgles-de
 libasound2-dev libpulse-dev` (without the two of Wayland SDL has no Wayland driver), and `libffi-dev` (`ctypes`).
 On the Mac the Linux build runs in the `ubuntu` machine of OrbStack (`orb -m ubuntu <command>`), on the sources
 of this tree (the machine sees `/Users`), with its own build and dependency directories on its disk, and the
-executables in `bin-linux/` (ignored by `.git/info/exclude`):
+executables in `bin-linux/` (inside the tree: they find `src/Embed` from where they are, elsewhere nothing of the DOM runs; ignored by `.git/info/exclude`):
 `. ~/nidium-build/env.sh && cmake -S $SRC -B ~/nidium-build/release -G Ninja
 -DCMAKE_BUILD_TYPE=RelWithDebInfo -DNIDIUM_DEPS_DIR=$HOME/nidium-deps -DNIDIUM_BIN_DIR=$SRC/bin-linux`
 (`$SRC` is this checkout, by its path on the Mac; `env.sh` puts `~/.cargo/bin` first in the `PATH` and sets `CC=clang CXX=clang++`). An edit made on the Mac
@@ -18,9 +18,9 @@ doesn't always make ninja configure again there (the times of the files through 
 `xvfb-run -a -s "-screen 0 1600x1000x24" bin-linux/nidium ...`, with the OpenGL of Mesa. The tests server of
 the Mac is `host.orb.internal` from there: give `--tests-server host.orb.internal` to the suites (and
 `--tests-server-port`, `--tests-server-secure-port` when it doesn't listen on 8888 and 8443), their default
-is 127.0.0.1. Expected (2026-12-23): the 223 server tests, 529 of the 540 frontend ones
+is 127.0.0.1. Expected (2026-12-25): the 239 server tests, 547 of the 558 frontend ones
 (`ROADMAP.md` has the others), and `tests/dom/run.sh` with `NIDIUM=bin-linux/nidium`: the same counts as on macOS for
-`wpt`, `interact`, `styles` and the targets (three-scene is skipped; `react-todo` and `vue-sfc` are built on the Mac, the machine has no node), 372 of 377 for `display` (2026-12-23). On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
+`wpt`, `interact`, `styles` and the targets (three-scene is skipped; `react-todo` and `vue-sfc` are built on the Mac, the machine has no node), 288 of 293 for `display` (2026-12-25). On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
 
 ## The Linux of a release
 
