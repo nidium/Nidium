@@ -38,6 +38,9 @@
 #include <angle_entry_points.h>
 
 #ifdef _WIN32
+#include <d3d11.h>
+#include <wrl/client.h>
+
 /* Without its header (eglext_angle.h only names its type) */
 extern "C" EGLDeviceEXT EGL_CreateDeviceANGLE(EGLint type, void *device, const EGLAttrib *attributes);
 #endif
@@ -134,12 +137,7 @@ static EGLConfig ConfigFor(EGLDisplay display, const ANGLEContext::Attributes &a
     tried[index] = true;
 
     const EGLint depth = attributes.depth ? 24 : 0, stencil = attributes.stencil ? 8 : 0,
-#ifdef _WIN32
-                 /* A surface that is a texture of Direct3D has its samples : one */
-                 samples = 0;
-#else
                  samples = attributes.antialias ? 4 : 0;
-#endif
     const EGLint wanted[] = {
         EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, alpha ? 8 : 0,
         EGL_DEPTH_SIZE, depth, EGL_STENCIL_SIZE, stencil,
@@ -301,11 +299,40 @@ ANGLEContext::~ANGLEContext()
     }
 }
 
+#ifdef _WIN32
+/* 4 samples per pixel, for ANGLE to draw in. Null when it can't be made */
+static ID3D11Texture2D *MakeSamples(int width, int height)
+{
+    ID3D11Device *device     = D3D11Context::Device();
+    ID3D11Texture2D *texture = nullptr;
+    CD3D11_TEXTURE2D_DESC shape(DXGI_FORMAT_B8G8R8A8_UNORM, width, height, 1, 1,
+                                D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_DEFAULT, 0, 4);
+
+    return device && SUCCEEDED(device->CreateTexture2D(&shape, nullptr, &texture)) ? texture : nullptr;
+}
+
+/* What was drawn goes to the image. Nothing of the state of ANGLE is changed */
+void ANGLEContext::resolve()
+{
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
+
+    if (m_Samples && m_Images[0].handle()) {
+        D3D11Context::Device()->GetImmediateContext(&context);
+        context->ResolveSubresource(m_Images[0].handle(), 0, m_Samples, 0, DXGI_FORMAT_B8G8R8A8_UNORM);
+    }
+}
+#endif
+
 #ifndef __linux__
 bool ANGLEContext::createSurface(int width, int height)
 {
     EGLDisplay display = Display();
-    int count          = m_Attributes.preserve ? 1 : 2;
+#ifdef _WIN32
+    /* What has samples is copied to what is shown : it's the other buffer */
+    int count = m_Attributes.preserve || m_Attributes.antialias ? 1 : 2;
+#else
+    int count = m_Attributes.preserve ? 1 : 2;
+#endif
 
     width  = nidium_max(width, 1);
     height = nidium_max(height, 1);
@@ -313,8 +340,16 @@ bool ANGLEContext::createSurface(int width, int height)
     EGLConfig config = static_cast<EGLConfig>(m_Config);
 #ifdef _WIN32
     const EGLenum kind = EGL_D3D_TEXTURE_ANGLE;
-    /* The rest is the one of the texture */
-    const EGLint surfaceAttributes[] = { EGL_NONE };
+    /* The rest is the one of the texture. GL_RGB : its alpha is one and stays so, ANGLE never writes it */
+    const EGLint surfaceAttributes[] = {
+        EGL_TEXTURE_INTERNAL_FORMAT_ANGLE, m_Attributes.alpha ? 0x80E1 /* GL_BGRA_EXT */ : 0x1907 /* GL_RGB */,
+        EGL_NONE
+    };
+
+    if (m_Attributes.antialias && !(m_Samples = MakeSamples(width, height))) {
+        ndm_logf(NDM_LOG_ERROR, "ANGLE", "Can't create a texture of %dx%d with 4 samples", width, height);
+        return false;
+    }
 #else
     const EGLenum kind = EGL_IOSURFACE_ANGLE;
     EGLint target      = EGL_TEXTURE_2D;
@@ -344,8 +379,14 @@ bool ANGLEContext::createSurface(int width, int height)
             return false;
         }
 
-        m_Surfaces[i] = EGL_CreatePbufferFromClientBuffer(display, kind, m_Images[i].handle(),
-                                                          config, surfaceAttributes);
+        SharedImage::Handle buffer = m_Images[i].handle();
+#ifdef _WIN32
+        if (m_Samples) {
+            buffer = m_Samples;
+        }
+#endif
+
+        m_Surfaces[i] = EGL_CreatePbufferFromClientBuffer(display, kind, buffer, config, surfaceAttributes);
 
         if (m_Surfaces[i] == EGL_NO_SURFACE) {
             ndm_logf(NDM_LOG_ERROR, "ANGLE", "Can't create a surface of %dx%d (EGL error 0x%x)",
@@ -382,6 +423,13 @@ void ANGLEContext::destroySurface()
 
         m_Images[i].reset();
     }
+
+#ifdef _WIN32
+    if (m_Samples) {
+        m_Samples->Release();
+        m_Samples = nullptr;
+    }
+#endif
 }
 
 bool ANGLEContext::makeCurrent()
@@ -414,8 +462,17 @@ void ANGLEContext::flush()
         return;
     }
 
-#ifndef _WIN32
-    /* With Direct3D 11 the commands of ANGLE and the ones of Skia are in one queue, in the order they are made */
+#ifdef _WIN32
+    /*
+        The commands of ANGLE and the ones of Skia are in one queue, in the order they are made : Skia has nothing
+        to wait for. The flush is for the application : a sync object or a query is never done without it
+    */
+    if (m_Attributes.preserve) {
+        this->resolve();
+    }
+
+    GL_Flush();
+#else
     GL_Flush();
     EGL_WaitUntilWorkScheduledANGLE(Display());
 #endif
@@ -423,6 +480,15 @@ void ANGLEContext::flush()
 
 bool ANGLEContext::present()
 {
+#ifdef _WIN32
+    if (m_Samples && !m_Attributes.preserve && this->makeCurrent()) {
+        this->resolve();
+        this->flush();
+
+        return true;
+    }
+#endif
+
     if (!m_Surfaces[1]) {
         return false;
     }

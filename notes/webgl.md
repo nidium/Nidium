@@ -1,7 +1,7 @@
 # WebGL
 
-WebGL has two implementations, chosen when building (`NIDIUM_WEBGL_ANGLE`, on by default on macOS and only
-there). Both must keep building and working: Linux only has the second one, so build and test it too after
+WebGL has two implementations, chosen when building (`NIDIUM_WEBGL_ANGLE`, on by default on macOS and Windows,
+which has nothing else). Both must keep building and working: Linux only has the second one, so build and test it too after
 changing what they share (`Canvas3DContext`, the canvases; the `build/gl` directory of [skia.md](skia.md)).
 
 - On: WebGL 1 and WebGL 2. A context is a context of ANGLE with the validation of WebGL, drawing with Metal
@@ -170,3 +170,18 @@ The binding of the ANGLE implementation (`Binding/JSWebGL.{h,cpp}` and what is g
   what the others miss); `CTS_VERSION=2` runs a page alone on a WebGL 2 context. A page alone, with what it prints:
   `CTS_PAGE=conformance/... CTS_VERBOSE=1 bin/nidium.app/Contents/MacOS/nidium tests/webgl/cts.nml`
   (with `NIDIUM_HIDDEN_WINDOW=1 NIDIUM_MUTE=1`).
+
+## On Windows (2026-12-25)
+
+ANGLE draws with Direct3D 11, on the device of Skia (`D3D11Context::Device()`): one queue of commands, nothing to wait for
+between the two.
+
+- ANGLE doesn't resolve a texture it's given (`EGL_D3D_TEXTURE_ANGLE`), it only takes one that has the samples of the config. With
+  `antialias` the framebuffer 0 is a texture of 4 samples, that `ANGLEContext::resolve()` copies to the image Skia shows, with
+  `ResolveSubresource()` (which changes nothing of the state ANGLE knows): when it's presented, or at each flush when the drawing
+  buffer is preserved. Without it, the images are drawn in directly, as on macOS.
+- `alpha: false` is `GL_RGB` for the surface, which ANGLE accepted and ignored there: `patch/angle_d3d_opaque_surface.patch`.
+- Conformance, compared with `cts.windows.expected` and `cts2.windows.expected` (`run.sh` picks them; it needs the session of somebody who is
+  logged in): 907 of the 940 pages of WebGL 1 and 1958 of the 2072 of WebGL 2 are clean. Less than with Metal: the pages with a video (not ported),
+  ETC, ASTC and PVRTC textures (a desktop GPU has none), what Direct3D 11 can't do (a layer of a 3D texture with a depth buffer, the mipmaps
+  of a texture whose base level isn't 0), the pages that compile hundreds of shaders, too long for their 20 seconds.

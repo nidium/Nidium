@@ -13,6 +13,9 @@
 #include <dawn/webgpu.h>
 
 #include "Graphics/SharedImage.h"
+#ifdef _WIN32
+#include "Graphics/D3D11Interop.h"
+#endif
 
 namespace Nidium {
 namespace Graphics {
@@ -29,6 +32,9 @@ namespace Graphics {
     what orders any two users of an IOSurface : the commands of who reads
     are scheduled after the ones of who wrote, so present() waits until
     Dawn's are (it doesn't wait until they are executed).
+
+    On Windows Dawn has a Direct3D 12 device and Skia a Direct3D 11 one, of the same GPU : each tells its fence
+    when it's done with a surface, and the GPU makes the other one wait for it (D3D11Interop).
 */
 class GPUSwapChain
 {
@@ -102,6 +108,11 @@ private:
 
     Config m_Config;
     Buffer m_Buffers[2];
+#ifdef _WIN32
+    D3D11Interop m_Interop;
+    /* The fence of m_Interop, for the device */
+    WGPUSharedFence m_Fence = nullptr;
+#endif
     /* The one that is displayed, -1 : none */
     int m_Front = -1;
     /* The one the texture is of */

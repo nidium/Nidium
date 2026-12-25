@@ -394,7 +394,7 @@ endif()
 # system (d3dcompiler_47.dll : FXC).
 if(NIDIUM_FRONTEND AND (NIDIUM_WEBGPU OR NIDIUM_DAWN))
     if(NOT APPLE AND NOT WIN32)
-        message(FATAL_ERROR "NIDIUM_WEBGPU is for macOS")
+        message(FATAL_ERROR "NIDIUM_WEBGPU is for macOS, iOS and Windows")
     endif()
     cmake_options(dawn_off OFF
         DAWN_ENABLE_NULL DAWN_ENABLE_VULKAN DAWN_ENABLE_DESKTOP_GL DAWN_ENABLE_OPENGLES
@@ -580,6 +580,7 @@ target_include_directories(dep::skia INTERFACE
 # reported in EGL_Initialize() otherwise).
 set(angle_out out/Release)
 set(angle_variant)
+set(angle_patches)
 set(angle_flags)
 if(NIDIUM_FRONTEND AND "${NIDIUM_SANITIZE}" MATCHES "address")
     set(angle_out out/Release-asan)
@@ -607,6 +608,8 @@ elseif(WIN32)
     set(angle_metal ${angle_out}/angle_d3d11.lib)
     set(angle_metal_includes ${angle_out}/include)
     set(angle_link LINK d3d9 dxguid setupapi user32 gdi32)
+    # Only there, so that the others don't build ANGLE again for nothing
+    set(angle_patches PATCHES ${patches}/angle_d3d_opaque_surface.patch)
 else()
     set(angle_metal)
     set(angle_metal_includes)
@@ -615,6 +618,7 @@ endif()
 nidium_dependency(angle VERSION chromium/8154
     URL https://github.com/google/angle/archive/a7c669049dfa4981aa817c3132148d7e765645e2.tar.gz
     SHA256 7f361057b062512e26ab17a5b0a2f1b6d4a7003c76cbeab02fd504c28bec7090
+    ${angle_patches}
     BUILD_DIR ${angle_out}
     BUILD "${cmake_configure}${angle_flags} -DANGLE_SRC='${NIDIUM_DEPS_DIR}/angle' -DZLIB_INCLUDE='${NIDIUM_DEPS_DIR}/zlib' '${CMAKE_SOURCE_DIR}/cmake/angle'"
           "${cmake_build}"

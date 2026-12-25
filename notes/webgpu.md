@@ -97,3 +97,15 @@ On iOS too (macOS and iOS: Metal). Dawn gave a GPU of iOS no vendor (`GetDeviceP
   needs for that). `tests/dom/run.sh display` has the `<canvas>` and the elements as pictures. After a
   change, also run the suite with the two OpenGL builds (the IOSurface paths differ) and the debug V8
   with its stress flags.
+
+## On Windows (2026-12-25)
+
+- The device is a Direct3D 12 one: with 11 Dawn lacks timestamps, `indirect-first-instance` and more. It's asked for the GPU of the Direct3D 11 device
+  that draws the window (`RequestAdapterOptionsLUID`). No `shader-f16` nor subgroups: they need DXC, Microsoft's newer compiler, which isn't built.
+- `GPUSwapChain`: the images are textures of 11, shared by a handle that 12 opens. The two queues have no order, so each side has a fence
+  (`D3D11Interop`): Skia waits for the one of Dawn before it reads, Dawn for the one of nidium before it draws in an image again. The GPU waits, never
+  the processor. `signal()` flushes the context: a signal that isn't sent is waited for without end.
+- Direct3D 11 has no view of a texture that gives one for its alpha (`TextureComponentSwizzle`): the image of an opaque canvas is given to Skia with
+  `kUnknown_SkAlphaType`, and its shader does it.
+- Its shaders are kept on the disk with the ones of Skia (`ShaderCache`).
+- The 25 tests pass, also with the validation of Dawn; three.js (the page "3D" of `dom-showcase`) draws at the 360 Hz of the display.

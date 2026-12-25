@@ -37,7 +37,7 @@
 namespace Nidium {
 namespace Graphics {
 
-SharedImage::Handle SharedImage::CreateHandle(int width, int height, Format format)
+SharedImage::Handle SharedImage::CreateHandle(int width, int height, Format format, int)
 {
     int32_t bytesPerElement = 4;
     uint32_t pixelFormat    = kCVPixelFormatType_32BGRA;
@@ -80,14 +80,14 @@ SharedImage::Handle SharedImage::CreateHandle(int width, int height, Format form
     return surface;
 }
 
-bool SharedImage::create(int width, int height, Format format)
+bool SharedImage::create(int width, int height, Format format, int flags)
 {
     this->reset();
 
     m_Width  = nidium_max(width, 1);
     m_Height = nidium_max(height, 1);
     m_Format = format;
-    m_Handle = CreateHandle(m_Width, m_Height, m_Format);
+    m_Handle = CreateHandle(m_Width, m_Height, m_Format, flags);
 
     return m_Handle != nullptr;
 }

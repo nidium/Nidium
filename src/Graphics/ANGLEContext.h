@@ -29,8 +29,10 @@ namespace Graphics {
     is what was drawn, for the compositor.
 
     On Windows it's the same with Direct3D 11 : ANGLE has the device of nidium,
-    and a texture of it instead of the IOSurface. Such a surface has one sample
-    per pixel (TODO : the antialiasing of WebGL).
+    and a texture of it instead of the IOSurface. ANGLE doesn't resolve the
+    samples of a texture it's given : with antialiasing it draws in one that has
+    them, which nidium resolves in the image when it's shown (present(), or
+    flush() when the drawing buffer is preserved).
 
     On Linux ANGLE draws with the OpenGL ES of the system, without a window
     (the "surfaceless" display of Mesa), and nidium with Vulkan : what the
@@ -167,6 +169,12 @@ private:
 #ifndef __linux__
     /* What the surfaces draw in, and Skia shows */
     SharedImage m_Images[2];
+#ifdef _WIN32
+    /* With antialiasing, what the only surface draws in : an ID3D11Texture2D */
+    ID3D11Texture2D *m_Samples = nullptr;
+
+    void resolve();
+#endif
 #else
     /* The image that is shown : ours until Skia has it (m_Image), then its own */
     VulkanContext::SharedImage m_Shared;

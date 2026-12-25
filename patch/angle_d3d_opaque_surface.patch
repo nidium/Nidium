@@ -1,0 +1,16 @@
+A surface that is a texture of Direct3D ignores EGL_TEXTURE_INTERNAL_FORMAT_ANGLE, which its validation accepts: with
+GL_RGB its alpha is one and nothing writes it, as with an IOSurface.
+
+--- a/src/libANGLE/Surface.cpp
++++ b/src/libANGLE/Surface.cpp
+@@ -262,6 +262,10 @@
+         const angle::Format *colorFormat = mImplementation->getClientBufferTextureColorFormat();
+         ASSERT(colorFormat != nullptr);
+         GLenum internalFormat = colorFormat->fboImplementationInternalFormat;
++        if (mState.attributes.get(EGL_TEXTURE_INTERNAL_FORMAT_ANGLE, 0) == GL_RGB)
++        {
++            internalFormat = GL_RGB8;
++        }
+         mColorFormat          = gl::Format(internalFormat, colorFormat->componentType);
+         mGLColorspace         = EGL_GL_COLORSPACE_LINEAR;
+         if (mColorFormat.info->colorEncoding == GL_SRGB)

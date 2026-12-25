@@ -50,10 +50,10 @@ public:
     static ID3D11Device *Device();
 
     /*
-        |texture|, of Device(), as one of Skia : the same memory, nothing is copied. |opaque| : its alpha is read
-        as one. To give to ReleaseTexture() once an image was made of it.
+        |texture|, of Device(), as one of Skia : the same memory, nothing is copied. To give to
+        ReleaseTexture() once an image was made of it.
     */
-    static bool WrapTexture(SkiaGPU *gpu, ID3D11Texture2D *texture, bool opaque, SkiaTexture *out);
+    static bool WrapTexture(SkiaGPU *gpu, ID3D11Texture2D *texture, SkiaTexture *out);
     static void ReleaseTexture(const SkiaTexture &texture);
 
     /*

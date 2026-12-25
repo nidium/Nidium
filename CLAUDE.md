@@ -8,7 +8,7 @@ there, not here ("Keeping this up to date", at the end).
 ## What this is
 
 nidium is a C++ rendering engine/runtime for apps written in JavaScript, without a browser: V8 15.9 (JS;
-SpiderMonkey until 2026-12-19), Skia m159 (2D: Graphite on Metal on macOS and iOS, Ganesh on OpenGL 3.2 core otherwise), ANGLE (WebGL), Dawn (WebGPU, macOS), Stylo
+SpiderMonkey until 2026-12-19), Skia m159 (2D: Graphite on Metal on macOS and iOS, Ganesh on OpenGL 3.2 core otherwise), ANGLE (WebGL), Dawn (WebGPU, macOS and Windows), Stylo
 (CSS), Yoga 3 (layout), HarfBuzz (text, through the paragraphs of Skia), SDL3 (window/input), FFmpeg 9 and cubeb
 (audio/video) and libapenetwork (event loop, sockets, TLS with OpenSSL 4, DNS with the resolver of the system on macOS and iOS, c-ares on Linux).
 

@@ -43,7 +43,7 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
 
 ## Windows (2026-12-25)
 
-The frontend, without sound, WebGL nor WebGPU yet, and never nidium-server (it forks). Windows 11, x64: Visual Studio Build Tools with their clang, the SDK, CMake, Ninja,
+The frontend, without sound yet, and never nidium-server (it forks). Windows 11, x64: Visual Studio Build Tools with their clang, the SDK, CMake, Ninja,
 Python, Git, Rust, NASM, and a Perl of Windows for OpenSSL (the one of MSYS2 `ucrt64`, or Strawberry). In the environment of `vcvars64.bat`:
 
 ```sh

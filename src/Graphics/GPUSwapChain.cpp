@@ -3,6 +3,12 @@
    Use of this source code is governed by a MIT license
    that can be found in the LICENSE file.
 */
+#ifdef _WIN32
+#include "Core/Port.h"
+
+#include <windows.h>
+#endif
+
 #include "Graphics/GPUSwapChain.h"
 
 #include "Core/Utils.h"
@@ -10,11 +16,16 @@
 namespace Nidium {
 namespace Graphics {
 
+#ifdef _WIN32
+const WGPUFeatureName GPUSwapChain::kFeatures[2]
+    = { WGPUFeatureName_SharedTextureMemoryDXGISharedHandle, WGPUFeatureName_SharedFenceDXGISharedHandle };
+#else
 /* How long present() waits for the commands of Dawn to be scheduled : it takes microseconds */
 static const uint64_t kScheduleTimeoutNS = 500 * 1000 * 1000ull;
 
 const WGPUFeatureName GPUSwapChain::kFeatures[2]
     = { WGPUFeatureName_SharedTextureMemoryIOSurface, WGPUFeatureName_SharedFenceMTLSharedEvent };
+#endif
 
 bool GPUSwapChain::IsSupportedFormat(WGPUTextureFormat format)
 {
@@ -50,6 +61,12 @@ GPUSwapChain::~GPUSwapChain()
         this->drop(buffer);
     }
 
+#ifdef _WIN32
+    if (m_Fence) {
+        wgpuSharedFenceRelease(m_Fence);
+    }
+#endif
+
     wgpuDeviceRelease(m_Config.device);
 }
 
@@ -82,20 +99,38 @@ bool GPUSwapChain::prepare(Buffer &buffer)
         return true;
     }
 
-    if (!buffer.image.handle() && !buffer.image.create(m_Config.width, m_Config.height, this->imageFormat())) {
+    const bool storage = (m_Config.usage & WGPUTextureUsage_StorageBinding) != 0;
+    const int flags    = SharedImage::kOtherDevice_Flag | (storage ? SharedImage::kStorage_Flag : 0);
+
+    if (!buffer.image.handle()
+        && !buffer.image.create(m_Config.width, m_Config.height, this->imageFormat(), flags)) {
         return false;
     }
 
+#ifdef _WIN32
+    WGPUSharedTextureMemoryDXGISharedHandleDescriptor surface
+        = WGPU_SHARED_TEXTURE_MEMORY_DXGI_SHARED_HANDLE_DESCRIPTOR_INIT;
+    WGPUSharedTextureMemoryDescriptor descriptor = WGPU_SHARED_TEXTURE_MEMORY_DESCRIPTOR_INIT;
+
+    if (!(surface.handle = D3D11Interop::Share(buffer.image.handle()))) {
+        return false;
+    }
+
+    descriptor.nextInChain = &surface.chain;
+    buffer.memory          = wgpuDeviceImportSharedTextureMemory(m_Config.device, &descriptor);
+    CloseHandle(surface.handle);
+#else
     WGPUSharedTextureMemoryIOSurfaceDescriptor surface
         = WGPU_SHARED_TEXTURE_MEMORY_IO_SURFACE_DESCRIPTOR_INIT;
     WGPUSharedTextureMemoryDescriptor descriptor = WGPU_SHARED_TEXTURE_MEMORY_DESCRIPTOR_INIT;
 
     surface.ioSurface           = buffer.image.handle();
-    surface.allowStorageBinding = (m_Config.usage & WGPUTextureUsage_StorageBinding) != 0;
+    surface.allowStorageBinding = storage;
     descriptor.nextInChain      = &surface.chain;
 
     /* An error object when the device can't (it doesn't have the feature, it's lost) */
     buffer.memory = wgpuDeviceImportSharedTextureMemory(m_Config.device, &descriptor);
+#endif
 
     return buffer.memory != nullptr;
 }
@@ -147,6 +182,27 @@ WGPUTexture GPUSwapChain::acquire()
     begin.concurrentRead = false;
     begin.initialized    = false;
 
+#ifdef _WIN32
+    /* The two queues have no order : Dawn waits until Skia is done with what it was asked */
+    uint64_t value = 0;
+
+    if (!m_Fence && m_Interop.fence()) {
+        WGPUSharedFenceDXGISharedHandleDescriptor shared = WGPU_SHARED_FENCE_DXGI_SHARED_HANDLE_DESCRIPTOR_INIT;
+        WGPUSharedFenceDescriptor fence                  = WGPU_SHARED_FENCE_DESCRIPTOR_INIT;
+
+        shared.handle     = m_Interop.fence();
+        fence.nextInChain = &shared.chain;
+        m_Fence           = wgpuDeviceImportSharedFence(m_Config.device, &fence);
+    }
+
+    if (m_Fence && (value = m_Interop.signal())) {
+        begin.fenceCount          = 1;
+        begin.fences              = &m_Fence;
+        begin.signaledValueCount = 1;
+        begin.signaledValues      = &value;
+    }
+#endif
+
     m_Accessed
         = wgpuSharedTextureMemoryBeginAccess(buffer.memory, m_Texture, &begin) == WGPUStatus_Success;
 
@@ -164,22 +220,35 @@ bool GPUSwapChain::present()
 
     if (m_Accessed) {
         WGPUSharedTextureMemoryEndAccessState state = WGPU_SHARED_TEXTURE_MEMORY_END_ACCESS_STATE_INIT;
+#ifndef _WIN32
         WGPUSharedTextureMemoryMetalEndAccessState metal
             = WGPU_SHARED_TEXTURE_MEMORY_METAL_END_ACCESS_STATE_INIT;
 
         state.nextInChain = &metal.chain;
+#endif
 
         /* Submits what uses the texture */
         if (wgpuSharedTextureMemoryEndAccess(buffer.memory, m_Texture, &state) == WGPUStatus_Success) {
             ended = true;
             drawn = state.initialized;
 
+#ifdef _WIN32
+            for (size_t i = 0; i < state.fenceCount; i++) {
+                WGPUSharedFenceDXGISharedHandleExportInfo shared = WGPU_SHARED_FENCE_DXGI_SHARED_HANDLE_EXPORT_INFO_INIT;
+                WGPUSharedFenceExportInfo info                   = WGPU_SHARED_FENCE_EXPORT_INFO_INIT;
+
+                info.nextInChain = &shared.chain;
+                wgpuSharedFenceExportInfo(state.fences[i], &info);
+                m_Interop.wait(shared.handle, state.signaledValues[i]);
+            }
+#else
             if (drawn && metal.commandsScheduledFuture.id != 0) {
                 WGPUFutureWaitInfo wait = WGPU_FUTURE_WAIT_INFO_INIT;
 
                 wait.future = metal.commandsScheduledFuture;
                 wgpuInstanceWaitAny(m_Config.instance, 1, &wait, kScheduleTimeoutNS);
             }
+#endif
 
             wgpuSharedTextureMemoryEndAccessStateFreeMembers(state);
         }

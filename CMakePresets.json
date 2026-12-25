@@ -71,7 +71,7 @@
         {
             "name": "windows",
             "displayName": "Windows",
-            "description": "nidium.exe and the C++ tests, in build/windows, without sound, WebGL nor WebGPU yet. In the environment of Visual Studio (vcvars64.bat), with its clang",
+            "description": "nidium.exe and the C++ tests, in build/windows, without sound yet. In the environment of Visual Studio (vcvars64.bat), with its clang",
             "inherits": "release",
             "binaryDir": "${sourceDir}/build/windows",
             "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },

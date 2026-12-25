@@ -38,6 +38,17 @@
 #include <ape_events_loop.h>
 #include <ape_timers_next.h>
 
+#ifdef _WIN32
+#include <dawn/native/D3DBackend.h>
+
+#include "Graphics/D3D11Interop.h"
+#endif
+#ifdef NIDIUM_DAWN
+#include <dawn/native/DawnNative.h>
+
+#include "Graphics/ShaderCache.h"
+#endif
+
 #include "include/core/SkImage.h"
 #include "include/core/SkImageInfo.h"
 #include "include/core/SkSurface.h"
@@ -561,6 +572,14 @@ WGPUInstance Events::Instance()
 
         descriptor.requiredFeatureCount = 1;
         descriptor.requiredFeatures     = features;
+
+#ifdef NIDIUM_DAWN
+        /* What it compiles is kept with what Skia does */
+        dawn::native::DawnInstanceDescriptor host;
+
+        host.platform          = Graphics::ShaderCache::Get();
+        descriptor.nextInChain = reinterpret_cast<WGPUChainedStruct *>(&host);
+#endif
 
         g_Instance = wgpuCreateInstance(&descriptor);
     }
@@ -1195,6 +1214,18 @@ bool JSGPU::JS_requestAdapter(v8::Isolate *cx, JSCallArgs &args)
             return ReturnRejected(cx, args, thrown);
         }
     }
+
+#ifdef _WIN32
+    /* Direct3D 12 (on 11 Dawn has less of WebGPU), on the GPU that shows what is drawn : there is no copy */
+    dawn::native::d3d::RequestAdapterOptionsLUID gpu;
+
+    options.backendType = WGPUBackendType_D3D12;
+
+    if (Graphics::D3D11Interop::AdapterID(&gpu.adapterLUID)) {
+        gpu.nextInChain     = reinterpret_cast<const wgpu::ChainedStruct *>(options.nextInChain);
+        options.nextInChain = reinterpret_cast<WGPUChainedStruct *>(&gpu);
+    }
+#endif
 
     v8::Local<v8::Object> promise = JSUtils::NewPromise(cx);
 

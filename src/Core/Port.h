@@ -40,6 +40,10 @@
 #undef ERROR
 #undef ERROR_TIMEOUT
 #undef MOUSE_EVENT
+/* (constants of WebGL) */
+#undef NO_ERROR
+#undef WAIT_FAILED
+#undef DIFFERENCE
 /* (16 bits pointers. FAR is still in the headers of Windows that come after) */
 #undef near
 #undef far

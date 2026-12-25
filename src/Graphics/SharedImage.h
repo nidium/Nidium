@@ -26,7 +26,8 @@ namespace Graphics {
     copied, the image follows what is drawn in it.
 
     On macOS and iOS it's an IOSurface, that Skia has as a texture of Metal or a rectangle texture of OpenGL.
-    On Windows it's a texture of the Direct3D 11 device that Skia and ANGLE share (SharedImageD3D11.cpp).
+    On Windows it's a texture of the Direct3D 11 device that Skia and ANGLE share (SharedImageD3D11.cpp), that
+    another device can open (kOtherDevice_Flag : the one of WebGPU, see D3D11Interop).
 */
 class SharedImage
 {
@@ -37,6 +38,13 @@ public:
         kRGBA16F_Format,
     };
 
+    enum Flags {
+        /* Who draws has another device than Skia's (on macOS and iOS any of them can) */
+        kOtherDevice_Flag = 1 << 0,
+        /* A compute shader writes in it (only asked for on Windows) */
+        kStorage_Flag = 1 << 1,
+    };
+
     /* What the system has for it, to give to who draws */
 #ifdef _WIN32
     typedef ID3D11Texture2D *Handle;
@@ -45,7 +53,7 @@ public:
 #endif
 
     /* A new handle, to release with CFRelease() (Release() on Windows). Null when it can't be made */
-    static Handle CreateHandle(int width, int height, Format format);
+    static Handle CreateHandle(int width, int height, Format format, int flags = 0);
 
     SharedImage() = default;
     ~SharedImage()
@@ -57,7 +65,7 @@ public:
     SharedImage &operator=(const SharedImage &) = delete;
 
     /* Replaces the one there was. False when there is no memory for it */
-    bool create(int width, int height, Format format);
+    bool create(int width, int height, Format format, int flags = 0);
 
     /* Null before create() */
     Handle handle() const

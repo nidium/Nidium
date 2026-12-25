@@ -32,7 +32,6 @@ using Microsoft::WRL::ComPtr;
 /* Skia only declares them for itself (DawnGraphiteUtils.h) */
 namespace skgpu::graphite::BackendTextures {
 WGPUTexture GetDawnTexturePtr(const BackendTexture &);
-WGPUTextureView GetDawnTextureViewPtr(const BackendTexture &);
 }
 
 namespace Nidium {
@@ -505,7 +504,7 @@ bool D3D11Context::readPixels(SkiaGPU *gr, uint8_t *pixels, int width, int heigh
                          static_cast<size_t>(width) * 4, 0, 0);
 }
 
-bool D3D11Context::WrapTexture(SkiaGPU *gpu, ID3D11Texture2D *texture, bool opaque, SkiaTexture *out)
+bool D3D11Context::WrapTexture(SkiaGPU *gpu, ID3D11Texture2D *texture, SkiaTexture *out)
 {
     namespace graphite = skgpu::graphite;
 
@@ -519,31 +518,9 @@ bool D3D11Context::WrapTexture(SkiaGPU *gpu, ID3D11Texture2D *texture, bool opaq
         return false;
     }
 
-    if (!opaque) {
-        *out = graphite::BackendTextures::MakeDawn(imported);
+    *out = graphite::BackendTextures::MakeDawn(imported);
 
-        return out->isValid();
-    }
-
-    /* A view of the texture, that gives one for its alpha. It keeps the texture */
-    WGPUTextureComponentSwizzleDescriptor swizzle = WGPU_TEXTURE_COMPONENT_SWIZZLE_DESCRIPTOR_INIT;
-    WGPUTextureViewDescriptor descriptor          = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
-
-    swizzle.swizzle.a      = WGPUComponentSwizzle_One;
-    descriptor.nextInChain = &swizzle.chain;
-
-    WGPUTextureView view = wgpuTextureCreateView(imported, &descriptor);
-
-    if (view) {
-        const SkISize size = { static_cast<int>(wgpuTextureGetWidth(imported)),
-                               static_cast<int>(wgpuTextureGetHeight(imported)) };
-
-        *out = graphite::BackendTextures::MakeDawn(size, graphite::DawnTextureInfo(imported), view);
-    }
-
-    wgpuTextureRelease(imported);
-
-    return view && out->isValid();
+    return out->isValid();
 }
 
 void D3D11Context::ReleaseTexture(const SkiaTexture &texture)
@@ -552,11 +529,7 @@ void D3D11Context::ReleaseTexture(const SkiaTexture &texture)
         return;
     }
 
-    if (WGPUTextureView view = skgpu::graphite::BackendTextures::GetDawnTextureViewPtr(texture)) {
-        wgpuTextureViewRelease(view);
-    } else {
-        wgpuTextureRelease(skgpu::graphite::BackendTextures::GetDawnTexturePtr(texture));
-    }
+    wgpuTextureRelease(skgpu::graphite::BackendTextures::GetDawnTexturePtr(texture));
 }
 
 sk_sp<SkSurface> D3D11Context::MakeSharedSurface(SkiaGPU *gpu, int width, int height, void **out)

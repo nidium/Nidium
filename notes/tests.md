@@ -50,8 +50,7 @@ Two runs of the suites at once (server and frontend) listen on the same ports: t
 ## On Windows (2026-12-25)
 
 The frontend needs the session of somebody who is logged in, even with a hidden window (`notes/skia.md`): over ssh, a scheduled task
-with `-LogonType Interactive` runs it. Without sound, WebGL nor WebGPU: 429 of 458. Failing: the 21 tests of WebGL and two others that make a WebGL
-canvas (`setSurfaceSize`, `surfaceSize`), two that see what those left displayed (they pass alone: "image given back out of sight", "out of the clip, what it has"), the two of `skdiff`, and two for the 4 samples
+with `-LogonType Interactive` runs it. Without sound: 480 of 484. Failing: the two of `skdiff`, and two for the 4 samples
 per pixel ("The edges of a path are smoothed", "Canvas2D arguments"). DOM: styles 71112 and interact 118, all pass; react-todo and vue-sfc
 8 of 8; display 577 of 581, the four being the ones of Linux (the size of the fonts, and a ratio of 1).
 

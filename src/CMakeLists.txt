@@ -337,10 +337,12 @@ if(NIDIUM_WEBGL)
 
     # Without it, WebGL uses a context of the OpenGL of the system
     if(NIDIUM_WEBGL_ANGLE)
-        if(NOT APPLE AND NOT NIDIUM_VULKAN)
-            message(FATAL_ERROR "NIDIUM_WEBGL_ANGLE : out of macOS, what ANGLE draws is shared with Vulkan (NIDIUM_VULKAN)")
+        if(NOT APPLE AND NOT WIN32 AND NOT NIDIUM_VULKAN)
+            message(FATAL_ERROR "NIDIUM_WEBGL_ANGLE : on Linux, what ANGLE draws is shared with Vulkan (NIDIUM_VULKAN)")
         endif()
-        target_sources(nidiumfrontend PRIVATE Graphics/ANGLEContext.cpp)
+        if(NOT WIN32) # (which has it whether there is WebGL or not)
+            target_sources(nidiumfrontend PRIVATE Graphics/ANGLEContext.cpp)
+        endif()
         if(APPLE)
             target_sources(nidiumfrontend PRIVATE Graphics/SharedImage.cpp)
         endif()
@@ -391,7 +393,9 @@ if(NIDIUM_WEBGPU)
                                           ${webgpu_gen}/Binding/JSWebGPUGenerated.cpp)
 
     # What ANGLE draws is given to Skia the same way
-    if(NOT (NIDIUM_WEBGL AND NIDIUM_WEBGL_ANGLE))
+    if(WIN32)
+        target_sources(nidiumfrontend PRIVATE Graphics/D3D11Interop.cpp)
+    elseif(NOT (NIDIUM_WEBGL AND NIDIUM_WEBGL_ANGLE))
         target_sources(nidiumfrontend PRIVATE Graphics/SharedImage.cpp)
     endif()
     target_include_directories(nidiumfrontend PRIVATE ${webgpu_gen})
@@ -430,8 +434,8 @@ if(NIDIUM_METAL)
 endif()
 # Windows : Graphite on Dawn, in a texture of Direct3D 11 that is copied to the window, and ANGLE on the same device
 if(WIN32)
-    if(NIDIUM_WEBGL OR NIDIUM_WEBGPU)
-        message(FATAL_ERROR "Windows : NIDIUM_WEBGL and NIDIUM_WEBGPU aren't ported yet")
+    if(NIDIUM_WEBGL AND NOT NIDIUM_WEBGL_ANGLE)
+        message(FATAL_ERROR "Windows : WebGL needs NIDIUM_WEBGL_ANGLE, there is no OpenGL context")
     endif()
     target_sources(nidiumfrontend PRIVATE
         Graphics/ANGLEContext.cpp

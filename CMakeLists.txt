@@ -65,7 +65,7 @@ endif()
 
 option(NIDIUM_FRONTEND "Build the frontend (nidium.app)" ON)
 option(NIDIUM_SERVER "Build nidium-server (not on iOS nor Windows)" ${server})
-# Windows : what draws first, the rest isn't ported yet
+# Windows : what isn't ported yet
 if(WIN32)
     set(ported OFF)
 else()
@@ -95,8 +95,13 @@ endif()
 if(NIDIUM_AUDIO_BACKEND STREQUAL "audiounit" AND NOT NIDIUM_IOS)
     message(FATAL_ERROR "NIDIUM_AUDIO_BACKEND=audiounit is the one of iOS")
 endif()
-option(NIDIUM_WEBGL_ANGLE "WebGL contexts are GLES contexts of ANGLE : on Metal (macOS), on the OpenGL ES of the system with NIDIUM_VULKAN (Linux)" ${APPLE})
-option(NIDIUM_WEBGL "Frontend: WebGL" ${ported})
+if(APPLE OR WIN32)
+    set(webgl_angle ON)
+else()
+    set(webgl_angle OFF)
+endif()
+option(NIDIUM_WEBGL_ANGLE "WebGL contexts are GLES contexts of ANGLE : on Metal (macOS), on the OpenGL ES of the system with NIDIUM_VULKAN (Linux), on Direct3D 11 (Windows)" ${webgl_angle})
+option(NIDIUM_WEBGL "Frontend: WebGL" ON)
 # The default on macOS. OpenGL (the only choice elsewhere) stays available there : -DNIDIUM_METAL=OFF,
 # and -DNIDIUM_WEBGL_ANGLE=OFF for WebGL on the OpenGL of the system too, as on Linux
 if(APPLE AND (NIDIUM_WEBGL_ANGLE OR NOT NIDIUM_WEBGL))
@@ -127,9 +132,9 @@ if(WIN32 AND NOT (NIDIUM_GRAPHITE AND NIDIUM_DAWN))
     message(FATAL_ERROR "Windows : NIDIUM_GRAPHITE and NIDIUM_DAWN, there is nothing else to draw with")
 endif()
 option(NIDIUM_VULKAN "Frontend: draw with Vulkan instead of OpenGL (Linux only; WebGL then needs NIDIUM_WEBGL_ANGLE)" OFF)
-# WebGPU is Dawn, the implementation of Chrome, on Metal : only on macOS for now (Linux needs its Vulkan
-# backend, and a way to give its textures to Skia)
-option(NIDIUM_WEBGPU "Frontend: WebGPU (macOS only)" ${APPLE})
+# WebGPU is Dawn, the implementation of Chrome, on Metal, and on Direct3D 12 on Windows : not on Linux for now (it
+# needs its Vulkan backend, and a way to give its textures to Skia)
+option(NIDIUM_WEBGPU "Frontend: WebGPU (macOS, iOS and Windows)" ${webgl_angle})
 if(NIDIUM_DAWN AND NOT WIN32 AND (NIDIUM_IOS OR NOT NIDIUM_GRAPHITE OR NOT NIDIUM_WEBGPU))
     message(FATAL_ERROR "NIDIUM_DAWN is for macOS, and needs NIDIUM_GRAPHITE and NIDIUM_WEBGPU")
 endif()
