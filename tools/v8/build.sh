@@ -19,6 +19,10 @@
 #   out/<configuration>/obj/libv8_monolith.a    V8, its platform, and what it is made
 #                                               with (ICU and its data, abseil...)
 #
+# On Windows it runs in the bash of Git, in the environment of Visual Studio (vcvars64.bat) with its
+# clang : the compiler is clang-cl, the C++ library the one of Microsoft, the C one is linked statically
+# (/MT, as the build files do without components), and the library is obj/v8_monolith.lib.
+#
 # usage: build.sh [release|debug|ios|ios-sim]
 #
 # ios and ios-sim : a release build for the devices and the simulator of iOS (arm64), which
@@ -35,11 +39,35 @@ OUT=out/$MODE
 # The flags of the other dependencies are not wanted
 unset CFLAGS CXXFLAGS CPPFLAGS LDFLAGS CC CXX
 
+PYTHON=python3
+WINDOWS=
+case $(uname -s) in
+    MINGW* | MSYS*)
+        WINDOWS=1
+        # "python3" is the one that opens the store of Windows
+        PYTHON=python
+        [ -n "$VSINSTALLDIR" ] && [ -n "$WindowsSDKVersion" ] || {
+            echo "build.sh : run it in the environment of Visual Studio (vcvars64.bat)" >&2
+            exit 1
+        }
+        # Before the tools of Git, which have a "link" too
+        PATH="$(cygpath -u "$VCToolsInstallDir")bin/HostX64/x64:$PATH"
+        # The Visual Studio that is installed, not the archive of Google
+        export DEPOT_TOOLS_WIN_TOOLCHAIN=0
+        export GYP_MSVS_OVERRIDE_PATH="${VSINSTALLDIR%\\}"
+        # (what its scripts look for it with : they don't know the directory of the Build Tools)
+        export vs2026_install="$GYP_MSVS_OVERRIDE_PATH"
+        export WINDOWSSDKDIR="${WindowsSdkDir%\\}"
+        ;;
+esac
+
 if [ ! -x gn/out/gn ]; then
     (
         cd gn
         # Without CXX its script wants the toolchain of Chromium, which it downloads
-        CXX=clang++ python3 build/gen.py --no-last-commit-position --allow-warnings
+        # (on Windows it's the compiler of Visual Studio)
+        [ -n "$WINDOWS" ] || export CXX=clang++
+        $PYTHON build/gen.py --no-last-commit-position --allow-warnings
         # What it makes from the history of its repository, which isn't there
         {
             echo '#ifndef OUT_LAST_COMMIT_POSITION_H_'
@@ -48,7 +76,7 @@ if [ ! -x gn/out/gn ]; then
             echo '#define LAST_COMMIT_POSITION "0"'
             echo '#endif'
         } > out/last_commit_position.h
-        ninja -C out gn
+        ninja -C out gn${WINDOWS:+.exe}
     )
 fi
 
@@ -88,6 +116,26 @@ change gni/v8.gni '(v8_enable_backtrace)) {  # nidium' \
 change third_party/icu/BUILD.gn 'data_dir = "ios"  # nidium' \
     's/\} else \{\n  data_dir = "common"\n\}/} else {\n  data_dir = "ios"  # nidium\n}/'
 
+if [ -n "$WINDOWS" ]; then
+    # The SDK that is installed, instead of the one of Chromium
+    sdk=${WindowsSDKVersion%\\}
+    change build/vs_toolchain.py "SDK_VERSION = '$sdk'" "s/^SDK_VERSION = '[0-9.]+'/SDK_VERSION = '$sdk'/m"
+    change build/toolchain/win/setup_toolchain.py "SDK_VERSION = '$sdk'" \
+        "s/^SDK_VERSION = '[0-9.]+'/SDK_VERSION = '$sdk'/m"
+    # and its last version of Windows : one the headers don't know counts for none, the oldest
+    ntddi=$(sed -nE 's/^#define (NTDDI_WIN1[01]_[A-Z0-9]+) .*/\1/p' "$(cygpath -u "$WindowsSdkDir")Include/$sdk/shared/sdkddkver.h" | tail -1)
+    [ -n "$ntddi" ] || { echo "build.sh : no version of Windows in sdkddkver.h" >&2; exit 1; }
+    change build/config/win/BUILD.gn "NTDDI_VERSION=$ntddi" "s/NTDDI_VERSION=NTDDI_\w+/NTDDI_VERSION=$ntddi/g"
+    # A library of the debugging tools, copied beside what is built : not needed, and not installed by default
+    change build/vs_toolchain.py "('dbghelp.dll', True)" "s/\('dbghelp\.dll', False\)/('dbghelp.dll', True)/"
+    # How the debugger of Visual Studio shows the classes of abseil : files of Chromium that aren't fetched
+    perl -0pi -e 's/^.*tools\/win\/DebugVisualizers.*\n//mg' third_party/abseil-cpp/BUILD.gn
+    # The time gclient writes, for the date in the executables
+    mkdir -p build/util && echo 1700000000 > build/util/LASTCHANGE.committime
+    # An option only the clang of Chromium has (cc.sh drops it elsewhere : no script can wrap the compiler here)
+    perl -0pi -e 's/^.*fdiagnostics-show-inlining-chain.*\n//mg' build/config/compiler/BUILD.gn
+fi
+
 # What gclient writes from DEPS (gclient_gn_args), only read for Android
 {
     ndk=$(sed -nE "s/^  'android_ndk_version': Str\('([^']*)'\),.*/\1/p" DEPS)
@@ -100,6 +148,11 @@ resource=$(clang -print-resource-dir)
 clang_version=$(basename "$resource")
 clang_base=$(cd "$resource/../../.." && pwd -P)
 test -x "$clang_base/bin/clang++"
+if [ -n "$WINDOWS" ]; then
+    clang_version=${clang_version##*\\}
+    # The short form of the path : the options for the linker aren't quoted, and there are spaces in "Program Files"
+    clang_base=$(cygpath -ms "$clang_base")
+fi
 
 if [ "$(uname -s)" = "Linux" ]; then
     # A directory laid out as the clang of Chromium, made of links to the compiler of
@@ -212,7 +265,7 @@ mkdir -p "$OUT"
     # The build files give options only the clang of Chromium has. The wrapper is
     # named with what it is made of : when it changes the commands do, and ninja
     # compiles everything again
-    echo "cc_wrapper = \"env NIDIUM_CC=$(cksum < "$TOOLS/cc.sh" | cut -d' ' -f1) $TOOLS/cc.sh\""
+    [ -n "$WINDOWS" ] || echo "cc_wrapper = \"env NIDIUM_CC=$(cksum < "$TOOLS/cc.sh" | cut -d' ' -f1) $TOOLS/cc.sh\""
     # No Rust : Temporal and the ICU4X implementations of Intl are crates
     echo 'enable_rust = false'
     echo 'v8_enable_temporal_support = false'
@@ -252,7 +305,7 @@ mkdir -p "$OUT"
     fi
 } > "$OUT/args.gn"
 
-gn/out/gn gen "$OUT" --script-executable=python3
+gn/out/gn gen "$OUT" --script-executable=$PYTHON
 
 # Some of its files take more than a GB to compile : as many jobs as there are 2 GB of memory, at most
 # one per processor (a machine of 15 GB and 17 processors stopped with the compilers killed)
@@ -268,5 +321,9 @@ processors=$(getconf _NPROCESSORS_ONLN)
 
 ninja -C "$OUT" -j "${NIDIUM_V8_JOBS:-$jobs}" v8_monolith
 
-test -f "$OUT/obj/libv8_monolith.a"
+if [ -n "$WINDOWS" ]; then
+    test -f "$OUT/obj/v8_monolith.lib"
+else
+    test -f "$OUT/obj/libv8_monolith.a"
+fi
 test -f "$OUT/gen/include/v8-gn.h"
