@@ -9,10 +9,9 @@
 #include <stdlib.h>
 #include <stdbool.h>
 #include <string.h>
-#include <unistd.h>
-#include <sys/mman.h>
 
 #include "Binding/NidiumJS.h"
+#include "Core/FileSystem.h"
 
 using Nidium::IO::Stream;
 
@@ -28,10 +27,6 @@ namespace Net {
 */
 #define SIZE_FOR_UNKNOWN_CONTENT_LENGTH (1024LL * 1024LL * 1024LL)
 #define RECYCLE_AFTER_BYTES_READ (1024LL * 1024LL * 16LL)
-
-#ifndef MAP_NORESERVE
-#define MAP_NORESERVE 0
-#endif
 
 // }}}
 
@@ -288,7 +283,7 @@ bool HTTPStream::hasDataAvailable() const
 void HTTPStream::releaseBuffer()
 {
     if (m_Mapped.addr) {
-        munmap(m_Mapped.addr, m_Mapped.size);
+        Core::Pages::Free(m_Mapped.addr, m_Mapped.size);
         m_Mapped.addr = NULL;
         m_Mapped.size = 0;
     }
@@ -436,7 +431,8 @@ void HTTPStream::onProgress(size_t offset,
                             HTTP::DataType)
 {
     /* overflow or invalid state */
-    if (!m_Mapped.addr || m_BytesBuffered + len > m_Mapped.size) {
+    if (!m_Mapped.addr || m_BytesBuffered + len > m_Mapped.size
+        || !Core::Pages::Commit(m_Mapped.addr, m_BytesBuffered, len)) {
         m_Http->resetData();
         return;
     }
@@ -538,11 +534,9 @@ void HTTPStream::onHeader()
     m_Mapped.size = (m_SizeKnown ? m_Http->m_HTTP.m_ContentLength
                                  : SIZE_FOR_UNKNOWN_CONTENT_LENGTH);
 
-    m_Mapped.addr = mmap(NULL, m_Mapped.size, PROT_READ | PROT_WRITE,
-                         MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
+    m_Mapped.addr = Core::Pages::Reserve(m_Mapped.size);
 
-    if (m_Mapped.addr == MAP_FAILED) {
-        m_Mapped.addr = NULL;
+    if (m_Mapped.addr == NULL) {
         m_Mapped.size = 0;
         this->stop();
 

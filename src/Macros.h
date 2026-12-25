@@ -12,8 +12,12 @@
 #include "Interface/UIInterface.h"
 #include <ape_log.h>
 
+#ifdef __FILE_NAME__
+#define __FILENAME__ __FILE_NAME__
+#else
 #define __FILENAME__ \
     (strrchr(__FILE__, '/') ? strrchr(__FILE__, '/') + 1 : __FILE__)
+#endif
 
 #define NDM_LOG_ERROR    APE_LOG_ERROR
 #define NDM_LOG_WARN     APE_LOG_WARN

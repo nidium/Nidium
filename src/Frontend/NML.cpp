@@ -9,8 +9,6 @@
 #include <stdlib.h>
 #include <stdbool.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 
 #include "Binding/JSUtils.h"
 #include "Core/Utils.h"
@@ -21,6 +19,7 @@
 #include "Binding/JSWindow.h"
 #include "Binding/JSDocument.h"
 #include "Binding/ThreadLocalContext.h"
+#include "Core/Port.h"
 
 using Nidium::Core::SharedMessages;
 using Nidium::Core::Path;

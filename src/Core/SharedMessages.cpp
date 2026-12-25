@@ -5,8 +5,6 @@
 */
 #include "Core/SharedMessages.h"
 
-#include <pthread.h>
-
 #include "Utils.h"
 
 namespace Nidium {
@@ -21,8 +19,6 @@ SharedMessages::SharedMessages()
     m_MessagesList.asyncCount = 0;
     m_MessagesList.head       = NULL;
     m_MessagesList.queue      = NULL;
-
-    pthread_mutex_init(&m_MessagesList.lock, NULL);
 }
 
 SharedMessages::~SharedMessages()
@@ -47,7 +43,7 @@ void SharedMessages::postMessage(uint64_t dataint, int event)
 
 void SharedMessages::addMessage(Message *msg)
 {
-    PthreadAutoLock lock(&m_MessagesList.lock);
+    std::lock_guard<std::mutex> lock(m_MessagesList.lock);
 
     if (m_MessagesList.head) {
         m_MessagesList.head->prev = msg;
@@ -67,7 +63,7 @@ void SharedMessages::addMessage(Message *msg)
 
 SharedMessages::Message *SharedMessages::readMessage(bool stopOnAsync)
 {
-    PthreadAutoLock lock(&m_MessagesList.lock);
+    std::lock_guard<std::mutex> lock(m_MessagesList.lock);
 
     Message *message = m_MessagesList.queue;
 
@@ -96,7 +92,7 @@ SharedMessages::Message *SharedMessages::readMessage(bool stopOnAsync)
 
 void SharedMessages::delMessagesForDest(void *dest, int event)
 {
-    PthreadAutoLock lock(&m_MessagesList.lock);
+    std::lock_guard<std::mutex> lock(m_MessagesList.lock);
 
     Message *message = m_MessagesList.queue;
     Message *next    = NULL;

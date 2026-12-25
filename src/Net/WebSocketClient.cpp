@@ -4,11 +4,11 @@
    that can be found in the LICENSE file.
 */
 #include "Net/WebSocketClient.h"
+#include "Core/Port.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 #include <array>
 #include <string>
 

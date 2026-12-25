@@ -4,15 +4,13 @@
    that can be found in the LICENSE file.
 */
 #include "Frontend/App.h"
+#include "Core/FileSystem.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdbool.h>
 #include <string.h>
-#include <pthread.h>
 #include <fcntl.h>
-#include <sys/stat.h>
-#include <sys/types.h>
 
 using Nidium::Core::SharedMessages;
 
@@ -52,7 +50,7 @@ Extractor(const char *buf, int len, size_t offset, size_t total, void *user)
 
         sprintf(fpath, "%s%s", arg->m_FileDir, arg->m_FileName);
 
-        if ((arg->m_Data.fp = fopen(fpath, "w")) == NULL) {
+        if ((arg->m_Data.fp = Core::FileSystem::Open(fpath, "wb")) == NULL) {
             free(fpath);
             return false;
         }
@@ -121,13 +119,12 @@ static void *nidium_appworker_thread(void *arg)
     printf("Starting App worker...\n");
 
     while (!app->m_Action.stop) {
-        pthread_mutex_lock(&app->m_ThreadMutex);
+        std::unique_lock<std::mutex> lock(app->m_ThreadMutex);
 
         while (!app->m_Action.active && !app->m_Action.stop) {
-            pthread_cond_wait(&app->m_ThreadCond, &app->m_ThreadMutex);
+            app->m_ThreadCond.wait(lock);
         }
         if (app->m_Action.stop) {
-            pthread_mutex_unlock(&app->m_ThreadMutex);
             return NULL;
         }
 
@@ -166,7 +163,6 @@ static void *nidium_appworker_thread(void *arg)
                 break;
         }
         app->m_Action.active = false;
-        pthread_mutex_unlock(&app->m_ThreadMutex);
     }
     printf("Thread ended 2\n");
     return NULL;
@@ -229,16 +225,10 @@ void App::runWorker(ape_global *net)
 
     m_Timer = APE_timer_create(net, 1, Nidium_handle_app_messages, this);
 
-    pthread_mutex_init(&m_ThreadMutex, NULL);
-    pthread_cond_init(&m_ThreadCond, NULL);
-
     m_WorkerIsRunning = true;
 
-    pthread_create(&m_ThreadHandle, NULL, nidium_appworker_thread, this);
-
-    pthread_mutex_lock(&m_ThreadMutex);
-    pthread_cond_signal(&m_ThreadCond);
-    pthread_mutex_unlock(&m_ThreadMutex);
+    /* It looks at what there is to do before it waits */
+    m_ThreadHandle = std::thread(nidium_appworker_thread, this);
 }
 
 int App::open()
@@ -280,12 +270,13 @@ int App::extractApp(const char *path,
         printf("extractApp : you need to call open() and runWorker() before\n");
         return 0;
     }
-    int ret = 0;
-    if ((ret = mkdir(fullpath, 0777)) == -1 && errno != EEXIST) {
+    const bool made = Core::FileSystem::MakeDir(fullpath, 0777);
+
+    if (!made && errno != EEXIST) {
         printf("Can't create Application directory\n");
         free(fullpath);
         return 0;
-    } else if (ret == -1 && errno == EEXIST) {
+    } else if (!made) {
         printf("Cache for this app already exists\n");
         done(closure, fullpath);
         free(fullpath);
@@ -303,7 +294,7 @@ int App::extractApp(const char *path,
                 sizeof(char) * (strlen(fullpath) + strlen(fname) + 8));
             sprintf(create, "%s%s", fullpath, fname);
 
-            mkdir(create, 0777);
+            Core::FileSystem::MakeDir(create, 0777);
             free(create);
             continue;
         }
@@ -356,9 +347,9 @@ uint64_t App::extractFile(const char *file, AppExtractCallback cb, void *user)
         return 0;
     }
 
-    pthread_mutex_lock(&m_ThreadMutex);
+    std::unique_lock<std::mutex> lock(m_ThreadMutex);
     if (m_Action.active) {
-        pthread_mutex_unlock(&m_ThreadMutex);
+        lock.unlock();
         printf("extractFile: Worker already working...\n");
         zip_fclose(zfile);
         return 0;
@@ -371,8 +362,8 @@ uint64_t App::extractFile(const char *file, AppExtractCallback cb, void *user)
     m_Action.u64    = stat.size;
     m_Action.cb     = reinterpret_cast<void *>(cb);
     m_Action.user = user;
-    pthread_cond_signal(&m_ThreadCond);
-    pthread_mutex_unlock(&m_ThreadMutex);
+    m_ThreadCond.notify_one();
+    lock.unlock();
     zip_fclose(zfile);
 
     return stat.size;
@@ -454,11 +445,12 @@ App::~App()
     if (m_WorkerIsRunning) {
         m_Action.stop = true;
 
-        pthread_mutex_lock(&m_ThreadMutex);
-        pthread_cond_signal(&m_ThreadCond);
-        pthread_mutex_unlock(&m_ThreadMutex);
+        {
+            std::lock_guard<std::mutex> lock(m_ThreadMutex);
+            m_ThreadCond.notify_one();
+        }
 
-        pthread_join(m_ThreadHandle, NULL);
+        m_ThreadHandle.join();
         APE_timer_destroy(m_Net, m_Timer);
     }
     if (m_fZip) {

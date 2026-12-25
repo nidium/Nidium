@@ -5,7 +5,6 @@
 */
 #include "Graphics/GraphiteContext.h"
 
-#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,6 +18,8 @@
 #include <thread>
 #include <unordered_map>
 #include <vector>
+
+#include "Core/Thread.h"
 
 #include "include/core/SkData.h"
 #include "include/core/SkExecutor.h"
@@ -177,11 +178,9 @@ public:
 private:
     void run()
     {
-#ifdef __APPLE__
-        pthread_setname_np("GraphiteWorker");
+        Core::NameThread("GraphiteWorker");
         /* The thread that draws may wait for it */
-        pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
-#endif
+        Core::PrioritizeThread();
         std::unique_lock<std::mutex> lock(m_Lock);
 
         while (true) {

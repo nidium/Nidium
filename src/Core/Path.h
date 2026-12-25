@@ -6,8 +6,10 @@
 
 /*
     /!\ this class is not thread safe
-    TODO: windows ('shlwapi')
-   http://msdn.microsoft.com/en-us/library/windows/desktop/bb773559%28v=vs.85%29.aspx
+
+    The paths are the ones of the disk with slashes, on Windows too ("C:/directory/file", see
+    Core/FileSystem.h), and URLs. What an application or the system gives there is normalized first :
+    backslashes, "file:///C:/file".
 */
 
 #ifndef core_path_h__
@@ -16,11 +18,13 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
-#include <unistd.h>
 #include <stdint.h>
-#include <sys/param.h>
+
+#include <string>
 
 #include <ape_array.h>
+
+#include "Core/Port.h"
 
 
 namespace Nidium {
@@ -167,6 +171,9 @@ public:
     static bool InDir(const char *dir, const char *root);
 
 private:
+#ifdef _WIN32
+    static std::string Normalize(const char *origin);
+#endif
     void parse(const char *path, bool allowAll);
     void invalidatePath();
     char *m_Path;

@@ -7,10 +7,12 @@
 
 #include <stdlib.h>
 #include <string.h>
-#include <dirent.h>
-#include <fcntl.h>
-#include <sys/types.h>
-#include <sys/stat.h>
+
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "Core/FileSystem.h"
 
 using Nidium::Core::SharedMessages;
 using Nidium::Core::Task;
@@ -41,7 +43,7 @@ public:
     {
         switch (msg.event()) {
             case kMessage_ReadDir: {
-                dirent *cur = static_cast<dirent *>(msg.dataPtr());
+                std::unique_ptr<std::string> name(static_cast<std::string *>(msg.dataPtr()));
                 v8::Isolate *cx, *m_Cx = this->getJSContext();
 
                 cx = m_Cx;
@@ -50,9 +52,7 @@ public:
                 v8::Local<v8::Value> params[1];
 
                 v8::Local<v8::Object> param = JSUtils::NewObject(cx);
-                v8::Local<v8::String> str = JSUtils::NewString(cx, cur->d_name);
-
-                free(cur);
+                v8::Local<v8::String> str = JSUtils::NewString(cx, name->c_str());
 
                 if (callback.IsEmpty()) {
                     break;
@@ -83,24 +83,13 @@ public:
             = static_cast<JSFSAsyncHandler *>(task->getObject());
         char *path = static_cast<char *>(task->m_Args[0].toPtr());
 
-        DIR *dir = opendir(path);
+        std::vector<Core::FileSystem::Entry> entries;
 
+        Core::FileSystem::List(path, &entries);
         free(path);
 
-        if (dir) {
-            dirent *cur;
-
-            while ((cur = readdir(dir)) != NULL) {
-                if (strcmp(cur->d_name, ".") == 0
-                    || strcmp(cur->d_name, "..") == 0) {
-                    continue;
-                }
-                dirent *curcpy = static_cast<dirent *>(malloc(sizeof(dirent)));
-                memcpy(curcpy, cur, sizeof(dirent));
-                handler->postMessage(curcpy, kMessage_ReadDir);
-            }
-
-            closedir(dir);
+        for (const Core::FileSystem::Entry &entry : entries) {
+            handler->postMessage(new std::string(entry.name), kMessage_ReadDir);
         }
 
         handler->postMessage(static_cast<void *>(nullptr), kMessage_ReadDirDone);
@@ -110,7 +99,7 @@ public:
     {
         switch (msg.event()) {
             case kMessage_ReadDir:
-                free(msg.dataPtr());
+                delete static_cast<std::string *>(msg.dataPtr());
                 break;
             default:
                 break;

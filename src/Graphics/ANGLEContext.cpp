@@ -10,7 +10,6 @@
 #include <CoreVideo/CoreVideo.h>
 #include <IOSurface/IOSurfaceRef.h>
 #else
-#include <unistd.h>
 
 #include <vector>
 #endif

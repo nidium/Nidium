@@ -17,11 +17,29 @@ life isn't bound to the one of the object keeps a `Messages::Handle` (`messagesH
 sources of `src/AV` send their events this way (`AVSourceEventInterface::setEventTarget()`). Messages are always
 given to `onMessage()` by the thread of the loop, so the object must be destroyed by that thread.
 
+## What the systems give (2026-12-25)
+
+What differs from one system to the other is in four files of `src/Core`, nothing else calls POSIX for it:
+
+- `Thread.h`: threads are `std::thread`, `std::mutex`, `std::condition_variable` and `thread_local` everywhere. In the file is what
+  the standard doesn't have: `StartThread()` (a stack of a given size), the name and the priority of a thread, `Event` (what one thread
+  waits for and another signals; a signal sent before the wait isn't lost). pthread is left where the system asks for it: the
+  real-time thread of the audio and the size of the stack (macOS), nidium-server.
+- `FileSystem.h`: files, directories, and `Pages` (mapped files, memory that is reserved and only taken once used: the body of a
+  response without a length). `std::filesystem` isn't used by nidium: it has no `FILE`, and its paths are wide strings on Windows.
+- `Library.h`: shared libraries. `Port.h`: the small names of POSIX (`strcasecmp()`, `asprintf()`...), and `windows.h` with
+  Winsock before it and without its macros that have our names (`CreateWindow`, `ERROR_TIMEOUT`...): the only way it's included.
+
+Paths are one thing everywhere: UTF-8, with `/`. On Windows that is `C:/directory/file`: `Path` changes what an application or the
+system gives (`\`, `file:///C:/file`, `c:`), and its comparison with the root ignores the case, as the file system does. The system
+takes UTF-8 because the manifest of the executables says so (`resources/windows/nidium.manifest`): an executable without it reads
+other names. Test an absolute path with `FileSystem::IsAbsolute()`, not with its first character.
+
 ## The event loop (`src/libapenetwork`)
 
 C: event loop, timers, DNS, TLS. Everything, rendering included, is driven by its timers.
 `APE_loop_wakeup()` is its only thread safe function: it interrupts the wait of the loop (`EVFILT_USER` with kqueue, an
-eventfd with epoll), which then calls the wake up callbacks (`APE_loop_add_wakeup_callback()`, each one checks
+eventfd with epoll, a packet posted to the completion port on Windows), which then calls the wake up callbacks (`APE_loop_add_wakeup_callback()`, each one checks
 if it has something to do). `Messages::postMessage()`, the display link and the platform of V8 use it, so a
 message (or a task of V8) is delivered at once and an idle server doesn't wake up. Nothing has to poll with a
 short timer anymore. Any wake up is a turn, and the end of a turn is after the loop computed how long it waits
@@ -50,6 +68,12 @@ would end it). They waited 8 ms at least since 2016, so `setTimeout(f, 0)` ran a
 
 Sockets have `TCP_NODELAY`. A message written in several parts goes between `APE_socket_cork()` and
 `APE_socket_uncork()`: it's then one packet and one TLS record (up to 64 kB, more is sent directly).
+
+On Windows (2026-12-25, `ape_event_iocp.c`) the sockets are watched with `ProcessSocketNotifications()`, which gives the readiness of
+sockets (as kqueue and epoll) through a completion port: Windows 11. What was found with it: a state that is already true when a socket is registered isn't told
+(it's asked with `WSAPoll()` and posted), there is no new edge before what is there was read, and a socket is removed before it's
+closed. The port and a high-resolution timer are waited for together: a timer of the loop is 0.2 to 0.5 ms late, where the wait of the port alone
+gives 7 to 15 ms.
 
 ## Ending a process
 

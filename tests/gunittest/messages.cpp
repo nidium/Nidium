@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include <atomic>
+#include <mutex>
 #include <thread>
 #include <vector>
 
@@ -58,7 +59,7 @@ public:
     };
 
     explicit Receiver(Stats *stats)
-        : m_Stats(stats), m_Thread(pthread_self())
+        : m_Stats(stats), m_Thread(std::this_thread::get_id())
     {
     }
 
@@ -69,7 +70,7 @@ public:
 
     void onMessage(const SharedMessages::Message &msg) override
     {
-        if (!pthread_equal(m_Thread, pthread_self())) {
+        if (m_Thread != std::this_thread::get_id()) {
             m_Stats->wrongThread = true;
         }
 
@@ -101,7 +102,7 @@ public:
 
 private:
     Stats *m_Stats;
-    pthread_t m_Thread;
+    std::thread::id m_Thread;
 };
 
 class MessagesTest : public ::testing::Test

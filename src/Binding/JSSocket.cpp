@@ -8,17 +8,16 @@
 #include <stdlib.h>
 #include <stdbool.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
-#include <sys/stat.h>
-#include <sys/types.h>
+#ifndef _WIN32
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#endif
 #include "Binding/JSApi.h"
 
 #include "Binding/JSUtils.h"
 #include "Binding/NidiumJS.h"
+#include "Core/Port.h"
 
 
 namespace Nidium {

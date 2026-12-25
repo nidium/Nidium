@@ -882,14 +882,20 @@ static void SignalHandler(int sig)
 
 void UIInterface::setSignalHandler()
 {
+#ifdef SIGHUP
     signal(SIGHUP, SignalHandler);
+#endif
 }
 
 void UIInterface::signalHandler(int sig)
 {
     switch(sig) {
+#ifdef SIGHUP
         case SIGHUP:
             this->askRefresh();
+            break;
+#endif
+        default:
             break;
     }
 }

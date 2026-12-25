@@ -8,14 +8,16 @@
 #include <string>
 #include <string.h>
 #include <stdio.h>
-#include <unistd.h>
 
 #include <ape_netlib.h>
 
+#ifndef _WIN32
 #include <pwd.h>
 #include <grp.h>
+#endif
 
 #include "Core/Path.h"
+#include "Core/Port.h"
 #include "Core/Utils.h"
 #include "Binding/JSUtils.h"
 #include "Binding/NidiumJS.h"
@@ -23,7 +25,9 @@
 using Nidium::Core::Path;
 using Nidium::Binding::JSUtils;
 
+#ifndef _WIN32
 extern char **environ;
+#endif
 
 namespace Nidium {
 namespace Binding {
@@ -55,6 +59,18 @@ static int ape_kill_handler(int code, ape_global *ape)
 // }}}
 
 // {{{ Implementation
+#ifdef _WIN32
+/* The users of Windows have no number, and a process keeps the one that started it */
+bool JSProcess::JS_getOwner(v8::Isolate *cx, JSCallArgs &args)
+{
+    return JSUtils::ReportError(cx, "getOwner() isn't available on Windows");
+}
+
+bool JSProcess::JS_setOwner(v8::Isolate *cx, JSCallArgs &args)
+{
+    return JSUtils::ReportError(cx, "setOwner() isn't available on Windows");
+}
+#else
 bool JSProcess::JS_getOwner(v8::Isolate *cx, JSCallArgs &args)
 {
     int uid                 = getuid();
@@ -203,6 +219,7 @@ bool JSProcess::JS_setOwner(v8::Isolate *cx, JSCallArgs &args)
 
     return true;
 }
+#endif
 
 bool JSProcess::JS_setSignalHandler(v8::Isolate *cx, JSCallArgs &args)
 {

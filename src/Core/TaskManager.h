@@ -7,7 +7,6 @@
 #define core_taskmanager_h__
 
 #include <stdio.h>
-#include <pthread.h>
 #include <condition_variable>
 #include <deque>
 #include <memory>
@@ -154,7 +153,7 @@ public:
     void cancelTasks();
 
     /* Held by the worker while it executes a task of the object */
-    inline pthread_mutex_t &getManagedLock() {
+    inline std::mutex &getManagedLock() {
         return m_Lock;
     }
 
@@ -173,7 +172,7 @@ private:
     TaskManager *m_Manager;
     /* Created with the first task */
     std::shared_ptr<TaskManager::Queue> m_Queue;
-    pthread_mutex_t m_Lock;
+    std::mutex m_Lock;
 };
 // }}}
 

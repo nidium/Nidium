@@ -23,7 +23,7 @@
 
 #include "Binding/JSWebGPU.h"
 
-#include <pthread.h>
+#include <thread>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -525,7 +525,7 @@ struct Request;
 
 /* The ones Dawn has not answered */
 static std::unordered_set<Request *> g_Requests;
-static pthread_t g_Thread;
+static std::thread::id g_Thread;
 static int g_Waiting     = 0;
 static bool g_Timer      = false;
 static bool g_Processing = false;
@@ -593,7 +593,7 @@ void Events::Kick()
 {
     g_Kicked = true;
 
-    if (g_Timer || !pthread_equal(pthread_self(), g_Thread)) {
+    if (g_Timer || std::this_thread::get_id() != g_Thread) {
         return;
     }
 
@@ -1797,7 +1797,7 @@ static void Buffer_ReleaseRange(void *contents, size_t length, void *userData)
 {
     WGPUBuffer buffer = static_cast<WGPUBuffer>(userData);
 
-    if (pthread_equal(pthread_self(), g_Thread)) {
+    if (std::this_thread::get_id() == g_Thread) {
         wgpuBufferRelease(buffer);
         return;
     }
@@ -2604,7 +2604,7 @@ bool JSWebGPU::RegisterObject(v8::Isolate *cx)
     native->root();
 
     g_GPU    = native;
-    g_Thread = pthread_self();
+    g_Thread = std::this_thread::get_id();
 
     /* Once : a context that is made again (an application that is reloaded) has the same loop */
     if (!g_Net) {

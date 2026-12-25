@@ -3,13 +3,11 @@
    Use of this source code is governed by a MIT license
    that can be found in the LICENSE file.
 */
-#include <dirent.h>
-#include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
+#include <chrono>
+#include <filesystem>
 #include <map>
 #include <string>
 
@@ -35,9 +33,12 @@ static std::string Directory()
     static std::string dir;
 
     if (dir.empty()) {
-        char name[] = "/tmp/nidium-http-cache-XXXXXX";
+        const auto now = std::chrono::steady_clock::now().time_since_epoch().count();
+        const std::filesystem::path path
+            = std::filesystem::temp_directory_path() / ("nidium-http-cache-" + std::to_string(now));
 
-        dir = std::string(mkdtemp(name)) + "/";
+        std::filesystem::create_directories(path);
+        dir = path.generic_string() + "/";
         HTTPCache::Enable(dir);
     }
 
@@ -47,15 +48,11 @@ static std::string Directory()
 static int Files(std::string *last = NULL)
 {
     int count = 0;
-    DIR *dir  = opendir(Directory().c_str());
 
-    while (struct dirent *entry = readdir(dir)) {
-        if (entry->d_name[0] != '.') {
-            count++;
-            if (last) *last = Directory() + entry->d_name;
-        }
+    for (const auto &entry : std::filesystem::directory_iterator(Directory())) {
+        count++;
+        if (last) *last = Directory() + entry.path().filename().string();
     }
-    closedir(dir);
 
     return count;
 }
@@ -157,12 +154,12 @@ TEST(HTTPCache, Files)
     EXPECT_EQ(Files(), 0);
 
     HTTPCache::Store(url, info, body.data(), body.size());
-    ASSERT_EQ(truncate(path.c_str(), 50000), 0);
+    std::filesystem::resize_file(path, 50000);
     EXPECT_FALSE(HTTPCache::Load(url, &entry));
     EXPECT_EQ(Files(), 0);
 
     HTTPCache::Store(url, info, body.data(), body.size());
-    ASSERT_EQ(truncate(path.c_str(), 0), 0);
+    std::filesystem::resize_file(path, 0);
     EXPECT_FALSE(HTTPCache::Load(url, &entry));
 }
 
@@ -218,8 +215,8 @@ TEST(HTTPCache, Prune)
     Files(&first);
 
     /* Used the longest ago */
-    struct timespec times[2] = { { 1000, 0 }, { 1000, 0 } };
-    utimensat(AT_FDCWD, first.c_str(), times, 0);
+    std::filesystem::last_write_time(
+        first, std::filesystem::file_time_type::clock::now() - std::chrono::hours(24 * 365));
 
     for (int i = 1; i < 5; i++) {
         HTTPCache::Store("http://a/" + std::to_string(i), info, body.data(), body.size());

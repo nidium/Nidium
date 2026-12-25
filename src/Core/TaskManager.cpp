@@ -8,7 +8,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdbool.h>
-#include <pthread.h>
 #include <atomic>
 
 #include "Core/Utils.h"
@@ -17,7 +16,7 @@ namespace Nidium {
 namespace Core {
 
 // {{{ Preamble
-static pthread_key_t gManager = 0;
+static thread_local TaskManager *g_Manager = nullptr;
 
 struct TaskManager::Queue
 {
@@ -190,10 +189,7 @@ int TaskManager::workersCount()
 
 TaskManager *TaskManager::GetManager()
 {
-    if (gManager == 0) {
-        return NULL;
-    }
-    return static_cast<TaskManager *>(pthread_getspecific(gManager));
+    return g_Manager;
 }
 
 void TaskManager::CreateManager()
@@ -205,11 +201,7 @@ void TaskManager::CreateManager()
     if (GetManager()) {
         return;
     }
-    TaskManager *manager = new TaskManager();
-    if (gManager == 0) {
-        pthread_key_create(&gManager, NULL);
-    }
-    pthread_setspecific(gManager, manager);
+    g_Manager = new TaskManager();
 }
 
 TaskManager::~TaskManager()
@@ -217,7 +209,7 @@ TaskManager::~TaskManager()
     this->stopAll();
 
     if (GetManager() == this) {
-        pthread_setspecific(gManager, NULL);
+        g_Manager = nullptr;
     }
 }
 // }}}
@@ -226,23 +218,21 @@ TaskManager::~TaskManager()
 Managed::Managed()
 {
     m_Manager = TaskManager::GetManager();
-    pthread_mutex_init(&m_Lock, NULL);
 }
 
 Managed::~Managed()
 {
     this->cancelTasks();
-    pthread_mutex_destroy(&m_Lock);
 }
 
 void Managed::lockTasks()
 {
-    pthread_mutex_lock(&m_Lock);
+    m_Lock.lock();
 }
 
 void Managed::unlockTasks()
 {
-    pthread_mutex_unlock(&m_Lock);
+    m_Lock.unlock();
 }
 
 int Managed::tasksQueued() const

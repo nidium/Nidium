@@ -11,10 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
-#include <unistd.h>
 #include <fcntl.h>
-#include <sys/types.h>
-#include <sys/stat.h>
 #include <ape_netlib.h>
 #include "Binding/JSApi.h"
 
@@ -23,6 +20,7 @@
 #include "Binding/JSUtils.h"
 #include "Binding/NidiumJS.h"
 #include "Binding/ThreadLocalContext.h"
+#include "Core/Port.h"
 
 
 using Nidium::Core::Path;
@@ -147,22 +145,6 @@ bool JSFile::HandleError(v8::Isolate *cx,
     return true;
 }
 
-static const char *JSFile_dirtype_to_str(const dirent *entry)
-{
-    switch (entry->d_type) {
-        case DT_DIR:
-            return "dir";
-        case DT_REG:
-            return "file";
-        case DT_LNK:
-            return "link";
-        case DT_SOCK:
-            return "socket";
-        default:
-            return "unknown";
-    }
-}
-
 void JSFile::onMessage(const SharedMessages::Message &msg)
 {
     v8::Isolate *cx = m_Cx;
@@ -187,19 +169,18 @@ void JSFile::onMessage(const SharedMessages::Message &msg)
             case File::kEvents_ListFiles: {
                 File::DirEntries *entries
                     = (File::DirEntries *)msg.m_Args[0].toPtr();
-                v8::Local<v8::Object> arr = JSUtils::NewArray(cx, entries->size);
+                v8::Local<v8::Object> arr = JSUtils::NewArray(cx, static_cast<uint32_t>(entries->size()));
 
-                for (int i = 0; i < entries->size; i++) {
+                for (uint32_t i = 0; i < entries->size(); i++) {
                     v8::Local<v8::Object> entry = JSUtils::NewObject(cx);
 
                     v8::Local<v8::Value> val = entry;
                     JSUtils::SetElement(cx, arr, i, val);
 
-                    v8::Local<v8::String> name = JSUtils::NewString(cx, entries->lst[i].d_name);
+                    v8::Local<v8::String> name = JSUtils::NewString(cx, (*entries)[i].name.c_str());
                     NIDIUM_JSOBJ_SET_PROP_STR(entry, "name", name);
 
-                    NIDIUM_JSOBJ_SET_PROP_CSTR(
-                        entry, "type", JSFile_dirtype_to_str(&entries->lst[i]));
+                    NIDIUM_JSOBJ_SET_PROP_CSTR(entry, "type", (*entries)[i].type);
                 }
 
                 params[1] = arr;

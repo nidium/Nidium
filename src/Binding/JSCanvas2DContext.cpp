@@ -7,7 +7,6 @@
 #include <stdlib.h>
 #include <stdbool.h>
 #include <string.h>
-#include <strings.h>
 
 #include "include/core/SkCanvas.h"
 #include <memory>
@@ -29,6 +28,7 @@
 
 #ifdef NIDIUM_METAL
 #include "Graphics/ShaderLayer.h"
+#include "Core/Port.h"
 
 #include <angle_entry_points.h>
 

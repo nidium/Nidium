@@ -13,8 +13,6 @@
 #include <stdarg.h>
 #include <stdbool.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 #include <math.h>
 
 #include <string>
@@ -90,6 +88,7 @@
 #include "Graphics/GLContext.h"
 #include "Binding/JSDocument.h"
 #include "Binding/JSCanvas2DContext.h"
+#include "Core/Port.h"
 
 using Nidium::Core::PtrAutoDelete;
 using Nidium::Core::Path;
@@ -1221,13 +1220,13 @@ void SkiaContext::drawBoxShadow(double x, double y, double width, double height,
     if (inset) {
         /* What is between the box and a hole of its shape, seen through the box */
         SkRRect hole = shape;
-        SkScalar far = blur * 2 + fabs(offsetX) + fabs(offsetY) + fabs(spread) + 1;
+        SkScalar reach = blur * 2 + fabs(offsetX) + fabs(offsetY) + fabs(spread) + 1;
 
         hole.inset(spread, spread);
         hole.offset(offsetX, offsetY);
 
         canvas->clipRRect(shape, SkClipOp::kIntersect, true);
-        canvas->drawDRRect(SkRRect::MakeRect(box.makeOutset(far, far)), hole, paint);
+        canvas->drawDRRect(SkRRect::MakeRect(box.makeOutset(reach, reach)), hole, paint);
     } else {
         /* The shape, bigger and moved, seen around the box */
         SkRRect shadow = shape;
@@ -1290,9 +1289,9 @@ void SkiaContext::drawBoxBorders(double x, double y, double width, double height
         const SkVector curve = inside.radii(static_cast<SkRRect::Corner>(corner));
 
         if (curve.fX > 0 && curve.fY > 0 && (horizontal > 0 || vertical > 0)) {
-            const SkScalar far = 1 / (horizontal / curve.fX + vertical / curve.fY);
+            const SkScalar length = 1 / (horizontal / curve.fX + vertical / curve.fY);
 
-            at.offset(dx * horizontal * far, dy * vertical * far);
+            at.offset(dx * horizontal * length, dy * vertical * length);
         }
 
         return at;

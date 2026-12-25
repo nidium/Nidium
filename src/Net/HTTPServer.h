@@ -7,7 +7,6 @@
 #define net_httpserver_h__
 
 #include <stdio.h>
-#include <strings.h>
 
 #include <string>
 #include <vector>

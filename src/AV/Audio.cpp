@@ -11,17 +11,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
-#include <unistd.h>
-#include <pthread.h>
 #ifdef __APPLE__
-#include <pthread/qos.h>
+#include <pthread.h>
 #include <AudioToolbox/AudioWorkInterval.h>
 #include <mach/mach.h>
 #include <mach/mach_time.h>
 #endif
-#include <sys/stat.h>
-#include <sys/types.h>
-#include <sys/socket.h>
 
 #include <algorithm>
 #include <chrono>
@@ -171,17 +166,6 @@ Audio::Audio(ape_global *n,
 
     m_Muted = mute != nullptr && mute[0] != '\0' && mute[0] != '0';
 
-    NIDIUM_PTHREAD_VAR_INIT(&m_QueueHaveData);
-    NIDIUM_PTHREAD_VAR_INIT(&m_QueueHaveSpace);
-    NIDIUM_PTHREAD_VAR_INIT(&m_QueueMessagesFlushed);
-
-    pthread_mutexattr_t mta;
-    pthread_mutexattr_init(&mta);
-    pthread_mutexattr_settype(&mta, PTHREAD_MUTEX_RECURSIVE);
-
-    pthread_mutex_init(&m_SourcesLock, &mta);
-    pthread_mutex_init(&m_RecurseLock, &mta);
-
 
     m_Device    = AudioOutput::Create();
     m_SharedMsg = new SharedMessages();
@@ -215,18 +199,18 @@ Audio::Audio(ape_global *n,
         calloc(static_cast<size_t>(block) * channels, Audio::FLOAT32));
     m_Scratch = static_cast<float *>(calloc(block, Audio::FLOAT32));
 
-    pthread_create(&m_ThreadQueue, NULL, Audio::queueThread, this);
+    m_ThreadQueue = std::thread(Audio::queueThread, this);
 }
 
 void *Audio::queueThread(void *args)
 {
     Audio *audio = static_cast<Audio *>(args);
 
-#ifdef __APPLE__
-    /* It feeds the device : before what can wait */
-    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
-    pthread_setname_np("nidium-audio");
+    /* It feeds the device */
+    Core::PrioritizeThread();
+    Core::NameThread("nidium-audio");
 
+#ifdef __APPLE__
     DeadlineThread deadline;
 #endif
 
@@ -239,7 +223,7 @@ void *Audio::queueThread(void *args)
 
         if (msgFlush && audio->m_SharedMsgFlush) {
             audio->m_SharedMsgFlush = false;
-            NIDIUM_PTHREAD_SIGNAL(&audio->m_QueueMessagesFlushed);
+            audio->m_QueueMessagesFlushed.signal();
         }
 
         // Using a trylock because we don't want to wait for another thread to
@@ -249,11 +233,11 @@ void *Audio::queueThread(void *args)
         // Example : For shutdown, we need to suspend the queue thread (using
         // Audio::lockQueue()) but we also need the ability to read
         // shared messages for shuting down various nodes.
-        int lockErr = pthread_mutex_trylock(&audio->m_RecurseLock);
+        bool locked = audio->m_RecurseLock.try_lock();
 
-        if (lockErr == 0 && audio->m_Output != NULL && msgFlush != true) {
+        if (locked && audio->m_Output != NULL && msgFlush != true) {
             if (audio->m_ThreadShutdown) {
-                pthread_mutex_unlock(&audio->m_RecurseLock);
+                audio->m_RecurseLock.unlock();
                 break;
             }
 
@@ -262,7 +246,7 @@ void *Audio::queueThread(void *args)
                     needSpace = true;
                     break;
                 } else if (audio->m_QueueFreeLock) {
-                    usleep(500);
+                    std::this_thread::sleep_for(std::chrono::microseconds(500));
                     break;
                 }
 
@@ -311,18 +295,18 @@ void *Audio::queueThread(void *args)
 #endif
         }
 
-        if (lockErr == 0) {
-            pthread_mutex_unlock(&audio->m_RecurseLock);
+        if (locked) {
+            audio->m_RecurseLock.unlock();
         }
 
         if (audio->m_ThreadShutdown) break;
 
         if (needSpace) {
             SPAM(("Waiting for more space\n"));
-            NIDIUM_PTHREAD_WAIT(&audio->m_QueueHaveSpace)
+            audio->m_QueueHaveSpace.wait();
         } else {
             SPAM(("Waiting for more data\n"));
-            NIDIUM_PTHREAD_WAIT(&audio->m_QueueHaveData)
+            audio->m_QueueHaveData.wait();
         }
 
         if (audio->m_ThreadShutdown) break;
@@ -635,12 +619,12 @@ void Audio::OutputCallback(void *user, float *out, int frames)
         memset(out, 0, wanted * sizeof(float));
     }
 
-    NIDIUM_PTHREAD_SIGNAL(&audio->m_QueueHaveSpace);
+    audio->m_QueueHaveSpace.signal();
 }
 
 bool Audio::haveSourceActive(bool excludeExternal)
 {
-    pthread_mutex_lock(&m_SourcesLock);
+    m_SourcesLock.lock();
     AudioSources *sources = m_Sources;
     while (sources != NULL) {
         AudioNode *node = sources->curr;
@@ -648,13 +632,13 @@ bool Audio::haveSourceActive(bool excludeExternal)
             && (!excludeExternal
                 || (excludeExternal && !sources->externallyManaged))) {
             if (node->isActive()) {
-                pthread_mutex_unlock(&m_SourcesLock);
+                m_SourcesLock.unlock();
                 return true;
             }
         }
         sources = sources->next;
     }
-    pthread_mutex_unlock(&m_SourcesLock);
+    m_SourcesLock.unlock();
     return false;
 }
 
@@ -850,11 +834,11 @@ void Audio::wakeup(bool block)
 
     m_QueueFreeLock  = true;
 
-    NIDIUM_PTHREAD_SIGNAL(&m_QueueHaveData);
-    NIDIUM_PTHREAD_SIGNAL(&m_QueueHaveSpace);
+    m_QueueHaveData.signal();
+    m_QueueHaveSpace.signal();
 
     if (block) {
-        NIDIUM_PTHREAD_WAIT(&m_QueueMessagesFlushed);
+        m_QueueMessagesFlushed.wait();
     }
 
     m_QueueFreeLock = false;
@@ -864,39 +848,39 @@ void Audio::shutdown()
 {
     m_ThreadShutdown = true;
 
-    NIDIUM_PTHREAD_SIGNAL(&m_QueueHaveData)
-    NIDIUM_PTHREAD_SIGNAL(&m_QueueHaveSpace)
+    m_QueueHaveData.signal();
+    m_QueueHaveSpace.signal();
 
-    pthread_join(m_ThreadQueue, NULL);
+    m_ThreadQueue.join();
 }
 
 void Audio::lockQueue()
 {
     m_QueueFreeLock = true;
-    pthread_mutex_lock(&m_RecurseLock);
+    m_RecurseLock.lock();
     m_QueueFreeLock = false;
 }
 
 void Audio::unlockQueue()
 {
-    pthread_mutex_unlock(&m_RecurseLock);
+    m_RecurseLock.unlock();
 
     /*
         The queue thread gives up its turn when it sees someone waiting for
         the lock, and then waits for data : nobody else would tell it to
         try again.
     */
-    NIDIUM_PTHREAD_SIGNAL(&m_QueueHaveData);
+    m_QueueHaveData.signal();
 }
 
 void Audio::lockSources()
 {
-    pthread_mutex_lock(&m_SourcesLock);
+    m_SourcesLock.lock();
 }
 
 void Audio::unlockSources()
 {
-    pthread_mutex_unlock(&m_SourcesLock);
+    m_SourcesLock.unlock();
 }
 
 void Audio::postMessage(AudioMessageCallback cbk, void *custom, bool block)

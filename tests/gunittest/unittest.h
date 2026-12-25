@@ -8,8 +8,10 @@
 
 #include <gtest/gtest.h>
 
+extern "C" {
 extern int ape_running;
 extern unsigned long _ape_seed;
+}
 
 #define NIDIUMJS_FIXTURE(name) \
 class  name: public ::testing::Test {\

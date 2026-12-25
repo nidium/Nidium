@@ -5,25 +5,34 @@
 */
 #include <stdlib.h>
 #include <string.h>
-#include <libgen.h>
 #include <errno.h>
 
 #include <gtest/gtest.h>
 
+#include <Core/FileSystem.h>
 #include <Core/Path.h>
 #include <IO/NFSStream.h>
 #include <IO/FileStream.h>
 #include <Net/HTTPStream.h>
 
 #ifdef __APPLE__
-#define TEST_DIR "/private/tmp/"
+#define TEST_ROOT "/"
+#define TEST_DIR_IN_ROOT "private/tmp/"
+#define TEST_DIR_DEPTH "../../"
+#elif defined(_WIN32)
+/* A directory every user can write in */
+#define TEST_ROOT "C:/"
+#define TEST_DIR_IN_ROOT "Users/Public/"
 #define TEST_DIR_DEPTH "../../"
 #else
-#define TEST_DIR "/tmp/"
+#define TEST_ROOT "/"
+#define TEST_DIR_IN_ROOT "tmp/"
 #define TEST_DIR_DEPTH "../"
 #endif
 
-#define TEST_DIR_OUTSIDE "/foo/bar/"
+#define TEST_DIR TEST_ROOT TEST_DIR_IN_ROOT
+
+#define TEST_DIR_OUTSIDE TEST_ROOT "foo/bar/"
 #define TEST_HOST "www.example.com"
 #define TEST_URL "http://" TEST_HOST "/"
 #define TEST_FILE "test_file"
@@ -39,6 +48,15 @@
 #define TEST_PREFIX_FILE TEST_PREFIX TEST_FILE
 
 using Nidium::Core::Path;
+namespace FileSystem = Nidium::Core::FileSystem;
+
+static void MakeFile(const char *path)
+{
+    FILE *file = FileSystem::Open(path, "wb");
+
+    ASSERT_NE(file, nullptr);
+    fclose(file);
+}
 
 /*
     Class for testing prefixed stream with a base dir different than "/"
@@ -199,8 +217,8 @@ TEST(Path, SanitizeAbsoluteInvalid)
 
 TEST(Path, SanitizeAbsolute)
 {
-    // Path is : /tmp/../tmp/file 
-    char *sanitized = Path::Sanitize(TEST_DIR TEST_DIR_DEPTH TEST_DIR TEST_FILE);
+    // Path is : /tmp/../tmp/file
+    char *sanitized = Path::Sanitize(TEST_DIR TEST_DIR_DEPTH TEST_DIR_IN_ROOT TEST_FILE);
 
     ASSERT_STREQ(TEST_DIR TEST_FILE, sanitized);
 
@@ -229,12 +247,11 @@ TEST(Path, InvalidAbsoluteFileNoChroot)
 
 TEST(Path, AbsoluteFileNoChroot)
 {
-    int fd = open(TEST_ABS_FILE, O_RDWR | O_CREAT, S_IRUSR | S_IRGRP | S_IROTH);
-    close(fd);
+    MakeFile(TEST_ABS_FILE);
 
     Path path(TEST_ABS_FILE, false, false);
 
-    unlink(TEST_ABS_FILE);
+    FileSystem::Remove(TEST_ABS_FILE);
 
     ASSERT_STREQ(TEST_DIR, path.dir());
     ASSERT_STREQ(TEST_ABS_FILE, path.path());
@@ -250,32 +267,16 @@ TEST(Path, InvalidRelativeFileNoChroot)
 
 TEST(Path, RelativeFileNoChroot)
 {
-    int fd = open(TEST_REL_FILE, O_RDWR | O_CREAT, S_IRUSR | S_IRGRP | S_IROTH);
-    char testFilePath [PATH_MAX];
-    char *testDirPath = nullptr;
+    MakeFile(TEST_REL_FILE);
 
     Path path(TEST_REL_FILE, false, false);
+    const std::string real = FileSystem::RealPath(TEST_REL_FILE);
 
-    close(fd);
+    FileSystem::Remove(TEST_REL_FILE);
 
-    if (realpath(TEST_REL_FILE, testFilePath) == nullptr) {
-        ASSERT_FALSE("Failed to get realpath of test file : ## TEST_REL_FILE ## \n");
-    }
-
-    unlink(TEST_REL_FILE);
-
-    char *tmp = dirname(strdup(testFilePath));
-    int len = strlen(tmp);
-
-    testDirPath = (char *)malloc((len + 2) * sizeof(char));
-    strcpy(testDirPath, tmp);
-    testDirPath[len] = '/';
-    testDirPath[len + 1] = '\0';
-
-    ASSERT_STREQ(testDirPath, path.dir());
-    ASSERT_STREQ(testFilePath, path.path());
-
-    free(tmp);
+    ASSERT_FALSE(real.empty());
+    ASSERT_STREQ(real.substr(0, real.rfind('/') + 1).c_str(), path.dir());
+    ASSERT_STREQ(real.c_str(), path.path());
 }
 
 TEST(Path, HttpNoChroot)
@@ -343,8 +344,8 @@ TEST(Path, RelativeFileOutChrootAllowAll)
 {
     Path path(TEST_REL_OUTSIDE_FILE, true, false);
 
-    ASSERT_STREQ("/", path.dir());
-    ASSERT_STREQ("/" TEST_FILE, path.path());
+    ASSERT_STREQ(TEST_ROOT, path.dir());
+    ASSERT_STREQ(TEST_ROOT TEST_FILE, path.path());
 }
 // }}}
 
@@ -451,10 +452,10 @@ TEST(Path, SanitizePrefixFile)
 
 TEST(Path, SanitizePrefixDir)
 {
-    Path path("nvfs://" TEST_DIR);
+    Path path("nvfs:///" TEST_DIR_IN_ROOT);
 
-    ASSERT_STREQ("nvfs:/" TEST_DIR, path.path());
-    ASSERT_STREQ("nvfs:/" TEST_DIR, path.dir());
+    ASSERT_STREQ("nvfs://" TEST_DIR_IN_ROOT, path.path());
+    ASSERT_STREQ("nvfs://" TEST_DIR_IN_ROOT, path.dir());
 }
 
 TEST(Path, SanitizePrefixUser)
@@ -585,3 +586,29 @@ TEST(Path, AbsolutePathRemoteRootSlash)
     ASSERT_STREQ(TEST_URL "foo/bar", path.path());
 }
 // }}}
+
+#ifdef _WIN32
+// {{{ Paths as Windows writes them
+TEST(Path, WindowsPaths)
+{
+    Path::CD(TEST_DIR);
+    Path::Chroot(TEST_DIR);
+
+    for (const char *written : { "C:\\Users\\Public\\a\\file", "c:/Users/Public/a/file", "file:///C:/Users/Public/a/file",
+                                 "C:/Users/Public/b/../a/file", "a\\file" }) {
+        Path path(written, false, false);
+
+        EXPECT_STREQ("C:/Users/Public/a/file", path.path()) << written;
+        EXPECT_STREQ("C:/Users/Public/a/", path.dir()) << written;
+    }
+
+    /* Another case is the same directory */
+    EXPECT_NE(nullptr, Path("C:/USERS/public/file", false, false).path());
+
+    for (const char *outside : { "C:/Users/file", "..\\file", "C:\\Users\\Public\\..\\file", "D:/Users/Public/file",
+                                 "file:///C:/Users/file" }) {
+        EXPECT_STREQ(nullptr, Path(outside, false, false).path()) << outside;
+    }
+}
+// }}}
+#endif

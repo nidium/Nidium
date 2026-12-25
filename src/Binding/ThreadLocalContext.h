@@ -98,14 +98,9 @@ struct NidiumLocalContext {
     }
 
     static NidiumLocalContext *Get();
-    static void Init();
 
+    /* Deleted at the end of the thread */
     static void InitJSThread(v8::Isolate *cx);
-
-    /*
-        Automatically called when key is deleted by a thread
-    */
-    static void _destroy(void *data);
 
     /*
         Keeps an object alive until UnrootObject() (or the end of the thread) :

@@ -169,7 +169,6 @@ JSFunctionSpec *JSAudioNodeSource::ListMethods()
 // {{{ JSAudioNodeCustomBase
 JSAudioNodeCustomBase::JSAudioNodeCustomBase()
 {
-    NIDIUM_PTHREAD_VAR_INIT(&m_ShutdownWait);
     JSAudioContext *audioContext = JSAudioContext::GetContext();
 
     for (int i = 0; i < END_FN; i++) {
@@ -363,7 +362,7 @@ void JSAudioNodeCustomBase::ShutdownCallback(AudioNode *nnode, void *custom)
         node->m_TransferableFuncs[i] = nullptr;
     }
 
-    NIDIUM_PTHREAD_SIGNAL(&node->m_ShutdownWait)
+    node->m_ShutdownWait.signal();
 }
 
 void JSAudioNodeCustomBase::initThreadedNode()

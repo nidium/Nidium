@@ -28,3 +28,4 @@ add_executable(libnidiumcore-unittests
     jssocket.cpp
     jsutils.cpp)
 target_link_libraries(libnidiumcore-unittests PRIVATE nidiumcore-server dep::gtest)
+nidium_windows_executable(libnidiumcore-unittests)

@@ -6,7 +6,6 @@
 #ifndef av_video_h__
 #define av_video_h__
 
-#include <pthread.h>
 #include <stdint.h>
 
 #include <atomic>
@@ -153,7 +152,7 @@ public:
     */
     AVFrame *m_Frames[NIDIUM_VIDEO_FRAME_POOL];
     bool m_FrameUsed[NIDIUM_VIDEO_FRAME_POOL] = {};
-    pthread_mutex_t m_FramesLock;
+    std::mutex m_FramesLock;
     int m_FramesIdx;
     /*
         A seek can be requested (main thread) while the decode thread is
@@ -178,8 +177,8 @@ public:
     double m_DecodedPts = -1;
     char *m_Filename = nullptr;
 
-    pthread_t m_ThreadDecode;
-    NIDIUM_PTHREAD_VAR_DECL(m_BufferCond);
+    std::thread m_ThreadDecode;
+    Core::Event m_BufferCond;
 
     void play();
     void pause();
@@ -218,8 +217,8 @@ private:
     AVReader *m_Reader;
     Audio *m_Audio;
     bool m_ThreadCreated;
-    pthread_mutex_t m_AudioLock;
-    pthread_mutex_t m_DecodeThreadLock;
+    std::mutex m_AudioLock;
+    std::recursive_mutex m_DecodeThreadLock;
 
     int allocFrames();
 

@@ -373,7 +373,7 @@ private:
     /* There is room for what is decoded next (a source fed by something else tells it) */
     virtual void wakeup();
 
-    pthread_t m_DecodeThread;
+    std::thread m_DecodeThread;
     bool m_ThreadCreated = false;
     std::atomic<bool> m_ThreadExit{ false };
     /* Reads and resets of m_rBufferOut, see flushRing() */

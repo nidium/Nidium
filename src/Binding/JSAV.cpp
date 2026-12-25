@@ -9,12 +9,8 @@
 #include <stdlib.h>
 #include <stdbool.h>
 #include <string.h>
-#include <unistd.h>
 #include <fcntl.h>
 #include <math.h>
-#include <sys/socket.h>
-#include <sys/types.h>
-#include <sys/stat.h>
 
 #include "Frontend/Context.h"
 #include "Binding/JSConsole.h"

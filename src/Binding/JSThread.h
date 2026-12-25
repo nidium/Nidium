@@ -6,7 +6,7 @@
 #ifndef binding_jsthread_h__
 #define binding_jsthread_h__
 
-#include <pthread.h>
+#include <thread>
 
 #include <atomic>
 #include <mutex>
@@ -67,7 +67,7 @@ public:
     std::atomic<bool> m_MarkedStop;
     bool m_Started;
 
-    pthread_t m_ThreadHandle;
+    std::thread m_ThreadHandle;
 
     char *m_CallerFileName;
     uint32_t m_CallerLineNo;

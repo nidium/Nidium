@@ -34,7 +34,6 @@ JSAudioContext::JSAudioContext(v8::Isolate *cx, Audio *audio)
 
     this->root();
 
-    NIDIUM_PTHREAD_VAR_INIT(&m_ShutdownWait)
 
     m_Audio->postMessage(JSAudioContext::CtxCallback, static_cast<void *>(this),
                          true);
@@ -575,7 +574,7 @@ void JSAudioContext::ShutdownCallback(void *custom)
         audio->m_JsTcx = NULL;
     }
 
-    NIDIUM_PTHREAD_SIGNAL(&audio->m_ShutdownWait)
+    audio->m_ShutdownWait.signal();
 }
 
 JSAudioContext::~JSAudioContext()
@@ -597,7 +596,7 @@ JSAudioContext::~JSAudioContext()
     // Clear threaded js context
     m_Audio->postMessage(JSAudioContext::ShutdownCallback, this, true);
 
-    NIDIUM_PTHREAD_WAIT(&m_ShutdownWait)
+    m_ShutdownWait.wait();
 
     // Unlock the sources thread, so the decode thread can exit
     // when we call Audio::shutdown()

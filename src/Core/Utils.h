@@ -10,12 +10,9 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <fcntl.h>
-#include <unistd.h>
-#include <pthread.h>
-#include <sys/types.h>
-#include <sys/syscall.h>
 #include <array>
+
+#include "Core/Port.h"
 
 #if defined(DEBUG) && defined(NDEBUG)
    #error "NDEBUG and DEBUG"
@@ -107,68 +104,21 @@ public:
     static char *B64Encode(const unsigned char *buf, size_t len);
     static int B16Decode(unsigned char *out, const char *in, int out_length);
 
-    template <typename T>
-    static T RandInt()
-    {
-        int random;
-        T ret = 0;
+    /* From the generator of OpenSSL, that the system seeds */
+    static void RandomBytes(void *out, size_t size);
 
-        /* TODO: keep open */
-        random = open("/dev/urandom", O_RDONLY);
-
-        if (!random) {
-            ndm_log(NDM_LOG_ERROR, "Utils", "Can't open /dev/urandom");
-            return 0;
-        }
-
-        read(random, &ret, sizeof(T));
-        close(random);
-
-        return ret;
-    }
-
-    template <int size>
+    template <size_t size>
     static std::array<unsigned char, size> RandBytes()
     {
-        int random;
         std::array<unsigned char, size> data;
 
-        /* TODO: keep open from ape->urandom_fd */
-        random = open("/dev/urandom", O_RDONLY);
-
-        if (!random) {
-            ndm_log(NDM_LOG_ERROR, "Utils", "Can't open /dev/urandom");
-            return data;
-        }
-
-        read(random, &data[0], size);
-        close(random);
+        RandomBytes(data.data(), size);
 
         return data;
     }
 
     static void HTTPTime(char *buf);
     static int FFT(int dir, int nn, double *x, double *y);
-};
-// }}}
-
-// {{{ PthreadLock
-class PthreadAutoLock
-{
-public:
-    PthreadAutoLock(pthread_mutex_t *mutex) : m_Lock(mutex)
-    {
-
-        pthread_mutex_lock(m_Lock);
-    }
-
-    ~PthreadAutoLock()
-    {
-        pthread_mutex_unlock(m_Lock);
-    }
-
-private:
-    pthread_mutex_t *m_Lock;
 };
 // }}}
 

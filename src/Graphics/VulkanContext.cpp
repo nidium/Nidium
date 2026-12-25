@@ -6,7 +6,6 @@
 #include "Graphics/VulkanContext.h"
 
 #include <string.h>
-#include <unistd.h>
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>

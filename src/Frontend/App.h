@@ -6,7 +6,9 @@
 #ifndef frontend_app_h__
 #define frontend_app_h__
 
-#include <pthread.h>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 
 #include <zip.h>
 #include <json/json.h>
@@ -61,9 +63,9 @@ public:
         uint8_t u8;
     } m_Action;
 
-    pthread_t m_ThreadHandle;
-    pthread_mutex_t m_ThreadMutex;
-    pthread_cond_t m_ThreadCond;
+    std::thread m_ThreadHandle;
+    std::mutex m_ThreadMutex;
+    std::condition_variable m_ThreadCond;
 
     Core::SharedMessages *m_Messages;
     struct zip *m_fZip;

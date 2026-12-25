@@ -58,9 +58,8 @@ public:
     };
 
     AV::Audio *m_Audio;
-    pthread_t m_ThreadIO;
 
-    NIDIUM_PTHREAD_VAR_DECL(m_ShutdownWait)
+    Core::Event m_ShutdownWait;
 
     /*
         The isolate of the audio thread, which is the only one that uses it :

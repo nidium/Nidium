@@ -15,13 +15,13 @@
 
 #include <cmath>
 #include <string>
-#include <strings.h>
 
 #include "Binding/JSApi.h"
 
 #include "Binding/NidiumJS.h"
 #include "Binding/ThreadLocalContext.h"
 #include "Core/Context.h"
+#include "Core/Port.h"
 
 namespace Nidium {
 namespace Binding {

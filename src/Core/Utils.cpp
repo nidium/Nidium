@@ -9,15 +9,17 @@
 #include <string.h>
 #include <time.h>
 #include <math.h>
-#include <unistd.h>
 #ifdef __APPLE__
 #include <sys/sysctl.h>
 #endif
+#ifndef _WIN32
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#endif
 
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
+#include <openssl/rand.h>
 #include <openssl/sha.h>
 
 namespace Nidium {
@@ -40,9 +42,23 @@ static __inline uint64_t monotonic_time_ns()
     */
     return clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
 }
+#elif defined(_WIN32)
+static __inline uint64_t monotonic_time_ns()
+{
+    static const int64_t frequency = [] {
+        LARGE_INTEGER ticks;
+        QueryPerformanceFrequency(&ticks);
+        return ticks.QuadPart;
+    }();
+    LARGE_INTEGER now;
+
+    QueryPerformanceCounter(&now);
+
+    /* In two parts : the ticks * 1e9 overflow after a few days */
+    return static_cast<uint64_t>(now.QuadPart / frequency) * 1000000000
+           + static_cast<uint64_t>(now.QuadPart % frequency) * 1000000000 / static_cast<uint64_t>(frequency);
+}
 #else
-#include <time.h>
-#include <arpa/inet.h>
 
 static __inline uint64_t monotonic_time_ns()
 {
@@ -69,6 +85,12 @@ uint64_t Utils::PhysicalMemory()
 
     return sysctlbyname("hw.memsize", &memory, &size, nullptr, 0) == 0 ? memory
                                                                        : 0;
+#elif defined(_WIN32)
+    MEMORYSTATUSEX status;
+
+    status.dwLength = sizeof(status);
+
+    return GlobalMemoryStatusEx(&status) ? status.ullTotalPhys : 0;
 #else
     long pages = sysconf(_SC_PHYS_PAGES), page = sysconf(_SC_PAGE_SIZE);
 
@@ -81,6 +103,15 @@ uint64_t Utils::PhysicalMemory()
 uint64_t Utils::GetTick(bool ms)
 {
     return monotonic_time_ns() / (ms ? 1000000LL : 1LL);
+}
+
+void Utils::RandomBytes(void *out, size_t size)
+{
+    if (RAND_bytes(static_cast<unsigned char *>(out), static_cast<int>(size)) != 1) {
+        /* A key that isn't random is worse than no key */
+        ndm_log(NDM_LOG_ERROR, "Utils", "The system gives no random bytes");
+        abort();
+    }
 }
 
 void Utils::Exit(int code)

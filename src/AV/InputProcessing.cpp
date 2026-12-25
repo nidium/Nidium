@@ -8,7 +8,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <chrono>
@@ -17,6 +16,7 @@
 
 #include "api/audio/audio_processing.h"
 #include "api/scoped_refptr.h"
+#include "Core/Port.h"
 
 namespace Nidium {
 namespace AV {

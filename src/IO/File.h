@@ -8,12 +8,14 @@
 
 #include <stdio.h>
 #include <stdint.h>
-#include <dirent.h>
-#include <sys/types.h>
+
+#include <vector>
 
 #include "Core/Messages.h"
 #include "Core/TaskManager.h"
 #include "Core/Events.h"
+#include "Core/FileSystem.h"
+#include "Core/Port.h"
 
 #define NIDIUM_FILE_MESSAGE_BITS(id) ((1 << 20) | id)
 
@@ -39,12 +41,8 @@ public:
         kEvents_ListFiles    = NIDIUM_FILE_MESSAGE_BITS(10),
     };
 
-    struct DirEntries
-    {
-        int size;
-        int allocated;
-        dirent *lst;
-    };
+    /* What kEvents_ListFiles gives */
+    typedef std::vector<Nidium::Core::FileSystem::Entry> DirEntries;
 
     explicit File(const char *path);
     ~File();
@@ -102,7 +100,7 @@ public:
 
     bool isOpen() const
     {
-        return m_Fd || m_Dir;
+        return m_Fd || m_isDir;
     }
 
     bool eof() const
@@ -118,11 +116,6 @@ public:
     FILE *getFd() const
     {
         return m_Fd;
-    }
-
-    DIR *GetDir() const
-    {
-        return m_Dir;
     }
 
     File *dup()
@@ -141,18 +134,14 @@ private:
         if (!isOpen()) {
             return;
         }
-        if (m_isDir && m_Dir) {
-            closedir(m_Dir);
-        } else if (m_Fd) {
+        if (m_Fd) {
             fclose(m_Fd);
         }
 
         m_Fd    = NULL;
-        m_Dir   = NULL;
         m_isDir = false;
     }
 
-    DIR *m_Dir;
     FILE *m_Fd;
 
     Nidium::Core::Messages *m_Delegate;

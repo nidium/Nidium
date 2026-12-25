@@ -9,7 +9,6 @@
 #include <stdio.h>
 #include <stdbool.h>
 #include <string.h>
-#include <strings.h>
 
 #include <yoga/node/Node.h>
 
@@ -35,6 +34,7 @@
 #include "Core/Utils.h"
 
 #include "Binding/JSApi.h"
+#include "Core/Port.h"
 
 using Nidium::Core::SharedMessages;
 using Nidium::Interface::UIInterface;

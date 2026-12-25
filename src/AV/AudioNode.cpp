@@ -22,7 +22,6 @@ extern "C" {
 #include <libswresample/swresample.h>
 }
 
-using Nidium::Core::PthreadAutoLock;
 
 namespace Nidium {
 namespace AV {
@@ -579,7 +578,7 @@ void AudioSource::startThread()
 
     m_ThreadExit = false;
 
-    if (pthread_create(&m_DecodeThread, NULL, AudioSource::decodeThread, this) == 0) {
+    if (Core::StartThread(&m_DecodeThread, AudioSource::decodeThread, this)) {
         m_ThreadCreated = true;
     }
 }
@@ -600,7 +599,7 @@ void AudioSource::stopThread()
     }
     m_WorkCond.notify_all();
 
-    pthread_join(m_DecodeThread, NULL);
+    m_DecodeThread.join();
 
     m_ThreadCreated = false;
     m_ThreadExit    = false;
@@ -626,9 +625,7 @@ void *AudioSource::decodeThread(void *arg)
     AudioSource *source = static_cast<AudioSource *>(arg);
     Audio *audio        = source->m_Audio;
 
-#ifdef __APPLE__
-    pthread_setname_np("nidium-audio-decode");
-#endif
+    Core::NameThread("nidium-audio-decode");
 
     for (;;) {
         {
@@ -649,13 +646,13 @@ void *AudioSource::decodeThread(void *arg)
         while (!source->m_ThreadExit && source->work()) {
             if (audio->canWriteFrame()) {
                 /* Without waiting for the next read, which can block */
-                NIDIUM_PTHREAD_SIGNAL(&audio->m_QueueHaveData);
+                audio->m_QueueHaveData.signal();
             }
         }
 
         /* Also when nothing was decoded : the end of the file is seen by the queue */
         if (audio->canWriteFrame()) {
-            NIDIUM_PTHREAD_SIGNAL(&audio->m_QueueHaveData);
+            audio->m_QueueHaveData.signal();
         }
     }
 
@@ -726,7 +723,7 @@ int AudioSource::initStream()
         return ERR_INTERNAL;
     }
 
-    PthreadAutoLock lock(&AVSource::m_FfmpegLock);
+    std::lock_guard<std::mutex> lock(AVSource::m_FfmpegLock);
     // Retrieve stream information
     if (avformat_find_stream_info(m_Container, NULL) < 0) {
         fprintf(stderr, "Couldn't find stream information\n");
@@ -771,7 +768,7 @@ int AudioSource::initInternal()
         return ERR_NO_CODEC;
     }
 
-    PthreadAutoLock lock(&AVSource::m_FfmpegLock);
+    std::lock_guard<std::mutex> lock(AVSource::m_FfmpegLock);
 
     /*
         The context of the decoder belongs to the source,
@@ -1473,7 +1470,7 @@ void AudioSource::closeInternal(bool reset)
     m_Audio->lockSources();
 
     {
-        PthreadAutoLock lock(&AVSource::m_FfmpegLock);
+        std::lock_guard<std::mutex> lock(AVSource::m_FfmpegLock);
 
         /*
             Both are allocated by initInternal(), whoever owns the container.
@@ -1485,7 +1482,7 @@ void AudioSource::closeInternal(bool reset)
 
     if (m_Opened) {
         if (!m_ExternallyManaged) {
-            PthreadAutoLock lock(&AVSource::m_FfmpegLock);
+            std::lock_guard<std::mutex> lock(AVSource::m_FfmpegLock);
 
             avformat_close_input(&m_Container);
             this->freeIOContext();
@@ -1568,7 +1565,7 @@ void AudioSource::play()
     this->wakeup();
 
     /* The graph may have been at rest, nothing was playing */
-    NIDIUM_PTHREAD_SIGNAL(&m_Audio->m_QueueHaveData);
+    m_Audio->m_QueueHaveData.signal();
 
     this->sendEvent(SOURCE_EVENT_PLAY, 0, false);
 }
@@ -1621,7 +1618,7 @@ void AudioSourceCustom::play()
 {
     m_Playing = true;
 
-    NIDIUM_PTHREAD_SIGNAL(&m_Audio->m_QueueHaveData);
+    m_Audio->m_QueueHaveData.signal();
 
     this->sendEvent(SOURCE_EVENT_PLAY, 0, false);
 }
@@ -1678,7 +1675,7 @@ bool AudioSourceCustom::process()
 
     AudioNodeCustom::process();
 
-    NIDIUM_PTHREAD_SIGNAL(&m_Audio->m_QueueHaveData);
+    m_Audio->m_QueueHaveData.signal();
 
     return true;
 }

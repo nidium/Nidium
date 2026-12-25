@@ -11,13 +11,15 @@
 #include <string.h>
 #include <stdio.h>
 
-#include <mutex>
 #include <condition_variable>
+#include <mutex>
+#include <thread>
 
 #include <ape_netlib.h>
 
 #include "IO/Stream.h"
 #include "Core/Messages.h"
+#include "Core/Thread.h"
 
 extern "C" {
 #include <libavutil/time.h>
@@ -44,38 +46,6 @@ namespace AV {
 #define SOURCE_EVENT_READY 0x07
 /* A seek ended (it may have failed : an error event came first) */
 #define SOURCE_EVENT_SEEK 0x08
-
-#define NIDIUM_PTHREAD_VAR_DECL(name) \
-    pthread_cond_t name;              \
-    pthread_mutex_t name##Lock;       \
-    bool name##Cond;
-
-#define NIDIUM_PTHREAD_VAR_INIT(name)     \
-    pthread_cond_init(name, NULL);        \
-    pthread_mutex_init(name##Lock, NULL); \
-    *(name##Cond) = false;
-
-/*
-    The flag is only read and written with the lock held : a signal sent
-    between the test of the flag and pthread_cond_wait() would be lost.
-*/
-#define NIDIUM_PTHREAD_WAIT(mutexRef)                    \
-    {                                                    \
-        pthread_mutex_lock(mutexRef##Lock);              \
-        while (*(mutexRef##Cond) == false) {             \
-            pthread_cond_wait(mutexRef, mutexRef##Lock); \
-        }                                                \
-        *(mutexRef##Cond) = false;                       \
-        pthread_mutex_unlock(mutexRef##Lock);            \
-    }
-
-#define NIDIUM_PTHREAD_SIGNAL(mutexRef)       \
-    {                                         \
-        pthread_mutex_lock(mutexRef##Lock);   \
-        *(mutexRef##Cond) = true;             \
-        pthread_cond_signal(mutexRef);        \
-        pthread_mutex_unlock(mutexRef##Lock); \
-    }
 
 class AudioTrack;
 class AVSource;
@@ -166,7 +136,7 @@ private:
     bool isGenesisThread();
 
     IO::Stream *m_Stream;
-    pthread_t m_GenesisThread;
+    std::thread::id m_GenesisThread;
 
     bool m_Opened               = false;
 
@@ -336,7 +306,7 @@ public:
     /* A source is used by its thread, the main one and the one of the graph : what they share is atomic */
     std::atomic<bool> m_Opened{ false };
     std::atomic<bool> m_Eof;
-    static pthread_mutex_t m_FfmpegLock;
+    static std::mutex m_FfmpegLock;
 
     virtual void play() = 0;
     virtual void pause() = 0;

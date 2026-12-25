@@ -15,8 +15,6 @@
 
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
-#include <dlfcn.h>
 
 #include <json/json.h>
 
@@ -25,6 +23,8 @@
 
 #include "Binding/JSUtils.h"
 #include "Binding/NidiumJS.h"
+#include "Core/FileSystem.h"
+#include "Core/Library.h"
 #include "Core/Messages.h"
 #include "Core/Path.h"
 #include "IO/Stream.h"
@@ -35,6 +35,9 @@ using Nidium::IO::Stream;
 
 namespace Nidium {
 namespace Binding {
+
+namespace FileSystem = Core::FileSystem;
+namespace Library    = Core::Library;
 
 // {{{ Files
 enum
@@ -121,13 +124,7 @@ static std::string WorkingDir()
         return Path::GetCwd();
     }
 
-    char cwd[MAXPATHLEN];
-
-    if (!getcwd(cwd, sizeof(cwd))) {
-        return "/";
-    }
-
-    return std::string(cwd) + "/";
+    return FileSystem::WorkingDir();
 }
 
 /* Directory of the file that imports, with its last slash */
@@ -652,18 +649,19 @@ bool JSModuleLoader::nativeExports(const Location &location,
         return true;
     }
 
-    void *library = dlopen(location.url.c_str(), RTLD_LAZY);
+    std::string reason;
+    void *library = Library::Open(location.url.c_str(), &reason);
 
     if (!library) {
         Fail(cx, failure, Format("Failed to open the module %s : %s",
-                                 location.url.c_str(), dlerror()));
+                                 location.url.c_str(), reason.c_str()));
         return false;
     }
 
     m_Libraries.push_back(library);
 
     register_module_t registerModule = reinterpret_cast<register_module_t>(
-        dlsym(library, "__NidiumRegisterModule"));
+        Library::Symbol(library, "__NidiumRegisterModule"));
     v8::Local<v8::Object> obj = JSUtils::NewObject(cx);
 
     if (registerModule && !registerModule(cx, obj)) {
@@ -822,7 +820,7 @@ bool JSModuleLoader::resolvePackage(const std::string &name,
         return sub.empty() && ProbeFile(base + package, out);
     };
 
-    if (!fromDir.empty() && fromDir[0] == '/') {
+    if (FileSystem::IsAbsolute(fromDir.c_str())) {
         std::string dir = fromDir;
 
         while (true) {
@@ -844,8 +842,15 @@ bool JSModuleLoader::resolvePackage(const std::string &name,
     const char *env = getenv("NIDIUM_MODULE_PATH");
     std::string paths = env ? env : "";
 
+#ifdef _WIN32
+    /* As its other lists of directories : ":" is in the paths */
+    const char separator = ';';
+#else
+    const char separator = ':';
+#endif
+
     for (size_t start = 0; start < paths.size();) {
-        size_t end = paths.find(':', start);
+        size_t end = paths.find(separator, start);
 
         if (end == std::string::npos) {
             end = paths.size();
@@ -877,7 +882,7 @@ bool JSModuleLoader::resolve(const std::string &specifier,
         || specifier == "." || specifier == "..") {
         target = dir + specifier;
     } else if (!specifier.empty()
-               && (specifier[0] == '/'
+               && (FileSystem::IsAbsolute(specifier.c_str())
                    || specifier.find("://") != std::string::npos)) {
         /* "/src/app.js" is on the server of the module that imports it, as in a browser */
         target = (specifier[0] == '/' ? OriginOf(referrer) : "") + specifier;
@@ -915,7 +920,7 @@ bool JSModuleLoader::resolve(const std::string &specifier,
         out->kind = kKind_JSON;
     } else if (EndsWith(out->url, DSO_EXTENSION)) {
         /* A shared library, see NIDIUM_JS_REGISTER_MODULE() */
-        if (out->url[0] != '/') {
+        if (!FileSystem::IsAbsolute(out->url.c_str())) {
             *error = Format("Cannot import \"%s\" from %s : a native "
                                "module is a file of the disk",
                                specifier.c_str(), from);
@@ -1600,8 +1605,8 @@ void JSModuleLoader::MetaHook(v8::Local<v8::Context> context,
     /* A file of the disk has no scheme */
     std::string url = filename;
 
-    if (!url.empty() && url[0] == '/') {
-        url = "file://" + url;
+    if (FileSystem::IsAbsolute(url.c_str())) {
+        url = (url[0] == '/' ? "file://" : "file:///") + url;
     }
 
     std::string dir = filename;
@@ -1691,7 +1696,7 @@ JSModuleLoader::~JSModuleLoader()
     m_Registry.clear();
 
     for (void *library : m_Libraries) {
-        dlclose(library);
+        Library::Close(library);
     }
 }
 

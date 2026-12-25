@@ -19,6 +19,8 @@ if(NIDIUM_IOS)
     set(platform ios)
 elseif(APPLE)
     set(platform mac)
+elseif(WIN32)
+    set(platform windows)
 else()
     set(platform linux)
 endif()
@@ -46,7 +48,7 @@ endif()
 
 add_library(apenetwork-deps INTERFACE)
 target_link_libraries(apenetwork-deps INTERFACE dep::zlib dep::openssl dep::lz4)
-if(NOT APPLE)
+if(NOT APPLE AND NOT WIN32)
     target_link_libraries(apenetwork-deps INTERFACE dep::c-ares)
 endif()
 if(NIDIUM_UNIT_TESTS)
@@ -55,6 +57,16 @@ if(NIDIUM_UNIT_TESTS)
 endif()
 add_subdirectory(libapenetwork)
 target_link_libraries(apenetwork PRIVATE nidium-options)
+
+# What every executable of Windows is built with : its manifest (its strings are UTF-8, for the system
+# and the C library too : a path is one string everywhere), files opened without translating the line
+# ends, and as much stack as the main thread has elsewhere (V8, layout)
+function(nidium_windows_executable target)
+    if(WIN32)
+        target_sources(${target} PRIVATE ${CMAKE_SOURCE_DIR}/resources/windows/nidium.manifest)
+        target_link_options(${target} PRIVATE LINKER:/STACK:8388608 LINKER:binmode.obj)
+    endif()
+endfunction()
 
 # --- libnidiumcore ---------------------------------------------------------------------
 
@@ -87,10 +99,13 @@ set(core_sources
 
     Core/Context.cpp
     Core/DB.cpp
+    Core/FileSystem.cpp
+    Core/Library.cpp
     Core/Messages.cpp
     Core/Path.cpp
     Core/SharedMessages.cpp
     Core/TaskManager.cpp
+    Core/Thread.cpp
     Core/Utils.cpp
 
     IO/File.cpp
@@ -128,6 +143,8 @@ function(nidium_core target product)
         target_compile_definitions(${target} PUBLIC NIDIUM_CTYPES)
         if(APPLE)
             target_link_libraries(${target} PUBLIC -lffi)
+        elseif(WIN32)
+            target_link_libraries(${target} PUBLIC dep::libffi)
         else()
             # Loaded when it's used : its library has another number from one distribution to the next
             target_compile_definitions(${target} PRIVATE NIDIUM_FFI_RUNTIME)
@@ -140,6 +157,11 @@ function(nidium_core target product)
         __STDC_LIMIT_MACROS)
     if(APPLE)
         target_compile_definitions(${target} PRIVATE DSO_EXTENSION=".dylib")
+    elseif(WIN32)
+        target_compile_definitions(${target} PRIVATE DSO_EXTENSION=".dll")
+        target_compile_options(${target} PUBLIC -ffunction-sections -fdata-sections)
+        # (what a build with symbols doesn't do by default)
+        target_link_options(${target} PUBLIC LINKER:/OPT:REF)
     else()
         target_compile_definitions(${target} PRIVATE DSO_EXTENSION=".so")
         target_compile_options(${target} PUBLIC -ffunction-sections -fdata-sections)

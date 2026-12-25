@@ -7,7 +7,7 @@
 #include "Core/Messages.h"
 
 #include <stdbool.h>
-#include <pthread.h>
+#include <thread>
 
 #include <assert.h>
 #include <mutex>
@@ -28,7 +28,7 @@ namespace Core {
 */
 static SharedMessages *g_MessagesList = nullptr;
 static std::atomic<bool> g_ReaderActive{false};
-static pthread_t g_ReaderThread;
+static std::thread::id g_ReaderThread;
 static SharedMessages::Message *g_PostingSyncMsg = nullptr;
 /* The loop reading the messages, woken up when one is posted */
 static std::atomic<ape_global *> g_MessagesLoop{nullptr};
@@ -36,7 +36,7 @@ static std::atomic<uint64_t> g_HandledCount{0};
 
 static bool IsReaderThread()
 {
-    return g_ReaderActive && pthread_equal(g_ReaderThread, pthread_self());
+    return g_ReaderActive && g_ReaderThread == std::this_thread::get_id();
 }
 // }}}
 
@@ -49,7 +49,7 @@ static bool IsReaderThread()
 class Messages::Target
 {
 public:
-    explicit Target(Messages *obj) : m_Genesis(pthread_self()), m_Obj(obj)
+    explicit Target(Messages *obj) : m_Genesis(std::this_thread::get_id()), m_Obj(obj)
     {
     }
 
@@ -126,7 +126,7 @@ public:
     /* Messages in the list */
     std::atomic<int32_t> m_Pending{0};
     /* The thread that created the object */
-    const pthread_t m_Genesis;
+    const std::thread::id m_Genesis;
 
 private:
     ~Target()
@@ -215,7 +215,7 @@ static void Messages_lost(const SharedMessages::Message &msg)
 // {{{ Messages
 Messages::Messages()
 {
-    m_GenesisThread = pthread_self();
+    m_GenesisThread = std::this_thread::get_id();
     m_Target        = new Target(this);
 }
 
@@ -279,7 +279,7 @@ static bool Messages_post(Messages::Target *target,
         - Must not recursively post sync message
         - Must not have forced async message in queue
     */
-    bool sync = !forceAsync && pthread_equal(target->m_Genesis, pthread_self())
+    bool sync = !forceAsync && target->m_Genesis == std::this_thread::get_id()
                 && IsReaderThread() && !g_MessagesList->hasAsyncMessages()
                 && !g_PostingSyncMsg;
 
@@ -330,7 +330,7 @@ void Messages::InitReader(ape_global *ape)
         g_MessagesList->setCleaner(Messages_lost);
     }
 
-    g_ReaderThread = pthread_self();
+    g_ReaderThread = std::this_thread::get_id();
     g_MessagesLoop = ape;
     g_ReaderActive = true;
 

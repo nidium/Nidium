@@ -13,13 +13,10 @@
 #include <stdbool.h>
 #include <set>
 #include <string.h>
-#include <pthread.h>
-#include <sys/stat.h>
-#include <sys/socket.h>
-#include <sys/types.h>
 
 
 #include "Binding/JSConsole.h"
+#include "Core/Thread.h"
 #include "Binding/JSApi.h"
 
 namespace Nidium {
@@ -238,7 +235,7 @@ void JSThread::stop()
     }
     m_JsCxLock.unlock();
 
-    pthread_join(m_ThreadHandle, NULL);
+    m_ThreadHandle.join();
 
     // Not freed by the thread if it was stopped before its execution
     for (int i = 0; i < m_Params.argc; i++) {
@@ -302,7 +299,7 @@ bool JSThread::JS_start(v8::Isolate *cx, JSCallArgs &args)
 
     this->m_Params.argc = argc;
 
-    if (pthread_create(&this->m_ThreadHandle, NULL, nidium_thread, this) != 0) {
+    if (!Core::StartThread(&m_ThreadHandle, nidium_thread, this)) {
         JSUtils::ReportError(cx, "Failed to create the thread");
         return false;
     }

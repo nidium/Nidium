@@ -5,15 +5,17 @@
 */
 #include "Binding/JSCTypes.h"
 
-#include <dlfcn.h>
 #include <stdio.h>
 #include <string.h>
-#include <sys/types.h>
 
 #include "Binding/JSUtils.h"
+#include "Core/Library.h"
+#include "Core/Port.h"
 
 namespace Nidium {
 namespace Binding {
+
+namespace Library = Core::Library;
 
 // {{{ Types
 /* An integer of C by its size and its sign */
@@ -95,7 +97,7 @@ const LibFFI &FFI()
 
         for (const char *name :
              { "libffi.so.8", "libffi.so.7", "libffi.so.6", "libffi.so" }) {
-            if ((handle = dlopen(name, RTLD_LAZY | RTLD_LOCAL))) {
+            if ((handle = Library::Open(name))) {
                 break;
             }
         }
@@ -105,13 +107,13 @@ const LibFFI &FFI()
         }
 
         auto type = [handle](const char *name) {
-            return static_cast<ffi_type *>(dlsym(handle, name));
+            return static_cast<ffi_type *>(Library::Symbol(handle, name));
         };
 
         found.prepCif = reinterpret_cast<decltype(found.prepCif)>(
-            dlsym(handle, "ffi_prep_cif"));
+            Library::Symbol(handle, "ffi_prep_cif"));
         found.call
-            = reinterpret_cast<decltype(found.call)>(dlsym(handle, "ffi_call"));
+            = reinterpret_cast<decltype(found.call)>(Library::Symbol(handle, "ffi_call"));
         found.uint8   = type("ffi_type_uint8");
         found.sint8   = type("ffi_type_sint8");
         found.uint16  = type("ffi_type_uint16");
@@ -698,7 +700,7 @@ void JSCFunction::Call(const v8::FunctionCallbackInfo<v8::Value> &info)
 JSCLibrary::~JSCLibrary()
 {
     if (m_Handle) {
-        dlclose(m_Handle);
+        Library::Close(m_Handle);
     }
 }
 
@@ -733,7 +735,7 @@ bool JSCLibrary::JS_declare(v8::Isolate *cx, JSCallArgs &args)
         return false;
     }
 
-    void *address = dlsym(m_Handle, name.ptr());
+    void *address = Library::Symbol(m_Handle, name.ptr());
 
     if (!address) {
         return JSUtils::ReportError(cx, "ctypes: %s has no function named %s", m_Path.c_str(), name.ptr());
@@ -798,7 +800,7 @@ bool JSCLibrary::JS_declare(v8::Isolate *cx, JSCallArgs &args)
 bool JSCLibrary::JS_close(v8::Isolate *cx, JSCallArgs &args)
 {
     if (m_Handle) {
-        dlclose(m_Handle);
+        Library::Close(m_Handle);
         m_Handle = nullptr;
     }
 
@@ -827,12 +829,11 @@ static void Open(const v8::FunctionCallbackInfo<v8::Value> &info)
     }
 
     JSAutoByteString path(cx, info[0].As<v8::String>());
-    void *handle = dlopen(path.ptr(), RTLD_LAZY);
+    std::string reason;
+    void *handle = Library::Open(path.ptr(), &reason);
 
     if (!handle) {
-        const char *reason = dlerror();
-
-        JSUtils::ReportError(cx, "ctypes: couldn't open library %s: %s", path.ptr(), reason ? reason : "unknown");
+        JSUtils::ReportError(cx, "ctypes: couldn't open library %s: %s", path.ptr(), reason.c_str());
         return;
     }
 

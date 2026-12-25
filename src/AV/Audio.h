@@ -7,7 +7,6 @@
 #define av_audio_h__
 
 #include <stdint.h>
-#include <pthread.h>
 
 #include <atomic>
 #include <string>
@@ -166,11 +165,11 @@ private:
     std::atomic<float> m_volume;
     /* NIDIUM_MUTE is set : the graph runs as usual, what goes out is silence */
     bool m_Muted = false;
-    pthread_t m_ThreadQueue;
-    NIDIUM_PTHREAD_VAR_DECL(m_QueueHaveData)
-    NIDIUM_PTHREAD_VAR_DECL(m_QueueHaveSpace)
-    NIDIUM_PTHREAD_VAR_DECL(m_QueueMessagesFlushed)
-    pthread_mutex_t m_ShutdownLock, m_RecurseLock, m_SourcesLock;
+    std::thread m_ThreadQueue;
+    Core::Event m_QueueHaveData;
+    Core::Event m_QueueHaveSpace;
+    Core::Event m_QueueMessagesFlushed;
+    std::recursive_mutex m_RecurseLock, m_SourcesLock;
     /* What goes to the device : interleaved samples, written by the queue thread */
     RingBuffer *m_rBufferOut;
     /* One block, interleaved, on its way there */

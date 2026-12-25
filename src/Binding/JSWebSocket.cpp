@@ -8,8 +8,6 @@
 #include <stdlib.h>
 #include <stdbool.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 
 #include "Net/HTTP.h"
 #include "Binding/JSUtils.h"

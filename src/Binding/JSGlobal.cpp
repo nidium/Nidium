@@ -7,6 +7,7 @@
 #include "Binding/JSWeb.h"
 #include "Binding/JSCrypto.h"
 
+#include <chrono>
 #include <ape_timers_next.h>
 
 #include "IO/Stream.h"
@@ -526,12 +527,11 @@ static double g_TimeOriginEpochMs = 0;
 static void InitTimeOrigin()
 {
     if (g_TimeOrigin == 0) {
-        struct timespec now;
-
-        clock_gettime(CLOCK_REALTIME, &now);
+        /* (not clock_gettime() : Windows doesn't have it) */
+        const auto now = std::chrono::system_clock::now().time_since_epoch();
 
         g_TimeOrigin        = Utils::GetTick();
-        g_TimeOriginEpochMs = now.tv_sec * 1000.0 + now.tv_nsec / 1000000.0;
+        g_TimeOriginEpochMs = std::chrono::duration<double, std::milli>(now).count();
     }
 }
 

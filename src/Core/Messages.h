@@ -6,7 +6,7 @@
 #ifndef core_messages_h__
 #define core_messages_h__
 
-#include <pthread.h>
+#include <thread>
 #include <atomic>
 #include <set>
 
@@ -125,7 +125,7 @@ public:
 
     /* Is it the thread that created the object */
     bool isGenesisThread() const {
-        return pthread_equal(m_GenesisThread, pthread_self());
+        return m_GenesisThread == std::this_thread::get_id();
     }
 
     /* Messages posted and not delivered yet */
@@ -145,7 +145,7 @@ protected:
 
 private:
     void listenFor(Events *obj, bool enable);
-    pthread_t m_GenesisThread;
+    std::thread::id m_GenesisThread;
     Target *m_Target;
 
     /* Keep track on which objects we are listening events */

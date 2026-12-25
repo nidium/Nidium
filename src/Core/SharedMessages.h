@@ -6,7 +6,7 @@
 #ifndef core_sharedmessages_h__
 #define core_sharedmessages_h__
 
-#include <pthread.h>
+#include <mutex>
 #include <stdint.h>
 #include <atomic>
 
@@ -141,7 +141,7 @@ private:
         std::atomic<int> asyncCount;
         Message *head;
         Message *queue;
-        pthread_mutex_t lock;
+        std::mutex lock;
 
     } m_MessagesList;
 

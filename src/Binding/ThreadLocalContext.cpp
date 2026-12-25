@@ -4,40 +4,23 @@
    that can be found in the LICENSE file.
 */
 #include "ThreadLocalContext.h"
-#include <pthread.h>
+
+#include <memory>
 
 namespace Nidium {
 namespace Binding {
 
-static pthread_key_t g_NidiumThreadContextKey;
+/* Deleted at the end of its thread, after the isolate of the thread */
+static thread_local std::unique_ptr<NidiumLocalContext> g_LocalContext;
 
 NidiumLocalContext *NidiumLocalContext::Get()
 {
-    return static_cast<NidiumLocalContext *>(pthread_getspecific(g_NidiumThreadContextKey));
-}
-
-void NidiumLocalContext::Init()
-{
-    static pthread_once_t once = PTHREAD_ONCE_INIT;
-
-    pthread_once(&once, []() {
-        pthread_key_create(&g_NidiumThreadContextKey, NidiumLocalContext::_destroy);
-    });
+    return g_LocalContext.get();
 }
 
 void NidiumLocalContext::InitJSThread(v8::Isolate *cx)
 {
-    NidiumLocalContext::Init();
-
-    NidiumLocalContext *nlc = new NidiumLocalContext(cx);
-    pthread_setspecific(g_NidiumThreadContextKey, nlc);
-}
-
-void NidiumLocalContext::_destroy(void *data)
-{
-    NidiumLocalContext *nlc = static_cast<NidiumLocalContext *>(data);
-
-    delete nlc;
+    g_LocalContext.reset(new NidiumLocalContext(cx));
 }
 
 nidiumRootedThingRef *

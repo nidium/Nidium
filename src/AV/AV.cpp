@@ -9,7 +9,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
-#include <unistd.h>
 
 
 extern "C" {
@@ -26,7 +25,7 @@ using Nidium::IO::Stream;
 namespace Nidium {
 namespace AV {
 
-pthread_mutex_t AVSource::m_FfmpegLock = PTHREAD_MUTEX_INITIALIZER;
+std::mutex AVSource::m_FfmpegLock;
 
 // {{{ AVBufferReader
 AVBufferReader::AVBufferReader(uint8_t *buffer, unsigned long bufferSize)
@@ -83,7 +82,7 @@ int64_t AVBufferReader::seek(void *opaque, int64_t offset, int whence)
 
 // {{{ AVStreamReader
 AVStreamReader::AVStreamReader(const char *src, AVSource *source)
-    : m_Source(source), m_GenesisThread(pthread_self())
+    : m_Source(source), m_GenesisThread(std::this_thread::get_id())
 {
     m_Stream = Stream::Create(Path(src));
     if (!m_Stream) {
@@ -338,7 +337,7 @@ void AVStreamReader::onMessage(const SharedMessages::Message &msg)
 
 bool AVStreamReader::isGenesisThread()
 {
-    return pthread_equal(m_GenesisThread, pthread_self());
+    return m_GenesisThread == std::this_thread::get_id();
 }
 
 /*

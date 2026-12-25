@@ -16,6 +16,7 @@
 #define HTTP_DEFAULT_TIMEOUT 15000
 
 #include "Core/Messages.h"
+#include "Core/Port.h"
 #include "Net/HTTPParser.h"
 
 namespace Nidium {

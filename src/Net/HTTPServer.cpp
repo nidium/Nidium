@@ -7,11 +7,6 @@
 #include <stdlib.h>
 #include <stdbool.h>
 #include <string.h>
-#include <unistd.h>
-#include <sys/stat.h>
-#include <sys/types.h>
-#include <sys/socket.h>
-#include <strings.h>
 
 #include <string>
 #include <algorithm>
@@ -19,6 +14,7 @@
 #include "Net/HTTPServer.h"
 #include "Core/Utils.h"
 #include "Binding/NidiumJS.h"
+#include "Core/Port.h"
 
 using Nidium::Core::Utils;
 

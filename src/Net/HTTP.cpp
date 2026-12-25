@@ -9,13 +9,12 @@
 #include <stdlib.h>
 #include <stdbool.h>
 #include <limits.h>
-#include <unistd.h>
 #include <string.h>
-#include <strings.h>
 
 #include <ada.h>
 
 #include "Core/Utils.h"
+#include "Core/Port.h"
 
 using Nidium::Core::Utils;
 

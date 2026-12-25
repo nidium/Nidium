@@ -4,9 +4,9 @@
    that can be found in the LICENSE file.
 */
 #include "Net/HTTPParser.h"
+#include "Core/Port.h"
 
 #include <string.h>
-#include <strings.h>
 
 namespace Nidium {
 namespace Net {

@@ -65,7 +65,7 @@ public:
         {
             return m_Data != nullptr;
         }
-        /* The memory belongs to the caller (munmap()) */
+        /* The memory belongs to the caller (Core::Pages::Free()) */
         void *release();
         void reset();
 

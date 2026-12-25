@@ -9,10 +9,8 @@
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <unistd.h>
 #include <stdbool.h>
 #include <math.h>
-#include <pthread.h>
 
 #include "RingBuffer.h"
 
@@ -29,7 +27,6 @@ extern "C" {
 #endif
 
 
-using Nidium::Core::PthreadAutoLock;
 
 namespace Nidium {
 namespace AV {
@@ -50,15 +47,6 @@ Video::Video(ape_global *n)
       m_DecodedFrame(NULL), m_Reader(NULL),
       m_Audio(NULL), m_ThreadCreated(false)
 {
-    NIDIUM_PTHREAD_VAR_INIT(&m_BufferCond);
-
-    pthread_mutex_init(&m_AudioLock, NULL);
-    pthread_mutex_init(&m_FramesLock, NULL);
-
-    pthread_mutexattr_t mta;
-    pthread_mutexattr_init(&mta);
-    pthread_mutexattr_settype(&mta, PTHREAD_MUTEX_RECURSIVE);
-    pthread_mutex_init(&m_DecodeThreadLock, &mta);
 
     m_ReadPacket = av_packet_alloc();
 
@@ -105,11 +93,11 @@ int Video::open(void *buffer, int size)
 
     this->openInit();
 
-    if (pthread_create(&m_ThreadDecode, NULL, Video::decode, this) != 0) {
+    if (!Core::StartThread(&m_ThreadDecode, Video::decode, this)) {
         RETURN_WITH_ERROR(ERR_INTERNAL);
     }
     m_ThreadCreated = true;
-    NIDIUM_PTHREAD_SIGNAL(&m_BufferCond);
+    m_BufferCond.signal();
 
     return 0;
 }
@@ -136,7 +124,7 @@ int Video::open(const char *src)
 
     this->openInit();
 
-    if (pthread_create(&m_ThreadDecode, NULL, Video::decode, this) != 0) {
+    if (!Core::StartThread(&m_ThreadDecode, Video::decode, this)) {
         RETURN_WITH_ERROR(ERR_INTERNAL);
     }
 
@@ -150,7 +138,7 @@ int Video::openInit()
 {
     DPRINT("openInit()\n");
     m_SourceDoOpen = true;
-    NIDIUM_PTHREAD_SIGNAL(&m_BufferCond);
+    m_BufferCond.signal();
     return 0;
 }
 
@@ -172,7 +160,7 @@ int Video::openInitInternal()
         return ERR_FAILED_OPEN;
     }
 
-    PthreadAutoLock lock(&AVSource::m_FfmpegLock);
+    std::lock_guard<std::mutex> lock(AVSource::m_FfmpegLock);
     if (avformat_find_stream_info(m_Container, NULL) < 0) {
         DPRINT("Couldn't find stream information\n");
         return ERR_NO_INFORMATION;
@@ -327,7 +315,7 @@ void Video::stop()
     this->flushBuffers();
     this->clearTimer();
 
-    NIDIUM_PTHREAD_SIGNAL(&m_BufferCond);
+    m_BufferCond.signal();
 
     this->sendEvent(SOURCE_EVENT_STOP, 0, false);
 }
@@ -368,7 +356,7 @@ void Video::seek(double time, uint32_t flags)
     this->clearTimer();
     this->flushBuffers();
 
-    NIDIUM_PTHREAD_SIGNAL(&m_BufferCond);
+    m_BufferCond.signal();
 
     this->scheduleDisplay(1);
 }
@@ -431,7 +419,7 @@ void Video::seekInternal(double time)
 
     {
         /* The main thread can release the audio source at any time */
-        PthreadAutoLock lock(&m_AudioLock);
+        std::lock_guard<std::mutex> lock(m_AudioLock);
 
         if (forward) {
             this->dropAudioBefore(time);
@@ -537,7 +525,7 @@ VideoAudioSource *Video::getAudioNode(Audio *audio)
     m_Audio = audio;
 
     /* The decode thread uses the source and the queue of audio packets */
-    PthreadAutoLock decodeLock(&m_DecodeThreadLock);
+    std::lock_guard<std::recursive_mutex> decodeLock(m_DecodeThreadLock);
 
     if (m_AudioStream != -1 && audio) {
         m_AudioSource = new VideoAudioSource(2, this, true);
@@ -612,7 +600,7 @@ double Video::clockNow()
 */
 bool Video::peekFrame(Frame *frame, int offset)
 {
-    PthreadAutoLock lock(&m_FramesLock);
+    std::lock_guard<std::mutex> lock(m_FramesLock);
 
     while (m_rBuff->peek(frame, 0) && frame->serial != m_SeekSerial) {
         m_rBuff->skip(1);
@@ -625,7 +613,7 @@ bool Video::peekFrame(Frame *frame, int offset)
 /* The next picture leaves the buffer. It stays used until releaseFrame() */
 void Video::takeFrame()
 {
-    PthreadAutoLock lock(&m_FramesLock);
+    std::lock_guard<std::mutex> lock(m_FramesLock);
 
     m_rBuff->skip(1);
 }
@@ -646,7 +634,7 @@ void Video::displayFrame()
     bool seeking = m_DoSemek;
 
     if (!this->peekFrame(&frame, 0)) {
-        NIDIUM_PTHREAD_SIGNAL(&m_BufferCond);
+        m_BufferCond.signal();
 
         /* Until the decode thread does the seek, the end is the one of before */
         if (m_Eof && !seeking) {
@@ -719,7 +707,7 @@ void Video::displayFrame()
     /* The decode thread can now decode another picture in it */
     this->releaseFrame(frame.index);
 
-    NIDIUM_PTHREAD_SIGNAL(&m_BufferCond);
+    m_BufferCond.signal();
 
     if (m_Playing) {
         Frame next;
@@ -790,7 +778,7 @@ void Video::bufferInternal()
 
     if (m_Playing) {
         {
-            PthreadAutoLock lock(&m_AudioLock);
+            std::lock_guard<std::mutex> lock(m_AudioLock);
 
             if (m_AudioSource != NULL && m_AudioSource->m_IsConnected) {
                 needAudio = NIDIUM_VIDEO_PACKET_BUFFER - m_AudioQueue.count();
@@ -869,7 +857,7 @@ int Video::readPacket(double audioFrom)
             thread, but the main thread releases them when the audio
             node is destroyed (releaseAudioNode()).
         */
-        PthreadAutoLock lock(&m_AudioLock);
+        std::lock_guard<std::mutex> lock(m_AudioLock);
         bool wanted = (m_AudioSource != NULL && m_AudioSource->m_IsConnected)
                       || this->getClock() == 0;
 
@@ -974,7 +962,7 @@ void *Video::decode(void *args)
 
         if (!v->m_DoSemek && !more) {
             DPRINT("wait bufferCond, no work needed\n");
-            NIDIUM_PTHREAD_WAIT(&v->m_BufferCond);
+            v->m_BufferCond.wait();
             DPRINT("Waked up from bufferCond!");
         }
     }
@@ -988,7 +976,7 @@ void Video::releaseAudioNode(bool del)
 {
     if (!m_AudioSource) return;
 
-    PthreadAutoLock lock(&m_AudioLock);
+    std::lock_guard<std::mutex> lock(m_AudioLock);
 
     m_AudioQueue.clear();
 
@@ -1004,7 +992,7 @@ void Video::releaseAudioNode(bool del)
 // {{{ process
 bool Video::processAudio()
 {
-    PthreadAutoLock lock(&m_AudioLock);
+    std::lock_guard<std::mutex> lock(m_AudioLock);
     DPRINT("processing audio\n");
 
     if (m_AudioSource == NULL) {
@@ -1022,7 +1010,7 @@ bool Video::processAudio()
     // if source had processed data
     if (m_Audio->canWriteFrame()) {
         DPRINT("Wakeup thread\n");
-        NIDIUM_PTHREAD_SIGNAL(&m_Audio->m_QueueHaveData);
+        m_Audio->m_QueueHaveData.signal();
     }
 
     return true;
@@ -1255,7 +1243,7 @@ bool Video::processFrame(AVFrame *avFrame, double pts)
 */
 int Video::acquireFrame()
 {
-    PthreadAutoLock lock(&m_FramesLock);
+    std::lock_guard<std::mutex> lock(m_FramesLock);
 
     for (int i = 0; i < NIDIUM_VIDEO_FRAME_POOL; i++) {
         int index = (m_FramesIdx + i) % NIDIUM_VIDEO_FRAME_POOL;
@@ -1273,7 +1261,7 @@ int Video::acquireFrame()
 
 void Video::releaseFrame(int index)
 {
-    PthreadAutoLock lock(&m_FramesLock);
+    std::lock_guard<std::mutex> lock(m_FramesLock);
 
     m_FrameUsed[index] = false;
 }
@@ -1511,7 +1499,7 @@ void Video::flushBuffers()
         Read rather than reset : the frames go back to the pool, and
         Video::display() can be reading it from the main thread.
     */
-    PthreadAutoLock lock(&m_FramesLock);
+    std::lock_guard<std::mutex> lock(m_FramesLock);
     Frame frame;
 
     while (static_cast<long>(m_rBuff->readAvailable()) > 0) {
@@ -1522,18 +1510,18 @@ void Video::flushBuffers()
 
 void Video::lockDecodeThread()
 {
-    pthread_mutex_lock(&m_DecodeThreadLock);
+    m_DecodeThreadLock.lock();
 }
 
 void Video::unlockDecodeThread()
 {
-    pthread_mutex_unlock(&m_DecodeThreadLock);
+    m_DecodeThreadLock.unlock();
 }
 
 void Video::closeFFMpeg()
 {
     if (m_Opened) {
-        PthreadAutoLock lock(&AVSource::m_FfmpegLock);
+        std::lock_guard<std::mutex> lock(AVSource::m_FfmpegLock);
         avcodec_free_context(&m_CodecCtx);
         avformat_close_input(&m_Container);
     } else {
@@ -1560,8 +1548,8 @@ void Video::closeInternal(bool reset)
 
         this->unlockDecodeThread();
 
-        NIDIUM_PTHREAD_SIGNAL(&m_BufferCond);
-        pthread_join(m_ThreadDecode, NULL);
+        m_BufferCond.signal();
+        m_ThreadDecode.join();
         m_ThreadCreated = false;
 
         m_Shutdown = false;
@@ -1658,7 +1646,7 @@ void VideoAudioSource::restart(double time)
 
 void VideoAudioSource::wakeup()
 {
-    NIDIUM_PTHREAD_SIGNAL(&m_Video->m_BufferCond);
+    m_Video->m_BufferCond.signal();
 }
 
 bool VideoAudioSource::buffer()

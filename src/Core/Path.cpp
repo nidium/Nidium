@@ -8,14 +8,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 #include <stdbool.h>
-#include <sys/stat.h>
-#include <sys/types.h>
 
 #include <string>
 #include <vector>
 
+#include "Core/FileSystem.h"
 #include "Core/Utils.h"
 
 namespace Nidium {
@@ -31,6 +29,38 @@ struct Path::schemeInfo Path::g_m_Schemes[MAX_REGISTERED_SCHEMES] = {};
 // }}}
 
 // {{{ Path
+#ifdef _WIN32
+/* A path of Windows, or a URL of one, as the paths are here : "C:/directory/file" */
+std::string Path::Normalize(const char *origin)
+{
+    const char *path;
+    schemeInfo *scheme = Path::GetScheme(origin, &path);
+
+    if (!scheme || !SCHEME_MATCH(scheme, "file")) {
+        return origin;
+    }
+
+    std::string ret(path);
+
+    for (char &c : ret) {
+        c = c == '\\' ? '/' : c;
+    }
+
+    /* file:///C:/file */
+    if (ret[0] == '/' && ret[1] != '/' && FileSystem::IsAbsolute(ret.c_str() + 1)) {
+        ret.erase(0, 1);
+    }
+
+    /* One name for each directory : they are compared (InDir()) */
+    if (ret[0] != '/' && FileSystem::IsAbsolute(ret.c_str())) {
+        ret[0] = static_cast<char>(toupper(static_cast<unsigned char>(ret[0])));
+    }
+
+    /* The scheme stays : who gave it asks for a file of the disk */
+    return std::string(origin, static_cast<size_t>(path - origin)) + ret;
+}
+#endif
+
 Path::Path(const char *origin, bool allowAll, bool noFilter)
     : m_Path(nullptr), m_Dir(nullptr), m_Host(nullptr), m_Scheme(nullptr)
 {
@@ -38,15 +68,25 @@ Path::Path(const char *origin, bool allowAll, bool noFilter)
         return;
     }
 
+#ifdef _WIN32
+    const std::string normalized = Path::Normalize(origin);
+
+    origin = normalized.c_str();
+#endif
+
     if (!Path::GetCwd() || noFilter) {
         const char *pOrigin;
         schemeInfo *scheme = Path::GetScheme(origin, &pOrigin);
 
         if (URLSCHEME_MATCH(origin, "file")) {
-            if (!(m_Path = realpath(pOrigin, nullptr))) {
+            std::string real = FileSystem::RealPath(pOrigin);
+
+            if (real.empty()) {
                 this->invalidatePath();
                 return;
             }
+
+            m_Path = strdup(real.c_str());
         } else {
             std::string tmp;
             if (scheme->GetBaseDir() != nullptr) {
@@ -223,7 +263,7 @@ bool Path::IsRelative(const char *path)
 
     /* We are matching a local file scheme (either from file:// or simple path)
      */
-    return pPath[0] != '/';
+    return !FileSystem::IsAbsolute(pPath);
 }
 
 char *Path::GetDir(const char *fullpath)
@@ -321,11 +361,11 @@ void Path::Makedirs(const char *dirWithSlashes)
     for (p = tmp + 1; *p; p++) {
         if (*p == '/') {
             *p = 0;
-            mkdir(tmp, S_IRWXU);
+            FileSystem::MakeDir(tmp, 0700);
             *p = '/';
         }
     }
-    mkdir(tmp, S_IRWXU);
+    FileSystem::MakeDir(tmp, 0700);
 }
 
 #define HANDLE_DOUBLE_DOT()                     \
@@ -368,6 +408,22 @@ char *Path::Sanitize(const char *path, bool *external)
     if (pathlen == 0) {
         return strdup("");
     }
+
+#ifdef _WIN32
+    /* The drive stays where it is : "C:/../file" is outside of the root, as "/../file" */
+    if (path[0] != '/' && FileSystem::IsAbsolute(path)) {
+        char *rest = Path::Sanitize(path + 2, external);
+
+        if (!rest) {
+            return nullptr;
+        }
+
+        std::string full = std::string(path, 2) + rest;
+        free(rest);
+
+        return strdup(full.c_str());
+    }
+#endif
 
     int counter = 0, minCounter = 0, counterPos = 0;
     bool outsideRoot = false;
@@ -479,9 +535,16 @@ bool Path::InDir(const char *path, const char *root)
     int i    = 0;
     int diff = 0;
 
+#ifdef _WIN32
+    /* Case doesn't make another file */
+    while (root[i] && path[i] && _strnicmp(root + i, path + i, 1) == 0) {
+        i++;
+    }
+#else
     while (root[i] && path[i] && root[i] == path[i]) {
         i++;
     }
+#endif
 
     diff = root[i] || path[i] ? i : -1;
 

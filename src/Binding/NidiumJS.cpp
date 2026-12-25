@@ -11,13 +11,12 @@
 #include <stdlib.h>
 #include <stdarg.h>
 #include <string.h>
-#include <unistd.h>
 #include <fcntl.h>
 
-#include <sys/stat.h>
-#include <sys/types.h>
 
+#ifdef __APPLE__
 #include <pthread.h>
+#endif
 
 #include <algorithm>
 #include <condition_variable>
@@ -91,8 +90,8 @@ namespace Nidium {
 namespace Binding {
 
 // {{{ Preamble
-static pthread_key_t gAPE;
-static pthread_key_t gJS;
+static thread_local ape_global *g_APE = nullptr;
+static thread_local NidiumJS *g_JS = nullptr;
 
 /* The platform of V8 : LoopPlatform.h */
 static LoopPlatform *g_Platform = nullptr;
@@ -367,18 +366,12 @@ void NidiumJS::ReportUnhandledRejections(v8::Isolate *cx)
 
 ape_global *NidiumJS::GetNet()
 {
-    return static_cast<ape_global *>(pthread_getspecific(gAPE));
+    return g_APE;
 }
 
 void NidiumJS::InitNet(ape_global *net)
 {
-    if (pthread_key_create(&gAPE, NULL) != 0) {
-        printf("pthread_key_create() error\n");
-        exit(1);
-        return;
-    }
-
-    pthread_setspecific(gAPE, net);
+    g_APE = net;
 }
 
 v8::Local<v8::Context> NidiumJS::CreateJSGlobal(v8::Isolate *cx, NidiumJS *njs)
@@ -639,11 +632,9 @@ NidiumJS::NidiumJS(ape_global *net, Context *context)
 
     NidiumJS::InitNet(net);
 
-    pthread_key_create(&gJS, NULL);
-    pthread_setspecific(gJS, this);
+    g_JS = this;
 
     NidiumJS::Init();
-    NidiumLocalContext::Init();
 
     if ((m_Cx = NidiumJS::CreateJSContext(this, net)) == NULL) {
         printf("Failed to init JS context\n");
@@ -702,7 +693,7 @@ NidiumJS::~NidiumJS()
 
     NidiumJS::DestroyJSContext(m_Cx);
 
-    pthread_setspecific(gJS, NULL);
+    g_JS = nullptr;
 }
 
 

@@ -5,26 +5,27 @@
 */
 #include "Net/HTTPCache.h"
 
-#include <dirent.h>
-#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <sys/mman.h>
+#ifndef _WIN32
 #include <sys/stat.h>
+#endif
 #include <time.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <atomic>
 #include <thread>
 #include <vector>
 
+#include "Core/FileSystem.h"
 #include "Core/Path.h"
+#include "Core/Port.h"
 
 namespace Nidium {
 namespace Net {
+
+namespace FileSystem = Core::FileSystem;
 
 namespace {
 
@@ -80,24 +81,6 @@ std::string FileOf(const std::string &url)
              static_cast<unsigned long long>(Hash(url.data(), url.size(), 0x69756D)));
 
     return g_Directory + name;
-}
-
-bool WriteAll(int fd, const void *data, size_t size)
-{
-    const char *bytes = static_cast<const char *>(data);
-
-    while (size > 0) {
-        ssize_t written = write(fd, bytes, size);
-
-        if (written <= 0) {
-            return false;
-        }
-
-        bytes += written;
-        size -= static_cast<size_t>(written);
-    }
-
-    return true;
 }
 
 /* Calls |found| with each directive of a Cache-Control header, in lower case, and its value */
@@ -165,7 +148,7 @@ void *HTTPCache::Entry::release()
 void HTTPCache::Entry::reset()
 {
     if (m_Data != nullptr) {
-        munmap(m_Data, m_Size);
+        Core::Pages::Free(m_Data, m_Size);
     }
 
     m_Data = nullptr;
@@ -340,10 +323,13 @@ void HTTPCache::Enable(const std::string &directory)
 
     Core::Path::Makedirs(directory.c_str());
 
-    struct stat st;
+    FileSystem::Info dir;
 
-    if (stat(directory.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
+    if (FileSystem::GetInfo(directory.c_str(), &dir) && dir.isDir) {
+#ifndef _WIN32
+        /* (the one of the user on Windows : nobody else reads it) */
         chmod(directory.c_str(), 0700);
+#endif
         g_Directory = directory;
     }
 }
@@ -362,42 +348,43 @@ bool HTTPCache::Load(const std::string &url, Entry *out)
     }
 
     std::string path = FileOf(url);
-    int fd           = open(path.c_str(), O_RDONLY | O_CLOEXEC);
-    struct stat st;
+    FILE *file       = FileSystem::Open(path.c_str(), "rb");
+    FileSystem::Info kept;
     Footer footer;
 
-    if (fd < 0) {
+    if (!file) {
         return false;
     }
 
     auto refuse = [&]() {
         out->reset();
-        close(fd);
-        unlink(path.c_str());
+        fclose(file);
+        FileSystem::Remove(path.c_str());
 
         return false;
     };
 
-    if (fstat(fd, &st) != 0 || st.st_size <= static_cast<off_t>(sizeof(footer))
-        || pread(fd, &footer, sizeof(footer), st.st_size - static_cast<off_t>(sizeof(footer)))
-               != static_cast<ssize_t>(sizeof(footer))
+    if (!FileSystem::GetInfo(path.c_str(), &kept) || !FileSystem::GetSize(file, &kept.size)
+        || kept.size <= sizeof(footer)
+        || !FileSystem::Seek(file, static_cast<int64_t>(kept.size - sizeof(footer)))
+        || fread(&footer, 1, sizeof(footer), file) != sizeof(footer)
         || memcmp(footer.m_Magic, kMagic, sizeof(kMagic)) != 0 || footer.m_BodySize == 0 || footer.m_BodySize > kMaxBody
-        || footer.m_InfoSize > 64 * 1024
-        || footer.m_BodySize + footer.m_InfoSize + sizeof(footer) != static_cast<uint64_t>(st.st_size)) {
+        || footer.m_InfoSize > 64 * 1024 || footer.m_BodySize + footer.m_InfoSize + sizeof(footer) != kept.size) {
         return refuse();
     }
 
     std::string info(footer.m_InfoSize, '\0');
 
-    if (pread(fd, &info[0], info.size(), static_cast<off_t>(footer.m_BodySize)) != static_cast<ssize_t>(info.size())) {
+    if (!FileSystem::Seek(file, static_cast<int64_t>(footer.m_BodySize))
+        || fread(&info[0], 1, info.size(), file) != info.size()) {
         return refuse();
     }
 
     /* Private and writable : what a body that was received is */
-    void *data = mmap(NULL, footer.m_BodySize, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
+    void *data = Core::Pages::Load(file, footer.m_BodySize);
 
-    if (data == MAP_FAILED) {
-        close(fd);
+    if (data == nullptr) {
+        fclose(file);
 
         return false;
     }
@@ -426,7 +413,7 @@ bool HTTPCache::Load(const std::string &url, Entry *out)
     if (lines.size() != 6 || lines[0] != url) {
         /* Another URL with the same name : it's left to it */
         out->reset();
-        close(fd);
+        fclose(file);
 
         return false;
     }
@@ -437,11 +424,11 @@ bool HTTPCache::Load(const std::string &url, Entry *out)
     out->m_Info.m_ETag           = lines[4];
     out->m_Info.m_LastModified   = lines[5];
 
-    if (Now() - static_cast<int64_t>(st.st_mtime) > kUsedPrecision) {
-        futimens(fd, NULL);
-    }
+    fclose(file);
 
-    close(fd);
+    if (Now() - kept.modified > kUsedPrecision) {
+        FileSystem::Touch(path.c_str());
+    }
 
     return true;
 }
@@ -466,20 +453,21 @@ void HTTPCache::Store(const std::string &url, const Info &info, const void *data
     footer.m_Checksum = Hash(text.data(), text.size(), Hash(data, size, 0));
     memcpy(footer.m_Magic, kMagic, sizeof(kMagic));
 
-    int fd = open(temp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    /* Its own directory is only for the user */
+    FILE *file = FileSystem::Open(temp.c_str(), "wbx");
 
-    if (fd < 0) {
+    if (!file) {
         return;
     }
 
-    bool ok = WriteAll(fd, data, size) && WriteAll(fd, text.data(), text.size())
-              && WriteAll(fd, &footer, sizeof(footer));
+    bool ok = fwrite(data, 1, size, file) == size && fwrite(text.data(), 1, text.size(), file) == text.size()
+              && fwrite(&footer, 1, sizeof(footer), file) == sizeof(footer);
 
-    close(fd);
+    ok = fclose(file) == 0 && ok;
 
-    if (!ok || rename(temp.c_str(), path.c_str()) != 0) {
+    if (!ok || !FileSystem::Rename(temp.c_str(), path.c_str())) {
         /* No place left... */
-        unlink(temp.c_str());
+        FileSystem::Remove(temp.c_str());
 
         return;
     }
@@ -494,7 +482,7 @@ void HTTPCache::Store(const std::string &url, const Info &info, const void *data
 void HTTPCache::Remove(const std::string &url)
 {
     if (IsEnabled()) {
-        unlink(FileOf(url).c_str());
+        FileSystem::Remove(FileOf(url).c_str());
     }
 }
 
@@ -509,36 +497,34 @@ void HTTPCache::Prune(uint64_t size)
 
     /* Not the one of somebody that enables another directory */
     const std::string directory = g_Directory;
-    DIR *dir                    = directory.empty() ? NULL : opendir(directory.c_str());
+    std::vector<FileSystem::Entry> entries;
 
-    if (dir == NULL) {
+    if (directory.empty() || !FileSystem::List(directory.c_str(), &entries)) {
         return;
     }
 
     std::vector<File> files;
     uint64_t total = 0;
 
-    while (struct dirent *entry = readdir(dir)) {
-        std::string path = directory + entry->d_name;
-        struct stat st;
+    for (const FileSystem::Entry &entry : entries) {
+        std::string path = directory + entry.name;
+        FileSystem::Info info;
 
-        if (stat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) {
+        if (!FileSystem::GetInfo(path.c_str(), &info) || !info.isFile) {
             continue;
         }
 
-        if (strstr(entry->d_name, ".tmp") != NULL) {
+        if (entry.name.find(".tmp") != std::string::npos) {
             /* Left by a process that ended while it wrote */
-            if (Now() - static_cast<int64_t>(st.st_mtime) > 3600) {
-                unlink(path.c_str());
+            if (Now() - info.modified > 3600) {
+                FileSystem::Remove(path.c_str());
             }
             continue;
         }
 
-        files.push_back({ path, static_cast<int64_t>(st.st_mtime), static_cast<uint64_t>(st.st_size) });
-        total += static_cast<uint64_t>(st.st_size);
+        files.push_back({ path, info.modified, info.size });
+        total += info.size;
     }
-
-    closedir(dir);
 
     if (total <= size) {
         return;
@@ -553,7 +539,7 @@ void HTTPCache::Prune(uint64_t size)
         if (total <= target) {
             break;
         }
-        if (unlink(file.m_Path.c_str()) == 0) {
+        if (FileSystem::Remove(file.m_Path.c_str())) {
             total -= file.m_Size;
         }
     }

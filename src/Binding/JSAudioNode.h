@@ -237,7 +237,7 @@ public:
     {
         m_Node->callback(JSAudioNodeCustomBase::ShutdownCallback, this, true);
 
-        NIDIUM_PTHREAD_WAIT(&m_ShutdownWait);
+        m_ShutdownWait.wait();
     }
 
     virtual void onMessage(const Core::SharedMessages::Message &msg) override;
@@ -258,7 +258,7 @@ public:
     virtual bool fireJSEvent(const char *name, v8::Local<v8::Value> val) = 0;
 
 protected:
-    NIDIUM_PTHREAD_VAR_DECL(m_ShutdownWait)
+    Core::Event m_ShutdownWait;
 
     void initThreadedNode();
     v8::Local<v8::Object> getThreadedObject();

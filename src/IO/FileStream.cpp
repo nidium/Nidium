@@ -4,12 +4,10 @@
    that can be found in the LICENSE file.
 */
 #include "IO/FileStream.h"
+#include "Core/Port.h"
 
 #include <stdbool.h>
-#include <unistd.h>
 #include <fcntl.h>
-#include <sys/types.h>
-#include <sys/stat.h>
 
 namespace Nidium {
 namespace IO {
