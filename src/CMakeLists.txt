@@ -730,6 +730,12 @@ elseif(WIN32)
     # No terminal of its own (its main() uses the one it's started from)
     target_link_options(nidium PRIVATE LINKER:/SUBSYSTEM:WINDOWS LINKER:/ENTRY:mainCRTStartup)
     nidium_windows_executable(nidium)
+    # Its icon (the one of the window too) and its version
+    enable_language(RC)
+    configure_file(${CMAKE_SOURCE_DIR}/resources/windows/nidium.rc.in ${CMAKE_CURRENT_BINARY_DIR}/nidium.rc)
+    target_sources(nidium PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/nidium.rc)
+    set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/nidium.rc PROPERTIES
+        OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/resources/windows/nidium.ico)
 else()
     list(APPEND app_sources
         Frontend/app/linux/main.cpp

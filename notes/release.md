@@ -27,6 +27,13 @@ anymore). It never changes once a release is out: macOS gives the permissions (t
 `org.nidium.app`: a directory named after it (caches, saved state) would be an application for the Finder. nidium's own data
 doesn't depend on it (`Caches/nidium`), and `nidium build` refuses it for an application.
 
+On Windows the package is a `.zip` with `nidium.exe` (33 MB, 2026-12-25: everything is in it, it only asks for libraries that come
+with Windows), and an installer made by Inno Setup 6 (`tools/installer/windows/nidium.iss`) when it's there: for one user, without an
+administrator, in `%LOCALAPPDATA%\Programs\nidium`; it opens the `.nml` files and puts its directory in the PATH of the user, and
+removes both. Its `AppId` never changes: it's how a new version replaces the one before. Nothing is signed (the user, 2026-12-25:
+not now), so SmartScreen warns. The icon and the version of the executable are in `resources/windows/nidium.rc.in`; `nidium.ico` is made
+from `resources/icons/nidium.iconset`. `tests/package/windows.ps1` tries both: with the installer, only where nidium isn't installed.
+
 ## Releases
 
 A release is a tag `v1.2.3` on a commit whose `CMakeLists.txt` has that version (`project(nidium VERSION`:
@@ -39,7 +46,7 @@ The window of the `.dmg` has `resources/osx/dmg-background.tiff` behind its icon
 how to make it again). The image is what the window has under its title (32 points on macOS 26 and 27): bigger, Finder shows
 scroll bars. Look at the window after a change: `tools/package.py frontend --from <a copy of bin-embed>`, then open the image.
 
-The packages of a release are `Nidium-1.2.3-macos-arm64.dmg` and `Nidium-1.2.3-linux-x86_64.run`. What links to them (the page
+The packages of a release are `Nidium-1.2.3-macos-arm64.dmg`, `Nidium-1.2.3-linux-x86_64.run`, `Nidium-1.2.3-windows-x64.exe` and `.zip`. What links to them (the page
 of the downloads, the documentation) uses `www.nidium.org/downloads/macos` and `/linux`: the Worker of the website
 (`web/worker/index.js` there) asks GitHub which release is the last one that is published (neither a draft nor a prerelease),
 and redirects to its file. Nothing has to be deployed for a new release; renaming a package breaks these links.
@@ -98,6 +105,11 @@ an Ubuntu 22.04 container), not yet by a run. It's packaged with `tools/package.
 frontend --from bin`, and what was packaged (stripped, hardened) runs two suites again: the `.dmg` and the
 `.run` are the artifacts of the run (14 days; 90 for a tag). A job in a container is root, and the tests
 of Linux run as a `ci` user (`runuser`): see what root does to them in the x86_64 container, below.
+
+Windows has a job of its own (`windows`, on `windows-2025-vs2026`: the compiler nidium is built with there). `tools/ci/windows-env.ps1`
+installs NASM and gives the next steps the environment of Visual Studio; git leaves the line ends as they are, which patches and scripts need.
+The runner has no GPU: Direct3D draws with WARP. A run started by hand chooses what it builds (`system`: `windows`, `others`):
+`gh workflow run build.yml --ref <branch> -f system=windows`. The symbols (`nidium.pdb`) are an artifact, not a part of the release.
 
 The `distributions` job then unpacks the `.run` in the containers of other distributions (Debian 12,
 Ubuntu 24.04 and 26.04, Fedora, AlmaLinux 10, openSUSE Tumbleweed, Arch) and runs

@@ -7,7 +7,7 @@
 """
 Build and package nidium, in build/package :
 
-    tools/package.py frontend       .dmg (macOS) or installer (Linux)
+    tools/package.py frontend       .dmg (macOS), installer (Linux), or .zip and installer (Windows)
     tools/package.py server         .tar.gz
 
 The frontend is built with its framework (src/Embed) inside the executable.
@@ -18,6 +18,9 @@ what the CI does, to build once.
 
 A package is named after the tag of the commit (v1.2.3 : Nidium_1.2.3_...), or
 after the date and the commit when it has none.
+
+Windows : the installer (tools/installer/windows/nidium.iss) needs Inno Setup 6. Without it only
+the .zip is made.
 
 macOS : what is packaged runs with the hardened runtime and the entitlements of
 resources/osx/nidium.entitlements (the JIT of the JS engine ; libraries that aren't
@@ -236,6 +239,24 @@ def package_frontend(bin_dir, identity, credentials):
 
         run(os.path.join(ROOT, "tools", "installer", "linux", "makeself.sh"),
             "--license", license_file, tmp_dir, package, "Nidium installer", "./installer.sh")
+    elif SYSTEM == "Windows":
+        # The executable has everything : the C library, src/Embed. Its symbols are in nidium.pdb, which stays here
+        folder = os.path.join(tmp_dir, "nidium")
+        os.makedirs(folder)
+        shutil.copy(os.path.join(bin_dir, "nidium.exe"), folder)
+        os.rename(write_license(folder), os.path.join(folder, "LICENSE.txt"))
+
+        package = shutil.make_archive(os.path.join(PACKAGE_DIR, name), "zip", tmp_dir, "nidium")
+
+        compiler = shutil.which("iscc") or os.path.join(
+            os.environ.get("ProgramFiles(x86)", ""), "Inno Setup 6", "ISCC.exe")
+        if os.path.exists(compiler):
+            with open(os.path.join(ROOT, "CMakeLists.txt")) as f:
+                version = re.search(r"^project\(nidium VERSION ([0-9.]+)", f.read(), re.M).group(1)
+            run(compiler, "/Qp", "/DVersion=" + version, "/DSource=" + folder, "/O" + PACKAGE_DIR, "/F" + name,
+                os.path.join(ROOT, "tools", "installer", "windows", "nidium.iss"))
+        else:
+            print("No installer : Inno Setup 6 isn't there (https://jrsoftware.org/isinfo.php)")
     else:
         sys.exit("Packaging the frontend isn't supported on %s" % SYSTEM)
 

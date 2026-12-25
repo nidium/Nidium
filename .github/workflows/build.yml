@@ -1,6 +1,6 @@
 name: Build
 
-# The release build of nidium for macOS arm64 and Linux x86_64, with src/Embed in the
+# The release build of nidium for macOS arm64, Linux x86_64 and Windows x86_64, with src/Embed in the
 # executable, and its package (tools/package.py) as the artifact of the run. nidium-server
 # is neither built nor released. The C++ tests and the suites of the frontend run against
 # the tests server of the repository (tests/tests-server).
@@ -32,6 +32,11 @@ on:
         description: "macOS: sign with the Developer ID and notarize"
         type: boolean
         default: false
+      system:
+        description: "What is built"
+        type: choice
+        options: [all, windows, others]
+        default: all
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -42,6 +47,7 @@ permissions:
 
 jobs:
   build:
+    if: inputs.system != 'windows'
     strategy:
       fail-fast: false
       matrix:
@@ -332,7 +338,159 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ github.ref_type == 'tag' && 90 || 14 }}
 
-  # The packages of a tag, as a release to look at and publish by hand
+  # Windows 11, x64 : one job of its own, its tools and its shell are others. The image has the
+  # Visual Studio nidium is built with, and Inno Setup for the installer. There is no GPU :
+  # Direct3D draws with the processor (WARP).
+  windows:
+    name: Windows x86_64
+    if: inputs.system != 'others'
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: bash
+    env:
+      NIDIUM_MUTE: 1
+      NIDIUM_HIDDEN_WINDOW: 1
+
+    steps:
+      # The sources as they are : patches and shell scripts don't work with the line ends of Windows
+      - name: git
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.symlinks true
+          git config --global core.longpaths true
+
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Version of the release
+        if: github.ref_type == 'tag'
+        run: python tools/release.py --check "$GITHUB_REF_NAME"
+
+      - name: Compilers
+        shell: pwsh
+        run: tools/ci/windows-env.ps1
+
+      # As for the others, with the C++ library of Microsoft and the SDK besides
+      - name: Toolchain
+        id: toolchain
+        run: |
+          { clang --version | grep -v InstalledDir; rustc --version; echo "$VCToolsVersion $WindowsSDKVersion"; } | tee "$RUNNER_TEMP/toolchain.txt"
+          echo "id=$(sha256sum < "$RUNNER_TEMP/toolchain.txt" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Dependencies of a run before
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            build/deps
+          key: deps-windows-2025-${{ steps.toolchain.outputs.id }}-${{ hashFiles('cmake/**', 'patch/**', 'tools/v8/**', 'tools/dawn/**', 'tools/stylo-host/src/**', 'tools/stylo-host/Cargo.*') }}
+          restore-keys: |
+            deps-windows-2025-${{ steps.toolchain.outputs.id }}-
+
+      - name: What was kept
+        run: echo "::notice title=Dependencies of Windows x86_64::${{ steps.cache.outputs.cache-matched-key || 'nothing kept by a run before, everything is built' }}"
+
+      - name: Configure (downloads and builds the dependencies)
+        run: cmake --preset windows -DNIDIUM_EMBED=ON -DNIDIUM_PROGRAM_nasm="$PROGRAMFILES/NASM/nasm.exe"
+
+      - name: Logs of the dependencies
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nidium-windows-x64-deps-logs
+          path: build/deps/.log
+          include-hidden-files: true
+
+      - name: Keep the dependencies
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: rm -rf build/deps/.download
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            build/deps
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Build
+        run: cmake --build --preset windows
+
+      - name: C++ tests
+        working-directory: tests/gunittest
+        timeout-minutes: 15
+        run: |
+          ../../bin/libnidiumcore-unittests.exe
+          ../../bin/network-unittests.exe
+
+      - name: Tests server
+        shell: pwsh
+        working-directory: tests/tests-server
+        run: |
+          python -m venv "$env:RUNNER_TEMP\tests-server"
+          & "$env:RUNNER_TEMP\tests-server\Scripts\pip" install -q -r requirements.txt
+          Start-Process "$env:RUNNER_TEMP\tests-server\Scripts\python" -ArgumentList 'server.py', '--ssl' -WindowStyle Hidden `
+              -RedirectStandardOutput "$env:RUNNER_TEMP\tests-server.log" -RedirectStandardError "$env:RUNNER_TEMP\tests-server.err"
+          foreach ($try in 1..60) {
+              if (Test-NetConnection 127.0.0.1 -Port 8888 -InformationLevel Quiet -WarningAction SilentlyContinue) { exit 0 }
+              Start-Sleep 1
+          }
+          Get-Content "$env:RUNNER_TEMP\tests-server.log", "$env:RUNNER_TEMP\tests-server.err"
+          echo "::error::The tests server doesn't listen"
+          exit 1
+
+      # The suites that decide, as for the others (without the native module, which isn't built there)
+      - name: Tests
+        working-directory: tests/jsunittest
+        timeout-minutes: 20
+        run: |
+          for suite in Global/Global_load.js File/File.js Process/process.js Thread.js \
+                       JS/JS_btoa.js JS/JS_timers.js JS/JS_async.js JS/JS_modules.js VM.js Paragraph.js \
+                       Layout.js ImageFormats.js \
+                       HTTP/HTTPClient.js HTTP/HTTPServer.js HTTP/HTTPStream.js HTTP/HTTPCache.js HTTP/Fetch.js \
+                       Socket/basic.js Socket/websocket-client.js Socket/websocket-server.js; do
+              ../../bin/nidium.exe unittests.nml --frontend --file=$suite
+          done
+
+      - name: Every test of the frontend
+        working-directory: tests/jsunittest
+        timeout-minutes: 30
+        continue-on-error: true
+        run: |
+          set +e
+          ../../bin/nidium.exe unittests.nml --frontend 2>&1 | tee "$RUNNER_TEMP/frontend.log"
+          status=${PIPESTATUS[0]}
+          failed=$(perl -pe 's/\e\[[0-9;]*[mC]//g' "$RUNNER_TEMP/frontend.log" | grep -a -E '^[|] (Success|Failed)|^    - ' | tr -d '\r' | tr '\n' ' ')
+          [ -n "$failed" ] || failed="No report. The end: $(perl -pe 's/\e\[[0-9;]*[mC]//g' "$RUNNER_TEMP/frontend.log" | tail -n 12 | tr -d '\r' | tr '\n' ' ')"
+          echo "::notice title=Every test of the frontend on Windows x86_64 (exit $status)::$failed"
+          exit $status
+
+      - name: Package
+        run: |
+          python tools/package.py frontend --from bin
+          ls build/package/Nidium_*.zip build/package/Nidium_*.exe
+
+      # As somebody who installs it, then removes it : the files, and what it wrote in the registry
+      - name: What was packaged still runs
+        shell: pwsh
+        timeout-minutes: 10
+        run: tests/package/windows.ps1 (Get-Item build/package/Nidium_*.zip) (Get-Item build/package/Nidium_*.exe)
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nidium-windows-x64
+          path: build/package/Nidium_*
+          if-no-files-found: error
+          retention-days: ${{ github.ref_type == 'tag' && 90 || 14 }}
+
+      # To read the address of a crash with
+      - uses: actions/upload-artifact@v7
+        with:
+          name: symbols-windows-x64
+          path: bin/nidium.pdb
+          retention-days: ${{ github.ref_type == 'tag' && 90 || 14 }}
+
   # What was packaged for Linux, on other distributions than the one it was built on : each
   # installs what a desktop has (GTK 3, OpenGL, ICU, fonts) and runs a few suites, so a
   # library the executable asks for and a distribution doesn't have fails here, not at
@@ -375,10 +533,11 @@ jobs:
       - name: Run
         run: sh tools/ci/linux-distro-test.sh "$RUNNER_TEMP/nidium/dist/nidium" "$PWD/tests"
 
+  # The packages of a tag, as a release to look at and publish by hand
   release:
     name: Draft of the release
     if: github.ref_type == 'tag'
-    needs: [build, distributions]
+    needs: [build, windows, distributions]
     runs-on: ubuntu-26.04
     permissions:
       contents: write
@@ -395,11 +554,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          # www.nidium.org/downloads/macos and /linux redirect to these names, for the last
+          # www.nidium.org/downloads/macos, /linux and /windows redirect to these names, for the last
           # release (web/worker/index.js of the website)
           version=${GITHUB_REF_NAME#v}
           mv Nidium_*.dmg "Nidium-$version-macos-arm64.dmg"
           mv Nidium_*.run "Nidium-$version-linux-x86_64.run"
+          mv Nidium_*.exe "Nidium-$version-windows-x64.exe"
+          mv Nidium_*.zip "Nidium-$version-windows-x64.zip"
           sha256sum Nidium-* > SHA256SUMS
           cat SHA256SUMS
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
