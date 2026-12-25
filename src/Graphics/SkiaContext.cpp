@@ -1972,7 +1972,8 @@ void SkiaContext::setFontStyle(const char *style)
 */
 static bool IsMonospaceName(const char *name)
 {
-    return strcasestr(name, "mono") || strcasestr(name, "consol") || strcasestr(name, "code");
+    return strcasestr(name, "mono") || strcasestr(name, "consol") || strcasestr(name, "code") || strcasestr(name, "menlo")
+           || strcasestr(name, "monaco");
 }
 #endif
 

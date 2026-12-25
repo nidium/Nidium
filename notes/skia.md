@@ -171,6 +171,24 @@ Skia is then another library (`out/Static-graphite-dawn`), built after Dawn, who
 2026-12-25, with the validation and no error: 581 of 584 frontend tests (the two of `skdiff`, and "The edges of a path are
 smoothed", which wants 8 samples), every suite of `tests/dom/run.sh` but `dev`, WebGL conformance as with Metal.
 
+### Direct3D 11 (Windows, 2026-12-25)
+
+`D3D11Context` is what `MetalContext` is on macOS: Graphite on Dawn, on a device of Direct3D 11 that ANGLE uses too.
+
+- Skia draws in one texture that stays (BGRA), and only the regions that changed are copied to the images of the swap
+  chain, which Dawn never sees. The chain is of the flip model, 3 images, one frame ahead at most; its waitable object is
+  only asked, never waited for: a frame that can't be presented is at the next tick (`presentPending()`).
+- `CreateSwapChainForHwnd()` fails (0x887a0022) in a session without a desktop (ssh): a hidden window needs the session of
+  somebody who is logged in, by a scheduled task for instance.
+- `SharedImageD3D11.cpp`: a texture Skia and ANGLE share. Its first row is the bottom of what GL drew, as with Metal.
+- `NIDIUM_NO_OPENGL` is defined with Metal and with Direct3D: nothing may call OpenGL.
+- The fonts come from DirectWrite, which gives any font for a name it doesn't have: the generic names are Segoe UI,
+  Times New Roman and Consolas (`setFontType()`, `ComputedDisplayStyle`).
+- The first 2 seconds of `dom-showcase` take 3 s of processor in the threads that compile the shaders (nothing is kept on the
+  disk yet), and the driver of NVIDIA has about a hundred threads that sleep.
+- Not done: the scale of a window that goes to another display, a device that is lost, the contrast of small text (thinner
+  than in the other applications of Windows).
+
 ## Vulkan (`NIDIUM_VULKAN`)
 
 `NIDIUM_VULKAN` (Linux only, off by default, with `-DNIDIUM_WEBGL_ANGLE=ON` or `-DNIDIUM_WEBGL=OFF`) builds a frontend that draws with Vulkan 1.1:

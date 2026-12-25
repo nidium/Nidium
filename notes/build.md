@@ -43,19 +43,21 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
 
 ## Windows (2026-12-25)
 
-The core and its C++ tests for now, not the frontend, and never nidium-server (it forks). Windows 11, x64: Visual Studio Build Tools with their clang, the SDK, CMake, Ninja,
+The frontend, without sound, WebGL nor WebGPU yet, and never nidium-server (it forks). Windows 11, x64: Visual Studio Build Tools with their clang, the SDK, CMake, Ninja,
 Python, Git, Rust, NASM, and a Perl of Windows for OpenSSL (the one of MSYS2 `ucrt64`, or Strawberry). In the environment of `vcvars64.bat`:
 
 ```sh
 cmake --preset windows
-cmake --build --preset windows    # -> bin/libnidiumcore-unittests.exe, bin/network-unittests.exe
+cmake --build --preset windows    # -> bin/nidium.exe, bin/libnidiumcore-unittests.exe, bin/network-unittests.exe
 ```
 
 - nidium is built with `clang` and `clang++`, whose options are the ones of the other systems, and not with `clang-cl`; V8 and OpenSSL
   use `clang-cl`. They make the same objects, with the headers and the C++ library of Microsoft.
 - The C library is linked statically everywhere (`/MT`): a dependency that isn't doesn't link.
 - The shell commands of the dependencies run in the `sh` of Git, whose tools aren't in the PATH (`NidiumDependency.cmake`). An option
-  that starts with `/` is a path for that shell: `nmake -nologo`.
+  that starts with `/` is a path for that shell: `nmake -nologo`, or `MSYS_NO_PATHCONV=1` before the command. It also has a `link`
+  that isn't the linker, which Rust would take: `CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=lld-link`.
+- The macros of `windows.h` have the names of ours (`MOUSE_EVENT`, `near`, `far`, `ERROR_TIMEOUT`...): `Core/Port.h` removes them.
 - An executable needs `nidium_windows_executable()` (its manifest: UTF-8; binary files; an 8 MB stack).
 - No debug build: V8 and the others would need the debug C library.
 

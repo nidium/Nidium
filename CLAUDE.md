@@ -20,7 +20,7 @@ Two products share the same core:
   documented for now (decided 2026-12-17 and 18), but it builds and its tests pass.
 
 The code dates from 2016-2018 and was revived in December 2026. Platforms: arm64 macOS (Metal) and Linux (arm64 and
-x86_64, OpenGL; Vulkan as an option). Intel macs weren't tested since; Android and Windows aren't supported.
+x86_64, OpenGL; Vulkan as an option). Windows 11 (x64, Direct3D 11) is being ported: `notes/build.md`. Intel macs weren't tested since; Android isn't supported.
 
 ## Build
 
@@ -74,7 +74,7 @@ tests/webgl/run.sh [--version 2]                        # WebGL conformance (see
 ```
 
 Expected on macOS: the 239 server tests, and 582 of the 584 frontend ones (`Canvas.fillRect` and `Canvas.left`
-need `skdiff`, which isn't built). On Linux: 239, and 547 of 558. On an iPhone the
+need `skdiff`, which isn't built). On Linux: 239, and 547 of 558. On Windows: 429 of 458. On an iPhone the
 frontend: 431 of 433 (`notes/tests.md` says how). C++ tests (`-DNIDIUM_UNIT_TESTS=ON`): 140
 and 82 (141 and 82 on Windows: `cmake --preset windows`, `notes/build.md`). The other counts are in `notes/tests.md` and in the note of each area.
 

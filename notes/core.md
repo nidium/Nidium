@@ -75,6 +75,10 @@ sockets (as kqueue and epoll) through a completion port: Windows 11. What was fo
 closed. The port and a high-resolution timer are waited for together: a timer of the loop is 0.2 to 0.5 ms late, where the wait of the port alone
 gives 7 to 15 ms.
 
+A socket isn't told that it's writable when nothing changed, where kqueue and epoll often say it with something else. So who marks a
+socket `APE_SOCKET_WOULD_BLOCK` for another reason than a full buffer clears it itself: a first write that waits for the TLS handshake
+kept what came after it forever (secure WebSockets, fixed 2026-12-25 in `ape_socket_read()`).
+
 ## Ending a process
 
 A process never ends with `exit()` nor by returning from `main()` once the JS engine runs:

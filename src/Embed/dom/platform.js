@@ -153,6 +153,7 @@ class Navigator {
         switch (OS.platform) {
             case "mac": case "osx": case "darwin": return "MacIntel";
             case "linux": return "Linux x86_64";
+            case "windows": return "Win32";
             /* What libraries look for to know they are on iOS (Safari says "iPhone" or "iPad") */
             case "ios": return "iPhone";
             default: return String(OS.platform);

@@ -507,6 +507,11 @@ sooner when an animation in its `delay` is due (`Context::nextFrame()`: nothing 
   once, not at the first refresh the link tells, with the time it will be displayed at (`m_DisplayedIn`).
 - **Linux.** The connection to X11 or Wayland is a descriptor of the loop. An event that Xlib read ahead with something else
   waits for the timer (500 ms at most). No rest while a key is held: with Wayland, SDL repeats it when it's asked for its events.
+- **Windows** (`WindowsUIInterface`). A thread waits for the clock of the compositor (`DCompositionWaitForCompositorClock()`) and
+  calls `displayTick()`. At rest the main thread waits for a message, for the completion port of the loop
+  (`APE_loop_handle()`) or for the next timer (`MsgWaitForMultipleObjectsEx()`). The messages are asked for at the top of a turn,
+  outside of any JS. While somebody moves or resizes the window the system has its own loop: SDL's `EXPOSED` events run our turns
+  (`whileResized()`). 2026-12-25, window hidden: 0.1% of a core at rest.
 - `NIDIUM_NO_REST=1` never rests, to compare with.
 
 Measured 2026-12-24, 10 s, window hidden, M5 Max at 120 Hz: a document that draws nothing 0.12% of a core and 7 wake ups a second

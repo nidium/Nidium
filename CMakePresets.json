@@ -71,14 +71,13 @@
         {
             "name": "windows",
             "displayName": "Windows",
-            "description": "The core and the C++ tests, in build/windows. In the environment of Visual Studio (vcvars64.bat), with its clang",
+            "description": "nidium.exe and the C++ tests, in build/windows, without sound, WebGL nor WebGPU yet. In the environment of Visual Studio (vcvars64.bat), with its clang",
             "inherits": "release",
             "binaryDir": "${sourceDir}/build/windows",
             "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
             "cacheVariables": {
                 "CMAKE_C_COMPILER": "clang",
                 "CMAKE_CXX_COMPILER": "clang++",
-                "NIDIUM_FRONTEND": "OFF",
                 "NIDIUM_UNIT_TESTS": "ON"
             }
         },
