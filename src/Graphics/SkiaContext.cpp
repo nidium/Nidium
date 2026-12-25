@@ -1054,6 +1054,11 @@ void SkiaContext::updateMultisampling()
     int bigPaths = m_BigPaths;
     m_BigPaths   = 0;
 
+#ifdef NIDIUM_GRAPHITE
+    /* Graphite draws the big paths with the GPU, whatever the surface */
+    return;
+#endif
+
     if (bigPaths < NIDIUM_MAX_BIG_PATHS_PER_FRAME || m_CSurface->hasMultisampling()
         || m_InFramebuffer) {
         return;

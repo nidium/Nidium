@@ -324,6 +324,14 @@ sk_sp<GraphiteContext> GraphiteContext::CreateMetal(const void *device, const vo
 
     /* There is one recorder, and what it records is sent in order */
     options.fRequireOrderedRecordings = true;
+    /*
+        The edges of the paths : 4 samples per pixel by default, 5 levels, which shows on an icon. As many as with
+        Ganesh, for nothing measurable. fMinimumPathSizeForMSAA draws the small paths with the CPU, smoother, in an
+        atlas : twice the time and twice the memory when they change at each frame.
+    */
+    options.fInternalMultisampleCount = graphite::SampleCount::k8;
+    /* The names of the textures and of the passes, for a debugger of Metal */
+    options.fSetBackendLabels = getenv("NIDIUM_GRAPHITE_LABELS") != nullptr;
 
     self->m_Context = graphite::ContextFactory::MakeMetal(backend, options);
 

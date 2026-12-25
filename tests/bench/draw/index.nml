@@ -1,0 +1,9 @@
+<application dom="none">
+    <meta>
+        <title>nidium drawing bench</title>
+        <viewport>960x600</viewport>
+        <identifier>org.nidium.bench.draw</identifier>
+    </meta>
+    <assets><script src="main.js"></script></assets>
+    <layout></layout>
+</application>

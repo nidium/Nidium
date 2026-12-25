@@ -3381,7 +3381,8 @@ window.addEventListener("load", async () => {
             box = await show("transform: rotate(180deg); overflow: hidden", `<div class="half" style="left: 60px"></div>`);
             check("overflow: hidden", at([105, 110], [90, 110], [175, 110]), `${GREEN} ${WHITE} ${RED}`);
             box = await show("transform: translateY(100px); opacity: 0.5");
-            check("opacity", at([110, 210], [110, 110]), `255,127,127 ${WHITE}`);
+            /* A half is 127 or 128 : Ganesh and Graphite don't round it the same way */
+            check("opacity", at([110, 210], [110, 110]).replace(/128/g, "127"), `255,127,127 ${WHITE}`);
             box = await show("transform: rotate(90deg); box-shadow: 0 0 0 5px rgb(0, 0, 255); border-radius: 2px");
             check("a shadow", at([140, 67], [140, 152], [95, 110]), `${BLUE} ${BLUE} ${WHITE}`);
             box = await show("transform: rotate(90deg)", `<canvas width="80" height="20"></canvas>`);

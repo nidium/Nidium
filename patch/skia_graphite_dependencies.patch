@@ -1,0 +1,31 @@
+diff --color -ru a/src/gpu/graphite/Device.h b/src/gpu/graphite/Device.h
+--- a/src/gpu/graphite/Device.h	2026-12-25 11:38:08
++++ b/src/gpu/graphite/Device.h	2026-12-25 11:38:08
+@@ -186,6 +186,9 @@
+     // Returns true if the Device has pending reads to the given texture
+     bool hasPendingReads(const TextureProxy* texture) const;
+ 
++    // nidium: every tracked device was flushed: nothing that reads this one is pending
++    void clearFlushedDependencies() { fMustFlushDependencies = false; }
++
+     bool useDrawCoverageMaskForMaskFilters() const override { return true; }
+ 
+     // Clipping
+diff --color -ru a/src/gpu/graphite/Recorder.cpp b/src/gpu/graphite/Recorder.cpp
+--- a/src/gpu/graphite/Recorder.cpp	2026-12-25 11:38:08
++++ b/src/gpu/graphite/Recorder.cpp	2026-12-25 11:38:08
+@@ -694,6 +694,14 @@
+         }
+     }
+ 
++    // nidium: what read the surfaces is flushed with them. Left set, this has each surface that is drawn on
++    // again look for its readers among all the others in the next Recording
++    for (int i = 0; i < fRecorder->fTrackedDevices.size(); ++i) {
++        if (Device* device = fRecorder->fTrackedDevices[i].get()) {
++            device->clearFlushedDependencies();
++        }
++    }
++
+     // Issue next upload flush token. This is only used by the atlasing code which
+     // always uses this method. Calling in Device::flushPendingWorkToRecorder may
+     // miss parent device flushes, increment too often, and lead to atlas corruption.

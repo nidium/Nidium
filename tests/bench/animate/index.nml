@@ -1,0 +1,11 @@
+<application>
+    <meta>
+        <title>animate</title>
+        <viewport>1000x800</viewport>
+        <identifier>org.nidium.bench.animate</identifier>
+    </meta>
+    <assets><script type="module" src="animate.js"></script></assets>
+    <layout>
+        <div id="root"></div>
+    </layout>
+</application>

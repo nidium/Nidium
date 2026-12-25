@@ -1946,6 +1946,30 @@ function errorOf(callback) {
     return null;
 }
 
+Tests.register("The edges of a path are smoothed", function() {
+    var ctx = create(), levels = new Set();
+
+    ctx.clearRect(0, 0, 100, 100);
+    ctx.fillStyle = "red";
+    ctx.beginPath();
+    for (var i = 0; i < 10; i++) {
+        var r = i & 1 ? 9 : 20, angle = i * Math.PI / 5 + 0.1;
+
+        ctx[i ? "lineTo" : "moveTo"](50 + Math.cos(angle) * r, 50 + Math.sin(angle) * r);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    var data = ctx.getImageData(0, 0, 100 * RATIO, 100 * RATIO).data;
+
+    for (var p = 3; p < data.length; p += 4) {
+        levels.add(data[p]);
+    }
+
+    // 4 samples per pixel give 5 levels, 8 give 9
+    Assert(levels.size >= 9, levels.size + " levels");
+});
+
 // The arguments of these methods are converted by the types of their C++ parameters (Binding/JSArgs.h)
 Tests.register("Canvas2D arguments", function() {
     var ctx = create();
@@ -1978,7 +2002,9 @@ Tests.register("Canvas2D arguments", function() {
     ctx.beginPath();
     ctx.arc(50.5, 50.5, 0.45, 0, Math.PI * 2);
     ctx.fill();
-    Assert(pixel(ctx, 50, 50)[3] > 100, "arc() at 50.5x50.5 : " + pixel(ctx, 50, 50));
+    // The pixel of its center, whatever the ratio
+    var center = ctx.getImageData(Math.floor(50.5 * RATIO), Math.floor(50.5 * RATIO), 1, 1).data;
+    Assert(center[3] > 100, "arc() at 50.5x50.5 : " + center);
 
     ctx.beginPath();
     ctx.rect(10, 10, 20, 20);
