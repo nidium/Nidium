@@ -41,6 +41,24 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
   (with a delay up to 16s), and `lldb` with `follow-fork-mode` ends up with hundreds of processes.
 - `build/<preset>/compile_commands.json` is generated for the editors.
 
+## Windows (2026-12-25)
+
+The core and its C++ tests for now, not the frontend, and never nidium-server (it forks). Windows 11, x64: Visual Studio Build Tools with their clang, the SDK, CMake, Ninja,
+Python, Git, Rust, NASM, and a Perl of Windows for OpenSSL (the one of MSYS2 `ucrt64`, or Strawberry). In the environment of `vcvars64.bat`:
+
+```sh
+cmake --preset windows
+cmake --build --preset windows    # -> bin/libnidiumcore-unittests.exe, bin/network-unittests.exe
+```
+
+- nidium is built with `clang` and `clang++`, whose options are the ones of the other systems, and not with `clang-cl`; V8 and OpenSSL
+  use `clang-cl`. They make the same objects, with the headers and the C++ library of Microsoft.
+- The C library is linked statically everywhere (`/MT`): a dependency that isn't doesn't link.
+- The shell commands of the dependencies run in the `sh` of Git, whose tools aren't in the PATH (`NidiumDependency.cmake`). An option
+  that starts with `/` is a path for that shell: `nmake -nologo`.
+- An executable needs `nidium_windows_executable()` (its manifest: UTF-8; binary files; an 8 MB stack).
+- No debug build: V8 and the others would need the debug C library.
+
 ## Native modules linked into the application
 
 `NIDIUM_MODULES` (a list of directories, `cmake/NidiumModule.cmake`, 2026-12-18): each has a `CMakeLists.txt` that

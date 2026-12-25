@@ -45,6 +45,21 @@ if(NIDIUM_JOBS EQUAL 0)
     set(NIDIUM_JOBS 4)
 endif()
 
+# On Windows the shell and its tools are the ones that come with Git, which aren't in the PATH
+set(NIDIUM_SH sh)
+set(NIDIUM_PATCH patch)
+if(CMAKE_HOST_WIN32)
+    find_package(Git REQUIRED)
+    get_filename_component(git_dir "${GIT_EXECUTABLE}" DIRECTORY)
+    get_filename_component(git_dir "${git_dir}" DIRECTORY)
+    # (the sh of this directory gives the PATH its tools)
+    find_program(NIDIUM_WINDOWS_SH sh PATHS "${git_dir}/bin" NO_DEFAULT_PATH REQUIRED)
+    find_program(NIDIUM_WINDOWS_PATCH patch PATHS "${git_dir}/usr/bin" NO_DEFAULT_PATH REQUIRED)
+    set(NIDIUM_SH "${NIDIUM_WINDOWS_SH}")
+    # Without --binary it writes the line ends of Windows
+    set(NIDIUM_PATCH "${NIDIUM_WINDOWS_PATCH}" --binary)
+endif()
+
 function(_nidium_dep_hash_files out)
     set(hashes "")
     foreach(path ${ARGN})
@@ -96,9 +111,14 @@ function(_nidium_dep_run label dir script log)
     foreach(command ${ARGN})
         string(APPEND content "${command}\n")
     endforeach()
-    file(WRITE "${script}" "${content}")
+    if(CMAKE_HOST_WIN32)
+        # With the line ends of the shell
+        file(CONFIGURE OUTPUT "${script}" CONTENT "${content}" @ONLY NEWLINE_STYLE UNIX)
+    else()
+        file(WRITE "${script}" "${content}")
+    endif()
     file(MAKE_DIRECTORY "${dir}")
-    execute_process(COMMAND sh "${script}"
+    execute_process(COMMAND ${NIDIUM_SH} "${script}"
         RESULT_VARIABLE result OUTPUT_FILE "${log}" ERROR_FILE "${log}")
     if(NOT result EQUAL 0)
         _nidium_dep_fail("${label}" "${log}")
@@ -161,7 +181,7 @@ function(_nidium_dep_fetch label name dir)
     endif()
 
     foreach(patch ${DEP_PATCHES})
-        execute_process(COMMAND patch -p1 -N -i "${patch}" WORKING_DIRECTORY "${dir}"
+        execute_process(COMMAND ${NIDIUM_PATCH} -p1 -N -i "${patch}" WORKING_DIRECTORY "${dir}"
             RESULT_VARIABLE result OUTPUT_FILE "${log}" ERROR_FILE "${log}")
         if(NOT result EQUAL 0)
             _nidium_dep_fail("${label}: ${patch}" "${log}")

@@ -15,13 +15,17 @@ set(patches ${CMAKE_SOURCE_DIR}/patch)
 find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
 
 set(programs sh make patch curl tar git cargo)
-if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND NIDIUM_FRONTEND)
-    # Assembler of FFmpeg
+if(CMAKE_HOST_WIN32)
+    # The others come with Git (NidiumDependency.cmake)
+    set(programs git cargo)
+endif()
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND (NIDIUM_FRONTEND OR WIN32))
+    # Assembler of FFmpeg, and of OpenSSL on Windows
     list(APPEND programs nasm)
 endif()
 set(missing "")
 foreach(program ${programs})
-    find_program(NIDIUM_PROGRAM_${program} ${program})
+    find_program(NIDIUM_PROGRAM_${program} ${program} PATHS "$ENV{ProgramFiles}/NASM")
     mark_as_advanced(NIDIUM_PROGRAM_${program})
     if(NOT NIDIUM_PROGRAM_${program})
         list(APPEND missing ${program})
@@ -41,6 +45,15 @@ set(make "make -j${NIDIUM_JOBS}")
 set(cmake_configure "'${CMAKE_COMMAND}' -G '${CMAKE_GENERATOR}' -DCMAKE_BUILD_TYPE=Release")
 if(CMAKE_MAKE_PROGRAM)
     string(APPEND cmake_configure " -DCMAKE_MAKE_PROGRAM='${CMAKE_MAKE_PROGRAM}'")
+endif()
+# The names of the static libraries that CMake builds
+set(lib lib)
+set(a .a)
+if(WIN32)
+    set(lib "")
+    set(a .lib)
+    # The C library is in the executable, as in everything it's linked with
+    string(APPEND cmake_configure " -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded")
 endif()
 # What a configure script that cross-compiles is given (--host)
 set(autoconf_host "")
@@ -131,24 +144,41 @@ endfunction()
 
 # --- Network (src/libapenetwork) -----------------------------------------------------
 
+if(WIN32)
+    set(zlib_build BUILD_DIR out
+        BUILD "${cmake_configure} -DZLIB_BUILD_SHARED=OFF -DZLIB_BUILD_TESTING=OFF -DZLIB_INSTALL=OFF .."
+              "${cmake_build}")
+    set(zlib_library out/zs.lib)
+else()
+    set(zlib_build BUILD "./configure --static" "${make}")
+    set(zlib_library libz.a)
+endif()
 nidium_dependency(zlib VERSION 1.4
     URL https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.gz
     SHA256 02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584
-    BUILD "./configure --static"
-          "${make}"
+    ${zlib_build}
     INCLUDES .
-    LIBRARIES libz.a)
+    LIBRARIES ${zlib_library})
 
 # Compression of the "tcp-lz4" sockets
+if(WIN32)
+    set(lz4_build BUILD_DIR out
+        BUILD "${cmake_configure} -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DLZ4_BUILD_CLI=OFF ../build/cmake"
+              "${cmake_build}")
+    set(lz4_library out/lz4.lib)
+else()
+    set(lz4_build BUILD "${make} -C lib liblz4.a")
+    set(lz4_library lib/liblz4.a)
+endif()
 nidium_dependency(lz4 VERSION 1.10.0
     URL https://github.com/lz4/lz4/releases/download/v1.10.0/lz4-1.10.0.tar.gz
     SHA256 537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b
-    BUILD "${make} -C lib liblz4.a"
+    ${lz4_build}
     INCLUDES lib
-    LIBRARIES lib/liblz4.a)
+    LIBRARIES ${lz4_library})
 
-# DNS on Linux: on Apple's systems, the resolver of the system (ape_dns.c)
-if(NOT APPLE)
+# DNS on Linux: elsewhere, the resolver of the system (ape_dns.c)
+if(NOT APPLE AND NOT WIN32)
     nidium_dependency(c-ares VERSION 1.34.9
         URL https://github.com/c-ares/c-ares/releases/download/v1.34.9/c-ares-1.34.9.tar.gz
         SHA256 9364b70a12eb59a06830fb488d9357f90100dff0d98b23ea3593a183d43e6f2f
@@ -170,7 +200,7 @@ string(APPEND openssl_options
     " no-sm2 no-sm3 no-sm4 no-gost no-idea no-rc2 no-rc4 no-rc5 no-bf no-cast no-seed"
     " no-camellia no-aria no-md4 no-mdc2 no-whirlpool no-rmd160 no-dsa no-ec2m no-argon2"
     " no-siv no-ocb no-legacy no-ssl-trace no-ui-console")
-if(NOT APPLE)
+if(NOT APPLE AND NOT WIN32)
     string(APPEND openssl_options " -fPIC")
 endif()
 # Its target, where it isn't the machine that builds (the compiler is the one of NIDIUM_DEPS_ENV)
@@ -180,13 +210,26 @@ if(NIDIUM_IOS AND NIDIUM_RUST_TARGET MATCHES "sim$")
 elseif(NIDIUM_IOS)
     set(openssl_target " ios64-xcrun")
 endif()
+set(openssl_build BUILD "./Configure${openssl_target} ${openssl_options}" "${make} build_libs")
+if(WIN32)
+    # Its scripts need a Perl of Windows (the one of Git gives paths of its own), and nmake
+    find_program(NIDIUM_WINDOWS_PERL perl PATHS C:/msys64/ucrt64/bin C:/Strawberry/perl/bin NO_DEFAULT_PATH REQUIRED)
+    get_filename_component(nasm_dir "${NIDIUM_PROGRAM_nasm}" DIRECTORY)
+    set(openssl_build
+        BUILD "export PATH=\"$(cygpath -u '${nasm_dir}'):$PATH\""
+              # (an option that starts with a slash is a path for the shell of Git)
+              "'${NIDIUM_WINDOWS_PERL}' Configure VC-WIN64A ${openssl_options} CC=clang-cl -MT"
+              "nmake -nologo build_libs")
+endif()
 nidium_dependency(openssl VERSION 4.1.1
     URL https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz
     SHA256 cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
-    BUILD "./Configure${openssl_target} ${openssl_options}"
-          "${make} build_libs"
+    ${openssl_build}
     INCLUDES include
-    LIBRARIES libssl.a libcrypto.a)
+    LIBRARIES libssl${a} libcrypto${a})
+if(WIN32)
+    target_link_libraries(dep::openssl INTERFACE ws2_32 crypt32 advapi32 user32)
+endif()
 
 # --- Core ----------------------------------------------------------------------------
 
@@ -213,7 +256,7 @@ nidium_dependency(v8 VERSION 15.9.128
     WATCH ${v8}/build.sh ${v8}/cc.sh
     # The second one has v8-gn.h : what the library was built with, for its headers
     INCLUDES include out/${v8_variant}/gen/include
-    LIBRARIES out/${v8_variant}/obj/libv8_monolith.a)
+    LIBRARIES out/${v8_variant}/obj/${lib}v8_monolith${a})
 target_compile_definitions(dep::v8 INTERFACE V8_GN_HEADER)
 if(APPLE)
     # The time zones of abseil, which comes with V8
@@ -223,6 +266,8 @@ if(APPLE)
         # the SDK). Without JIT it makes no code, but it links them
         target_link_libraries(dep::v8 INTERFACE "-framework BrowserEngineCore")
     endif()
+elseif(WIN32)
+    target_link_libraries(dep::v8 INTERFACE advapi32 dbghelp shlwapi user32 winmm)
 else()
     target_link_libraries(dep::v8 INTERFACE -lpthread -ldl -latomic)
 endif()
@@ -237,7 +282,21 @@ nidium_dependency(leveldb VERSION 1.23
     BUILD "${cmake_configure} -DCMAKE_POLICY_VERSION_MINIMUM=3.5 ${leveldb_options} .."
           "${cmake_build} --target leveldb"
     INCLUDES include
-    LIBRARIES out/libleveldb.a)
+    LIBRARIES out/${lib}leveldb${a})
+
+# ctypes (Binding/JSCTypes.cpp) : macOS and Linux have it
+if(WIN32)
+    nidium_dependency(libffi VERSION 3.8.3
+        URL https://github.com/libffi/libffi/releases/download/v3.8.3/libffi-3.8.3.tar.gz
+        SHA256 ec4eced49619165c5a18a66b00a0a501250e74eb1b0e7b6547c8beabf95a98e2
+        BUILD_DIR out
+        BUILD "${cmake_configure} -DFFI_SRC='${NIDIUM_DEPS_DIR}/libffi' -DFFI_VERSION=3.8.3 '${CMAKE_SOURCE_DIR}/cmake/ffi'"
+              "${cmake_build}"
+        WATCH ${CMAKE_SOURCE_DIR}/cmake/ffi
+        INCLUDES out/include
+        LIBRARIES out/ffi.lib)
+    target_compile_definitions(dep::libffi INTERFACE FFI_STATIC_BUILD)
+endif()
 
 # The parser of HTTP : its release branch has the generated sources, which are
 # compiled in libnidiumcore
@@ -282,7 +341,7 @@ if(NIDIUM_UNIT_TESTS)
         BUILD "${cmake_configure}${gtest_flags} -DBUILD_GMOCK=OFF -DINSTALL_GTEST=OFF .."
               "${cmake_build}"
         INCLUDES googletest/include
-        LIBRARIES ${gtest_out}/lib/libgtest_main.a ${gtest_out}/lib/libgtest.a)
+        LIBRARIES ${gtest_out}/lib/${lib}gtest_main${a} ${gtest_out}/lib/${lib}gtest${a})
 endif()
 
 if(NOT NIDIUM_FRONTEND)

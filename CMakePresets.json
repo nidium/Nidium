@@ -69,6 +69,20 @@
             }
         },
         {
+            "name": "windows",
+            "displayName": "Windows",
+            "description": "The core and the C++ tests, in build/windows. In the environment of Visual Studio (vcvars64.bat), with its clang",
+            "inherits": "release",
+            "binaryDir": "${sourceDir}/build/windows",
+            "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
+            "cacheVariables": {
+                "CMAKE_C_COMPILER": "clang",
+                "CMAKE_CXX_COMPILER": "clang++",
+                "NIDIUM_FRONTEND": "OFF",
+                "NIDIUM_UNIT_TESTS": "ON"
+            }
+        },
+        {
             "name": "sanitize-frontend",
             "displayName": "Sanitizers (frontend)",
             "description": "nidium.app with the address and undefined behavior sanitizers, in build/sanitize-frontend (executable in bin-sanitize/). Builds a second Skia, with the address sanitizer",
@@ -87,6 +101,7 @@
         { "name": "server", "configurePreset": "server" },
         { "name": "sanitize", "configurePreset": "sanitize" },
         { "name": "sanitize-frontend", "configurePreset": "sanitize-frontend" },
+        { "name": "windows", "configurePreset": "windows" },
         { "name": "ios-sim", "configurePreset": "ios-sim" },
         { "name": "ios", "configurePreset": "ios" }
     ]
