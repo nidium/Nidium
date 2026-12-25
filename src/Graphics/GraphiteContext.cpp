@@ -351,9 +351,13 @@ bool GraphiteContext::submit(bool wait)
 
 void GraphiteContext::setResourceCacheLimit(size_t bytes)
 {
-    /* The pictures get half of it. What they don't use isn't given to the rest : simple, for a trial */
-    m_Images->setLimit(bytes / 2);
+    /*
+        Half of it for what is drawn with, then the pictures, and what reading pixels back needs (the cache of
+        the context). What one doesn't use isn't given to the others : simple.
+    */
     m_Recorder->setMaxBudgetedBytes(bytes / 2);
+    m_Context->setMaxBudgetedBytes(bytes / 8);
+    m_Images->setLimit(bytes / 2 - bytes / 8);
 }
 
 void GraphiteContext::getResourceCacheUsage(int *count, size_t *bytes) const
