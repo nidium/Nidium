@@ -13,11 +13,13 @@
 
 #include "include/core/SkRefCnt.h"
 #include "include/gpu/graphite/Context.h"
+#include "include/gpu/graphite/ContextOptions.h"
 #include "include/gpu/graphite/Recorder.h"
 
 namespace Nidium {
 namespace Graphics {
 
+class DawnDevice;
 class GraphiteImages;
 class GraphiteWorkers;
 class GraphitePipelines;
@@ -33,6 +35,14 @@ class GraphiteContext : public SkRefCnt
 public:
     /* |device|, |queue| : an id<MTLDevice> and an id<MTLCommandQueue>, retained */
     static sk_sp<GraphiteContext> CreateMetal(const void *device, const void *queue);
+#ifdef NIDIUM_DAWN
+    static sk_sp<GraphiteContext> CreateDawn(std::unique_ptr<DawnDevice> dawn);
+
+    DawnDevice *dawn() const
+    {
+        return m_Dawn.get();
+    }
+#endif
     ~GraphiteContext() override;
 
     skgpu::graphite::Context *context() const
@@ -45,7 +55,7 @@ public:
         return m_Recorder.get();
     }
 
-    /* The id<MTLCommandQueue> it draws with */
+    /* The id<MTLCommandQueue> it draws with, null with Dawn */
     const void *queue() const
     {
         return m_Queue;
@@ -61,6 +71,14 @@ public:
 private:
     GraphiteContext();
 
+    /* What is the same whatever Graphite draws with : before its context is made, then after */
+    void prepare(skgpu::graphite::ContextOptions *options);
+    bool start(std::unique_ptr<skgpu::graphite::Context> context);
+
+#ifdef NIDIUM_DAWN
+    /* Goes last */
+    std::unique_ptr<DawnDevice> m_Dawn;
+#endif
     /* Graphite has its reference */
     const void *m_Queue = nullptr;
     /* Compiles the pipelines a frame needs at the same time. Before the context, which uses it until its end */

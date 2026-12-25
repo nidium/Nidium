@@ -376,6 +376,53 @@ if(NOT APPLE)
     set(skia_vulkan vulkanmemoryallocator)
 endif()
 
+# WebGPU : Dawn, at the head of its branch for the release of Chrome that Skia and ANGLE
+# are the ones of (chromium/8154, Chrome 159). Fetched with git (tools/dawn/fetch.sh) :
+# it has no archive, and its third party sources are other repositories. Built with its
+# own CMake files as one static library (Tint, the WGSL compiler, and abseil are in it),
+# with the Metal backend only : no SPIR-V, no other shading language, no tool.
+# Its abseil gets a namespace of its own (absl::dawn_absl) : V8 has abseil too, another
+# build of the same names, and the linker would keep one function of each for both
+# (the baseline compiler of V8 then crashed in a hash table of the other).
+if(NIDIUM_FRONTEND AND NIDIUM_WEBGPU)
+    if(NOT APPLE)
+        message(FATAL_ERROR "NIDIUM_WEBGPU is for macOS")
+    endif()
+    cmake_options(dawn_off OFF
+        DAWN_ENABLE_NULL DAWN_ENABLE_VULKAN DAWN_ENABLE_DESKTOP_GL DAWN_ENABLE_OPENGLES
+        DAWN_ENABLE_WEBGPU_ON_WEBGPU DAWN_ENABLE_SPIRV_VALIDATION DAWN_BUILD_SAMPLES
+        DAWN_BUILD_TESTS DAWN_BUILD_PROTOBUF DAWN_USE_GLFW DAWN_ENABLE_INSTALL DAWN_ENABLE_PIC
+        DAWN_FETCH_DEPENDENCIES
+        TINT_BUILD_TESTS TINT_BUILD_CMD_TOOLS TINT_BUILD_SPV_READER TINT_BUILD_SPV_WRITER
+        TINT_BUILD_GLSL_WRITER TINT_BUILD_GLSL_VALIDATOR TINT_BUILD_HLSL_WRITER
+        TINT_BUILD_IR_BINARY BUILD_SHARED_LIBS)
+    cmake_options(dawn_on ON DAWN_ENABLE_METAL TINT_BUILD_WGSL_READER TINT_BUILD_MSL_WRITER)
+    set(dawn ${CMAKE_SOURCE_DIR}/tools/dawn)
+    set(dawn_patches "")
+    if(NIDIUM_IOS)
+        set(dawn_link "-framework Metal" "-framework IOSurface" "-framework QuartzCore" "-framework UIKit")
+        # Dawn gives no vendor to a GPU of iOS (0, no name, and none of what it does for Apple's GPUs): every one
+        # is Apple's. Only on iOS, so that the desktop doesn't fetch and build Dawn again for nothing
+        set(dawn_patches PATCHES ${patches}/dawn_ios_vendor.patch)
+    else()
+        set(dawn_link "-framework Metal" "-framework IOSurface" "-framework QuartzCore"
+            "-framework Cocoa" "-framework IOKit")
+    endif()
+    nidium_dependency(dawn VERSION chromium/8154
+        FETCH "'${dawn}/fetch.sh' 0628d9c29036aa59b0a6a27b9586ae8bf5340719"
+        FETCH_WATCH ${dawn}/fetch.sh
+        ${dawn_patches}
+        BUILD_DIR out
+        BUILD "perl -pi -e 's/^(#define ABSL_OPTION_USE_INLINE_NAMESPACE) 0/$1 1/' ../third_party/abseil-cpp/absl/base/options.h"
+              "perl -pi -e 's/^(#define ABSL_OPTION_INLINE_NAMESPACE_NAME) head/$1 dawn_absl/' ../third_party/abseil-cpp/absl/base/options.h"
+              "${cmake_configure} ${dawn_off} ${dawn_on} -DDAWN_BUILD_MONOLITHIC_LIBRARY=STATIC .."
+              "${cmake_build} --target webgpu_dawn"
+        INCLUDES include out/gen/include
+        LIBRARIES out/src/dawn/native/libwebgpu_dawn.a
+        FILES src/dawn/dawn.json third_party/gpuweb/webgpu.idl
+        LINK ${dawn_link})
+endif()
+
 # Skia and ANGLE : the same branch of Chrome (m159 is chromium/8154), from their mirrors
 # on GitHub because the archives of googlesource.com aren't stable.
 set(skia_url https://github.com/google/skia/archive/0cd6a16081498b2188f2ddb680e7d17f2e951fe5.tar.gz)
@@ -402,6 +449,14 @@ if(NIDIUM_GRAPHITE)
         set(skia_variant VARIANT graphite)
     endif()
     string(APPEND skia_flags " -DSKIA_GRAPHITE=ON")
+endif()
+# And another one, with the backend of Graphite for Dawn, whose headers it's built with
+set(skia_dawn "")
+if(NIDIUM_DAWN)
+    string(APPEND skia_out -dawn)
+    string(REGEX REPLACE "graphite$" "graphite-dawn" skia_variant "${skia_variant}")
+    string(APPEND skia_flags " -DSKIA_DAWN=ON -DDAWN_SRC='${NIDIUM_DEPS_DIR}/dawn'")
+    set(skia_dawn dawn)
 endif()
 set(skia_images "")
 if(NIDIUM_IOS)
@@ -474,7 +529,7 @@ nidium_dependency(skia VERSION m159
     BUILD_DIR ${skia_out}
     BUILD "${cmake_configure}${skia_flags} -DSKIA_SRC='${NIDIUM_DEPS_DIR}/skia'${skia_text} '${CMAKE_SOURCE_DIR}/cmake/skia'"
           "${cmake_build}"
-    DEPENDS harfbuzz ${skia_vulkan} ${skia_images}
+    DEPENDS harfbuzz ${skia_vulkan} ${skia_images} ${skia_dawn}
     WATCH ${CMAKE_SOURCE_DIR}/cmake/skia
     LIBRARIES ${skia_out}/libskia.a
     LINK ${skia_link})
@@ -532,53 +587,6 @@ nidium_dependency(angle VERSION chromium/8154
     LIBRARIES ${angle_metal} ${angle_out}/libtranslator.a ${angle_out}/libpreprocessor.a
               ${angle_out}/libangle_common.a
     ${angle_link})
-
-# WebGPU : Dawn, at the head of its branch for the release of Chrome that Skia and ANGLE
-# are the ones of (chromium/8154, Chrome 159). Fetched with git (tools/dawn/fetch.sh) :
-# it has no archive, and its third party sources are other repositories. Built with its
-# own CMake files as one static library (Tint, the WGSL compiler, and abseil are in it),
-# with the Metal backend only : no SPIR-V, no other shading language, no tool.
-# Its abseil gets a namespace of its own (absl::dawn_absl) : V8 has abseil too, another
-# build of the same names, and the linker would keep one function of each for both
-# (the baseline compiler of V8 then crashed in a hash table of the other).
-if(NIDIUM_FRONTEND AND NIDIUM_WEBGPU)
-    if(NOT APPLE)
-        message(FATAL_ERROR "NIDIUM_WEBGPU is for macOS")
-    endif()
-    cmake_options(dawn_off OFF
-        DAWN_ENABLE_NULL DAWN_ENABLE_VULKAN DAWN_ENABLE_DESKTOP_GL DAWN_ENABLE_OPENGLES
-        DAWN_ENABLE_WEBGPU_ON_WEBGPU DAWN_ENABLE_SPIRV_VALIDATION DAWN_BUILD_SAMPLES
-        DAWN_BUILD_TESTS DAWN_BUILD_PROTOBUF DAWN_USE_GLFW DAWN_ENABLE_INSTALL DAWN_ENABLE_PIC
-        DAWN_FETCH_DEPENDENCIES
-        TINT_BUILD_TESTS TINT_BUILD_CMD_TOOLS TINT_BUILD_SPV_READER TINT_BUILD_SPV_WRITER
-        TINT_BUILD_GLSL_WRITER TINT_BUILD_GLSL_VALIDATOR TINT_BUILD_HLSL_WRITER
-        TINT_BUILD_IR_BINARY BUILD_SHARED_LIBS)
-    cmake_options(dawn_on ON DAWN_ENABLE_METAL TINT_BUILD_WGSL_READER TINT_BUILD_MSL_WRITER)
-    set(dawn ${CMAKE_SOURCE_DIR}/tools/dawn)
-    set(dawn_patches "")
-    if(NIDIUM_IOS)
-        set(dawn_link "-framework Metal" "-framework IOSurface" "-framework QuartzCore" "-framework UIKit")
-        # Dawn gives no vendor to a GPU of iOS (0, no name, and none of what it does for Apple's GPUs): every one
-        # is Apple's. Only on iOS, so that the desktop doesn't fetch and build Dawn again for nothing
-        set(dawn_patches PATCHES ${patches}/dawn_ios_vendor.patch)
-    else()
-        set(dawn_link "-framework Metal" "-framework IOSurface" "-framework QuartzCore"
-            "-framework Cocoa" "-framework IOKit")
-    endif()
-    nidium_dependency(dawn VERSION chromium/8154
-        FETCH "'${dawn}/fetch.sh' 0628d9c29036aa59b0a6a27b9586ae8bf5340719"
-        FETCH_WATCH ${dawn}/fetch.sh
-        ${dawn_patches}
-        BUILD_DIR out
-        BUILD "perl -pi -e 's/^(#define ABSL_OPTION_USE_INLINE_NAMESPACE) 0/$1 1/' ../third_party/abseil-cpp/absl/base/options.h"
-              "perl -pi -e 's/^(#define ABSL_OPTION_INLINE_NAMESPACE_NAME) head/$1 dawn_absl/' ../third_party/abseil-cpp/absl/base/options.h"
-              "${cmake_configure} ${dawn_off} ${dawn_on} -DDAWN_BUILD_MONOLITHIC_LIBRARY=STATIC .."
-              "${cmake_build} --target webgpu_dawn"
-        INCLUDES include out/gen/include
-        LIBRARIES out/src/dawn/native/libwebgpu_dawn.a
-        FILES src/dawn/dawn.json third_party/gpuweb/webgpu.idl
-        LINK ${dawn_link})
-endif()
 
 # Stylo, the style engine of Servo and Firefox, is what styles everything nidium displays from stylesheets: a part of
 # the frontend, not an option. Behind the C interface of its host (tools/stylo-host, Rust) : built by cargo as a static library, with

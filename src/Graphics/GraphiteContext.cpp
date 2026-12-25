@@ -31,8 +31,15 @@
 #include "include/gpu/graphite/Recording.h"
 #include "include/gpu/graphite/Surface.h"
 #include "include/gpu/graphite/YUVABackendTextures.h"
+#ifdef __APPLE__
 #include "include/gpu/graphite/mtl/MtlBackendContext.h"
 #include "include/gpu/graphite/mtl/MtlGraphiteTypes_cpp.h"
+#endif
+#ifdef NIDIUM_DAWN
+#include "include/gpu/graphite/dawn/DawnBackendContext.h"
+
+#include "Graphics/DawnDevice.h"
+#endif
 
 #include "Core/Utils.h"
 #include "Graphics/SkiaGPU.h"
@@ -296,59 +303,92 @@ private:
 // {{{ GraphiteContext
 GraphiteContext::GraphiteContext() = default;
 
-sk_sp<GraphiteContext> GraphiteContext::CreateMetal(const void *device, const void *queue)
+void GraphiteContext::prepare(graphite::ContextOptions *options)
 {
-    sk_sp<GraphiteContext> self(new GraphiteContext());
-    graphite::MtlBackendContext backend;
-    graphite::ContextOptions options;
-    graphite::RecorderOptions recorderOptions;
     /* NIDIUM_GRAPHITE_THREADS=0 : the pipelines are compiled one after the other, by the thread that draws */
     const char *asked = getenv("NIDIUM_GRAPHITE_THREADS");
     const int threads = asked ? atoi(asked) : 4;
 
     if (threads > 0) {
-        self->m_Workers   = std::make_unique<GraphiteWorkers>(threads);
-        options.fExecutor = self->m_Workers.get();
+        m_Workers          = std::make_unique<GraphiteWorkers>(threads);
+        options->fExecutor = m_Workers.get();
     }
 
     if (const char *path = getenv("NIDIUM_GRAPHITE_PIPELINES")) {
-        self->m_Pipelines                = std::make_unique<GraphitePipelines>(path);
-        options.fPipelineCallbackContext = self->m_Pipelines.get();
-        options.fPipelineCachingCallback = GraphitePipelines::Used;
+        m_Pipelines                       = std::make_unique<GraphitePipelines>(path);
+        options->fPipelineCallbackContext = m_Pipelines.get();
+        options->fPipelineCachingCallback = GraphitePipelines::Used;
     }
 
-    self->m_Queue = queue;
-    backend.fDevice.retain(device);
-    backend.fQueue.retain(queue);
-
     /* There is one recorder, and what it records is sent in order */
-    options.fRequireOrderedRecordings = true;
+    options->fRequireOrderedRecordings = true;
     /*
         The edges of the paths : 4 samples per pixel by default, 5 levels, which shows on an icon. As many as with
         Ganesh, for nothing measurable. fMinimumPathSizeForMSAA draws the small paths with the CPU, smoother, in an
         atlas : twice the time and twice the memory when they change at each frame.
     */
-    options.fInternalMultisampleCount = graphite::SampleCount::k8;
+    options->fInternalMultisampleCount = graphite::SampleCount::k8;
     /* The names of the textures and of the passes, for a debugger of Metal */
-    options.fSetBackendLabels = getenv("NIDIUM_GRAPHITE_LABELS") != nullptr;
-
-    self->m_Context = graphite::ContextFactory::MakeMetal(backend, options);
-
-    if (!self->m_Context) {
-        ndm_log(NDM_LOG_ERROR, "GraphiteContext", "Graphite can't draw with this device");
-        return nullptr;
-    }
-
-    if (self->m_Pipelines) {
-        self->m_Pipelines->precompile(self->m_Context.get());
-    }
-
-    self->m_Images                 = sk_make_sp<GraphiteImages>();
-    recorderOptions.fImageProvider = self->m_Images;
-    self->m_Recorder               = self->m_Context->makeRecorder(recorderOptions);
-
-    return self->m_Recorder ? self : nullptr;
+    options->fSetBackendLabels = getenv("NIDIUM_GRAPHITE_LABELS") != nullptr;
 }
+
+bool GraphiteContext::start(std::unique_ptr<graphite::Context> context)
+{
+    graphite::RecorderOptions options;
+
+    m_Context = std::move(context);
+
+    if (!m_Context) {
+        ndm_log(NDM_LOG_ERROR, "GraphiteContext", "Graphite can't draw with this device");
+        return false;
+    }
+
+    if (m_Pipelines) {
+        m_Pipelines->precompile(m_Context.get());
+    }
+
+    m_Images               = sk_make_sp<GraphiteImages>();
+    options.fImageProvider = m_Images;
+    m_Recorder             = m_Context->makeRecorder(options);
+
+    return m_Recorder != nullptr;
+}
+
+#ifdef __APPLE__
+sk_sp<GraphiteContext> GraphiteContext::CreateMetal(const void *device, const void *queue)
+{
+    sk_sp<GraphiteContext> self(new GraphiteContext());
+    graphite::MtlBackendContext backend;
+    graphite::ContextOptions options;
+
+    self->prepare(&options);
+    self->m_Queue = queue;
+    backend.fDevice.retain(device);
+    backend.fQueue.retain(queue);
+
+    return self->start(graphite::ContextFactory::MakeMetal(backend, options)) ? self : nullptr;
+}
+#endif
+
+#ifdef NIDIUM_DAWN
+sk_sp<GraphiteContext> GraphiteContext::CreateDawn(std::unique_ptr<DawnDevice> dawn)
+{
+    sk_sp<GraphiteContext> self(new GraphiteContext());
+    graphite::DawnBackendContext backend;
+    graphite::ContextOptions options;
+
+    self->prepare(&options);
+    /* What WebGPU has : 1 or 4 */
+    options.fInternalMultisampleCount = graphite::SampleCount::k4;
+
+    self->m_Dawn      = std::move(dawn);
+    backend.fInstance = wgpu::Instance(self->m_Dawn->instance());
+    backend.fDevice   = wgpu::Device(self->m_Dawn->device());
+    backend.fQueue    = backend.fDevice.GetQueue();
+
+    return self->start(graphite::ContextFactory::MakeDawn(backend, options)) ? self : nullptr;
+}
+#endif
 
 GraphiteContext::~GraphiteContext()
 {

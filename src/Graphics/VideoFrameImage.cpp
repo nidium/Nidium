@@ -256,7 +256,7 @@ static sk_sp<SkImage> ImageFromSurface(SkiaGPU *gpu, const AVFrame *frame)
 #ifdef NIDIUM_METAL
     for (int i = 0; i < 2 && ok; i++) {
         ok = MetalContext::WrapIOSurface(
-            surface, i,
+            gpu, surface, i,
             i == 0 ? (deep ? MetalContext::kR16_Format : MetalContext::kR8_Format)
                    : (deep ? MetalContext::kRG16_Format : MetalContext::kRG8_Format),
             static_cast<int>(CVPixelBufferGetWidthOfPlane(buffer, i)),

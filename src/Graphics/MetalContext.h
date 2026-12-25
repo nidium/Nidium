@@ -28,6 +28,10 @@ namespace Graphics {
     is never blocked by the display. An IOSurface is drawn again once the
     window server doesn't use it anymore, which is asked, not waited for.
 
+    With NIDIUM_DAWN Graphite draws through Dawn, on the same device but with a
+    queue of its own : the IOSurfaces are given to Dawn as shared textures, and
+    what reads them after waits until its commands are scheduled.
+
     The file is Objective-C++, this header isn't : the objects of Metal are
     kept as plain pointers.
 */
@@ -70,7 +74,7 @@ public:
         once an image was made of it). |opaque| : its alpha is read as one,
         whatever the surface has.
     */
-    static bool WrapIOSurface(IOSurfaceRef surface, int plane, Format format,
+    static bool WrapIOSurface(SkiaGPU *gpu, IOSurfaceRef surface, int plane, Format format,
                               int width, int height, SkiaTexture *out,
                               bool opaque = false);
 

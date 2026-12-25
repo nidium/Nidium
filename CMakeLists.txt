@@ -102,10 +102,15 @@ option(NIDIUM_GRAPHITE "Frontend: Skia draws with Graphite instead of Ganesh (ne
 if(NIDIUM_GRAPHITE AND NOT NIDIUM_METAL)
     message(FATAL_ERROR "NIDIUM_GRAPHITE needs NIDIUM_METAL")
 endif()
+# What Graphite draws with on Windows, on macOS to test it there : Dawn on Metal, slower than Metal itself
+option(NIDIUM_DAWN "Frontend: Graphite draws through Dawn (macOS, to test what Windows uses; needs NIDIUM_GRAPHITE and NIDIUM_WEBGPU)" OFF)
 option(NIDIUM_VULKAN "Frontend: draw with Vulkan instead of OpenGL (Linux only; WebGL then needs NIDIUM_WEBGL_ANGLE)" OFF)
 # WebGPU is Dawn, the implementation of Chrome, on Metal : only on macOS for now (Linux needs its Vulkan
 # backend, and a way to give its textures to Skia)
 option(NIDIUM_WEBGPU "Frontend: WebGPU (macOS only)" ${APPLE})
+if(NIDIUM_DAWN AND (NIDIUM_IOS OR NOT NIDIUM_GRAPHITE OR NOT NIDIUM_WEBGPU))
+    message(FATAL_ERROR "NIDIUM_DAWN is for macOS, and needs NIDIUM_GRAPHITE and NIDIUM_WEBGPU")
+endif()
 option(NIDIUM_UI_CONSOLE "Frontend: console window" ON)
 option(NIDIUM_EMBED "Frontend: package src/Embed in the executable, instead of reading it at run time" ${NIDIUM_IOS})
 option(NIDIUM_GL_DEBUG "Frontend: check the errors of OpenGL after each call" ${debug})

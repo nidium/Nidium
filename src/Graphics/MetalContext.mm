@@ -36,8 +36,24 @@
 
 #include "Graphics/GraphiteContext.h"
 #endif
+#ifdef NIDIUM_DAWN
+#include <dawn/native/MetalBackend.h>
+
+#include "include/gpu/graphite/dawn/DawnGraphiteTypes.h"
+
+#include "Graphics/DawnDevice.h"
+
+/* Skia only declares them for itself (DawnGraphiteUtils.h) */
+namespace skgpu::graphite::BackendTextures {
+WGPUTexture GetDawnTexturePtr(const BackendTexture &);
+WGPUTextureView GetDawnTextureViewPtr(const BackendTexture &);
+}
+#endif
 
 #include "Core/Utils.h"
+#ifdef NIDIUM_DAWN
+#include "Graphics/IOSurfaceImage.h"
+#endif
 
 /* The file is built without ARC : what is kept is retained by hand */
 
@@ -72,6 +88,53 @@ static id<MTLDevice> Device()
 
     return g_Device;
 }
+
+#ifdef NIDIUM_DAWN
+/*
+    |surface| as a texture of Dawn (to release), null when it can't be. Its access is never given back : with
+    Metal it only says what to wait for, and who draws in a surface waits until its commands are scheduled.
+*/
+static WGPUTexture ImportIOSurface(SkiaGPU *gpu, IOSurfaceRef surface, WGPUTextureUsage usage)
+{
+    WGPUSharedTextureMemoryIOSurfaceDescriptor io      = WGPU_SHARED_TEXTURE_MEMORY_IO_SURFACE_DESCRIPTOR_INIT;
+    WGPUSharedTextureMemoryDescriptor descriptor       = WGPU_SHARED_TEXTURE_MEMORY_DESCRIPTOR_INIT;
+    WGPUSharedTextureMemoryBeginAccessDescriptor begin = WGPU_SHARED_TEXTURE_MEMORY_BEGIN_ACCESS_DESCRIPTOR_INIT;
+    WGPUTextureDescriptor shape                        = WGPU_TEXTURE_DESCRIPTOR_INIT;
+    WGPUSharedTextureMemoryProperties properties       = WGPU_SHARED_TEXTURE_MEMORY_PROPERTIES_INIT;
+
+    io.ioSurface           = surface;
+    descriptor.nextInChain = &io.chain;
+    begin.initialized      = true;
+
+    WGPUSharedTextureMemory memory = wgpuDeviceImportSharedTextureMemory(gpu->dawn()->device(), &descriptor);
+
+    if (!memory) {
+        return nullptr;
+    }
+
+    WGPUTexture texture = nullptr;
+
+    if (wgpuSharedTextureMemoryGetProperties(memory, &properties) == WGPUStatus_Success) {
+        shape.usage  = usage;
+        shape.size   = properties.size;
+        shape.format = properties.format;
+        texture      = wgpuSharedTextureMemoryCreateTexture(memory, &shape);
+
+        if (texture && wgpuSharedTextureMemoryBeginAccess(memory, texture, &begin) != WGPUStatus_Success) {
+            wgpuTextureRelease(texture);
+            texture = nullptr;
+        }
+    }
+
+    /* The texture keeps what it needs of it */
+    wgpuSharedTextureMemoryRelease(memory);
+
+    return texture;
+}
+
+static const WGPUTextureUsage kDrawnUsage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding
+                                            | WGPUTextureUsage_CopySrc | WGPUTextureUsage_CopyDst;
+#endif
 
 MetalContext *MetalContext::Create(void *hostLayer, void *view)
 {
@@ -164,7 +227,11 @@ MetalContext::~MetalContext()
 
 sk_sp<SkiaGPU> MetalContext::createGrContext(const GrContextOptions &options)
 {
-#ifdef NIDIUM_GRAPHITE
+#if defined(NIDIUM_DAWN)
+    std::unique_ptr<DawnDevice> dawn = DawnDevice::Create(WGPUBackendType_Metal);
+
+    return dawn ? GraphiteContext::CreateDawn(std::move(dawn)) : nullptr;
+#elif defined(NIDIUM_GRAPHITE)
     return GraphiteContext::CreateMetal(m_Device, m_Queue);
 #else
     GrMtlBackendContext backend;
@@ -207,6 +274,22 @@ bool MetalContext::createBuffer(SkiaGPU *gr, int width, int height, Buffer *out)
         return false;
     }
 
+    SkSurfaceProps props(0, kUnknown_SkPixelGeometry);
+
+#ifdef NIDIUM_DAWN
+    WGPUTexture texture = ImportIOSurface(gr, surface, kDrawnUsage);
+
+    if (!texture) {
+        CFRelease(surface);
+        return false;
+    }
+
+    out->m_Surface = SkSurfaces::WrapBackendTexture(gr->recorder(), skgpu::graphite::BackendTextures::MakeDawn(texture),
+                                                    kBGRA_8888_SkColorType, nullptr, &props);
+
+    /* The surface has its reference */
+    wgpuTextureRelease(texture);
+#else
     MTLTextureDescriptor *descriptor =
         [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
                                                            width:width
@@ -225,8 +308,6 @@ bool MetalContext::createBuffer(SkiaGPU *gr, int width, int height, Buffer *out)
         return false;
     }
 
-    SkSurfaceProps props(0, kUnknown_SkPixelGeometry);
-
 #ifdef NIDIUM_GRAPHITE
     out->m_Surface = SkSurfaces::WrapBackendTexture(
         gr->recorder(), skgpu::graphite::BackendTextures::MakeMetal({ width, height }, texture),
@@ -243,6 +324,7 @@ bool MetalContext::createBuffer(SkiaGPU *gr, int width, int height, Buffer *out)
     out->m_Surface = SkSurfaces::WrapBackendRenderTarget(
         gr, GrBackendRenderTargets::MakeMtl(width, height, info), kTopLeft_GrSurfaceOrigin,
         kBGRA_8888_SkColorType, nullptr, &props);
+#endif
 #endif
 
     if (!out->m_Surface) {
@@ -403,10 +485,14 @@ void MetalContext::present(SkiaGPU *gr)
             the ones of Skia, in the same queue, tells when (a wait far
             shorter than a frame, it isn't the end of the drawing).
         */
+#ifdef NIDIUM_DAWN
+        dawn::native::metal::WaitForCommandsToBeScheduled(gr->dawn()->device());
+#else
         id<MTLCommandBuffer> buffer = [(id<MTLCommandQueue>)m_Queue commandBuffer];
 
         [buffer commit];
         [buffer waitUntilScheduled];
+#endif
 
         Buffer &current = m_Buffers[m_Current];
         CALayer *layer  = (CALayer *)m_Layer;
@@ -502,7 +588,13 @@ uint64_t MetalContext::SignalWhenDrawn(SkiaGPU *gr, SkSurface *surface)
     }
 
     @autoreleasepool {
-#ifdef NIDIUM_GRAPHITE
+#if defined(NIDIUM_DAWN)
+        /* The surface is an IOSurface : what is scheduled after sees it, there is nothing to signal */
+        gr->submit();
+        dawn::native::metal::WaitForCommandsToBeScheduled(gr->dawn()->device());
+
+        return 0;
+#elif defined(NIDIUM_GRAPHITE)
         gr->submit();
 
         /*
@@ -540,9 +632,19 @@ uint64_t MetalContext::SignalWhenDrawn(SkiaGPU *gr, SkSurface *surface)
 #ifdef NIDIUM_GRAPHITE
 void MetalContext::ReleaseTexture(const SkiaTexture &texture)
 {
-    if (texture.isValid()) {
-        [(id<MTLTexture>)skgpu::graphite::BackendTextures::GetMtlTexture(texture) release];
+    if (!texture.isValid()) {
+        return;
     }
+
+#ifdef NIDIUM_DAWN
+    if (WGPUTextureView view = skgpu::graphite::BackendTextures::GetDawnTextureViewPtr(texture)) {
+        wgpuTextureViewRelease(view);
+    } else {
+        wgpuTextureRelease(skgpu::graphite::BackendTextures::GetDawnTexturePtr(texture));
+    }
+#else
+    [(id<MTLTexture>)skgpu::graphite::BackendTextures::GetMtlTexture(texture) release];
+#endif
 }
 
 sk_sp<SkSurface> MetalContext::MakeSharedSurface(SkiaGPU *gr, int width, int height, void **out)
@@ -554,7 +656,37 @@ sk_sp<SkSurface> MetalContext::MakeSharedSurface(SkiaGPU *gr, int width, int hei
                                                               height:height
                                                            mipmapped:NO];
 
-        descriptor.usage       = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+        descriptor.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+
+#ifdef NIDIUM_DAWN
+        /* Dawn doesn't take a texture of Metal, nor does it give its own : the two have an IOSurface */
+        IOSurfaceRef io = IOSurfaceImage::CreateSurface(width, height, IOSurfaceImage::kBGRA8_Format);
+
+        if (!io) {
+            return nullptr;
+        }
+
+        id<MTLTexture> texture = [Device() newTextureWithDescriptor:descriptor iosurface:io plane:0];
+        WGPUTexture drawn      = texture ? ImportIOSurface(gr, io, kDrawnUsage) : nullptr;
+
+        /* The textures have it */
+        CFRelease(io);
+
+        if (!drawn) {
+            [texture release];
+            return nullptr;
+        }
+
+        /* Releases the texture of Metal in every case */
+        sk_sp<SkSurface> surface = SkSurfaces::WrapBackendTexture(
+            gr->recorder(), skgpu::graphite::BackendTextures::MakeDawn(drawn), kBGRA_8888_SkColorType, nullptr, nullptr,
+            [](void *arg) { [(id<MTLTexture>)arg release]; }, texture);
+
+        wgpuTextureRelease(drawn);
+        *out = surface ? texture : nullptr;
+
+        return surface;
+#else
         descriptor.storageMode = MTLStorageModePrivate;
 
         id<MTLTexture> texture = [Device() newTextureWithDescriptor:descriptor];
@@ -572,6 +704,7 @@ sk_sp<SkSurface> MetalContext::MakeSharedSurface(SkiaGPU *gr, int width, int hei
         *out = surface ? texture : nullptr;
 
         return surface;
+#endif
     }
 }
 #else
@@ -594,7 +727,74 @@ void *MetalContext::TextureOf(SkSurface *surface)
 }
 #endif
 
-bool MetalContext::WrapIOSurface(IOSurfaceRef surface, int plane, Format format,
+#ifdef NIDIUM_DAWN
+/* The format is the one of the surface, and a plane an aspect of it, as Direct3D has them */
+bool MetalContext::WrapIOSurface(SkiaGPU *gpu, IOSurfaceRef surface, int plane, Format format, int width, int height,
+                                 SkiaTexture *out, bool opaque)
+{
+    namespace graphite = skgpu::graphite;
+
+    if (!gpu || !surface || width <= 0 || height <= 0) {
+        return false;
+    }
+
+    const bool planar   = format != kBGRA8_Format && format != kRGBA8_Format && format != kRGBA16F_Format;
+    WGPUTexture texture = ImportIOSurface(gpu, surface, WGPUTextureUsage_TextureBinding
+                                                            | (planar ? 0 : WGPUTextureUsage_CopySrc));
+
+    if (!texture) {
+        return false;
+    }
+
+    if (planar) {
+        graphite::DawnTextureInfo info(texture);
+
+        switch (format) {
+            case kR8_Format:
+                info.fViewFormat = wgpu::TextureFormat::R8Unorm;
+                break;
+            case kRG8_Format:
+                info.fViewFormat = wgpu::TextureFormat::RG8Unorm;
+                break;
+            case kR16_Format:
+                info.fViewFormat = wgpu::TextureFormat::R16Unorm;
+                break;
+            default:
+                info.fViewFormat = wgpu::TextureFormat::RG16Unorm;
+                break;
+        }
+
+        info.fAspect = plane == 0 ? wgpu::TextureAspect::Plane0Only : wgpu::TextureAspect::Plane1Only;
+        *out         = graphite::BackendTextures::MakeDawn({ width, height }, info, texture);
+
+        return out->isValid();
+    }
+
+    if (!opaque) {
+        *out = graphite::BackendTextures::MakeDawn(texture);
+
+        return out->isValid();
+    }
+
+    /* A view of the texture, that gives one for its alpha. It keeps the texture */
+    WGPUTextureComponentSwizzleDescriptor swizzle = WGPU_TEXTURE_COMPONENT_SWIZZLE_DESCRIPTOR_INIT;
+    WGPUTextureViewDescriptor descriptor          = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
+
+    swizzle.swizzle.a      = WGPUComponentSwizzle_One;
+    descriptor.nextInChain = &swizzle.chain;
+
+    WGPUTextureView view = wgpuTextureCreateView(texture, &descriptor);
+
+    if (view) {
+        *out = graphite::BackendTextures::MakeDawn({ width, height }, graphite::DawnTextureInfo(texture), view);
+    }
+
+    wgpuTextureRelease(texture);
+
+    return view && out->isValid();
+}
+#else
+bool MetalContext::WrapIOSurface(SkiaGPU *, IOSurfaceRef surface, int plane, Format format,
                                  int width, int height, SkiaTexture *out, bool opaque)
 {
     MTLPixelFormat pixelFormat;
@@ -684,6 +884,7 @@ bool MetalContext::WrapIOSurface(IOSurfaceRef surface, int plane, Format format,
 
     return out->isValid();
 }
+#endif
 
 } // namespace Graphics
 } // namespace Nidium

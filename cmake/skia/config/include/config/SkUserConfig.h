@@ -14,10 +14,11 @@
 // layout of the public classes
 #define SK_RELEASE
 
-#ifdef _WIN32
-// Graphite only, on Dawn (Direct3D)
+#if defined(_WIN32) || defined(NIDIUM_DAWN)
+// What Graphite draws with on Windows (Direct3D), and on macOS in a build that tests it
 #define SK_DAWN
-#else
+#endif
+#ifndef _WIN32
 #define SK_GANESH
 #define SK_GL
 #endif

@@ -170,7 +170,7 @@ sk_sp<SkImage> IOSurfaceImage::get(IOSurfaceRef surface, int width, int height, 
         colorType   = kRGBA_F16_SkColorType;
     }
 
-    if (!MetalContext::WrapIOSurface(surface, 0, metalFormat, width, height, &texture, opaque)) {
+    if (!MetalContext::WrapIOSurface(direct, surface, 0, metalFormat, width, height, &texture, opaque)) {
         return nullptr;
     }
 #else

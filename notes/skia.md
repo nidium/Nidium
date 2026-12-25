@@ -145,6 +145,32 @@ window (`NIDIUM_VERIFY_REDRAW=1`), every suite of `tests/dom/run.sh` (`display` 
 Tests on the phone, the same day: `CanvasPixels`, `Display`, `Layout`, `Transform`, `Paragraph`, `ImageFormats`, `Box`, `BackgroundEffect`,
 `Animate`, `WebGPU` and `AV/Video` pass. Not tried: a phone whose GPU is older, Intel Macs.
 
+### Graphite through Dawn (`NIDIUM_DAWN`)
+
+A build of macOS to test what Windows will draw with: Graphite on Dawn, and Dawn on Metal. Not for an application: a
+translation more for each shader, and nothing gained on a Mac.
+
+```sh
+cmake --preset release -B build/dawn -DNIDIUM_DAWN=ON -DNIDIUM_SERVER=OFF -DNIDIUM_BIN_DIR=$PWD/bin-dawn
+```
+
+Skia is then another library (`out/Static-graphite-dawn`), built after Dawn, whose headers it uses.
+
+- `Graphics/DawnDevice` (portable) makes the instance and the device, which aren't the ones of WebGPU: features Graphite
+  uses when they're there, the ones of nidium, and `ImplicitDeviceSynchronization` because the threads that compile
+  the pipelines use the device. What Skia sends isn't validated, unless `NIDIUM_DAWN_VALIDATION=1`: set it for the tests.
+- `GraphiteContext::prepare()` and `start()` are what the two ways have in common.
+- What is only for macOS is in `MetalContext`: an IOSurface is a texture through the shared texture memory of Dawn. Its
+  access is taken once and never given back, which is enough with Metal; Direct3D will need it at each use. Who reads
+  after waits until the commands of Dawn are scheduled (`WaitForCommandsToBeScheduled()`).
+- A frame of a video is one texture of two planes, each read through its aspect (`Plane0Only`...), as with Direct3D: the
+  format comes from the surface. An opaque canvas is a view whose alpha is one (`TextureComponentSwizzle`), and Skia can't
+  copy from a view.
+- WebGPU has 1 or 4 samples per pixel, not 8: paths have 5 levels at their edges instead of 9.
+
+2026-12-25, with the validation and no error: 581 of 584 frontend tests (the two of `skdiff`, and "The edges of a path are
+smoothed", which wants 8 samples), every suite of `tests/dom/run.sh` but `dev`, WebGL conformance as with Metal.
+
 ## Vulkan (`NIDIUM_VULKAN`)
 
 `NIDIUM_VULKAN` (Linux only, off by default, with `-DNIDIUM_WEBGL_ANGLE=ON` or `-DNIDIUM_WEBGL=OFF`) builds a frontend that draws with Vulkan 1.1:
