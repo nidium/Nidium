@@ -137,7 +137,7 @@ share without a lock is atomic (the flags of a source, its clock). The tests of 
 
 `openInput({ echoCancellation, noiseSuppression, autoGainControl })` (December 2026, for Void in Onde: an assistant
 that listens while music plays) runs the audio processing of WebRTC (`AV/InputProcessing.cpp`: AEC3, the noise
-suppression at `kHigh`, AGC2 digital, and the high-pass filter with any of them) on the thread of the input
+suppression at `kModerate` (`kHigh` until 2026-12-24: a voice over music lost to it), AGC2 digital, and the high-pass filter with any of them) on the thread of the input
 device, 10 ms at a time, before the ring of `AudioCapture`. Not as a node: the echo has to be aligned in time
 with what the speakers play, which only the engine knows, and the microphone isn't in the graph.
 

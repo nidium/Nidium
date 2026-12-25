@@ -176,7 +176,8 @@ public:
 
         std::lock_guard<std::mutex> lock(m_Lock);
 
-        m_Stream = stream;
+        m_Latency = 0;
+        m_Stream  = stream;
 
         return AudioError::kNone;
     }
@@ -203,9 +204,20 @@ public:
         std::lock_guard<std::mutex> lock(m_Lock);
         uint32_t frames = 0;
 
-        /* Not every backend can tell */
-        if (!m_Stream || cubeb_stream_get_input_latency(m_Stream, &frames) != CUBEB_OK) {
+        if (!m_Stream) {
             return 0;
+        }
+
+        /*
+            Not every backend can tell, and one that does can't always
+            (PulseAudio) : what it said last then, as for the output. A latency
+            that falls to 0 for a moment would move the echo that
+            InputProcessing removes. 0 until it tells.
+        */
+        if (cubeb_stream_get_input_latency(m_Stream, &frames) == CUBEB_OK && frames > 0) {
+            m_Latency = frames;
+        } else {
+            frames = m_Latency;
         }
 
         return static_cast<double>(frames) / m_SampleRate;
@@ -250,6 +262,8 @@ private:
     LostCallback m_Lost = nullptr;
     void *m_User        = nullptr;
     int m_SampleRate    = 0;
+    /* The last latency the device told, in frames. With m_Lock */
+    uint32_t m_Latency  = 0;
 };
 // }}}
 

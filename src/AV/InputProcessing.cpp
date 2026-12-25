@@ -329,8 +329,9 @@ InputProcessing::InputProcessing(int channels,
     config.echo_canceller.enabled     = options.echoCancellation;
     config.echo_canceller.mobile_mode = false;
     config.noise_suppression.enabled  = options.noiseSuppression;
+    /* Not more : speech recognition loses more to a voice that is worn than to some noise */
     config.noise_suppression.level
-        = webrtc::AudioProcessing::Config::NoiseSuppression::kHigh;
+        = webrtc::AudioProcessing::Config::NoiseSuppression::kModerate;
     config.gain_controller2.enabled                  = options.autoGainControl;
     config.gain_controller2.adaptive_digital.enabled = options.autoGainControl;
     config.high_pass_filter.enabled                  = options.any();
