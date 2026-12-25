@@ -2356,7 +2356,7 @@ static bool ReadExternalImage(Scratch &s, v8::Local<v8::Value> source, uint32_t 
                 out->pixels.resize(static_cast<size_t>(width) * height * 4);
 
                 for (uint32_t row = 0; row < height; row++) {
-                    memcpy(&out->pixels[static_cast<size_t>(row) * width * 4],
+                    memcpy(out->pixels.data() + static_cast<size_t>(row) * width * 4,
                            pixels + (static_cast<size_t>(h - 1 - (y + row)) * w + x) * 4,
                            static_cast<size_t>(width) * 4);
                 }
@@ -2407,7 +2407,7 @@ static bool ReadExternalImage(Scratch &s, v8::Local<v8::Value> source, uint32_t 
                  && length >= static_cast<size_t>(sourceWidth) * sourceHeight * 4;
 
         for (uint32_t row = 0; enough && row < height; row++) {
-            memcpy(&out->pixels[static_cast<size_t>(row) * width * 4],
+            memcpy(out->pixels.data() + static_cast<size_t>(row) * width * 4,
                    bytes + (static_cast<size_t>(y + row) * sourceWidth + x) * 4, static_cast<size_t>(width) * 4);
         }
     }
