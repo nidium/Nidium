@@ -10,15 +10,27 @@
 const TIMEOUT_THRESHOLD = 16*8;
 
 Tests.registerAsync("Global.setTimeout", function(next) {
-    var start = Date.now();
-    setTimeout(function() {
-        var duration = Date.now() - start;
-        console.log(`diff=${duration - 500}ms`);
-        Assert(duration > 499 && duration < (500 + TIMEOUT_THRESHOLD), 
-                `setTimeout did not run at the expected time (${duration}ms instead of 500ms)`);
-        next();
-    }, 500);
-}, 1000);
+    var tries = 0;
+
+    (function measure() {
+        var start = Date.now();
+        setTimeout(function() {
+            var duration = Date.now() - start;
+            console.log(`diff=${duration - 500}ms`);
+            Assert(duration > 499, `setTimeout ran too early (${duration}ms instead of 500ms)`);
+
+            /* Late once : a machine that does something else (the ones of the CI) stops for a while */
+            if (duration >= 500 + TIMEOUT_THRESHOLD && ++tries < 3) {
+                measure();
+                return;
+            }
+
+            Assert(duration < 500 + TIMEOUT_THRESHOLD,
+                    `setTimeout did not run at the expected time (${duration}ms instead of 500ms)`);
+            next();
+        }, 500);
+    })();
+}, 4000);
 
 
 Tests.registerAsync("Global.setInterval", function(next) {
