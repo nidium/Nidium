@@ -78,6 +78,30 @@ bool CanvasSurface::resize(int width, int height)
     return true;
 }
 
+bool CanvasSurface::rescale(float by)
+{
+    const int width = ceilf(m_SkiaSurface->width() * by), height = ceilf(m_SkiaSurface->height() * by);
+    sk_sp<SkSurface> surface = m_SkiaSurface->makeSurface(SkImageInfo::MakeN32Premul(width, height));
+
+    if (!surface) {
+        return false;
+    }
+
+    SkCanvas *canvas = surface->getCanvas();
+
+    canvas->clear(0x00000000);
+    canvas->scale(by, by);
+    m_SkiaSurface->draw(canvas, 0, 0, SkSamplingOptions(SkFilterMode::kLinear), nullptr);
+    canvas->resetMatrix();
+    Guard(surface.get());
+
+    m_SkiaSurface = surface;
+    m_Width       = width;
+    m_Height      = height;
+
+    return true;
+}
+
 bool CanvasSurface::setMultisampling(bool enabled)
 {
     if (enabled == m_Multisampling) {

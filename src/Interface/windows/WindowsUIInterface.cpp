@@ -24,15 +24,20 @@
 
 #include "Core/Thread.h"
 #include "Core/Utils.h"
+#include "Frontend/Context.h"
 #include "Graphics/D3D11Context.h"
 #include "Interface/LoopTurn.h"
 #include "Interface/SystemInterface.h"
+#include "Interface/windows/System.h"
 #include "Interface/windows/WindowsUIInterface.h"
 
 using Microsoft::WRL::ComPtr;
 
 namespace Nidium {
 namespace Interface {
+
+/* NIDIUM_CHANGE_SCALE=<ms>:<scale> : as if the window went to a display with this scale (the tests) */
+static float g_TestScale = 0;
 
 // {{{ DisplayClock
 /* A thread that tells each refresh of the compositor of Windows, which follows the display */
@@ -225,6 +230,20 @@ void WindowsUIInterface::runLoop()
         m_Clock->start();
     }
 
+    if (const char *test = getenv("NIDIUM_CHANGE_SCALE")) {
+        std::thread([this, test] {
+            Sleep(static_cast<DWORD>(atoi(test)));
+            SDL_RunOnMainThread(
+                [](void *ui) {
+                    const char *scale = strchr(getenv("NIDIUM_CHANGE_SCALE"), ':');
+
+                    g_TestScale = scale ? strtof(scale + 1, nullptr) : 1;
+                    static_cast<WindowsUIInterface *>(ui)->followScale();
+                },
+                this, false);
+        }).detach();
+    }
+
     this->startEventsTimer();
     this->runTurns();
 }
@@ -314,6 +333,46 @@ void WindowsUIInterface::sizeChanged(int width, int height)
     LoopTurn turn(m_Gnet);
 
     this->windowResized(width, height);
+}
+
+float WindowsUIInterface::windowScale() const
+{
+    if (g_TestScale > 0) {
+        return g_TestScale;
+    }
+
+    const UINT dpi = GetDpiForWindow(static_cast<HWND>(
+        SDL_GetPointerProperty(SDL_GetWindowProperties(m_Win), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr)));
+
+    return dpi ? dpi / 96.0f : m_Unit;
+}
+
+void WindowsUIInterface::followScale()
+{
+    const float scale = this->windowScale();
+
+    if (scale == m_Unit) {
+        return;
+    }
+
+    const float by = scale / m_Unit;
+    int width = 0, height = 0;
+
+    m_Unit = scale;
+    static_cast<System *>(SystemInterface::GetInstance())->setBackingStorePixelRatio(scale);
+
+    if (SDL_GetWindowMinimumSize(m_Win, &width, &height) && width > 0) {
+        SDL_SetWindowMinimumSize(m_Win, static_cast<int>(lroundf(width * by)), static_cast<int>(lroundf(height * by)));
+    }
+
+    if (m_NidiumCtx && this->isContextReady()) {
+        m_NidiumCtx->pixelRatioChanged();
+    }
+
+    /* Windows resizes the ones the user can resize, SDL keeps the pixels of the others */
+    if (!(SDL_GetWindowFlags(m_Win) & SDL_WINDOW_RESIZABLE)) {
+        SDL_SetWindowSize(m_Win, this->toSDL(m_Width), this->toSDL(m_Height));
+    }
 }
 
 void WindowsUIInterface::whileResized()

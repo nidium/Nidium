@@ -177,6 +177,18 @@ YGConfigRef CanvasHandler::StandardLayoutConfig()
     return standard;
 }
 
+bool CanvasHandler::HasFractionalPixels()
+{
+    const float ratio = Interface::SystemInterface::GetInstance()->backingStorePixelRatio();
+
+    return ratio != floorf(ratio);
+}
+
+void CanvasHandler::SetLayoutRatio(float ratio)
+{
+    YGConfigSetPointScaleFactor(StandardLayoutConfig(), ratio);
+}
+
 void CanvasHandler::setLayoutFrom(YGNodeConstRef from)
 {
     if (YGNodeGetConfig(m_YogaRef) != StandardLayoutConfig()) {
@@ -374,6 +386,15 @@ float CanvasHandler::getPixelRatio() const
                : Interface::SystemInterface::GetInstance()->backingStorePixelRatio();
 }
 
+void CanvasHandler::fitContext()
+{
+    const float width = p_Width.getCachedValue(), height = p_Height.getCachedValue();
+
+    if (m_Context && !this->hasSurfaceSize() && !std::isnan(width) && !std::isnan(height)) {
+        m_Context->setSize(width + p_Coating * 2, height + p_Coating * 2);
+    }
+}
+
 void CanvasHandler::deviceSetSize(float width, float height)
 {
     /* A surface with its own size doesn't follow the layout */
@@ -395,6 +416,11 @@ void CanvasHandler::deviceSetSize(float width, float height)
 
 void CanvasHandler::setPropCoating(float coating)
 {
+    if (m_Box && HasFractionalPixels()) {
+        /* A box kept as an image starts on a pixel : 4 points are a whole number of them with every scale of Windows */
+        coating = ceilf(coating / 4) * 4;
+    }
+
     if (coating == p_Coating) {
         return;
     }
@@ -405,17 +431,10 @@ void CanvasHandler::setPropCoating(float coating)
     this->spilled();
 
     if (m_Context && !this->hasSurfaceSize()) {
-        /* The size the layout gave : a canvas whose style has no size has no other */
-        float width  = p_Width.getCachedValue();
-        float height = p_Height.getCachedValue();
-
         m_Context->translate(-tmppadding, -tmppadding);
 
-        if (!std::isnan(width) && !std::isnan(height)) {
-            m_Context->setSize(width + (p_Coating * 2),
-                               height + (p_Coating * 2));
-        }
-
+        /* The size the layout gave : a canvas whose style has no size has no other */
+        this->fitContext();
         m_Context->translate(p_Coating, p_Coating);
 
         this->invalidate();

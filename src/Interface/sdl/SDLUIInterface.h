@@ -100,6 +100,10 @@ protected:
     /* Rounded so that fromSDL() gives the points back, and covers the last pixels */
     int toSDL(int points) const;
     int fromSDL(int units) const;
+    /* The scale of the display of the window may have changed : m_Unit has to be the current one */
+    virtual void followScale()
+    {
+    }
 
     SDL_Window *m_Win = nullptr;
     /* The window is hidden until something shows it (Windows : its first image) */

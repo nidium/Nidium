@@ -231,7 +231,15 @@ smoothed", which wants 8 samples), every suite of `tests/dom/run.sh` but `dev`, 
   Skia: a surface text is drawn in has to be made with it. Measured 2026-12-25 against Edge, the same page (Segoe UI, 11 to 24 px), as the sum of the
   ink: black on white was 9 to 15% lighter, dark gray 3 to 5%, light text on a dark background the same. With it, everything is within 1.5%. The gamma of
   the system (1.8) isn't taken: black gets 4 to 8% too heavy, white 4 to 5% too light.
-- Not done: the scale of a window that goes to another display.
+- The scale of a window that goes to another display (2026-12-25; a second display with another scale was never there to try it, only
+  `NIDIUM_CHANGE_SCALE=<ms>:<scale>`, `tests/display-scale`). `WindowsUIInterface::followScale()` compares the one of the window with `m_Unit`, before a
+  size in pixels becomes points, and `Context::pixelRatioChanged()` does the rest:
+  - The canvases that follow their layout keep what they drew, scaled (`SkiaContext::setPixelRatio()`: record or surface, clips, saved matrices, current
+    path), and paint again if they can. A bitmap of the DOM has a ratio of 1: nothing to do. WebGL and WebGPU get another buffer, as when resized.
+  - Yoga rounds to the new pixels, everything is styled again (a line is a whole number of pixels), the DOM tells `resize` and the media queries.
+- A scale that isn't a whole number (`CanvasHandler::HasFractionalPixels()`): the places and the sizes of the layout are kept as Yoga rounded them, on the
+  pixels. With 1 and 2 they are still rounded to whole points (`getDimensions()`, since 2017). The coating of a box is then a multiple of 4 points, for
+  the image it can be kept as to start on a pixel. Against Edge at 125%, the ink of the text is within 2%.
 
 ## Vulkan (`NIDIUM_VULKAN`)
 

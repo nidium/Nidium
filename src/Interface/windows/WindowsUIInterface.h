@@ -47,6 +47,7 @@ protected:
     void sizeChanged(int width, int height) override;
     void whileResized() override;
     void onFirstImage() override;
+    void followScale() override;
     /* A window without its application is only shown when that takes longer than what looks immediate */
     uint64_t holdTime() const override
     {
@@ -57,6 +58,7 @@ private:
     class DisplayClock;
 
     void waitAtRest(int64_t timeout);
+    float windowScale() const;
 
     std::unique_ptr<DisplayClock> m_Clock;
     std::unique_ptr<UIConsole> m_Log;

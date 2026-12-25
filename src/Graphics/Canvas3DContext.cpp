@@ -134,8 +134,8 @@ void Canvas3DContext::translate(double x, double y)
 void Canvas3DContext::setSize(float width, float height)
 {
     const float ratio = this->getPixelRatio();
-    int deviceWidth   = ceilf(width * ratio);
-    int deviceHeight  = ceilf(height * ratio);
+    int deviceWidth   = ceilf(width * ratio - 0.001f);
+    int deviceHeight  = ceilf(height * ratio - 0.001f);
 
     ClampDrawingBuffer(&deviceWidth, &deviceHeight);
 

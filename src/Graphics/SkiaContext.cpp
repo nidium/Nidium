@@ -246,13 +246,15 @@ SkiaContext *SkiaContext::CreateRecording(int width, int height, float ratio)
                                          ceilf(nidium_max(height, 1) * ratio)), ratio);
 }
 
-void SkiaContext::beginRecording(sk_sp<SkPicture> content)
+void SkiaContext::beginRecording(sk_sp<SkPicture> content, float scale)
 {
     m_Recorder     = std::make_unique<SkPictureRecorder>();
     m_RecordCanvas = m_Recorder->beginRecording(SkRect::Make(m_RecordSize));
 
     if (content) {
-        m_RecordCanvas->drawPicture(content);
+        const SkMatrix matrix = SkMatrix::Scale(scale, scale);
+
+        m_RecordCanvas->drawPicture(content, scale == 1 ? nullptr : &matrix, nullptr);
     }
 }
 
@@ -966,6 +968,58 @@ void SkiaContext::surfaceReplaced(const SkM44 &matrix)
     }
 }
 
+void SkiaContext::recordAgain(sk_sp<SkPicture> content, const SkM44 &matrix, float scale)
+{
+    this->beginRecording(content, scale);
+    this->restoreCanvasState(m_RecordCanvas, matrix);
+
+    const sk_sp<SkPicture> before = m_Record.picture;
+
+    m_Record.picture.reset();
+    m_Record.changed(before.get());
+    m_RecordDirty = true;
+}
+
+void SkiaContext::setPixelRatio(float ratio)
+{
+    if (ratio <= 0 || ratio == m_Ratio) {
+        return;
+    }
+
+    const float by       = ratio / m_Ratio;
+    const SkM44 scale    = SkM44::Scale(by, by);
+    const SkMatrix bigger = SkMatrix::Scale(by, by);
+    const SkM44 matrix   = scale * getCanvas()->getLocalToDevice();
+
+    m_Ratio = ratio;
+
+    /* What is in the coordinates of the surface */
+    for (struct _State *state = m_State; state; state = state->next) {
+        for (SkPath &clip : state->m_Clips) {
+            clip = clip.makeTransform(bigger);
+        }
+
+        state->m_SavedMatrix = scale * state->m_SavedMatrix;
+    }
+
+    if (m_CurrentPath) {
+        m_CurrentPath->transform(bigger);
+        m_Shape.verbs = 0;
+    }
+
+    if (m_Recorder) {
+        sk_sp<SkPicture> content = m_Recorder->finishRecordingAsPicture();
+
+        m_RecordSize = SkISize::Make(ceilf(m_RecordSize.width() * by), ceilf(m_RecordSize.height() * by));
+        this->recordAgain(content, matrix, by);
+    } else if (m_InFramebuffer) {
+        /* The next image of the window takes its matrix from this one */
+        getCanvas()->setMatrix(matrix);
+    } else if (m_CSurface && m_CSurface->rescale(by)) {
+        this->restoreCanvasState(getCanvas(), matrix);
+    }
+}
+
 void SkiaContext::resetGrBackendContext(uint32_t flag)
 {
 #ifndef NIDIUM_GRAPHITE
@@ -984,8 +1038,9 @@ bool SkiaContext::setSize(float width, float height)
     width = nidium_max(width, 1);
     height = nidium_max(height, 1);
 
-    int rwidth = ceilf(width * ratio);
-    int rheight = ceilf(height * ratio);
+    /* A size on the pixels (CanvasHandler::HasFractionalPixels()) isn't exactly a whole number of them */
+    int rwidth = ceilf(width * ratio - 0.001f);
+    int rheight = ceilf(height * ratio - 0.001f);
 
     if (m_Recorder) {
         SkISize size = SkISize::Make(rwidth, rheight);
@@ -997,14 +1052,7 @@ bool SkiaContext::setSize(float width, float height)
 
             m_RecordSize = size;
 
-            this->beginRecording(content);
-            this->restoreCanvasState(m_RecordCanvas, matrix);
-
-            const sk_sp<SkPicture> before = m_Record.picture;
-
-            m_Record.picture.reset();
-            m_Record.changed(before.get());
-            m_RecordDirty = true;
+            this->recordAgain(content, matrix);
         }
 
         return true;
@@ -1022,7 +1070,12 @@ bool SkiaContext::setSize(float width, float height)
 #endif
 
     } else {
-        m_CSurface.get()->resize(rwidth,  rheight);
+        const SkM44 matrix = getCanvas()->getLocalToDevice();
+
+        if (m_CSurface->resize(rwidth, rheight)) {
+            /* Its clips and what save() kept too */
+            this->restoreCanvasState(getCanvas(), matrix);
+        }
     }
 
     return true;

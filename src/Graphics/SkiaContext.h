@@ -280,6 +280,9 @@ public:
     /* The surface is another one, with nothing in it : the state of the context is put back */
     void surfaceReplaced(const SkM44 &matrix);
 
+    /* Another number of pixels in a point : what was drawn, the clips and the matrices are scaled */
+    void setPixelRatio(float ratio);
+
     /*
         How much memory is kept to draw faster (the caches of Skia : textures,
         pictures decoded), in bytes : over it, what was used the longest ago
@@ -524,7 +527,10 @@ private:
     void init();
 
     /* Start a record, with |content| already drawn */
-    void beginRecording(sk_sp<SkPicture> content);
+    /* With what was drawn before, |scale| times bigger */
+    void beginRecording(sk_sp<SkPicture> content, float scale = 1);
+    /* The same, for a context that already drew : |matrix| is the one it had */
+    void recordAgain(sk_sp<SkPicture> content, const SkM44 &matrix, float scale = 1);
     /* No clip at all : what is cleared is the whole canvas */
     bool hasClip() const
     {

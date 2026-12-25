@@ -975,7 +975,7 @@ class Display {
     /* {{{ Once per frame */
     /* Before the layout, and before nidium styles what changed */
     flush() {
-        const width = globalThis.innerWidth, height = globalThis.innerHeight;
+        const width = globalThis.innerWidth, height = globalThis.innerHeight, ratio = globalThis.devicePixelRatio;
         let idle = !this.scrollPass();
 
         this.passes = 0;
@@ -1012,12 +1012,14 @@ class Display {
         /* The field typed in was removed : it's told once a frame, one that is moved is in the document again by then */
         focusing.activeOf(this.doc);
 
-        if (width !== this.width || height !== this.height) {
+        /* The ratio is another one when the window goes to a display with another scale : as on the web, it's told too */
+        if (width !== this.width || height !== this.height || ratio !== this.ratio) {
             const first = this.width == -1;
 
             idle = false;
             this.width = width;
             this.height = height;
+            this.ratio = ratio;
             this.dirty = true;
 
             /*

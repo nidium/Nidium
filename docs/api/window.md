@@ -76,7 +76,7 @@ The appearance of the system, light or dark. `prefers-color-scheme` gives the sa
 readonly devicePixelRatio: number
 ```
 
-The number of display pixels per point: 2 on a Retina display.
+The number of display pixels per point: 2 on a Retina display. On Windows it's the scale of the display the window is on, which isn't always a whole number, and changes when the window goes to a display with another one.
 
 See also: [`Canvas.getContext()`](canvas.md#getcontext)
 

@@ -401,6 +401,9 @@ void SDLUIInterface::handleEvent(const SDL_Event *event)
         case SDL_EVENT_WINDOW_MOUSE_LEAVE:
             this->windowMouseLeft();
             break;
+        case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
+            this->followScale();
+            break;
         case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
             this->onDisplayChanged();
             [[fallthrough]];
@@ -519,6 +522,8 @@ bool SDLUIInterface::WatchEvents(void *arg, SDL_Event *event)
 
         bool side = UI->m_Turn == 90 || UI->m_Turn == 270;
 
+        /* On a display with another scale the window gets another size in pixels, for the same one in points */
+        UI->followScale();
         UI->sizeChanged(UI->fromSDL(side ? event->window.data2 : event->window.data1),
                         UI->fromSDL(side ? event->window.data1 : event->window.data2));
     } else if (event->type == SDL_EVENT_WINDOW_EXPOSED

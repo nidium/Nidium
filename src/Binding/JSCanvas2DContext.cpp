@@ -1889,6 +1889,14 @@ void Canvas2DContext::contextIsRestored()
     }
 }
 
+void Canvas2DContext::pixelRatioChanged()
+{
+    if (m_Skia) {
+        m_Skia->setPixelRatio(this->getPixelRatio());
+        CanvasContext::pixelRatioChanged();
+    }
+}
+
 void Canvas2DContext::deviceLost()
 {
 #ifdef NIDIUM_NO_OPENGL

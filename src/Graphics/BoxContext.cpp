@@ -185,7 +185,7 @@ void BoxContext::paint()
 
     /* Only to draw with : what it recorded is kept, not the context (its recorder and its state weigh 6 kB) */
     std::unique_ptr<SkiaContext> skia(
-        SkiaContext::CreateRecording(width + coating * 2, height + coating * 2, m_PixelRatio));
+        SkiaContext::CreateRecording(ceilf(width + coating * 2), ceilf(height + coating * 2), m_PixelRatio));
 
     skia->translate(coating, coating);
 

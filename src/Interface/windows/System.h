@@ -18,11 +18,12 @@ class System : public SystemInterface
 public:
     System();
     ~System() override = default;
-    /*
-        The scale of the main display when the application starts. TODO : the one of the display the window
-        is on, which can change
-    */
+    /* The one of the main display until there is a window, which follows its own (WindowsUIInterface) */
     float backingStorePixelRatio() override;
+    void setBackingStorePixelRatio(float ratio)
+    {
+        m_fBackingStorePixelRatio = ratio;
+    }
     void openURLInBrowser(const char *url) override;
     const char *execute(const char *cmd) override;
     const char *getCacheDirectory() override;

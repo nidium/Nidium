@@ -165,6 +165,7 @@ public:
 
     void drawTexture(uint32_t textureID, bool border);
     void deviceLost() override;
+    void pixelRatioChanged() override;
     sk_sp<SkImage> composeImage(Composed *info) override;
     sk_sp<SkPicture> composePicture(double opacity, bool *flat, bool larger) override;
 

@@ -49,6 +49,14 @@ public:
     /* Of every context there is */
     static void DeviceLost();
 
+    /*
+        The display has another number of pixels in a point (the window went to another one). What has the size
+        of its layout gets the pixels it takes now ; what was drawn is kept, scaled, and asked again (invalidate()).
+        No JS is run by it.
+    */
+    virtual void pixelRatioChanged();
+    static void PixelRatioChanged();
+
     /* Explicit name used by glBindAttribLocation */
     enum
     {
@@ -288,7 +296,7 @@ protected:
     /* Hold the current matrix (model) sent to the Vertex shader */
     SkM44 m_Transform;
     CanvasHandler *m_Handler;
-    /* The pixels of a unit, see CanvasHandler::getPixelRatio() : read once, the canvas may go first */
+    /* The pixels of a unit, see CanvasHandler::getPixelRatio() : kept, the canvas may go first */
     float m_PixelRatio;
     GLState *m_GLState;
 

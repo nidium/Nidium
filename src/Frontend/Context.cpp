@@ -621,6 +621,27 @@ void Context::deviceLost()
 #endif
 }
 
+/* What is on a pixel but for the precision of the numbers (a place in points, with a scale of 175%) is on it */
+static float OnPixel(float at)
+{
+    const float pixel = roundf(at);
+
+    return fabsf(at - pixel) < 0.01f ? pixel : at;
+}
+
+void Context::pixelRatioChanged()
+{
+    const float ratio = Interface::SystemInterface::GetInstance()->backingStorePixelRatio();
+
+    m_Moving.clear();
+    YGConfigSetPointScaleFactor(m_YogaConfig, ratio);
+    CanvasHandler::SetLayoutRatio(ratio);
+    Graphics::CanvasContext::PixelRatioChanged();
+
+    this->forceDraw();
+    this->requestFrame();
+}
+
 void Context::setWindowFrame(int x, int y, int w, int h)
 {
     assert(m_UI != NULL);
@@ -1300,8 +1321,8 @@ bool Context::frame(bool draw)
 
                 /* The image starts before the canvas when it has more (deformed vertices) */
                 item.src = SkRect::MakeIWH(item.image->width(), item.image->height());
-                item.dst = item.src.makeOffset(com.left * ratio + info.origin.x(),
-                                               com.top * ratio + info.origin.y());
+                item.dst = item.src.makeOffset(OnPixel(com.left * ratio) + info.origin.x(),
+                                               OnPixel(com.top * ratio) + info.origin.y());
 
                 /* How many pixels of the image a pixel of the window is */
                 float stretchX = 1, stretchY = 1;

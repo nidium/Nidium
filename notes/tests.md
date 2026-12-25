@@ -115,3 +115,8 @@ ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 ../../build/sanitiz
 `NIDIUM_LOSE_GPU=2500 bin\nidium.exe tests/lost-gpu/index.nml` (in the session of somebody logged in) ends with 0 when everything is drawn
 again: boxes, text, a picture, a backdrop, 2D canvases, WebGL, WebGPU. `rest.nml` is an application at rest, that only the loss wakes. On
 the other platforms nothing is lost, and it fails.
+
+## A display with another scale (Windows)
+
+`NIDIUM_CHANGE_SCALE=2000:1.25 bin\nidium.exe tests/display-scale/index.nml` (in the session of somebody logged in): as if the window went to a
+display with that scale. Reads the pixels before and after; passes with 1.25, 1.5, 1.75 and 2. Fails elsewhere, where the scale doesn't change.

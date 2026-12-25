@@ -25,6 +25,7 @@ public:
         ALERT_CRITIC  = 2
     };
 
+    /* The pixels of a point, on the display the window is on */
     virtual float backingStorePixelRatio() = 0;
     virtual void openURLInBrowser(const char *url)
     {

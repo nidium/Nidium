@@ -1258,7 +1258,7 @@ struct DisplayTree::Styler
     /* The bit of the style struct of each property of ComputedValues */
     uint32_t bits[ComputedValues::kCount] = {};
     /* The size of the window the document was last told */
-    float width = 0, height = 0;
+    float width = 0, height = 0, ratio = 0;
     /* What the platform says the system covers at the edges (UIInterface::getSafeArea()) */
     float safeArea[4] = { 0, 0, 0, 0 };
     /* What the platform says of the system (UIInterface::isDark()) : -1 before it was told */
@@ -1276,8 +1276,8 @@ void DisplayTree::useStyles()
     m_Styler           = std::make_unique<Styler>();
     m_Styler->width    = ui ? ui->getWidth() : 800;
     m_Styler->height   = ui ? ui->getHeight() : 600;
-    m_Styler->document = Stylo::create(m_Styler->width, m_Styler->height,
-                                         Interface::SystemInterface::GetInstance()->backingStorePixelRatio());
+    m_Styler->ratio    = Interface::SystemInterface::GetInstance()->backingStorePixelRatio();
+    m_Styler->document = Stylo::create(m_Styler->width, m_Styler->height, m_Styler->ratio);
 
     /* The values a DisplayStyle is made of, asked together */
     std::string names;
@@ -1474,11 +1474,13 @@ void DisplayTree::syncViewport()
     if (Interface::UIInterface *ui = Interface::__NidiumUI) {
         const float width = ui->getWidth(), height = ui->getHeight();
 
-        if (width != styler.width || height != styler.height) {
+        const float ratio = Interface::SystemInterface::GetInstance()->backingStorePixelRatio();
+
+        if (width != styler.width || height != styler.height || ratio != styler.ratio) {
             styler.width  = width;
             styler.height = height;
-            Stylo::setViewport(styler.document, width, height,
-                                        Interface::SystemInterface::GetInstance()->backingStorePixelRatio());
+            styler.ratio  = ratio;
+            Stylo::setViewport(styler.document, width, height, ratio);
         }
 
         const float *area = ui->getSafeArea();

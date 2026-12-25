@@ -47,6 +47,8 @@ public:
     static void Guard(SkSurface *surface);
 
     bool resize(int width, int height);
+    /* A surface |by| times bigger, with what was drawn scaled. The state of its canvas isn't kept */
+    bool rescale(float by);
     void replaceSurface(sk_sp<SkSurface> newSurface, int width,
         int height, bool addToCache = false);
 

@@ -2066,9 +2066,10 @@ impl Doc {
     }
 
     /// The window has another size : the media queries are asked again, and what has a length of the viewport
-    /// is styled again
+    /// is styled again. With another ratio everything is: the lines are a whole number of pixels
     pub fn set_viewport(&mut self, width: f32, height: f32, ratio: f32) {
-        let used = self.stylist.device().used_viewport_size();
+        let used = self.stylist.device().used_viewport_size()
+            || self.stylist.device().device_pixel_ratio().get() != ratio;
         let safe_area = self.stylist.device().safe_area_insets();
         let scheme = self.stylist.device().color_scheme();
         self.set_device(device(width, height, ratio, safe_area, scheme));

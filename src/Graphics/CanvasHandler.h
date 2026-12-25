@@ -430,6 +430,11 @@ public:
             *atop = p_Top.getCachedValue();
         }
 
+        /* The layout is on the pixels of the display : a whole point isn't, on one with a scale of 125% */
+        if (HasFractionalPixels()) {
+            return true;
+        }
+
         *width = ceilf(*width);
         *height = ceilf(*height);
 
@@ -742,6 +747,12 @@ public:
 
     /* How many pixels of its surface a unit of the contexts of the canvas is */
     float getPixelRatio() const;
+    /* Its context gets the size the layout gave, if it follows it */
+    void fitContext();
+    /* A point isn't a whole number of pixels (Windows : a scale of 125%, 150%...) */
+    static bool HasFractionalPixels();
+    /* The number of pixels the layouts are rounded to, for the boxes of CSS */
+    static void SetLayoutRatio(float ratio);
 
     int m_SurfaceWidth  = 0;
     int m_SurfaceHeight = 0;

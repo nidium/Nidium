@@ -37,7 +37,7 @@ its `<title>`. The user can only resize it with `<resizable>true</resizable>` (s
 | `innerWidth`, `innerHeight` | Size of the window content, in points. Setting one resizes the window. `outerWidth`/`outerHeight` are the same. |
 | `left`, `top` | Position of the window on the screen. Setting one moves it. |
 | `title` | Title of the window. Can be read and set. |
-| `devicePixelRatio` | Pixels per point of the display (2 on a Retina display, 1 on Linux). |
+| `devicePixelRatio` | Pixels per point of the display: 2 on a Retina display, 1 on Linux, the scale of the display on Windows (1.25, 1.5...), where it changes when the window goes to a display with another scale. With the DOM, `resize` and the `change` of `matchMedia()` tell it. |
 | `cacheBudget` | The maximum size of nidium's drawing caches (textures, decoded images), in bytes: 256 MB by default, 96 MB on a phone. Over it, the least recently used entries are dropped. At least 8 MB; 0 or less throws. `cacheUsage` is the size used now. See [Performance](../concepts/performance.md#memory). |
 | `__nidium__` | `{ version, build, revision }`, and `gpu` (the WebGPU object, on macOS and iOS). |
 

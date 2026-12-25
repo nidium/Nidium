@@ -328,6 +328,24 @@ void CanvasContext::DeviceLost()
     }
 }
 
+void CanvasContext::PixelRatioChanged()
+{
+    for (CanvasContext *context : Contexts()) {
+        /* The ones without a canvas are drawn in images : nothing of the display */
+        if (context->m_Handler && context->m_Handler->getPixelRatio() != context->m_PixelRatio) {
+            context->m_PixelRatio = context->m_Handler->getPixelRatio();
+            context->m_Handler->setPropCoating(context->m_Handler->p_Coating);
+            context->pixelRatioChanged();
+            context->m_Handler->invalidate();
+        }
+    }
+}
+
+void CanvasContext::pixelRatioChanged()
+{
+    m_Handler->fitContext();
+}
+
 void CanvasContext::getComposedSize(int *width, int *height) const
 {
     if (m_Handler && m_Handler->hasSurfaceSize()) {
