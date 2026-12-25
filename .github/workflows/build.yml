@@ -394,7 +394,8 @@ jobs:
         run: echo "::notice title=Dependencies of Windows x86_64::${{ steps.cache.outputs.cache-matched-key || 'nothing kept by a run before, everything is built' }}"
 
       - name: Configure (downloads and builds the dependencies)
-        run: cmake --preset windows -DNIDIUM_EMBED=ON -DNIDIUM_PROGRAM_nasm="$PROGRAMFILES/NASM/nasm.exe"
+        shell: pwsh
+        run: cmake --preset windows -DNIDIUM_EMBED=ON
 
       - name: Logs of the dependencies
         if: failure()
@@ -415,6 +416,7 @@ jobs:
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
       - name: Build
+        shell: pwsh
         run: cmake --build --preset windows
 
       - name: C++ tests
