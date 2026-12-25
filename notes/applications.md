@@ -162,6 +162,10 @@ framework and don't run anymore).
   drag regions are `HTCAPTION`, for the double click, the snapping and the menu of the window. A maximized window goes
   past its display by the thickness of its frame: the client area starts that much lower. SDL works out sizes from the
   style, with a title: `patch/sdl_windows_no_title.patch` asks for the property `nidium.NoTitle` of the window.
+  The menu of the window (right button) is opened by nidium too (`showWindowMenu()`): the system doesn't, without its title.
+  What the application does to its window (`setFullscreen()`, `maximize()`) resizes it inside of the call, and a click is
+  handled in the walk of a frame: the frame of the new size ran in that one, and handled the click again (full screen went on
+  and off, tried 2026-12-25). `WindowsUIInterface::runTurn()` keeps the size, and the buttons, for the end of the turn.
   The icons are light or dark after the last box drawn under them (`paintedUnderButtons()`, called by the walk of each
   frame: its color, or the first one of its gradient), else the background of the window; what a canvas draws isn't
   known (`window.titleBarButtons`).

@@ -325,7 +325,40 @@ int64_t WindowsUIInterface::loopTurn(int64_t next)
         m_Pumping = false;
     }
 
-    return SDLUIInterface::loopTurn(next);
+    return this->runTurn(next);
+}
+
+int64_t WindowsUIInterface::runTurn(int64_t next)
+{
+    const bool inside = m_InTurn;
+
+    m_InTurn = true;
+    next     = SDLUIInterface::loopTurn(next);
+    m_InTurn = inside;
+
+    if (inside) {
+        return next;
+    }
+
+    if (m_ButtonsWait) {
+        m_ButtonsWait = false;
+        this->updateButtons();
+        next = 0;
+    }
+
+    if (m_WaitingWidth > 0) {
+        LoopTurn turn(m_Gnet);
+        const int width = m_WaitingWidth, height = m_WaitingHeight;
+
+        m_WaitingWidth = 0;
+        /* Its frame runs the application, that can resize it again */
+        m_InTurn = true;
+        this->windowResized(width, height);
+        m_InTurn = false;
+        next     = 0;
+    }
+
+    return next;
 }
 
 bool WindowsUIInterface::nextEvent(SDL_Event *event)
@@ -335,8 +368,17 @@ bool WindowsUIInterface::nextEvent(SDL_Event *event)
 
 void WindowsUIInterface::sizeChanged(int width, int height)
 {
+    if (m_InTurn) {
+        /* The application did it : see runTurn() */
+        m_WaitingWidth  = width;
+        m_WaitingHeight = height;
+        this->updateTitleBar(width);
+        return;
+    }
+
+    m_WaitingWidth = 0;
+
     if (!m_Pumping) {
-        /* The application asked for it */
         this->updateTitleBar(width);
         this->windowResized(width, height);
         return;
@@ -396,7 +438,7 @@ void WindowsUIInterface::whileResized()
     }
 
     /* One turn, without waiting : the timers, the network, and the frame if there is one */
-    SDLUIInterface::loopTurn(0);
+    this->runTurn(0);
 }
 
 void WindowsUIInterface::onFirstImage()
@@ -495,6 +537,31 @@ void WindowsUIInterface::updateTitleBar(int width)
     const bool hidden = m_TitleBarHidden && HasFrame(window);
     const bool shown  = hidden && m_TitleBarButtons != kTitleBarButtons_None;
 
+    this->updateButtons();
+
+    if (hidden) {
+        this->setTitleBarArea(0, 0, std::max(0.f, width - (shown ? Buttons::kWidth * Buttons::kCount : 0)),
+                              Buttons::kHeight);
+    } else {
+        this->setTitleBarArea(0, 0, 0, 0);
+    }
+}
+
+void WindowsUIInterface::updateButtons()
+{
+    if (m_InTurn) {
+        /* A canvas can't come or go in a frame */
+        m_ButtonsWait = true;
+        return;
+    }
+
+    if (!m_NidiumCtx || !m_NidiumCtx->getRootHandler()) {
+        return;
+    }
+
+    HWND window      = WindowOf(m_Win);
+    const bool shown = m_TitleBarHidden && HasFrame(window) && m_TitleBarButtons != kTitleBarButtons_None;
+
     m_Buttons.maximized   = IsZoomed(window);
     m_Buttons.canMaximize = (SDL_GetWindowFlags(m_Win) & SDL_WINDOW_RESIZABLE) != 0;
     m_Buttons.dark        = m_TitleBarButtons == kTitleBarButtons_Light;
@@ -502,12 +569,35 @@ void WindowsUIInterface::updateTitleBar(int width)
     if (shown || m_NidiumCtx->hasWindowButtons()) {
         m_NidiumCtx->setWindowButtons(shown ? &m_Buttons : nullptr, m_TitleBarButtons == kTitleBarButtons_Auto);
     }
+}
 
-    if (hidden) {
-        this->setTitleBarArea(0, 0, std::max(0.f, width - (shown ? Buttons::kWidth * Buttons::kCount : 0)),
-                              Buttons::kHeight);
-    } else {
-        this->setTitleBarArea(0, 0, 0, 0);
+/* The menu a press of the right button opens on any title bar */
+void WindowsUIInterface::showWindowMenu(intptr_t at)
+{
+    HWND window       = WindowOf(m_Win);
+    HMENU menu        = GetSystemMenu(window, FALSE);
+    const bool zoomed = IsZoomed(window), resizable = m_Buttons.canMaximize;
+
+    if (!menu) {
+        return;
+    }
+
+    const auto enable = [menu](UINT item, bool on) {
+        EnableMenuItem(menu, item, MF_BYCOMMAND | (on ? MF_ENABLED : MF_GRAYED));
+    };
+
+    enable(SC_RESTORE, zoomed);
+    enable(SC_MOVE, !zoomed);
+    enable(SC_SIZE, !zoomed && resizable);
+    enable(SC_MINIMIZE, true);
+    enable(SC_MAXIMIZE, !zoomed && resizable);
+    SetMenuDefaultItem(menu, SC_CLOSE, FALSE);
+
+    const int command = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, GET_X_LPARAM(at), GET_Y_LPARAM(at), 0,
+                                       window, nullptr);
+
+    if (command) {
+        PostMessageW(window, WM_SYSCOMMAND, command, 0);
     }
 }
 
@@ -658,6 +748,17 @@ bool WindowsUIInterface::titleBarMessage(unsigned int message, uintptr_t wParam,
 
             return true;
         }
+
+        case WM_NCRBUTTONDOWN:
+            return wParam == HTCAPTION;
+
+        case WM_NCRBUTTONUP:
+            if (wParam != HTCAPTION) {
+                return false;
+            }
+
+            this->showWindowMenu(lParam);
+            return true;
 
         case WM_NCACTIVATE:
             m_Buttons.active = wParam != 0;

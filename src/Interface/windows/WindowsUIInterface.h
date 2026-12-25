@@ -68,6 +68,8 @@ private:
     bool titleBarMessage(unsigned int message, uintptr_t wParam, intptr_t lParam, intptr_t *result);
     intptr_t titleBarHit(intptr_t at);
     void updateTitleBar(int width);
+    void updateButtons();
+    void showWindowMenu(intptr_t at);
     void onTitleBarButtons() override
     {
         this->updateTitleBar(m_Width);
@@ -86,6 +88,14 @@ private:
     void *m_Timer = nullptr;
     /* The messages are being asked (SDL_PumpEvents()) : outside of any turn of the loop */
     bool m_Pumping = false;
+
+    /*
+        A turn of the loop. What the application does to its window there (full screen, maximized...) resizes it at
+        once, inside of the call : in a frame, when it's a click that did it. The rest waits for the end of the turn.
+    */
+    int64_t runTurn(int64_t next);
+    bool m_InTurn = false, m_ButtonsWait = false;
+    int m_WaitingWidth = 0, m_WaitingHeight = 0;
 };
 
 } // namespace Interface
