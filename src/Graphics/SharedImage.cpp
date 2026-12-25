@@ -3,7 +3,9 @@
    Use of this source code is governed by a MIT license
    that can be found in the LICENSE file.
 */
-#include "Graphics/IOSurfaceImage.h"
+#include "Graphics/SharedImage.h"
+
+#include <string.h>
 
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreVideo/CoreVideo.h>
@@ -35,7 +37,7 @@
 namespace Nidium {
 namespace Graphics {
 
-IOSurfaceRef IOSurfaceImage::CreateSurface(int width, int height, Format format)
+SharedImage::Handle SharedImage::CreateHandle(int width, int height, Format format)
 {
     int32_t bytesPerElement = 4;
     uint32_t pixelFormat    = kCVPixelFormatType_32BGRA;
@@ -78,7 +80,37 @@ IOSurfaceRef IOSurfaceImage::CreateSurface(int width, int height, Format format)
     return surface;
 }
 
-void IOSurfaceImage::reset()
+bool SharedImage::create(int width, int height, Format format)
+{
+    this->reset();
+
+    m_Width  = nidium_max(width, 1);
+    m_Height = nidium_max(height, 1);
+    m_Format = format;
+    m_Handle = CreateHandle(m_Width, m_Height, m_Format);
+
+    return m_Handle != nullptr;
+}
+
+void SharedImage::clear()
+{
+    if (m_Handle && IOSurfaceLock(m_Handle, 0, nullptr) == KERN_SUCCESS) {
+        memset(IOSurfaceGetBaseAddress(m_Handle), 0, IOSurfaceGetAllocSize(m_Handle));
+        IOSurfaceUnlock(m_Handle, 0, nullptr);
+    }
+}
+
+void SharedImage::reset()
+{
+    this->releaseImage();
+
+    if (m_Handle) {
+        CFRelease(m_Handle);
+        m_Handle = nullptr;
+    }
+}
+
+void SharedImage::releaseImage()
 {
     m_Image.reset();
     m_Copied = false;
@@ -100,8 +132,7 @@ void IOSurfaceImage::reset()
     picture : for what the GPU can't share. Waits until what draws in the
     surface is done.
 */
-sk_sp<SkImage> IOSurfaceImage::copy(IOSurfaceRef surface, int width, int height, Format format,
-                                    bool opaque, uint64_t version, bool straight)
+sk_sp<SkImage> SharedImage::copy(bool opaque, uint64_t version, bool straight)
 {
     if (m_Image && version == m_Version) {
         return m_Image;
@@ -110,8 +141,8 @@ sk_sp<SkImage> IOSurfaceImage::copy(IOSurfaceRef surface, int width, int height,
     m_Image.reset();
     m_Version = version;
 
-    if (!surface
-        || IOSurfaceLock(surface, kIOSurfaceLockReadOnly, nullptr)
+    if (!m_Handle
+        || IOSurfaceLock(m_Handle, kIOSurfaceLockReadOnly, nullptr)
                != KERN_SUCCESS) {
         return nullptr;
     }
@@ -119,29 +150,28 @@ sk_sp<SkImage> IOSurfaceImage::copy(IOSurfaceRef surface, int width, int height,
     /* The types without alpha read one for it */
     SkColorType colorType = kBGRA_8888_SkColorType;
 
-    if (format == kRGBA8_Format) {
+    if (m_Format == kRGBA8_Format) {
         colorType = opaque ? kRGB_888x_SkColorType : kRGBA_8888_SkColorType;
-    } else if (format == kRGBA16F_Format) {
+    } else if (m_Format == kRGBA16F_Format) {
         colorType = opaque ? kRGB_F16F16F16x_SkColorType : kRGBA_F16_SkColorType;
     }
 
     SkImageInfo info = SkImageInfo::Make(
-        width, height, colorType,
+        m_Width, m_Height, colorType,
         opaque ? kOpaque_SkAlphaType : (straight ? kUnpremul_SkAlphaType : kPremul_SkAlphaType));
 
     m_Image = SkImages::RasterFromPixmapCopy(
-        SkPixmap(info, IOSurfaceGetBaseAddress(surface), IOSurfaceGetBytesPerRow(surface)));
+        SkPixmap(info, IOSurfaceGetBaseAddress(m_Handle), IOSurfaceGetBytesPerRow(m_Handle)));
 
-    IOSurfaceUnlock(surface, kIOSurfaceLockReadOnly, nullptr);
+    IOSurfaceUnlock(m_Handle, kIOSurfaceLockReadOnly, nullptr);
 
     return m_Image;
 }
 
-sk_sp<SkImage> IOSurfaceImage::get(IOSurfaceRef surface, int width, int height, Format format,
-                                   bool bottomUp, bool opaque, uint64_t version, bool straight)
+sk_sp<SkImage> SharedImage::image(bool bottomUp, bool opaque, uint64_t version, bool straight)
 {
     if (m_Copied) {
-        return this->copy(surface, width, height, format, opaque, version, straight);
+        return this->copy(opaque, version, straight);
     }
 
     if (m_Image) {
@@ -150,7 +180,7 @@ sk_sp<SkImage> IOSurfaceImage::get(IOSurfaceRef surface, int width, int height, 
 
     SkiaGPU *direct = SkiaContext::GetGrContext();
 
-    if (!direct || !surface) {
+    if (!direct || !m_Handle) {
         return nullptr;
     }
 
@@ -162,15 +192,15 @@ sk_sp<SkImage> IOSurfaceImage::get(IOSurfaceRef surface, int width, int height, 
     MetalContext::Format metalFormat = MetalContext::kBGRA8_Format;
     SkColorType colorType            = kBGRA_8888_SkColorType;
 
-    if (format == kRGBA8_Format) {
+    if (m_Format == kRGBA8_Format) {
         metalFormat = MetalContext::kRGBA8_Format;
         colorType   = kRGBA_8888_SkColorType;
-    } else if (format == kRGBA16F_Format) {
+    } else if (m_Format == kRGBA16F_Format) {
         metalFormat = MetalContext::kRGBA16F_Format;
         colorType   = kRGBA_F16_SkColorType;
     }
 
-    if (!MetalContext::WrapIOSurface(direct, surface, 0, metalFormat, width, height, &texture, opaque)) {
+    if (!MetalContext::WrapIOSurface(direct, m_Handle, 0, metalFormat, m_Width, m_Height, &texture, opaque)) {
         return nullptr;
     }
 #else
@@ -178,9 +208,9 @@ sk_sp<SkImage> IOSurfaceImage::get(IOSurfaceRef surface, int width, int height, 
     GLenum glFormat = GL_BGRA, glType = GL_UNSIGNED_INT_8_8_8_8_REV, skFormat = GL_RGBA8;
     SkColorType colorType = kRGBA_8888_SkColorType;
 
-    if (format == kRGBA8_Format) {
+    if (m_Format == kRGBA8_Format) {
         glFormat = GL_RGBA;
-    } else if (format == kRGBA16F_Format) {
+    } else if (m_Format == kRGBA16F_Format) {
         glFormat  = GL_RGBA;
         glType    = GL_HALF_FLOAT;
         skFormat  = GL_RGBA16F;
@@ -188,11 +218,11 @@ sk_sp<SkImage> IOSurfaceImage::get(IOSurfaceRef surface, int width, int height, 
     }
 
     if (opaque) {
-        if (format == kRGBA16F_Format) {
+        if (m_Format == kRGBA16F_Format) {
             /* Skia has no type without alpha for 16 bits floats with OpenGL : copied */
             m_Copied = true;
 
-            return this->copy(surface, width, height, format, opaque, version, straight);
+            return this->copy(opaque, version, straight);
         }
 
         /* Skia reads one for its alpha (it sets the swizzle of the textures itself) */
@@ -203,7 +233,7 @@ sk_sp<SkImage> IOSurfaceImage::get(IOSurfaceRef surface, int width, int height, 
     NIDIUM_GL_CALL_MAIN(BindTexture(GL_TEXTURE_RECTANGLE, m_Texture));
 
     bool ok = CGLTexImageIOSurface2D(CGLGetCurrentContext(), GL_TEXTURE_RECTANGLE, GL_RGBA,
-                                     width, height, glFormat, glType, surface, 0)
+                                     m_Width, m_Height, glFormat, glType, m_Handle, 0)
               == kCGLNoError;
 
     NIDIUM_GL_CALL_MAIN(BindTexture(GL_TEXTURE_RECTANGLE, 0));
@@ -216,7 +246,7 @@ sk_sp<SkImage> IOSurfaceImage::get(IOSurfaceRef surface, int width, int height, 
         m_Texture = 0;
         m_Copied  = true;
 
-        return this->copy(surface, width, height, format, opaque, version, straight);
+        return this->copy(opaque, version, straight);
     }
 
     GrGLTextureInfo info;
@@ -224,7 +254,7 @@ sk_sp<SkImage> IOSurfaceImage::get(IOSurfaceRef surface, int width, int height, 
     info.fID     = m_Texture;
     info.fFormat = skFormat;
 
-    texture = GrBackendTextures::MakeGL(width, height, skgpu::Mipmapped::kNo, info);
+    texture = GrBackendTextures::MakeGL(m_Width, m_Height, skgpu::Mipmapped::kNo, info);
 #endif
 
     m_Image = WrapGPUTexture(direct, texture, bottomUp, colorType, alpha);

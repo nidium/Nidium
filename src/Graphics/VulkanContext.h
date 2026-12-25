@@ -99,7 +99,7 @@ public:
     /*
         The image for Skia, which follows what is drawn in it and owns
         |shared| from now on : it's released once nothing draws with it.
-        |bottomUp|, |opaque|, |straight| : see IOSurfaceImage::get().
+        |bottomUp|, |opaque|, |straight| : see Graphics::SharedImage::image().
     */
     sk_sp<SkImage> wrapSharedImage(GrDirectContext *gr, const SharedImage &shared, bool bottomUp, bool opaque,
                                    bool straight);

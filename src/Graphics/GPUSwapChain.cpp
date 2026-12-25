@@ -5,11 +5,6 @@
 */
 #include "Graphics/GPUSwapChain.h"
 
-#include <string.h>
-
-#include <CoreFoundation/CoreFoundation.h>
-#include <IOSurface/IOSurfaceRef.h>
-
 #include "Core/Utils.h"
 
 namespace Nidium {
@@ -58,31 +53,26 @@ GPUSwapChain::~GPUSwapChain()
     wgpuDeviceRelease(m_Config.device);
 }
 
-IOSurfaceImage::Format GPUSwapChain::surfaceFormat() const
+SharedImage::Format GPUSwapChain::imageFormat() const
 {
     switch (m_Config.format) {
         case WGPUTextureFormat_RGBA8Unorm:
-            return IOSurfaceImage::kRGBA8_Format;
+            return SharedImage::kRGBA8_Format;
         case WGPUTextureFormat_RGBA16Float:
-            return IOSurfaceImage::kRGBA16F_Format;
+            return SharedImage::kRGBA16F_Format;
         default:
-            return IOSurfaceImage::kBGRA8_Format;
+            return SharedImage::kBGRA8_Format;
     }
 }
 
 void GPUSwapChain::drop(Buffer &buffer)
 {
-    buffer.image.reset();
-
     if (buffer.memory) {
         wgpuSharedTextureMemoryRelease(buffer.memory);
         buffer.memory = nullptr;
     }
 
-    if (buffer.surface) {
-        CFRelease(buffer.surface);
-        buffer.surface = nullptr;
-    }
+    buffer.image.reset();
 }
 
 /* The surface of a buffer, and what makes it memory of the device */
@@ -92,20 +82,15 @@ bool GPUSwapChain::prepare(Buffer &buffer)
         return true;
     }
 
-    if (!buffer.surface) {
-        buffer.surface
-            = IOSurfaceImage::CreateSurface(m_Config.width, m_Config.height, this->surfaceFormat());
-
-        if (!buffer.surface) {
-            return false;
-        }
+    if (!buffer.image.handle() && !buffer.image.create(m_Config.width, m_Config.height, this->imageFormat())) {
+        return false;
     }
 
     WGPUSharedTextureMemoryIOSurfaceDescriptor surface
         = WGPU_SHARED_TEXTURE_MEMORY_IO_SURFACE_DESCRIPTOR_INIT;
     WGPUSharedTextureMemoryDescriptor descriptor = WGPU_SHARED_TEXTURE_MEMORY_DESCRIPTOR_INIT;
 
-    surface.ioSurface           = buffer.surface;
+    surface.ioSurface           = buffer.image.handle();
     surface.allowStorageBinding = (m_Config.usage & WGPUTextureUsage_StorageBinding) != 0;
     descriptor.nextInChain      = &surface.chain;
 
@@ -211,12 +196,9 @@ bool GPUSwapChain::present()
         return false;
     }
 
-    if (!drawn && buffer.surface) {
-        /* Nothing was drawn : transparent black, not what the surface had two images ago */
-        if (IOSurfaceLock(buffer.surface, 0, nullptr) == KERN_SUCCESS) {
-            memset(IOSurfaceGetBaseAddress(buffer.surface), 0, IOSurfaceGetAllocSize(buffer.surface));
-            IOSurfaceUnlock(buffer.surface, 0, nullptr);
-        }
+    if (!drawn) {
+        /* Nothing was drawn : transparent black, not what the image had two images ago */
+        buffer.image.clear();
     }
 
     m_Front = m_Back;
@@ -234,8 +216,7 @@ sk_sp<SkImage> GPUSwapChain::image()
     Buffer &buffer = m_Buffers[m_Front];
 
     /* The first row of a texture of WebGPU is the top one */
-    return buffer.image.get(buffer.surface, m_Config.width, m_Config.height, this->surfaceFormat(),
-                            false, m_Config.opaque, m_Version);
+    return buffer.image.image(false, m_Config.opaque, m_Version);
 }
 
 } // namespace Graphics

@@ -12,13 +12,13 @@
 
 #include <dawn/webgpu.h>
 
-#include "Graphics/IOSurfaceImage.h"
+#include "Graphics/SharedImage.h"
 
 namespace Nidium {
 namespace Graphics {
 
 /*
-    The images of a canvas that WebGPU draws : IOSurfaces that a device of
+    The images of a canvas that WebGPU draws : shared images that a device of
     Dawn has as textures (its "shared texture memory") and Skia as images,
     two used in turn. The application draws in a texture of the one that
     isn't displayed (acquire()), then present() makes it the image of the
@@ -92,14 +92,13 @@ public:
 private:
     struct Buffer
     {
-        IOSurfaceRef surface           = nullptr;
         WGPUSharedTextureMemory memory = nullptr;
-        IOSurfaceImage image;
+        SharedImage image;
     };
 
     bool prepare(Buffer &buffer);
     void drop(Buffer &buffer);
-    IOSurfaceImage::Format surfaceFormat() const;
+    SharedImage::Format imageFormat() const;
 
     Config m_Config;
     Buffer m_Buffers[2];

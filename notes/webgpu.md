@@ -57,7 +57,7 @@ On iOS too (macOS and iOS: Metal). Dawn gave a GPU of iOS no vendor (`GetDeviceP
     (`acquire()`), the same one until the frame. The frame (`composeImage()`) ends the access
     (`present()`), waits until Metal has scheduled its commands (`wgpuInstanceWaitAny()` on the fence, 500 ms
     at most; the instance has `TimedWaitAny` for this), destroys the texture and gives the surface to Skia as
-    an image (`Graphics::IOSurfaceImage`, also what `ANGLEContext` shows its surface with): a texture of
+    an image (`Graphics::SharedImage`, also what `ANGLEContext` shows its surface with): a texture of
     Metal, or a rectangle texture of OpenGL. Nothing is copied, and a canvas nothing was drawn in is the
     same image (`Composed::content`), so it costs no frame.
   - Formats: `bgra8unorm` (the preferred one), `rgba8unorm`, `rgba16float`; anything else is a `TypeError`.
@@ -67,7 +67,7 @@ On iOS too (macOS and iOS: Metal). Dawn gave a GPU of iOS no vendor (`GetDeviceP
     by `getConfiguration()`, nothing more.
   - With OpenGL, `CGLTexImageIOSurface2D()` refuses the surfaces whose bytes are RGBA, and Skia has no
     opaque type for 16 bits floats: these two are read by the CPU and given to Skia as a picture
-    (`IOSurfaceImage::copy()`, once per image drawn). `bgra8unorm` is never copied.
+    (`SharedImage::copy()`, once per image drawn). `bgra8unorm` is never copied.
   - A texture nothing was drawn in is cleared (the surface is zeroed by the CPU). A canvas that is
     configured and has no image yet tells the frame it has nothing to show (`Composed::empty`): it isn't
     a canvas to draw directly (`preComposeOn()`).

@@ -83,7 +83,7 @@ The binding of the ANGLE implementation (`Binding/JSWebGL.{h,cpp}` and what is g
   Without alpha the IOSurface is made with an RGB format: ANGLE then never writes its alpha, which stays one,
   but with antialiasing it forgets the alpha of the samples, so such a buffer is cleared once when it's made
   (`Canvas3DContext::createFBO()`). Without `premultipliedAlpha` the image given to Skia says its colors
-  aren't multiplied (`IOSurfaceImage::get(..., straight)`), also when the canvas is the source of a texture
+  aren't multiplied (`SharedImage::image(..., straight)`), also when the canvas is the source of a texture
   or of WebGPU. The binding of 2016 ignores the attributes.
 - `preserveDrawingBuffer` is true by default for a canvas of nidium (a buffer keeps what was drawn in it,
   as it always did) and false, the default of the web, for the `<canvas>` of the DOM (`html.js` gives it).

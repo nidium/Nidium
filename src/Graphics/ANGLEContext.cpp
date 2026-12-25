@@ -313,17 +313,15 @@ bool ANGLEContext::createSurface(int width, int height)
     };
 
     for (int i = 0; i < count; i++) {
-        m_IOSurfaces[i] = IOSurfaceImage::CreateSurface(width, height, IOSurfaceImage::kBGRA8_Format);
-
-        if (!m_IOSurfaces[i]) {
+        if (!m_Images[i].create(width, height, SharedImage::kBGRA8_Format)) {
             ndm_logf(NDM_LOG_ERROR, "ANGLE", "Can't create an IOSurface of %dx%d", width, height);
             this->destroySurface();
 
             return false;
         }
 
-        m_Surfaces[i] = EGL_CreatePbufferFromClientBuffer(display, EGL_IOSURFACE_ANGLE, m_IOSurfaces[i], config,
-                                                          surfaceAttributes);
+        m_Surfaces[i] = EGL_CreatePbufferFromClientBuffer(display, EGL_IOSURFACE_ANGLE, m_Images[i].handle(),
+                                                          config, surfaceAttributes);
 
         if (m_Surfaces[i] == EGL_NO_SURFACE) {
             ndm_logf(NDM_LOG_ERROR, "ANGLE", "Can't create a surface of %dx%d (EGL error 0x%x)",
@@ -353,17 +351,12 @@ void ANGLEContext::destroySurface()
     }
 
     for (int i = 0; i < 2; i++) {
-        m_Images[i].reset();
-
         if (m_Surfaces[i]) {
             EGL_DestroySurface(display, static_cast<EGLSurface>(m_Surfaces[i]));
             m_Surfaces[i] = nullptr;
         }
 
-        if (m_IOSurfaces[i]) {
-            CFRelease(m_IOSurfaces[i]);
-            m_IOSurfaces[i] = nullptr;
-        }
+        m_Images[i].reset();
     }
 }
 
@@ -423,8 +416,7 @@ bool ANGLEContext::present()
 sk_sp<SkImage> ANGLEContext::image()
 {
     /* The first row of the surface is the bottom of what GL drew */
-    return m_Images[m_Front].get(m_IOSurfaces[m_Front], m_Width, m_Height, IOSurfaceImage::kBGRA8_Format, true,
-                                 false, 0, m_Attributes.alpha && !m_Attributes.premultipliedAlpha);
+    return m_Images[m_Front].image(true, false, 0, m_Attributes.alpha && !m_Attributes.premultipliedAlpha);
 }
 
 #else

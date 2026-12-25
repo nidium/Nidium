@@ -342,7 +342,7 @@ if(NIDIUM_WEBGL)
         endif()
         target_sources(nidiumfrontend PRIVATE Graphics/ANGLEContext.cpp)
         if(APPLE)
-            target_sources(nidiumfrontend PRIVATE Graphics/IOSurfaceImage.cpp)
+            target_sources(nidiumfrontend PRIVATE Graphics/SharedImage.cpp)
         endif()
         target_compile_definitions(nidiumfrontend PUBLIC NIDIUM_WEBGL_ANGLE)
 
@@ -392,7 +392,7 @@ if(NIDIUM_WEBGPU)
 
     # What ANGLE draws is given to Skia the same way
     if(NOT (NIDIUM_WEBGL AND NIDIUM_WEBGL_ANGLE))
-        target_sources(nidiumfrontend PRIVATE Graphics/IOSurfaceImage.cpp)
+        target_sources(nidiumfrontend PRIVATE Graphics/SharedImage.cpp)
     endif()
     target_include_directories(nidiumfrontend PRIVATE ${webgpu_gen})
     target_link_libraries(nidiumfrontend PUBLIC dep::dawn)
@@ -424,7 +424,7 @@ if(NIDIUM_METAL)
     target_compile_definitions(nidiumfrontend PUBLIC NIDIUM_METAL NIDIUM_WINDOW_RENDERER)
     # The shader of a 2D canvas is run by ANGLE, whether there is WebGL or not
     if(NOT (NIDIUM_WEBGL AND NIDIUM_WEBGL_ANGLE))
-        target_sources(nidiumfrontend PRIVATE Graphics/ANGLEContext.cpp Graphics/IOSurfaceImage.cpp)
+        target_sources(nidiumfrontend PRIVATE Graphics/ANGLEContext.cpp Graphics/SharedImage.cpp)
     endif()
 endif()
 # Skia draws with Vulkan, in an image that is copied to the window : no OpenGL context either

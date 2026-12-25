@@ -10,7 +10,7 @@
 #include "include/core/SkRefCnt.h"
 
 #ifdef __APPLE__
-#include "Graphics/IOSurfaceImage.h"
+#include "Graphics/SharedImage.h"
 
 typedef struct __IOSurface *IOSurfaceRef;
 #else
@@ -155,9 +155,6 @@ private:
 
     /* One surface, or two : the one that is drawn in (m_Back) and the one that is shown (m_Front) */
     void *m_Surfaces[2] = { nullptr, nullptr }; /* EGLSurface */
-#ifdef __APPLE__
-    IOSurfaceRef m_IOSurfaces[2] = { nullptr, nullptr };
-#endif
     int m_Back  = 0;
     int m_Front = 0;
 
@@ -165,8 +162,8 @@ private:
     int m_Height = 0;
 
 #ifdef __APPLE__
-    /* The IOSurfaces for Skia */
-    IOSurfaceImage m_Images[2];
+    /* What the surfaces draw in, and Skia shows */
+    SharedImage m_Images[2];
 #else
     /* The image that is shown : ours until Skia has it (m_Image), then its own */
     VulkanContext::SharedImage m_Shared;

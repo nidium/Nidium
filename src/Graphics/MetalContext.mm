@@ -52,7 +52,7 @@ WGPUTextureView GetDawnTextureViewPtr(const BackendTexture &);
 
 #include "Core/Utils.h"
 #ifdef NIDIUM_DAWN
-#include "Graphics/IOSurfaceImage.h"
+#include "Graphics/SharedImage.h"
 #endif
 
 /* The file is built without ARC : what is kept is retained by hand */
@@ -660,7 +660,7 @@ sk_sp<SkSurface> MetalContext::MakeSharedSurface(SkiaGPU *gr, int width, int hei
 
 #ifdef NIDIUM_DAWN
         /* Dawn doesn't take a texture of Metal, nor does it give its own : the two have an IOSurface */
-        IOSurfaceRef io = IOSurfaceImage::CreateSurface(width, height, IOSurfaceImage::kBGRA8_Format);
+        IOSurfaceRef io = SharedImage::CreateHandle(width, height, SharedImage::kBGRA8_Format);
 
         if (!io) {
             return nullptr;
