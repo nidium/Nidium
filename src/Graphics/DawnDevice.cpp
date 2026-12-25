@@ -10,7 +10,10 @@
 
 #include <vector>
 
+#include <dawn/native/DawnNative.h>
+
 #include "Core/Utils.h"
+#include "Graphics/ShaderCache.h"
 
 namespace Nidium {
 namespace Graphics {
@@ -70,6 +73,11 @@ std::unique_ptr<DawnDevice> DawnDevice::Create(WGPUBackendType backend, WGPUChai
     static const WGPUInstanceFeatureName instanceFeatures[] = { WGPUInstanceFeatureName_TimedWaitAny };
     WGPUInstanceDescriptor instance                         = WGPU_INSTANCE_DESCRIPTOR_INIT;
 
+    /* Where what it compiles is kept */
+    dawn::native::DawnInstanceDescriptor host;
+
+    host.platform                 = ShaderCache::Get();
+    instance.nextInChain          = reinterpret_cast<WGPUChainedStruct *>(&host);
     instance.requiredFeatureCount = 1;
     instance.requiredFeatures     = instanceFeatures;
 

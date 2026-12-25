@@ -184,8 +184,11 @@ smoothed", which wants 8 samples), every suite of `tests/dom/run.sh` but `dev`, 
 - `NIDIUM_NO_OPENGL` is defined with Metal and with Direct3D: nothing may call OpenGL.
 - The fonts come from DirectWrite, which gives any font for a name it doesn't have: the generic names are Segoe UI,
   Times New Roman and Consolas (`setFontType()`, `ComputedDisplayStyle`).
-- The first 2 seconds of `dom-showcase` take 3 s of processor in the threads that compile the shaders (nothing is kept on the
-  disk yet), and the driver of NVIDIA has about a hundred threads that sleep.
+- `ShaderCache` keeps what Dawn compiled in `shaders/` of the cache directory (its `CachingInterface`; 64 MB at most,
+  `NIDIUM_NO_SHADER_CACHE=1` without). 2026-12-25, at 360 Hz, the first opening of the page "Animation" of `dom-showcase`: about 900 ms
+  of late frames in the first run, 190 in the next ones, which are its JS and its pictures. No gain from
+  `d3d_skip_shader_optimizations`, nor from `NIDIUM_GRAPHITE_PIPELINES` once the files are there.
+- The driver of NVIDIA has about a hundred threads that sleep.
 - Not done: the scale of a window that goes to another display, a device that is lost, the contrast of small text (thinner
   than in the other applications of Windows).
 
