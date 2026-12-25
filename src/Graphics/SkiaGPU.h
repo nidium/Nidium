@@ -49,6 +49,13 @@ namespace Graphics {
     |bottomUp| : the first row of the texture is the bottom of the picture, as OpenGL has it. Graphite
     only has the other way.
 */
+/*
+    What a surface text is drawn in has to be made with : |flags| (SkSurfaceProps), and the contrast of the text,
+    which is the one of the system on Windows.
+*/
+SkSurfaceProps TextSurfaceProps(uint32_t flags = 0);
+
+/* |props| : TextSurfaceProps() when there are none */
 sk_sp<SkSurface> MakeGPUSurface(SkiaGPU *gpu, const SkImageInfo &info, bool budgeted, bool bottomUp,
                                 const SkSurfaceProps *props = nullptr);
 

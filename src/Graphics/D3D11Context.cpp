@@ -179,7 +179,7 @@ static sk_sp<SkSurface> MakeSurface(SkiaGPU *gpu, ID3D11Texture2D *texture)
         return nullptr;
     }
 
-    SkSurfaceProps props(0, kUnknown_SkPixelGeometry);
+    SkSurfaceProps props = TextSurfaceProps();
     sk_sp<SkSurface> surface
         = SkSurfaces::WrapBackendTexture(gpu->recorder(), skgpu::graphite::BackendTextures::MakeDawn(imported),
                                          kBGRA_8888_SkColorType, nullptr, &props);

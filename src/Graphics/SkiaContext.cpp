@@ -15,8 +15,14 @@
 #include <string.h>
 #include <math.h>
 
+#include <algorithm>
 #include <string>
 #include <unordered_map>
+
+#ifdef _WIN32
+#include <dwrite_2.h>
+#include <wrl/client.h>
+#endif
 
 #ifdef __APPLE__
 #include <TargetConditionals.h>
@@ -700,6 +706,37 @@ SkFontMgr *SkiaContext::GetFontMgr()
 #endif
 
     return fontMgr.get();
+}
+
+#ifdef _WIN32
+/* What the system has for text that is antialiased with grays : 1 unless the user changed it. Skia has 0.5 */
+static float SystemTextContrast()
+{
+    Microsoft::WRL::ComPtr<IDWriteFactory> factory;
+    Microsoft::WRL::ComPtr<IDWriteRenderingParams> params;
+    Microsoft::WRL::ComPtr<IDWriteRenderingParams1> grays;
+
+    if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
+                                   reinterpret_cast<IUnknown **>(factory.GetAddressOf())))
+        || FAILED(factory->CreateRenderingParams(&params)) || FAILED(params.As(&grays))) {
+        return 1;
+    }
+
+    return std::clamp(grays->GetGrayscaleEnhancedContrast(), SkSurfaceProps::kMinContrastInclusive,
+                      SkSurfaceProps::kMaxContrastInclusive);
+}
+#endif
+
+SkSurfaceProps TextSurfaceProps(uint32_t flags)
+{
+#ifdef _WIN32
+    static const float contrast = SystemTextContrast();
+
+    /* Not the gamma of the system : with the one of Skia the text is as in the browsers (notes/skia.md) */
+    return SkSurfaceProps(flags, kUnknown_SkPixelGeometry, contrast, SK_GAMMA_EXPONENT);
+#else
+    return SkSurfaceProps(flags, kUnknown_SkPixelGeometry);
+#endif
 }
 
 sk_sp<SkTypeface> SkiaContext::CreateTypeface(const void *data, size_t len)

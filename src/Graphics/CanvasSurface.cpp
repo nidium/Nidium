@@ -20,8 +20,7 @@ static sk_sp<SkSurface> CreateSurface(SkiaGPU *gr, int width, int height,
     bool multisampling)
 {
     /* "Dynamic" : the memory is only allocated if something needs it */
-    SkSurfaceProps props(multisampling ? SkSurfaceProps::kDynamicMSAA_Flag : 0,
-                         kUnknown_SkPixelGeometry);
+    SkSurfaceProps props = TextSurfaceProps(multisampling ? SkSurfaceProps::kDynamicMSAA_Flag : 0);
 
     /* The vertices of the compositor expect textures with the OpenGL origin */
     return MakeGPUSurface(gr, SkImageInfo::MakeN32Premul(width, height), false, true, &props);

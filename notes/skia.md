@@ -227,8 +227,11 @@ smoothed", which wants 8 samples), every suite of `tests/dom/run.sh` but `dev`, 
   - Not kept: the shader of a 2D canvas (`attachShader()`), the picture of a video that is paused, an `Image` made of a canvas.
   - `SkiaContext::DeviceGeneration()` tells what is of another device: whatever keeps something of the GPU has to compare it.
   - `NIDIUM_LOSE_GPU=<ms>` signals the event without a loss: `tests/lost-gpu`. A real one was never seen.
-- Not done: the scale of a window that goes to another display, the contrast of small text (thinner than in the other applications of
-  Windows).
+- The contrast of the text is the one Windows has for text antialiased with grays (`TextSurfaceProps()`: 1 unless the user changed it), not the 0.5 of
+  Skia: a surface text is drawn in has to be made with it. Measured 2026-12-25 against Edge, the same page (Segoe UI, 11 to 24 px), as the sum of the
+  ink: black on white was 9 to 15% lighter, dark gray 3 to 5%, light text on a dark background the same. With it, everything is within 1.5%. The gamma of
+  the system (1.8) isn't taken: black gets 4 to 8% too heavy, white 4 to 5% too light.
+- Not done: the scale of a window that goes to another display.
 
 ## Vulkan (`NIDIUM_VULKAN`)
 

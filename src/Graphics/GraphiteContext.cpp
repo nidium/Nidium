@@ -383,7 +383,9 @@ void GraphiteContext::freeGpuResources()
 // {{{ SkiaGPU.h
 sk_sp<SkSurface> MakeGPUSurface(SkiaGPU *gpu, const SkImageInfo &info, bool, bool, const SkSurfaceProps *props)
 {
-    return SkSurfaces::RenderTarget(gpu->recorder(), info, skgpu::Mipmapped::kNo, props);
+    const SkSurfaceProps text = TextSurfaceProps();
+
+    return SkSurfaces::RenderTarget(gpu->recorder(), info, skgpu::Mipmapped::kNo, props ? props : &text);
 }
 
 sk_sp<SkImage> ImageOfSurface(SkSurface *surface)
