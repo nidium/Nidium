@@ -325,6 +325,15 @@ void WindowsUIInterface::whileResized()
     SDLUIInterface::loopTurn(0);
 }
 
+void WindowsUIInterface::onFirstImage()
+{
+    if (m_ShowLater && !m_Hidden) {
+        SDL_ShowWindow(m_Win);
+    }
+
+    m_ShowLater = false;
+}
+
 /* The dialog of the system. It runs its own loop : the application waits for it */
 void WindowsUIInterface::openFileDialog(const char *files[],
                                         void (*cb)(void *nof, const char *lst[], uint32_t len),

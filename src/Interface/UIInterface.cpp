@@ -688,6 +688,15 @@ void UIInterface::tick(uint64_t frameTime)
             uii->m_NidiumCtx->requestFrame();
         }
 
+        /* This frame is the first one that shows the application. What was drawn before wasn't displayed */
+        if (uii->m_Held
+            && (uii->m_NidiumCtx->isApplicationReady()
+                || Core::Utils::GetTick() - uii->m_HeldSince > uii->holdTime() * 1000000)) {
+            uii->m_Held = false;
+            uii->m_NidiumCtx->forceDraw();
+            uii->m_NidiumCtx->requestFrame();
+        }
+
         /* Nothing changed : what is displayed is kept */
         if (!uii->m_NidiumCtx->needsFrame()) {
             uii->m_TickRanFrame = false;
@@ -706,14 +715,6 @@ void UIInterface::tick(uint64_t frameTime)
         uii->makeMainGLCurrent();
         uii->m_NidiumCtx->setFrameTime(frameTime);
         FrameTrace::Count(FrameTrace::Run);
-
-        /* This frame is the first one that shows the application */
-        if (uii->m_Held
-            && (uii->m_NidiumCtx->isApplicationReady()
-                || Core::Utils::GetTick() - uii->m_HeldSince
-                       > 10000 * 1000000ULL)) {
-            uii->m_Held = false;
-        }
 
         if (!uii->m_NidiumCtx->frame(true)) {
             /* The window already shows this frame : nothing to present */
@@ -812,6 +813,18 @@ void UIInterface::present()
 #ifdef NIDIUM_WINDOW_RENDERER
     if (m_Renderer) {
         m_Renderer->present(Graphics::SkiaContext::GetGrContext());
+
+        if (!m_HasImage && !m_Renderer->presentPending()) {
+            m_HasImage = true;
+
+            if (FrameTrace::Enabled) {
+                fprintf(stderr, "[frames] first image %.1f ms after the window was made, the application %s\n",
+                        (Core::Utils::GetTick() - m_HeldSince) / 1e6,
+                        m_NidiumCtx && m_NidiumCtx->isApplicationReady() ? "ready" : "not ready");
+            }
+
+            this->onFirstImage();
+        }
     }
 #else
     this->makeMainGLCurrent();

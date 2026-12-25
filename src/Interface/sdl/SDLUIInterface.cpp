@@ -141,7 +141,9 @@ bool SDLUIInterface::createWindow(int width, int height)
 #elif defined(_WIN32)
         /* Direct3D makes its swap chain itself */
         m_Win = SDL_CreateWindow("nidium", this->toSDL(width), this->toSDL(height),
-                                 SDL_WINDOW_HIGH_PIXEL_DENSITY | hidden);
+                                 SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN);
+        /* Shown with its first image (onFirstImage()) */
+        m_ShowLater = !hidden;
 #else
 #ifdef __linux__
         /*
@@ -216,7 +218,7 @@ bool SDLUIInterface::createWindow(int width, int height)
         }
 #endif
 
-        m_Held      = this->hasFixedSize();
+        m_Held      = this->holdTime() > 0;
         m_HeldSince = Core::Utils::GetTick();
 
         this->initControls();
@@ -826,7 +828,7 @@ void SDLUIInterface::hideWindow()
 
 void SDLUIInterface::showWindow()
 {
-    if (m_Hidden) {
+    if (m_Hidden && !m_ShowLater) {
         SDL_ShowWindow(m_Win);
     }
 

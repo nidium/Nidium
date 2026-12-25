@@ -537,6 +537,15 @@ public:
         return false;
     }
 
+    /*
+        How long the window waits for the application to have something to show, in ms : nothing is given to
+        it until then (m_Held). 0 : it shows whatever is drawn
+    */
+    virtual uint64_t holdTime() const
+    {
+        return this->hasFixedSize() ? 10000 : 0;
+    }
+
     virtual void hideWindow();
     virtual void showWindow();
 
@@ -750,12 +759,19 @@ protected:
     {
     }
 
+    /* The window was just given its first image */
+    virtual void onFirstImage()
+    {
+    }
+
     /*
         On a display without window system, what was there (the picture of
         the boot) stays until the application has something to show : its
-        files are loaded, and a frame was drawn since. For 10 s at most.
+        files are loaded, and a frame was drawn since. For holdTime() at most.
     */
     bool m_Held          = false;
+    /* The window got an image, onFirstImage() was called */
+    bool m_HasImage      = false;
     /* Utils::GetTick() */
     uint64_t m_HeldSince = 0;
 

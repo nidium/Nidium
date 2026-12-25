@@ -46,6 +46,12 @@ protected:
     int64_t loopTurn(int64_t next) override;
     void sizeChanged(int width, int height) override;
     void whileResized() override;
+    void onFirstImage() override;
+    /* A window without its application is only shown when that takes longer than what looks immediate */
+    uint64_t holdTime() const override
+    {
+        return 1000;
+    }
 
 private:
     class DisplayClock;

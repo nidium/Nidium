@@ -199,6 +199,12 @@ smoothed", which wants 8 samples), every suite of `tests/dom/run.sh` but `dev`, 
   only asked, never waited for: a frame that can't be presented is at the next tick (`presentPending()`).
 - `CreateSwapChainForHwnd()` fails (0x887a0022) in a session without a desktop (ssh): a hidden window needs the session of
   somebody who is logged in, by a scheduled task for instance.
+- The window is made hidden and shown with its first image (`UIInterface::onFirstImage()`), which is held until the application
+  is ready, 1 s at most (`holdTime()`; what a display without window system does for 10 s). 2026-12-25, `dom-showcase`: 94 ms after the
+  window is made, 275 after the process starts. `NIDIUM_TRACE_FRAMES=1` tells it.
+- Direct3D 12 (Dawn has both) was measured on 2026-12-25 with the scenes of a frame, offscreen, on the slowest GPU at hand (the one of a
+  Ryzen 7950X3D): 21% faster for gradients, 11 for round rectangles, 10 to 15% slower for pictures and layers, the same for the
+  rest, twice. Not worth it: ANGLE draws with Direct3D 11, and its textures would have to be shared between two devices.
 - `SharedImageD3D11.cpp`: a texture Skia and ANGLE share. Its first row is the bottom of what GL drew, as with Metal.
 - `NIDIUM_NO_OPENGL` is defined with Metal and with Direct3D: nothing may call OpenGL.
 - The fonts come from DirectWrite, which gives any font for a name it doesn't have: the generic names are Segoe UI,

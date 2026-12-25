@@ -102,6 +102,8 @@ protected:
     int fromSDL(int units) const;
 
     SDL_Window *m_Win = nullptr;
+    /* The window is hidden until something shows it (Windows : its first image) */
+    bool m_ShowLater = false;
 #ifdef NIDIUM_METAL
     /* The view of the window where the layer of Metal is (SDL_MetalView) */
     void *m_MetalView = nullptr;
