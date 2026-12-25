@@ -1918,9 +1918,11 @@ Tests.registerAsync("WebGL 2 queries, sync objects, samplers and transform feedb
 
     (function later() {
         setTimeout(function() {
-            if (!gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)
-                || gl.getSyncParameter(sync, gl.SYNC_STATUS) != gl.SIGNALED) {
-                Assert(++tries < 100, "The query and the sync object are never done");
+            var counted = gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE);
+            var signaled = gl.getSyncParameter(sync, gl.SYNC_STATUS) == gl.SIGNALED;
+
+            if (!counted || !signaled) {
+                Assert(++tries < 100, `Never done : ${counted ? "" : "the query"} ${signaled ? "" : "the sync object"}`);
                 later();
                 return;
             }

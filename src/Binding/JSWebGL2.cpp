@@ -1236,6 +1236,14 @@ GLenum WebGLContext::clientWaitSync(v8::Isolate *cx, JSWebGLSync *sync, GLbitfie
         return WGL::WAIT_FAILED;
     }
 
+#ifdef _WIN32
+    /*
+        Direct3D 11 can keep the end of its commands until something else is sent : asked without a flush,
+        the sync object of a page that only waits for it may never be done
+    */
+    flags |= WGL::SYNC_FLUSH_COMMANDS_BIT;
+#endif
+
     if (!this->attempt([&]() { result = GL_ClientWaitSync(WebGL::SyncOf(sync->id()), flags, 0); })) {
         return WGL::WAIT_FAILED;
     }
@@ -1278,6 +1286,19 @@ v8::Local<v8::Value> WebGLContext::getSyncParameter(v8::Isolate *cx, JSWebGLSync
     }
 
     if (pname == WGL::SYNC_STATUS) {
+#ifdef _WIN32
+        /* ANGLE asks without a flush, see clientWaitSync() */
+        GLenum waited = WGL::TIMEOUT_EXPIRED;
+
+        if (value != static_cast<GLint>(WGL::SIGNALED)
+            && this->attempt([&]() {
+                   waited = GL_ClientWaitSync(WebGL::SyncOf(sync->id()), WGL::SYNC_FLUSH_COMMANDS_BIT, 0);
+               })
+            && (waited == WGL::ALREADY_SIGNALED || waited == WGL::CONDITION_SATISFIED)) {
+            value = WGL::SIGNALED;
+        }
+#endif
+
         if (value == static_cast<GLint>(WGL::SIGNALED) && !sync->m_Signaled && sync->m_Turn == WebGL::Turn()) {
             value = WGL::UNSIGNALED;
         } else if (value == static_cast<GLint>(WGL::SIGNALED)) {

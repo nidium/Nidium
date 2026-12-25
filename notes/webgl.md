@@ -185,3 +185,5 @@ between the two.
   logged in): 907 of the 940 pages of WebGL 1 and 1958 of the 2072 of WebGL 2 are clean. Less than with Metal: the pages with a video (not ported),
   ETC, ASTC and PVRTC textures (a desktop GPU has none), what Direct3D 11 can't do (a layer of a 3D texture with a depth buffer, the mipmaps
   of a texture whose base level isn't 0), the pages that compile hundreds of shaders, too long for their 20 seconds.
+- A sync object is asked with a flush (`JSWebGL2.cpp`): without one, Direct3D 11 can keep the last commands until something else is sent, and
+  the sync object is never signaled (one run in three of its test with no shader in the cache).
