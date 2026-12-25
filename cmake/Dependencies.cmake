@@ -740,12 +740,16 @@ cmake_options(sdl_options OFF
     SDL_SHARED SDL_TEST_LIBRARY SDL_TESTS SDL_EXAMPLES SDL_INSTALL
     SDL_AUDIO SDL_CAMERA SDL_JOYSTICK SDL_HAPTIC SDL_HIDAPI SDL_SENSOR SDL_GPU)
 set(sdl_library out/libSDL3.a)
+set(sdl_patches "")
 if(WIN32)
     set(sdl_library out/SDL3-static.lib)
+    # Only there : the others don't build SDL again for nothing
+    set(sdl_patches PATCHES ${patches}/sdl_windows_hit_test.patch)
 endif()
 nidium_dependency(SDL3 VERSION 3.4.22
     URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz
     SHA256 60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
+    ${sdl_patches}
     BUILD_DIR out
     BUILD "${cmake_configure_cl} -DSDL_STATIC=ON ${sdl_options} .."
           "${cmake_build}"
