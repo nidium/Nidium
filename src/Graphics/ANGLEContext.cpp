@@ -443,14 +443,14 @@ bool ANGLEContext::present()
 sk_sp<SkImage> ANGLEContext::image()
 {
 #ifdef _WIN32
-    /* ANGLE turns what it draws in a surface of Direct3D, whose first row is the top */
-    const bool bottomUp = false, opaque = !m_Attributes.alpha;
+    const bool opaque = !m_Attributes.alpha;
 #else
-    /* The first row of the surface is the bottom of what GL drew, and its alpha is one without alpha */
-    const bool bottomUp = true, opaque = false;
+    /* The alpha of the surface is one without alpha */
+    const bool opaque = false;
 #endif
 
-    return m_Images[m_Front].image(bottomUp, opaque, 0,
+    /* The first row of the surface is the bottom of what GL drew */
+    return m_Images[m_Front].image(true, opaque, 0,
                                    m_Attributes.alpha && !m_Attributes.premultipliedAlpha);
 }
 
