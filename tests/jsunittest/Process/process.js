@@ -4,7 +4,12 @@
    that can be found in the LICENSE file.
 */
 
-Tests.register("process.setOwner (invalid calls)", function() {
+import OS from "OS";
+
+// Windows has no uid nor gid : getOwner() and setOwner() throw
+const register = OS.platform == "windows" ? () => {} : Tests.register.bind(Tests);
+
+register("process.setOwner (invalid calls)", function() {
     try {
         process.setOwner();
     } catch (e) {
@@ -27,7 +32,7 @@ Tests.register("process.setOwner (invalid calls)", function() {
     }
 });
 
-Tests.register("process.setOwner(uid, gid)/getOwner", function() {
+register("process.setOwner(uid, gid)/getOwner", function() {
     var owner = process.getOwner();
 
     if (owner.uid == 0) {
@@ -46,7 +51,7 @@ Tests.register("process.setOwner(uid, gid)/getOwner", function() {
     }
 });
 
-Tests.register("process.setOwner(user, group)/getOwner", function() {
+register("process.setOwner(user, group)/getOwner", function() {
     var owner = process.getOwner();
 
     process.setOwner(owner.user, owner.group);

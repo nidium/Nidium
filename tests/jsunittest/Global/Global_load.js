@@ -4,16 +4,21 @@
    that can be found in the LICENSE file.
 */
 
+import OS from "OS";
+
 // load() runs a classic script in the global scope
 Tests.register("Global.load",  function() {
 	load('Global/dummy.js');
 	Assert.equal(dummyFilename(), __dirname + 'dummy.js');
 });
 
-Tests.register("Global.load symlink",  function() {
-	load('Global/dummy_symlink.js');
-	Assert.equal(dummyFilename(), __dirname + 'dummy_symlink.js');
-});
+// (git makes a file of the link on Windows, unless it's allowed to make some)
+if (OS.platform != "windows") {
+	Tests.register("Global.load symlink",  function() {
+		load('Global/dummy_symlink.js');
+		Assert.equal(dummyFilename(), __dirname + 'dummy_symlink.js');
+	});
+}
 
 Tests.registerAsync("Global.import (utf8)", function(next) {
     import("./utf8.js").then(function(m) {

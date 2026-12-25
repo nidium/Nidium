@@ -42,7 +42,8 @@ function applicationURL() {
         return "about:blank";
     }
 
-    const url = URL.parse(cwd.startsWith("/") ? "file://" + cwd : cwd);
+    /* "C:/directory" on Windows */
+    const url = URL.parse(cwd.startsWith("/") ? "file://" + cwd : /^[a-z]:\//i.test(cwd) ? "file:///" + cwd : cwd);
 
     if (url === null) {
         return "about:blank";

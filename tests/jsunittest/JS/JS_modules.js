@@ -132,7 +132,7 @@ moduleTest("import.meta and strict mode", async function() {
     const m = await import("../ESM/meta.js");
 
     Assert.equal(m.meta.filename, import.meta.dirname.replace(/JS$/, "ESM/meta.js"));
-    Assert.equal(m.meta.url, "file://" + m.meta.filename);
+    Assert.equal(m.meta.url, (m.meta.filename[0] == "/" ? "file://" : "file:///") + m.meta.filename);
     Assert.equal(m.meta.dirname + "/meta.js", m.meta.filename);
     Assert.strictEqual(m.isStrict, true);
 });

@@ -48,7 +48,8 @@ function baseURL() {
         return undefined;
     }
 
-    const base = cwd.startsWith("/") ? "file://" + cwd : cwd;
+    /* "C:/directory" on Windows */
+    const base = cwd.startsWith("/") ? "file://" + cwd : /^[a-z]:\//i.test(cwd) ? "file:///" + cwd : cwd;
 
     return base.endsWith("/") ? base : base + "/";
 }

@@ -14,7 +14,9 @@ import OS from "OS";
 // iOS has no ctypes (no libffi there, and nothing to call that isn't linked): its tests aren't registered
 const hasCtypes = typeof ctypes != "undefined";
 const register = hasCtypes ? Tests.register.bind(Tests) : () => {};
-const libc = () => ctypes.open(OS.platform == "mac" ? "libSystem.dylib" : "libc.so.6");
+const LIBC = { mac: "libSystem.dylib", linux: "libc.so.6", windows: "ucrtbase.dll" };
+const GETPID = OS.platform == "windows" ? "_getpid" : "getpid";
+const libc = () => ctypes.open(LIBC[OS.platform]);
 const abi = hasCtypes ? ctypes.default_abi : undefined;
 
 Tests.register("ctypes : there but on iOS", function() {
@@ -22,11 +24,11 @@ Tests.register("ctypes : there but on iOS", function() {
 });
 
 register("ctypes : a function that takes nothing", function() {
-    const getpid = libc().declare("getpid", abi, ctypes.int32_t);
+    const getpid = libc().declare(GETPID, abi, ctypes.int32_t);
     const pid = getpid();
 
     Assert.equal(typeof getpid, "function");
-    Assert.equal(getpid.name, "getpid");
+    Assert.equal(getpid.name, GETPID);
     Assert(Number.isInteger(pid) && pid > 0, "getpid() gave " + pid);
     Assert.equal(getpid(), pid);
 });
@@ -132,8 +134,8 @@ register("ctypes : what is refused", function() {
 
     Assert.throws(() => ctypes.open("/nowhere/libnothing.so"), /couldn't open library/);
     Assert.throws(() => lib.declare("nidium_no_such_function", abi, ctypes.int), /no function named/);
-    Assert.throws(() => lib.declare("getpid", {}, ctypes.int), /default_abi/);
-    Assert.throws(() => lib.declare("getpid", abi, "int"), /not a type/);
+    Assert.throws(() => lib.declare(GETPID, {}, ctypes.int), /default_abi/);
+    Assert.throws(() => lib.declare(GETPID, abi, "int"), /not a type/);
     Assert.throws(() => lib.declare("abs", abi, ctypes.int, ctypes.void_t), /void_t/);
 
     Assert.throws(() => strlen(), /takes 1 argument/);
@@ -144,7 +146,7 @@ register("ctypes : what is refused", function() {
     Assert.equal(strlen("abc"), 3);
     lib.close();
     Assert.throws(() => strlen("abc"), /was closed/);
-    Assert.throws(() => lib.declare("getpid", abi, ctypes.int), /was closed/);
+    Assert.throws(() => lib.declare(GETPID, abi, ctypes.int), /was closed/);
 });
 
 (hasCtypes ? Tests.registerAsync.bind(Tests) : () => {})("ctypes : a function keeps its library", function(next) {

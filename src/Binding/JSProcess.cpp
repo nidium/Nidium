@@ -324,6 +324,18 @@ void JSProcess::RegisterObject(v8::Isolate *cx,
 
         if (!jvalue.IsEmpty()) {
             JSUtils::DefineProperty(cx, jsenv, name.c_str(), jvalue, JSPROP_ENUMERATE);
+#ifdef _WIN32
+            /* The case of a name means nothing there ("Path") : in capitals too, not listed */
+            std::string upper(name);
+
+            for (char &c : upper) {
+                c = c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
+            }
+
+            if (upper != name) {
+                JSUtils::DefineProperty(cx, jsenv, upper.c_str(), jvalue, 0);
+            }
+#endif
         }
     }
 
