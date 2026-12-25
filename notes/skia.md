@@ -91,6 +91,14 @@ Drawing on a canvas is the same with both. What isn't is behind `Graphics/SkiaGP
   levels instead of 9). `fMinimumPathSizeForMSAA`, which has the CPU draw the small paths in an atlas, is smoother (42
   levels) but costs twice the time and 290 MB more when 500 paths change at each frame. The big paths are drawn by the GPU, so
   no surface becomes multisampled (`updateMultisampling()`); Ganesh drew them with the CPU, smoother (198 levels).
+- A path that is one rectangle, round rectangle or circle is given to Skia as that shape (`SkiaContext::getPath()`): with a matrix that
+  isn't the identity, `SkPathBuilder::addPath()` forgets what it was, and `arc()` always did. It's then drawn, clipped and blurred by a
+  formula in a shader. Only `drawRRect()`, `drawOval()` and `drawRect()` have the formula of the blur: `drawPath()` draws the shape in a layer and blurs it.
+  2026-12-25 (M5 Max), 60 shadows of a 2D canvas whose size changes: 6.95 to 0.87 ms of CPU a frame, 5.7 to 0.46 ms of GPU, 298 to 254 MB. 2,000 round
+  rectangles take 0.3 ms more of GPU than as paths, with edges that aren't made of 8 samples (4 through Dawn). On Windows, 600 shadows go
+  from no frame in 5 seconds to all of them.
+- `ContextOptions::fUseDrawListLayer` (draws sorted by layers instead of by pipeline) changes nothing: 12 scenes on the Mac, 7 on Windows, within 5%
+  either way (2026-12-25).
 - `patch/skia_graphite_dependencies.patch`: a surface that was drawn in another one looked for its readers among all the
   surfaces each time it was drawn on again, also the readers of the frame before (`fMustFlushDependencies` was never
   reset). With 2,000 canvases painted again at each frame: 17 frames a second, 25 with the patch, 34 with Ganesh

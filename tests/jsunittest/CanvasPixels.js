@@ -1970,6 +1970,92 @@ Tests.register("The edges of a path are smoothed", function() {
     Assert(levels.size >= 9, levels.size + " levels");
 });
 
+// One circle or one round rectangle is given to Skia as what it is, whatever the matrix (SkiaContext::getPath())
+Tests.register("A path that is one shape, and one that isn't anymore", function() {
+    var ctx = create();
+
+    ctx.fillStyle = "red";
+    ctx.save();
+    ctx.translate(30, 30);
+    ctx.scale(2, 2);
+    ctx.rotate(0.5);
+    ctx.beginPath();
+    ctx.arc(0, 0, 10, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    var bounds = inkBounds(ctx, 100, 100);
+
+    Assert(Math.abs(bounds.left - 10) <= 1 && Math.abs(bounds.right - 50) <= 1, "Circle : " + JSON.stringify(bounds));
+    assertPixel(ctx, 30, 30, RED, "center of the circle");
+    assertPixel(ctx, 13, 13, TRANSPARENT, "corner of the circle");
+
+    // A line after it : the triangle from the end of the circle is filled too
+    ctx.clearRect(0, 0, 100, 100);
+    ctx.beginPath();
+    ctx.arc(30, 30, 20, 0, Math.PI * 2);
+    ctx.lineTo(90, 30);
+    ctx.lineTo(90, 90);
+    ctx.fill();
+    assertPixel(ctx, 30, 30, RED, "circle with a triangle");
+    assertPixel(ctx, 80, 50, RED, "triangle after the circle");
+
+    // Two shapes
+    ctx.clearRect(0, 0, 100, 100);
+    ctx.beginPath();
+    ctx.roundRect(5, 5, 30, 30, 8);
+    ctx.rect(60, 60, 30, 30);
+    ctx.fill();
+    assertPixel(ctx, 20, 20, RED, "first shape");
+    assertPixel(ctx, 75, 75, RED, "second shape");
+    assertPixel(ctx, 45, 45, TRANSPARENT, "between them");
+
+    // As a clip
+    ctx.clearRect(0, 0, 100, 100);
+    ctx.save();
+    ctx.scale(2, 2);
+    ctx.beginPath();
+    ctx.arc(25, 25, 10, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillRect(0, 0, 50, 50);
+    ctx.restore();
+    assertPixel(ctx, 50, 50, RED, "in the clip");
+    assertPixel(ctx, 34, 34, TRANSPARENT, "out of the round clip");
+});
+
+// The blur of a shape has a formula, the one of another path is drawn : they look the same
+Tests.register("The shadow of a shape is the one of the same path", function() {
+    function shadow(shape) {
+        var ctx = create();
+
+        ctx.shadowColor = "black";
+        ctx.shadowBlur = 12;
+        ctx.shadowOffsetX = 200;
+        ctx.translate(-200, 0);
+        ctx.fillStyle = "red";
+        ctx.beginPath();
+        shape(ctx);
+        ctx.fill();
+
+        return [30, 34, 38, 42, 50, 62, 68].map((x) => pixel(ctx, x, 50)[3]);
+    }
+
+    var shapes = {
+        circle: [(ctx) => ctx.arc(50, 50, 16, 0, Math.PI * 2),
+                 (ctx) => { ctx.arc(50, 50, 16, 0, Math.PI); ctx.arc(50, 50, 16, Math.PI, Math.PI * 2); }],
+        rect: [(ctx) => ctx.rect(34, 34, 32, 32),
+               (ctx) => { ctx.moveTo(34, 34); ctx.lineTo(50, 34); ctx.lineTo(66, 35); ctx.lineTo(66, 66); ctx.lineTo(34, 66); }],
+    };
+
+    for (var name in shapes) {
+        var known = shadow(shapes[name][0]), drawn = shadow(shapes[name][1]);
+
+        Assert(known[4] > 150 && known[0] < 100, name + " : " + known);
+        known.forEach((alpha, i) => Assert(Math.abs(alpha - drawn[i]) <= 8, name + " : " + known + " and " + drawn));
+    }
+});
+
 // The arguments of these methods are converted by the types of their C++ parameters (Binding/JSArgs.h)
 Tests.register("Canvas2D arguments", function() {
     var ctx = create();

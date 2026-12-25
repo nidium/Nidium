@@ -553,6 +553,8 @@ private:
     template <typename F>
     void drawWithShadow(const SkPaint &paint, F draw);
     void drawCurrentPath(const SkPaint &paint, bool shadow, bool stroked = false);
+    void setShape(const SkRRect &rrect);
+    SkPath getPath(bool stroked = false) const;
     template <typename F>
     void drawImageWithShadow(Image *image, F draw);
 
@@ -563,6 +565,16 @@ private:
 
     struct _State *m_State;
     std::unique_ptr<SkPathBuilder> m_CurrentPath;
+    /*
+        What the current path is when it's one round rectangle or one circle, in surface coordinates, and the
+        verbs it had then : it's something else once it has more. Skia draws, clips and blurs them with a
+        shader of their own, but doesn't find them in a path that arc() or a transformation made.
+    */
+    struct
+    {
+        SkRRect rrect;
+        int verbs = 0;
+    } m_Shape;
     /* Number of paths drawn by the CPU since the last frame */
     int m_BigPaths = 0;
     std::shared_ptr<CanvasSurface> m_CSurface;

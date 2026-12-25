@@ -7,7 +7,8 @@
 /*
     One canvas of the size of the window, painted again at each frame with N things of a kind, that move or change :
 
-        --mode=text      lines of text (--n=60)            sizes      a text whose size changes (--n=20)
+        --mode=circles   (--n=2000)
+               text      lines of text (--n=60)            sizes      a text whose size changes (--n=20)
                shapes    round rectangles (--n=2000)       gradients  the same with a gradient (--n=500)
                shadows   round rectangles with a blurred shadow, whose size changes (--n=60)
                paths     small stars and curves (--n=500)  bigpaths   curves as large as the window (--n=20)
@@ -23,7 +24,7 @@ const arg = (name, value) => {
     return found ? found.split("=")[1] : value;
 };
 const mode = arg("mode", "shapes"), W = 960, H = 600;
-const counts = { text: 60, sizes: 20, shapes: 2000, gradients: 500, shadows: 60, paths: 500, bigpaths: 20, images: 500, clips: 200, layers: 100 };
+const counts = { text: 60, sizes: 20, shapes: 2000, circles: 2000, gradients: 500, shadows: 60, paths: 500, bigpaths: 20, images: 500, clips: 200, layers: 100 };
 const N = parseInt(arg("n", counts[mode]));
 
 const at = (i, t) => [((i * 97) % W + Math.sin(t / 40 + i) * 20), ((i * 61) % H + Math.cos(t / 50 + i) * 20)];
@@ -59,6 +60,14 @@ window.addEventListener("ready", () => {
             ctx.fillStyle = `hsl(${(i * 7) % 360}, 70%, 55%)`;
             ctx.beginPath();
             ctx.roundRect(x, y, 40, 24, 6);
+            ctx.fill();
+        },
+        circles(i, t) {
+            const [x, y] = at(i, t);
+
+            ctx.fillStyle = `hsl(${(i * 7) % 360}, 70%, 55%)`;
+            ctx.beginPath();
+            ctx.arc(x, y, 8 + (i % 12), 0, Math.PI * 2);
             ctx.fill();
         },
         gradients(i, t) {
