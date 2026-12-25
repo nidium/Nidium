@@ -52,6 +52,7 @@ error of OpenSSL that says it (expired, not yet valid, name, revoked, self-signe
 the network (an intermediate authority the server didn't send), and the loop waits for it: measured on the Mac,
 a request to a server whose chain is complete answers as fast as before. `SSL_CERT_FILE` (or `SSL_CERT_DIR`), when
 set, is used instead everywhere. The `rejectUnauthorized: false` option of a connection disables the verification.
+On Windows the chain goes to `CertGetCertificateChain()` and its SSL policy the same way (2026-12-25), without asking whether it was revoked.
 The certificate of the tests server is self-signed, so its tests use this option.
 
 A client keeps the sessions the servers give it and offers one at its next connection to the same name, which then
@@ -84,6 +85,7 @@ public servers with `SSL_session_reused()`.
     a name that doesn't exist in 1 ms, `example.org` in about 25 ms. On the iPhone with the access to the local network
     refused in the settings, names resolve as before (2026-12-19). Still asking the local network: an address of
     the local network itself, and `.local` names (multicast).
+  - Windows (2026-12-25): the system, `GetAddrInfoExW()`, whose answer comes on a thread of its own and is given to the callback by the loop.
   - Linux: c-ares, `ares_getaddrinfo()`. A timer runs while queries are pending, so an unreachable resolver ends with
     an error after about 10s. The servers are read again when `/etc/resolv.conf` changes.
 - llhttp is only called by `Net::HTTPParser` (see HTTP, above). It stays in error after a parse error
