@@ -193,6 +193,10 @@ function(nidium_executable_exports target)
         target_link_options(${target} PRIVATE
             -Wl,-dead_strip -Wl,-exported_symbols_list,${exports}/macos.txt)
         set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${exports}/macos.txt)
+        if(NIDIUM_SANITIZE MATCHES "address")
+            # The options nidium has for the sanitizer (NidiumJS.cpp), which its library looks for
+            target_link_options(${target} PRIVATE -Wl,-exported_symbol,___asan_default_options)
+        endif()
     else()
         target_link_options(${target} PRIVATE -Wl,--dynamic-list=${exports}/linux.txt)
         set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${exports}/linux.txt)
