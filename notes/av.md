@@ -84,7 +84,8 @@ patched build wasn't seen getting such an answer.
 
 On Windows cubeb plays and listens with WASAPI (`"cubeb/wasapi"`). The queue thread has the scheduling of what makes sound ("Pro
 Audio" of MMCSS, as cubeb's own thread). Measured on 2026-12-25 with the default block, a device at 48 kHz: 0.08 to 0.1 s of latency, no
-underrun with the main thread busy 60 ms out of 65. The microphone wasn't tried (the suites open the devices of the tests), nor a default
+underrun with the main thread busy 60 ms out of 65. Seen and heard the same day (`dom-showcase`: a film in 4K at 60 pictures per second,
+music): smooth, clean. The microphone wasn't tried (the suites open the devices of the tests), nor a default
 device that changes.
 
 On iOS (`NIDIUM_AUDIO_BACKEND=audiounit`, the only one there, `AudioContext.backend` is `"audiounit"`) the output
