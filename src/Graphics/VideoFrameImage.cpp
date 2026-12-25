@@ -14,10 +14,7 @@
 #include "include/core/SkYUVAPixmaps.h"
 #include "include/gpu/ganesh/GrBackendSurface.h"
 #include "include/gpu/ganesh/GrDirectContext.h"
-#include "include/gpu/ganesh/GrRecordingContext.h"
-#include "include/gpu/ganesh/GrYUVABackendTextures.h"
 #include "include/effects/SkRuntimeEffect.h"
-#include "include/gpu/ganesh/SkImageGanesh.h"
 
 #include <algorithm>
 #include <cmath>
@@ -97,7 +94,7 @@ static SkYUVColorSpace FrameColorSpace(const AVFrame *frame, bool full, bool dee
 }
 
 /* The planes of a frame in memory, uploaded as textures */
-static sk_sp<SkImage> ImageFromPlanes(GrRecordingContext *context, const AVFrame *frame)
+static sk_sp<SkImage> ImageFromPlanes(SkiaGPU *gpu, const AVFrame *frame)
 {
     SkYUVAInfo::PlaneConfig planes = SkYUVAInfo::PlaneConfig::kY_U_V;
     SkYUVAInfo::Subsampling subsampling;
@@ -184,8 +181,7 @@ static sk_sp<SkImage> ImageFromPlanes(GrRecordingContext *context, const AVFrame
         pixmaps[i].reset(pixmapInfo.planeInfo(i), frame->data[i], frame->linesize[i]);
     }
 
-    return SkImages::TextureFromYUVAPixmaps(
-        context, SkYUVAPixmaps::FromExternalPixmaps(info, pixmaps));
+    return ImageFromYUVA(gpu, SkYUVAPixmaps::FromExternalPixmaps(info, pixmaps));
 }
 
 #ifdef __APPLE__
@@ -222,14 +218,13 @@ struct SurfaceTextures
     The planes of a video of 10 bits have 16 bits per sample, the 10 in the
     high ones : textures of 16 bits read them as they are.
 */
-static sk_sp<SkImage> ImageFromSurface(GrRecordingContext *context, const AVFrame *frame)
+static sk_sp<SkImage> ImageFromSurface(SkiaGPU *gpu, const AVFrame *frame)
 {
     CVPixelBufferRef buffer = reinterpret_cast<CVPixelBufferRef>(frame->data[3]);
     IOSurfaceRef surface    = buffer ? CVPixelBufferGetIOSurface(buffer) : nullptr;
-    GrDirectContext *direct = context ? context->asDirectContext() : nullptr;
     bool full, deep = false;
 
-    if (!surface || !direct || CVPixelBufferGetPlaneCount(buffer) != 2) {
+    if (!surface || !gpu || CVPixelBufferGetPlaneCount(buffer) != 2) {
         return nullptr;
     }
 
@@ -255,7 +250,7 @@ static sk_sp<SkImage> ImageFromSurface(GrRecordingContext *context, const AVFram
     SurfaceTextures *textures = new SurfaceTextures();
     textures->m_Buffer        = CVPixelBufferRetain(buffer);
 
-    GrBackendTexture backendTextures[SkYUVAInfo::kMaxPlanes];
+    SkiaTexture backendTextures[SkYUVAInfo::kMaxPlanes];
     bool ok = true;
 
 #ifdef NIDIUM_METAL
@@ -295,7 +290,7 @@ static sk_sp<SkImage> ImageFromSurface(GrRecordingContext *context, const AVFram
 
     NIDIUM_GL_CALL_MAIN(BindTexture(GL_TEXTURE_RECTANGLE, 0));
     /* Skia tracks what is bound */
-    direct->resetContext(kTextureBinding_GrGLBackendState);
+    gpu->resetContext(kTextureBinding_GrGLBackendState);
 #endif
 
     if (!ok) {
@@ -308,13 +303,19 @@ static sk_sp<SkImage> ImageFromSurface(GrRecordingContext *context, const AVFram
                     SkYUVAInfo::Subsampling::k420, FrameColorSpace(frame, full, deep));
 
     /* Calls Release() in every case */
-    return SkImages::TextureFromYUVATextures(
-        context, GrYUVABackendTextures(info, backendTextures, kTopLeft_GrSurfaceOrigin),
-        nullptr, SurfaceTextures::Release, textures);
+    sk_sp<SkImage> image = ImageFromYUVA(gpu, info, backendTextures, SurfaceTextures::Release, textures);
+
+#ifdef NIDIUM_GRAPHITE
+    /* The image has its references */
+    MetalContext::ReleaseTexture(backendTextures[0]);
+    MetalContext::ReleaseTexture(backendTextures[1]);
+#endif
+
+    return image;
 }
 #endif
 
-sk_sp<SkImage> VideoFrameImage(GrRecordingContext *context, const AVFrame *frame)
+sk_sp<SkImage> VideoFrameImage(SkiaGPU *gpu, const AVFrame *frame)
 {
     if (!frame) {
         return nullptr;
@@ -322,7 +323,7 @@ sk_sp<SkImage> VideoFrameImage(GrRecordingContext *context, const AVFrame *frame
 
 #ifdef __APPLE__
     if (frame->format == AV_PIX_FMT_VIDEOTOOLBOX) {
-        sk_sp<SkImage> image = ImageFromSurface(context, frame);
+        sk_sp<SkImage> image = ImageFromSurface(gpu, frame);
         if (image) {
             return image;
         }
@@ -335,7 +336,7 @@ sk_sp<SkImage> VideoFrameImage(GrRecordingContext *context, const AVFrame *frame
             copy->color_range = frame->color_range;
             copy->color_trc   = frame->color_trc;
 
-            image = ImageFromPlanes(context, copy);
+            image = ImageFromPlanes(gpu, copy);
         }
 
         av_frame_free(&copy);
@@ -344,7 +345,7 @@ sk_sp<SkImage> VideoFrameImage(GrRecordingContext *context, const AVFrame *frame
     }
 #endif
 
-    return ImageFromPlanes(context, frame);
+    return ImageFromPlanes(gpu, frame);
 }
 
 /*

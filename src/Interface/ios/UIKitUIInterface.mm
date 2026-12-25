@@ -25,6 +25,9 @@
 #include "Graphics/SkiaContext.h"
 #include "include/core/SkGraphics.h"
 #include "include/gpu/ganesh/GrDirectContext.h"
+#ifdef NIDIUM_GRAPHITE
+#include "Graphics/GraphiteContext.h"
+#endif
 #include "NidiumTextInput.h"
 #include "NidiumView.h"
 #include "System.h"
@@ -575,7 +578,7 @@ void UIKitUIInterface::memoryWarning()
     }
 
     /* What Skia keeps to draw faster : textures, glyphs */
-    if (GrDirectContext *gr = Graphics::SkiaContext::GetGrContext()) {
+    if (SkiaGPU *gr = Graphics::SkiaContext::GetGrContext()) {
         gr->freeGpuResources();
     }
 

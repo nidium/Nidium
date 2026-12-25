@@ -1648,7 +1648,15 @@ sk_sp<SkImage> Canvas2DContext::composeImage(Composed *info)
             Not a copy : the image shares the texture of the surface as long as
             nothing else is drawn on it, and the surface keeps it until then.
         */
+#ifdef NIDIUM_GRAPHITE
+        /* The texture of the surface : the image is the same one after something is drawn, not the version */
+        image         = Graphics::ImageOfSurface(m_Skia->getSurface().get());
+        info->content = m_Skia->getSurface()->generationID();
+
+        return image;
+#else
         image = m_Skia->getSurface()->makeImageSnapshot();
+#endif
     }
 
     /* The same image until something is drawn */

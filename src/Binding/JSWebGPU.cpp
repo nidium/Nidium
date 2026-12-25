@@ -2275,8 +2275,8 @@ static bool ReadImage(Scratch &s, SkImage *image, uint32_t x, uint32_t y, Extern
     SkImageInfo info = SkImageInfo::Make(out->width, out->height, kRGBA_8888_SkColorType,
                                          out->premultiplied ? kPremul_SkAlphaType : kUnpremul_SkAlphaType);
 
-    if (!image->readPixels(Graphics::SkiaContext::GetGrContext(), info, out->pixels.data(),
-                           static_cast<size_t>(out->width) * 4, x, y)) {
+    if (!Graphics::ReadGPUPixels(Graphics::SkiaContext::GetGrContext(), image, info, out->pixels.data(),
+                                 static_cast<size_t>(out->width) * 4, x, y)) {
         return ThrowDOM(s, "OperationError", "the pixels of the source can't be read");
     }
 

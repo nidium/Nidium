@@ -35,7 +35,7 @@ class SkSurface;
 
 #include <yoga/Yoga.h>
 
-class GrDirectContext;
+#include "Graphics/SkiaGPU.h"
 
 namespace Nidium {
 namespace Interface {
@@ -60,11 +60,11 @@ class NML;
 class LocalContext {
 public:
 
-    GrDirectContext *getGrContext() {
+    SkiaGPU *getGrContext() {
         return m_GrContext;
     }
 
-    void setGrContext(GrDirectContext *grcontext) {
+    void setGrContext(SkiaGPU *grcontext) {
         m_GrContext = grcontext;
     }
 
@@ -78,7 +78,7 @@ public:
         return (LocalContext *)nlc->ptr;
     }
 private:
-    GrDirectContext *m_GrContext = nullptr;
+    SkiaGPU *m_GrContext = nullptr;
 };
 
 // {{{ Context

@@ -16,6 +16,11 @@
 
 #define SK_GANESH
 #define SK_GL
+#ifdef NIDIUM_GRAPHITE
+// The renderer that replaces Ganesh, on Metal (NIDIUM_GRAPHITE), with what compiles its pipelines ahead
+#define SK_GRAPHITE
+#define SK_ENABLE_PRECOMPILE
+#endif
 #define SK_DISABLE_TRACING
 
 #define SK_CODEC_DECODES_BMP

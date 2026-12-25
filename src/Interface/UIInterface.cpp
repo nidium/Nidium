@@ -1112,7 +1112,7 @@ void UIInterface::stopApplication()
 
 #ifdef NIDIUM_WINDOW_RENDERER
     if (m_Renderer) {
-        GrDirectContext *gr = Graphics::SkiaContext::GetGrContext();
+        SkiaGPU *gr = Graphics::SkiaContext::GetGrContext();
         /* The surfaces of the application that ended are gone : a new one */
         sk_sp<SkSurface> surface = m_Renderer->nextSurface(gr);
 

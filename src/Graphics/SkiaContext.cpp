@@ -4,6 +4,9 @@
    that can be found in the LICENSE file.
 */
 #include "Graphics/SkiaContext.h"
+#ifdef NIDIUM_GRAPHITE
+#include "Graphics/GraphiteContext.h"
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -99,7 +102,7 @@ using Nidium::Frontend::Context;
 namespace Nidium {
 namespace Graphics {
 
-static void ApplyCacheBudget(GrDirectContext *gr);
+static void ApplyCacheBudget(SkiaGPU *gr);
 
 /* The first one with a mode is the name globalCompositeOperation gives back */
 static const struct
@@ -403,7 +406,7 @@ sk_sp<SkImage> CanvasRecord::cache(bool translucent)
         return nullptr;
     }
 
-    GrDirectContext *gr = SkiaContext::GetGrContext();
+    SkiaGPU *gr = SkiaContext::GetGrContext();
 
     if (!gr) {
         return nullptr;
@@ -413,8 +416,8 @@ sk_sp<SkImage> CanvasRecord::cache(bool translucent)
     SkRect bounds = picture->cullRect();
 
     /* The image keeps the texture, which goes back to Skia with it */
-    sk_sp<SkSurface> surface = SkSurfaces::RenderTarget(
-        gr, skgpu::Budgeted::kYes, SkImageInfo::MakeN32Premul(static_cast<int>(bounds.width()), static_cast<int>(bounds.height())));
+    sk_sp<SkSurface> surface = MakeGPUSurface(
+        gr, SkImageInfo::MakeN32Premul(static_cast<int>(bounds.width()), static_cast<int>(bounds.height())), true, false);
 
     if (!surface) {
         return nullptr;
@@ -423,7 +426,7 @@ sk_sp<SkImage> CanvasRecord::cache(bool translucent)
     surface->getCanvas()->clear(0x00000000);
     surface->getCanvas()->drawPicture(picture);
 
-    sk_sp<SkImage> image = surface->makeImageSnapshot();
+    sk_sp<SkImage> image = ImageOfSurface(surface.get());
 
     RecordImages()[picture->uniqueID()] = RecordImage{ image, g_RecordFrame };
 
@@ -436,7 +439,7 @@ bool SkiaContext::useSurface()
         return true;
     }
 
-    GrDirectContext *gr = GetGrContext();
+    SkiaGPU *gr = GetGrContext();
     std::shared_ptr<CanvasSurface> surface;
 
     if (gr) {
@@ -728,7 +731,7 @@ SkiaContext *SkiaContext::CreateWithTextureBackend(Frontend::Context *fctx,
 {
     ratio = RatioOr(ratio);
 
-    GrDirectContext *gr = GetGrContext(fctx);
+    SkiaGPU *gr = GetGrContext(fctx);
 
     if (!gr) {
         ndm_log(NDM_LOG_ERROR, "SkiaContext", "Can't resolve GrContext");
@@ -754,7 +757,7 @@ SkiaContext *SkiaContext::CreateWithTextureBackend(Frontend::Context *fctx,
 sk_sp<SkSurface> SkiaContext::CreateGLSurface(int width, int height,
     Frontend::Context *fctx, int fbo)
 {
-    GrDirectContext *gr = GetGrContext(fctx);
+    SkiaGPU *gr = GetGrContext(fctx);
 
     if (!gr) {
         ndm_log(NDM_LOG_ERROR, "SkiaContext", "Can't resolve GrContext");
@@ -785,7 +788,7 @@ bool SkiaContext::useNextWindowSurface(SkRegion *dirty)
         return false;
     }
 
-    GrDirectContext *gr                = GetGrContext();
+    SkiaGPU *gr                = GetGrContext();
     Graphics::WindowRenderer *renderer = Interface::__NidiumUI->getWindowRenderer();
     sk_sp<SkSurface> surface           = (gr && renderer) ? renderer->nextSurface(gr, dirty) : nullptr;
 
@@ -822,7 +825,7 @@ SkiaContext *SkiaContext::CreateWithFBOBackend(Frontend::Context *fctx,
     return skcontext;
 }
 
-sk_sp<GrDirectContext> SkiaContext::CreateGrContext(Frontend::Context *fctx)
+sk_sp<SkiaGPU> SkiaContext::CreateGrContext(Frontend::Context *fctx)
 {
     GrContextOptions options;
 
@@ -831,13 +834,13 @@ sk_sp<GrDirectContext> SkiaContext::CreateGrContext(Frontend::Context *fctx)
 #ifdef NIDIUM_WINDOW_RENDERER
     Graphics::WindowRenderer *renderer = fctx->getUI() ? fctx->getUI()->getWindowRenderer() : nullptr;
 
-    sk_sp<GrDirectContext> context = renderer ? renderer->createGrContext(options) : nullptr;
+    sk_sp<SkiaGPU> context = renderer ? renderer->createGrContext(options) : nullptr;
 #else
     /* The context of the window, as the GLState of the application has it, but it outlives the application */
     static GLContext *window
         = new GLContext(fctx->getUI(), fctx->getUI()->getGLContext(), false);
 
-    sk_sp<GrDirectContext> context
+    sk_sp<SkiaGPU> context
         = GrDirectContexts::MakeGL(window->iface(), options);
 #endif
 
@@ -864,10 +867,10 @@ uint32_t SkiaContext::getOpenGLTextureId()
     return info.fID;
 }
 
-GrDirectContext *SkiaContext::GetGrContext(Frontend::Context *fctx)
+SkiaGPU *SkiaContext::GetGrContext(Frontend::Context *fctx)
 {
     Frontend::LocalContext *lc = Frontend::LocalContext::Get();
-    GrDirectContext *gr        = lc->getGrContext();
+    SkiaGPU *gr        = lc->getGrContext();
 
     if (!gr && fctx != nullptr) {
         /* Lives as long as the process, like the main GL context */
@@ -880,7 +883,9 @@ GrDirectContext *SkiaContext::GetGrContext(Frontend::Context *fctx)
 
 void SkiaContext::resetGrBackendContext(uint32_t flag)
 {
+#ifndef NIDIUM_GRAPHITE
     GetGrContext()->resetContext(flag ? flag : kAll_GrBackendState);
+#endif
 }
 
 bool SkiaContext::setSize(float width, float height)
@@ -1524,7 +1529,7 @@ int SkiaContext::readPixels(
         this->useSurface();
     }
 
-    if (!getCanvas()->readPixels(info, pixels, width * 4, left, top)) {
+    if (!ReadGPUPixels(GetGrContext(), getSurface().get(), info, pixels, width * 4, left, top)) {
         ndm_log(NDM_LOG_DEBUG, "Canvas", "Failed to read pixels");
         return 0;
     }
@@ -1910,7 +1915,7 @@ void SkiaContext::flush()
         return;
     }
 
-    skgpu::ganesh::FlushAndSubmit(getSurface());
+    SubmitToGPU(GetGrContext(), getSurface().get());
 }
 // }}}
 
@@ -2396,7 +2401,7 @@ static size_t g_CacheBudget = 0;
     The budget is shared by the two caches of Skia : the pictures decoded by the CPU (a quarter of it, 32 MB
     at most), and what the GPU has (textures, buffers) for the rest
 */
-static void ApplyCacheBudget(GrDirectContext *gr)
+static void ApplyCacheBudget(SkiaGPU *gr)
 {
     const size_t budget = SkiaContext::GetCacheBudget();
     const size_t decoded
@@ -2431,7 +2436,7 @@ void SkiaContext::SetCacheBudget(size_t bytes)
         kept as images, what the canvases gave back) as long as it has room : over the budget, what
         was used the longest ago goes first. A smaller budget is applied at once.
     */
-    if (GrDirectContext *gr = GetGrContext()) {
+    if (SkiaGPU *gr = GetGrContext()) {
         ApplyCacheBudget(gr);
     }
 }
@@ -2440,7 +2445,7 @@ size_t SkiaContext::GetCacheUsage()
 {
     size_t bytes = 0;
 
-    if (GrDirectContext *gr = GetGrContext()) {
+    if (SkiaGPU *gr = GetGrContext()) {
         gr->getResourceCacheUsage(nullptr, &bytes);
     }
 

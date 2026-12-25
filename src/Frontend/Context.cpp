@@ -2037,7 +2037,7 @@ bool Context::frame(bool draw)
         }
 
         if (surface) {
-            const sk_sp<SkImage> image = surface->makeImageSnapshot();
+            const sk_sp<SkImage> image = Graphics::ImageOfSurface(surface.get());
 
             for (const Unit *unit : asked) {
                 unit->moving->image = image;
@@ -2365,8 +2365,10 @@ bool Context::frame(bool draw)
                 compose(m_VerifySurface->getCanvas(), nullptr, true);
                 m_Stats.composed = composedItems;
 
-                if (shown->readPixels(info, partial.data(), size.width() * 4, 0, 0)
-                    && m_VerifySurface->readPixels(info, full.data(), size.width() * 4, 0, 0)) {
+                SkiaGPU *gpu = SkiaContext::GetGrContext();
+
+                if (Graphics::ReadGPUPixels(gpu, shown.get(), info, partial.data(), size.width() * 4, 0, 0)
+                    && Graphics::ReadGPUPixels(gpu, m_VerifySurface.get(), info, full.data(), size.width() * 4, 0, 0)) {
                     SkIRect box  = SkIRect::MakeEmpty();
                     size_t wrong = 0;
                     int most     = 0;

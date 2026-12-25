@@ -14,8 +14,6 @@
 
 #include "Graphics/WindowRenderer.h"
 
-class GrBackendTexture;
-
 namespace Nidium {
 namespace Graphics {
 
@@ -59,21 +57,32 @@ public:
     ~MetalContext() override;
 
     /* See WindowRenderer */
-    sk_sp<GrDirectContext> createGrContext(const GrContextOptions &options) override;
-    sk_sp<SkSurface> nextSurface(GrDirectContext *gr, SkRegion *dirty = nullptr) override;
+    sk_sp<SkiaGPU> createGrContext(const GrContextOptions &options) override;
+    sk_sp<SkSurface> nextSurface(SkiaGPU *gr, SkRegion *dirty = nullptr) override;
     void addDamage(const SkRegion &damage) override;
     void damageAll() override;
-    void present(GrDirectContext *gr) override;
-    bool readPixels(GrDirectContext *gr, uint8_t *pixels, int width, int height) override;
+    void present(SkiaGPU *gr) override;
+    bool readPixels(SkiaGPU *gr, uint8_t *pixels, int width, int height) override;
 
     /*
         A texture that is a plane of |surface| : the same memory, nothing is
-        copied. The GrBackendTexture owns it. |opaque| : its alpha is read as
-        one, whatever the surface has.
+        copied. The SkiaTexture owns it (with Graphite it can't : ReleaseTexture(),
+        once an image was made of it). |opaque| : its alpha is read as one,
+        whatever the surface has.
     */
     static bool WrapIOSurface(IOSurfaceRef surface, int plane, Format format,
-                              int width, int height, GrBackendTexture *out,
+                              int width, int height, SkiaTexture *out,
                               bool opaque = false);
+
+#ifdef NIDIUM_GRAPHITE
+    static void ReleaseTexture(const SkiaTexture &texture);
+
+    /*
+        A surface of Skia whose texture is known, for who isn't Skia (ANGLE) : Graphite doesn't give the
+        one of its own surfaces. |texture| lives as long as the surface.
+    */
+    static sk_sp<SkSurface> MakeSharedSurface(SkiaGPU *gpu, int width, int height, void **texture);
+#endif
 
     /* What Metal has allocated for the process, in bytes : textures and buffers, not what the driver keeps */
     static uint64_t AllocatedSize();
@@ -89,10 +98,12 @@ public:
         nothing to wait for).
     */
     static void *Event();
-    static uint64_t SignalWhenDrawn(GrDirectContext *gr, SkSurface *surface);
+    static uint64_t SignalWhenDrawn(SkiaGPU *gr, SkSurface *surface);
 
+#ifndef NIDIUM_GRAPHITE
     /* The id<MTLTexture> |surface| draws in, null if it has none */
     static void *TextureOf(SkSurface *surface);
+#endif
 
 private:
     MetalContext() = default;
@@ -114,7 +125,7 @@ private:
         bool m_Stale = true;
     };
 
-    bool createBuffer(GrDirectContext *gr, int width, int height, Buffer *out);
+    bool createBuffer(SkiaGPU *gr, int width, int height, Buffer *out);
     void releaseBuffers();
 
     /* NSView *, CALayer * (the one of the view, then ours), id<MTLDevice>, id<MTLCommandQueue> */

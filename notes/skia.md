@@ -63,6 +63,55 @@ video frames as textures of Metal. `cmake/angle` builds libANGLE with its Metal 
 the system for the whole executable). It's a choice made at build time: Linux stays a target, so the OpenGL path
 must keep building and working.
 
+## Graphite (`NIDIUM_GRAPHITE`), a trial
+
+`-DNIDIUM_GRAPHITE=ON` (macOS, needs `NIDIUM_METAL`, off by default) has Skia draw with Graphite instead of Ganesh:
+`cmake --preset release -B build/graphite -DNIDIUM_GRAPHITE=ON -DNIDIUM_SERVER=OFF -DNIDIUM_BIN_DIR=$PWD/bin-graphite`.
+Its Skia is another library (`out/Static-graphite`, with Ganesh too, which `VideoFrameImage` and others still include).
+
+Drawing on a canvas is the same with both. What isn't is behind `Graphics/SkiaGPU.h`: `SkiaGPU` (the context),
+`SkiaTexture`, making a surface, wrapping a texture, submitting, reading pixels. `SkiaGPU.cpp` is the one of Ganesh
+(the calls that were there), `GraphiteContext.cpp` the one of Graphite. Differences to know:
+
+- A surface has its first row at the top, always. The one ANGLE reads for `ShaderLayer` is a copy, turned over:
+  Graphite doesn't give the texture of its own surfaces.
+- `makeImageSnapshot()` always copies: `ImageOfSurface()` (`SkSurfaces::AsImage()`) doesn't, for a surface nothing
+  draws on while the image is used. Its `uniqueID()` stays the same: `generationID()` of the surface says it changed.
+- Reading pixels is only asynchronous (`SkSurface::readPixels()` returns false, without a word): `ReadGPUPixels()`
+  submits and waits.
+- The pictures aren't kept as textures by Skia: `GraphiteImages` does (half of the budget of the caches, the ones used
+  the longest ago go first). Without it a picture is uploaded each time it's drawn.
+- `BackendTextures::MakeMetal()` keeps no reference: `MetalContext::ReleaseTexture()` once the image is made.
+- Signal semaphores crash on Metal in m159: `MtlCommandBuffer::addSignalSemaphores()` gives the address of the
+  function `GetMtlEvent` as the event, instead of calling it. `SignalWhenDrawn()` signals with its own commands, in
+  the same queue.
+- The Metal files of Graphite are built without ARC, the ones of Ganesh with it.
+
+The pipelines are compiled by 4 threads (`GraphiteWorkers`, `NIDIUM_GRAPHITE_THREADS=<n>`, 0 for none).
+`NIDIUM_GRAPHITE_PIPELINES=<file>` adds the ones a run needs to a file, and compiles the ones of the file when the
+next run starts (`PrecompileContext::precompile()`): what an application could ship. Only the same version of Skia
+reads them. Ganesh has something close (`GrContextOptions::fPersistentCache` and `precompileShader()`, on the thread
+of the context), which nidium doesn't use.
+
+Measured 2026-12-25 (arm64, 120 Hz, the button of the first page of `mobile-kitchen`, whose box and blurred shadow
+grow for 0.9 s), the first click with nothing in the shader cache of macOS:
+
+| | worst frame | compiled during the click, by the thread that draws | textures made |
+|---|---|---|---|
+| Ganesh (4 runs) | 47 to 67 ms, 4 or 5 late | 126 to 138 ms | 70 to 72 |
+| Graphite, no threads (3 runs) | 47 to 49 ms, 1 late | 42 to 44 ms | 11 to 15 |
+| Graphite, 4 threads (4 runs) | 10 to 11 ms, none late | 0 | 11 to 15 |
+| Graphite, 4 threads, precompiled (2 runs) | 10 ms, none late | 0 (nothing to compile) | 15 |
+
+The next clicks make 30 to 55 textures with Ganesh (the blur of a shadow is a mask made for each size) and 0 to 4 with
+Graphite, which computes it in the shader. Both hold 120 Hz then. An 11 s run of the page: 1.08 s of CPU with
+Ganesh, 1.01 with Graphite; 473 to 480 MB at most, and 459 to 470. The executable isn't
+bigger (71 MB both, stripped). Not measured: the time of the GPU, long texts, other machines.
+
+Tests with Graphite, the same day: 581 of the 583 of the frontend (as Ganesh), the redraws the same as the whole window
+(`NIDIUM_VERIFY_REDRAW=1`), `tests/dom/run.sh`: `interact`, `styles`, `targets`, `reload`, `dev` and `wpt` as Ganesh,
+`display` 632 of 633 (128 instead of 127 in an opacity). Not run: WebGL conformance, iOS.
+
 ## Vulkan (`NIDIUM_VULKAN`)
 
 `NIDIUM_VULKAN` (Linux only, off by default, with `-DNIDIUM_WEBGL_ANGLE=ON` or `-DNIDIUM_WEBGL=OFF`) builds a frontend that draws with Vulkan 1.1:

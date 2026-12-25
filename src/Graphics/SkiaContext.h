@@ -24,10 +24,11 @@
 #include "include/core/SkSamplingOptions.h"
 #include "include/core/SkSurface.h"
 
+#include "Graphics/SkiaGPU.h"
+
 class SkCanvas;
 class SkData;
 class SkFontMgr;
-class GrDirectContext;
 
 namespace Nidium {
 namespace Binding {
@@ -266,7 +267,7 @@ public:
         Get Skia GPU context.
         It's lazy created if it's not yet created and |fctx| is set
     */
-    static GrDirectContext *GetGrContext(Frontend::Context *fctx = nullptr);
+    static SkiaGPU *GetGrContext(Frontend::Context *fctx = nullptr);
 
     /*
         How much memory is kept to draw faster (the caches of Skia : textures,
@@ -537,7 +538,7 @@ private:
     */
     bool canGiveSurface() const;
 
-    static sk_sp<GrDirectContext> CreateGrContext(Frontend::Context *fctx);
+    static sk_sp<SkiaGPU> CreateGrContext(Frontend::Context *fctx);
 
     void initPaints();
 

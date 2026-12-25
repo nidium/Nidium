@@ -30,6 +30,12 @@
 #include "include/gpu/ganesh/mtl/GrMtlBackendSurface.h"
 #include "include/gpu/ganesh/mtl/GrMtlDirectContext.h"
 #include "include/gpu/ganesh/mtl/GrMtlTypes.h"
+#ifdef NIDIUM_GRAPHITE
+#include "include/gpu/graphite/Surface.h"
+#include "include/gpu/graphite/mtl/MtlGraphiteTypes_cpp.h"
+
+#include "Graphics/GraphiteContext.h"
+#endif
 
 #include "Core/Utils.h"
 
@@ -156,14 +162,18 @@ MetalContext::~MetalContext()
     [(id)m_Host release];
 }
 
-sk_sp<GrDirectContext> MetalContext::createGrContext(const GrContextOptions &options)
+sk_sp<SkiaGPU> MetalContext::createGrContext(const GrContextOptions &options)
 {
+#ifdef NIDIUM_GRAPHITE
+    return GraphiteContext::CreateMetal(m_Device, m_Queue);
+#else
     GrMtlBackendContext backend;
 
     backend.fDevice.retain((GrMTLHandle)m_Device);
     backend.fQueue.retain((GrMTLHandle)m_Queue);
 
     return GrDirectContexts::MakeMetal(backend, options);
+#endif
 }
 
 void MetalContext::releaseBuffers()
@@ -180,7 +190,7 @@ void MetalContext::releaseBuffers()
     m_Current = -1;
 }
 
-bool MetalContext::createBuffer(GrDirectContext *gr, int width, int height, Buffer *out)
+bool MetalContext::createBuffer(SkiaGPU *gr, int width, int height, Buffer *out)
 {
     NSDictionary *properties = @{
         (id)kIOSurfaceWidth : @(width),
@@ -215,16 +225,25 @@ bool MetalContext::createBuffer(GrDirectContext *gr, int width, int height, Buff
         return false;
     }
 
+    SkSurfaceProps props(0, kUnknown_SkPixelGeometry);
+
+#ifdef NIDIUM_GRAPHITE
+    out->m_Surface = SkSurfaces::WrapBackendTexture(
+        gr->recorder(), skgpu::graphite::BackendTextures::MakeMetal({ width, height }, texture),
+        kBGRA_8888_SkColorType, nullptr, &props);
+
+    /* The surface has its reference */
+    [texture release];
+#else
     GrMtlTextureInfo info;
 
     /* Takes the reference of "new" */
     info.fTexture.reset((GrMTLHandle)texture);
 
-    SkSurfaceProps props(0, kUnknown_SkPixelGeometry);
-
     out->m_Surface = SkSurfaces::WrapBackendRenderTarget(
         gr, GrBackendRenderTargets::MakeMtl(width, height, info), kTopLeft_GrSurfaceOrigin,
         kBGRA_8888_SkColorType, nullptr, &props);
+#endif
 
     if (!out->m_Surface) {
         CFRelease(surface);
@@ -263,7 +282,7 @@ void MetalContext::damageAll()
     }
 }
 
-sk_sp<SkSurface> MetalContext::nextSurface(GrDirectContext *gr, SkRegion *dirty)
+sk_sp<SkSurface> MetalContext::nextSurface(SkiaGPU *gr, SkRegion *dirty)
 {
     if (!gr) {
         return nullptr;
@@ -363,16 +382,20 @@ sk_sp<SkSurface> MetalContext::nextSurface(GrDirectContext *gr, SkRegion *dirty)
     }
 }
 
-void MetalContext::present(GrDirectContext *gr)
+void MetalContext::present(SkiaGPU *gr)
 {
     if (m_Current == -1 || m_Presented || !gr) {
         return;
     }
 
     @autoreleasepool {
+#ifdef NIDIUM_GRAPHITE
+        gr->submit();
+#else
         gr->flush(m_Surface.get(), SkSurfaces::BackendSurfaceAccess::kPresent,
                   GrFlushInfo());
         gr->submit();
+#endif
 
         /*
             The window server reads the IOSurface after what draws in it
@@ -432,15 +455,15 @@ void MetalContext::present(GrDirectContext *gr)
     m_Presented = true;
 }
 
-bool MetalContext::readPixels(GrDirectContext *gr, uint8_t *pixels, int width, int height)
+bool MetalContext::readPixels(SkiaGPU *gr, uint8_t *pixels, int width, int height)
 {
     if (!m_Surface || !gr || width <= 0 || height <= 0) {
         return false;
     }
 
     @autoreleasepool {
-        return m_Surface->readPixels(
-            SkImageInfo::Make(width, height, kRGBA_8888_SkColorType, kPremul_SkAlphaType),
+        return ReadGPUPixels(
+            gr, m_Surface.get(), SkImageInfo::Make(width, height, kRGBA_8888_SkColorType, kPremul_SkAlphaType),
             pixels, static_cast<size_t>(width) * 4, 0, 0);
     }
 }
@@ -468,7 +491,7 @@ void *MetalContext::Event()
     return event;
 }
 
-uint64_t MetalContext::SignalWhenDrawn(GrDirectContext *gr, SkSurface *surface)
+uint64_t MetalContext::SignalWhenDrawn(SkiaGPU *gr, SkSurface *surface)
 {
     static uint64_t value = 0;
 
@@ -479,6 +502,18 @@ uint64_t MetalContext::SignalWhenDrawn(GrDirectContext *gr, SkSurface *surface)
     }
 
     @autoreleasepool {
+#ifdef NIDIUM_GRAPHITE
+        gr->submit();
+
+        /*
+            After the commands of Skia, in the same queue. Not with a semaphore of Graphite : with Metal
+            it signals something that isn't the event (m159, MtlCommandBuffer::addSignalSemaphores())
+        */
+        id<MTLCommandBuffer> buffer = [(id<MTLCommandQueue>)gr->queue() commandBuffer];
+
+        [buffer encodeSignalEvent:(id<MTLSharedEvent>)event value:value + 1];
+        [buffer commit];
+#else
         /* Skia takes a reference of the event each time it wraps one */
         GrBackendSemaphore semaphore = GrBackendSemaphores::MakeMtl(
             (GrMTLHandle)[(id<MTLSharedEvent>)event retain], value + 1);
@@ -496,11 +531,50 @@ uint64_t MetalContext::SignalWhenDrawn(GrDirectContext *gr, SkSurface *surface)
         }
 
         gr->submit();
+#endif
     }
 
     return ++value;
 }
 
+#ifdef NIDIUM_GRAPHITE
+void MetalContext::ReleaseTexture(const SkiaTexture &texture)
+{
+    if (texture.isValid()) {
+        [(id<MTLTexture>)skgpu::graphite::BackendTextures::GetMtlTexture(texture) release];
+    }
+}
+
+sk_sp<SkSurface> MetalContext::MakeSharedSurface(SkiaGPU *gr, int width, int height, void **out)
+{
+    @autoreleasepool {
+        MTLTextureDescriptor *descriptor =
+            [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
+                                                               width:width
+                                                              height:height
+                                                           mipmapped:NO];
+
+        descriptor.usage       = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+        descriptor.storageMode = MTLStorageModePrivate;
+
+        id<MTLTexture> texture = [Device() newTextureWithDescriptor:descriptor];
+
+        if (!texture) {
+            return nullptr;
+        }
+
+        sk_sp<SkSurface> surface = SkSurfaces::WrapBackendTexture(
+            gr->recorder(), skgpu::graphite::BackendTextures::MakeMetal({ width, height }, texture),
+            kBGRA_8888_SkColorType, nullptr, nullptr);
+
+        /* The surface has its reference */
+        [texture release];
+        *out = surface ? texture : nullptr;
+
+        return surface;
+    }
+}
+#else
 void *MetalContext::TextureOf(SkSurface *surface)
 {
     if (!surface) {
@@ -518,9 +592,10 @@ void *MetalContext::TextureOf(SkSurface *surface)
     /* Owned by the surface */
     return const_cast<void *>(info.fTexture.get());
 }
+#endif
 
 bool MetalContext::WrapIOSurface(IOSurfaceRef surface, int plane, Format format,
-                                 int width, int height, GrBackendTexture *out, bool opaque)
+                                 int width, int height, SkiaTexture *out, bool opaque)
 {
     MTLPixelFormat pixelFormat;
 
@@ -594,12 +669,17 @@ bool MetalContext::WrapIOSurface(IOSurfaceRef surface, int plane, Format format,
             texture = view;
         }
 
+#ifdef NIDIUM_GRAPHITE
+        /* Keeps no reference : ReleaseTexture() */
+        *out = skgpu::graphite::BackendTextures::MakeMetal({ width, height }, texture);
+#else
         GrMtlTextureInfo info;
 
         /* Takes the reference of "new" */
         info.fTexture.reset((GrMTLHandle)texture);
 
         *out = GrBackendTextures::MakeMtl(width, height, skgpu::Mipmapped::kNo, info);
+#endif
     }
 
     return out->isValid();

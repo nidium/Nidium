@@ -378,7 +378,23 @@ size_t Image::getSize() const
 
 sk_sp<SkData> Image::getPNG()
 {
+#ifdef NIDIUM_GRAPHITE
+    if (m_Image->isTextureBacked()) {
+        SkBitmap pixels;
+
+        if (!pixels.tryAllocPixels(m_Image->imageInfo())
+            || !ReadGPUPixels(SkiaContext::GetGrContext(), m_Image.get(), pixels.info(), pixels.getPixels(),
+                              pixels.rowBytes(), 0, 0)) {
+            return nullptr;
+        }
+
+        return SkPngEncoder::Encode(nullptr, pixels.asImage().get(), {});
+    }
+
+    return SkPngEncoder::Encode(nullptr, m_Image.get(), {});
+#else
     return SkPngEncoder::Encode(SkiaContext::GetGrContext(), m_Image.get(), {});
+#endif
 }
 
 int Image::getWidth()
@@ -400,8 +416,8 @@ bool Image::readPixels(unsigned char *buf, bool flipY, bool premultiply)
     size_t rowBytes = m_Image->width() * 4;
     int height      = m_Image->height();
 
-    if (!m_Image->readPixels(
-            SkiaContext::GetGrContext(),
+    if (!ReadGPUPixels(
+            SkiaContext::GetGrContext(), m_Image.get(),
             SkImageInfo::Make(m_Image->width(), height, kRGBA_8888_SkColorType,
                               premultiply ? kPremul_SkAlphaType
                                           : kUnpremul_SkAlphaType),

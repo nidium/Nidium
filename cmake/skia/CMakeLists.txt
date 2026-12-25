@@ -35,6 +35,7 @@ endif()
 set(SKIA_SRC "" CACHE PATH "Root of the skia sources")
 set(HARFBUZZ_SRC "" CACHE PATH "Root of the HarfBuzz sources")
 set(VMA_SRC "" CACHE PATH "Root of the sources of the Vulkan Memory Allocator (Linux)")
+option(SKIA_GRAPHITE "Graphite too, on Metal (macOS)" OFF)
 set(ICU_SRC "" CACHE PATH "The source directory of ICU (only its bidi files are built)")
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
@@ -117,6 +118,10 @@ else()
 endif()
 list(TRANSFORM PORT_SOURCES PREPEND ${SKIA_SRC}/)
 
+if(SKIA_GRAPHITE)
+    add_compile_definitions(NIDIUM_GRAPHITE)
+endif()
+
 add_library(skia STATIC ${SOURCES} ${PLATFORM_SOURCES} ${PORT_SOURCES})
 if(APPLE)
     target_sources(skia PRIVATE SkPngEncoder_CG.cpp)
@@ -137,6 +142,19 @@ if(APPLE)
     target_sources(skia PRIVATE ${METAL_SOURCES})
     target_compile_options(skia PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
     set_target_properties(skia PROPERTIES OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED ON)
+endif()
+
+# Graphite (SK_GRAPHITE in SkUserConfig.h) on Metal, next to Ganesh : "skia_enable_graphite" and
+# "skia_enable_precompile" in BUILD.gn
+if(SKIA_GRAPHITE)
+    gni_sources(GRAPHITE_SOURCES
+        gn/graphite.gni:skia_graphite_sources
+        gn/graphite.gni:skia_graphite_precompile_sources
+        gn/sksl.gni:skia_sksl_graphite_modules_sources)
+    # Without ARC, which the ones of Ganesh are built with (above)
+    gni_sources(GRAPHITE_METAL_SOURCES gn/graphite.gni:skia_graphite_mtl_sources:objc)
+    set_source_files_properties(${GRAPHITE_METAL_SOURCES} PROPERTIES COMPILE_OPTIONS -fno-objc-arc)
+    target_sources(skia PRIVATE ${GRAPHITE_SOURCES} ${GRAPHITE_METAL_SOURCES})
 endif()
 
 # The Vulkan backend of Ganesh (SK_VULKAN in SkUserConfig.h) : "skia_use_vulkan" and "skia_use_vma" in

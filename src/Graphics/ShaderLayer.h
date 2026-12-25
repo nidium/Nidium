@@ -14,7 +14,7 @@
 #include "include/core/SkPoint.h"
 #include "include/core/SkRefCnt.h"
 
-class SkSurface;
+#include "include/core/SkSurface.h"
 
 namespace Nidium {
 namespace Graphics {
@@ -96,6 +96,14 @@ private:
     */
     bool m_Dirty              = true;
     void *m_ContentTexture    = nullptr;
+#ifdef NIDIUM_GRAPHITE
+    /*
+        A copy of the content, the bottom row first, in a texture ANGLE can have : Graphite doesn't give
+        the one of a surface. m_SourceTexture is the one of m_Source.
+    */
+    sk_sp<SkSurface> m_Source;
+    void *m_SourceTexture     = nullptr;
+#endif
     uint32_t m_ContentVersion = 0;
     float m_Geometry[3]       = { -1, -1, -1 };
 

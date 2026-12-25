@@ -10,15 +10,13 @@
 #include "Frontend/Context.h"
 
 #include "include/core/SkSurfaceProps.h"
-#include "include/gpu/ganesh/GrDirectContext.h"
-#include "include/gpu/ganesh/SkSurfaceGanesh.h"
 
 #define CANVAS_FRAME_THRESHOLD 3
 
 namespace Nidium {
 namespace Graphics {
 
-static sk_sp<SkSurface> CreateSurface(GrRecordingContext *gr, int width, int height,
+static sk_sp<SkSurface> CreateSurface(SkiaGPU *gr, int width, int height,
     bool multisampling)
 {
     /* "Dynamic" : the memory is only allocated if something needs it */
@@ -26,13 +24,11 @@ static sk_sp<SkSurface> CreateSurface(GrRecordingContext *gr, int width, int hei
                          kUnknown_SkPixelGeometry);
 
     /* The vertices of the compositor expect textures with the OpenGL origin */
-    return SkSurfaces::RenderTarget(
-        gr, skgpu::Budgeted::kNo, SkImageInfo::MakeN32Premul(width, height), 0,
-        kBottomLeft_GrSurfaceOrigin, &props);
+    return MakeGPUSurface(gr, SkImageInfo::MakeN32Premul(width, height), false, true, &props);
 }
 
 std::shared_ptr<CanvasSurface> CanvasSurface::Create(int width,
-    int height, GrDirectContext *gr)
+    int height, SkiaGPU *gr)
 {
     Frontend::Context *nctx = Frontend::Context::GetObject<Frontend::Context>();
 
@@ -89,8 +85,15 @@ bool CanvasSurface::setMultisampling(bool enabled)
         return true;
     }
 
+#ifdef NIDIUM_GRAPHITE
+    /* Graphite chooses for each path, whatever the surface asks for */
+    m_Multisampling = enabled;
+
+    return true;
+#endif
+
     sk_sp<SkSurface> newSurface = CreateSurface(
-        m_SkiaSurface->recordingContext(), m_Width, m_Height, enabled);
+        SkiaContext::GetGrContext(), m_Width, m_Height, enabled);
 
     if (!newSurface) {
         return false;

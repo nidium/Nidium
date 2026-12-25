@@ -2992,7 +2992,7 @@ static bool ReadImage(SkImage *image, bool premultiplied, std::vector<uint8_t> *
     SkImageInfo info = SkImageInfo::Make(image->width(), image->height(), kRGBA_8888_SkColorType,
                                          premultiplied ? kPremul_SkAlphaType : kUnpremul_SkAlphaType);
 
-    return image->readPixels(Graphics::SkiaContext::GetGrContext(), info, out->data(), rowBytes, 0, 0);
+    return Graphics::ReadGPUPixels(Graphics::SkiaContext::GetGrContext(), image, info, out->data(), rowBytes, 0, 0);
 }
 
 /*

@@ -10,15 +10,16 @@
 #include "include/core/SkImage.h"
 #include "include/core/SkRefCnt.h"
 
+#include "Graphics/SkiaGPU.h"
+
 struct AVFrame;
-class GrRecordingContext;
 
 namespace Nidium {
 namespace Graphics {
 
 /*
     An image of a frame given by AV::Video (see Video::IsDrawableFormat()),
-    to draw on a canvas of |context|. Must be called with the main GL context.
+    to draw on a canvas of |gpu|. Must be called with the main GL context.
 
     - A frame of VideoToolbox isn't copied : the planes of its IOSurface are
       the textures, and its buffer is kept until the GPU has drawn the image.
@@ -29,7 +30,7 @@ namespace Graphics {
     In the first two cases the GPU converts to RGB when the image is drawn,
     with the matrix and the range of the frame.
 */
-sk_sp<SkImage> VideoFrameImage(GrRecordingContext *context, const AVFrame *frame);
+sk_sp<SkImage> VideoFrameImage(SkiaGPU *gpu, const AVFrame *frame);
 
 /*
     What the image of a frame is drawn with, when its values aren't the ones

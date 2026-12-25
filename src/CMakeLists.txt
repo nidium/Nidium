@@ -229,6 +229,10 @@ endif()
 nidium_core(nidiumcore-frontend NIDIUM_PRODUCT_FRONTEND)
 # Some of its files use the headers of the frontend.
 target_link_libraries(nidiumcore-frontend PUBLIC dep::skia dep::rapidxml)
+if(NIDIUM_GRAPHITE)
+    # The public headers of Skia read it too (SkUserConfig.h)
+    target_compile_definitions(nidiumcore-frontend PUBLIC NIDIUM_GRAPHITE)
+endif()
 
 if(NIDIUM_EMBED)
     # src/Embed in a NFS image, included by IO/NFSStream.cpp as an array. Made by a script :
@@ -279,6 +283,7 @@ add_library(nidiumfrontend STATIC EXCLUDE_FROM_ALL
     Graphics/CanvasHandler.cpp
     Graphics/ScrollBounce.cpp
     Graphics/CanvasSurface.cpp
+    $<IF:$<BOOL:${NIDIUM_GRAPHITE}>,Graphics/GraphiteContext.cpp,Graphics/SkiaGPU.cpp>
     Graphics/Gradient.cpp
     Graphics/Image.cpp
     Graphics/Paragraph.cpp

@@ -12,8 +12,9 @@
 #include "include/core/SkRegion.h"
 #include "include/core/SkSurface.h"
 
+#include "Graphics/SkiaGPU.h"
+
 struct GrContextOptions;
-class GrDirectContext;
 
 namespace Nidium {
 namespace Graphics {
@@ -33,7 +34,7 @@ public:
     virtual ~WindowRenderer() = default;
 
     /* The context Skia draws with */
-    virtual sk_sp<GrDirectContext> createGrContext(const GrContextOptions &options) = 0;
+    virtual sk_sp<SkiaGPU> createGrContext(const GrContextOptions &options) = 0;
 
     /*
         The next image of the window : a surface drawing in an image that
@@ -46,7 +47,7 @@ public:
         and whoever asks for it has to draw that part : the image is then
         considered up to date.
     */
-    virtual sk_sp<SkSurface> nextSurface(GrDirectContext *gr, SkRegion *dirty = nullptr) = 0;
+    virtual sk_sp<SkSurface> nextSurface(SkiaGPU *gr, SkRegion *dirty = nullptr) = 0;
 
     /*
         What the frame about to be drawn changes, in pixels : every image has
@@ -56,7 +57,7 @@ public:
     virtual void damageAll() = 0;
 
     /* Shows what was drawn in the last surface (once) */
-    virtual void present(GrDirectContext *gr) = 0;
+    virtual void present(SkiaGPU *gr) = 0;
 
     /*
         present() couldn't show the last surface (the window isn't displayed,
@@ -72,7 +73,7 @@ public:
         What the last surface has, presented or not : |width| x |height|
         RGBA pixels, from the top. What is out of the surface is left as it is.
     */
-    virtual bool readPixels(GrDirectContext *gr, uint8_t *pixels, int width, int height) = 0;
+    virtual bool readPixels(SkiaGPU *gr, uint8_t *pixels, int width, int height) = 0;
 };
 
 } // namespace Graphics

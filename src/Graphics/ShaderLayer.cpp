@@ -12,6 +12,8 @@
 #include <vector>
 
 #include "include/core/SkSurface.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkPaint.h"
 #include "include/gpu/ganesh/GrDirectContext.h"
 
 #include "Core/Utils.h"
@@ -337,9 +339,19 @@ sk_sp<SkImage> ShaderLayer::render(SkSurface *content, float padding,
                                    float windowWidth, float windowHeight,
                                    SkIPoint *origin)
 {
-    GrDirectContext *gr = SkiaContext::GetGrContext();
+    SkiaGPU *gr = SkiaContext::GetGrContext();
+#ifdef NIDIUM_GRAPHITE
+    if (gr && content
+        && (!m_Source || m_Source->width() != content->width() || m_Source->height() != content->height())) {
+        m_Source         = MetalContext::MakeSharedSurface(gr, content->width(), content->height(), &m_SourceTexture);
+        m_ContentTexture = nullptr;
+    }
+
+    void *texture = m_Source ? m_SourceTexture : nullptr;
+#else
     /* Also has Skia draw what the canvas still waits for */
     void *texture = MetalContext::TextureOf(content);
+#endif
 
     if (!gr || !texture || !m_Program) {
         return nullptr;
@@ -376,6 +388,19 @@ sk_sp<SkImage> ShaderLayer::render(SkSurface *content, float padding,
         Skia that draw the canvas first. They were, if the content is the one
         of the last frame.
     */
+#ifdef NIDIUM_GRAPHITE
+    if (!sameContent) {
+        SkCanvas *copy = m_Source->getCanvas();
+        SkPaint paint;
+
+        paint.setBlendMode(SkBlendMode::kSrc);
+        copy->save();
+        copy->translate(0, height);
+        copy->scale(1, -1);
+        copy->drawImage(ImageOfSurface(content), 0, 0, SkSamplingOptions(), &paint);
+        copy->restore();
+    }
+#endif
     uint64_t drawn = sameContent ? 0 : MetalContext::SignalWhenDrawn(gr, content);
 
     if (!m_ANGLE->makeCurrent()) {
