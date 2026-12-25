@@ -56,7 +56,7 @@ Properties of `AudioContext`:
 | `sampleRate` | read only | sample rate of the graph and of the output, in Hz |
 | `latency` | read only | seconds between a block leaving the graph and its sound: the time it waits in nidium plus the latency the device reports. About 0.11 s with the speakers of a display, mostly the device. 0 until the output is opened |
 | `underruns` | read only | how many times the device got less than it asked for while a source played: a gap you can count in a test |
-| `backend` | read only | `"cubeb/audiounit-rust"` on macOS (the default build), `"cubeb/audiounit"` with the older C++ backend, `"cubeb/<name>"` on Linux (PulseAudio, ALSA...), `"portaudio"` with the PortAudio build |
+| `backend` | read only | `"cubeb/audiounit-rust"` on macOS (the default build), `"cubeb/audiounit"` with the older C++ backend, `"cubeb/wasapi"` on Windows, `"cubeb/<name>"` on Linux (PulseAudio, ALSA...), `"portaudio"` with the PortAudio build |
 | `sinkId` | read only | the id of the output chosen with `setSinkId()`, `""` for the default one |
 | `volume` | read/write | master gain applied to the sound sent to the device (1 by default) |
 
@@ -402,6 +402,7 @@ once. A microphone stays open until `close()`, even when nothing refers to it.
 - **macOS** asks the user the first time. An application in its own bundle needs `NSMicrophoneUsageDescription` in
   its `Info.plist` (nidium's own bundle has it); without it `openInput()` is rejected. When you run nidium from a
   terminal, macOS asks for the terminal's permission instead.
+- **Windows** doesn't ask for permission, but "Microphone" in its privacy settings can refuse it to desktop applications.
 - **Linux** doesn't ask for permission. A block can wait for up to 40 ms. With PulseAudio or PipeWire, the server
   switches to another source when the microphone is unplugged: `lost` only fires when the sound server itself goes
   away. To record what an output is playing, use its id followed by `.monitor` (these ids aren't in the list).

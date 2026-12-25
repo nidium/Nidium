@@ -36,7 +36,10 @@ Build it as a shared library, next to the application's NML file:
 ```sh
 cc -O2 -shared -fPIC -o libhello.dylib hello.c      # macOS
 cc -O2 -shared -fPIC -o libhello.so hello.c         # Linux
+cl /O2 /LD hello.c                                  # Windows: hello.dll
 ```
+
+On Windows, only the functions declared with `__declspec(dllexport)` can be called.
 
 Then open it, declare the function as it is in C, and call it:
 

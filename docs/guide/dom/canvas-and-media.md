@@ -6,7 +6,7 @@ title: Canvas, video and audio
 
 This page covers `<canvas>`, `<video>` and `<audio>` in a standard application. They follow the HTML API, on top of
 nidium's native canvases, contexts and player. A `<canvas>` provides nidium's 2D, WebGL (1 and 2) and WebGPU contexts.
-A `<video>` plays with nidium's decoder (hardware decoding on macOS) and is drawn as an image. An `<audio>` is a
+A `<video>` plays with nidium's decoder (hardware decoding on macOS and Windows) and is drawn as an image. An `<audio>` is a
 source of the audio graph. The contexts themselves are documented in [Canvas and 2D](../graphics/canvas.md),
 [WebGL](../graphics/webgl.md) and [WebGPU](../graphics/webgpu.md), and the player in [Video](../media/video.md) and
 [Audio](../media/audio.md).
@@ -97,8 +97,8 @@ and `ctx.drawParagraph()` ([Text](../graphics/text.md)).
 
 ## WebGL
 
-`getContext("webgl")` returns a WebGL 1 context, and `getContext("webgl2")` a WebGL 2 context (on macOS, through ANGLE
-on Metal; Linux only supports WebGL 1, and `"webgl2"` returns null). The context attributes are the standard ones
+`getContext("webgl")` returns a WebGL 1 context, and `getContext("webgl2")` a WebGL 2 context (through ANGLE, on
+macOS and Windows; Linux only supports WebGL 1, and `"webgl2"` returns null). The context attributes are the standard ones
 (`alpha`, `depth`, `stencil`, `antialias`, `premultipliedAlpha`, `preserveDrawingBuffer`).
 
 - **`preserveDrawingBuffer` is false by default** for a `<canvas>` (the web default): the drawing buffer is cleared
@@ -114,7 +114,7 @@ on Metal; Linux only supports WebGL 1, and `"webgl2"` returns null). The context
 
 ## WebGPU
 
-When nidium is built with WebGPU (macOS, iOS), `navigator.gpu` is the `GPU` object and `getContext("webgpu")` returns
+When nidium is built with WebGPU (macOS, iOS, Windows), `navigator.gpu` is the `GPU` object and `getContext("webgpu")` returns
 a `GPUCanvasContext`. Call `configure({ device, format, alphaMode })` with `navigator.gpu.getPreferredCanvasFormat()`
 (`"bgra8unorm"`), then `getCurrentTexture()` each frame. The texture has the size of the bitmap.
 `device.queue.copyExternalImageToTexture()` takes an `<img>`, a `<canvas>` or a `<video>` as `source` (it throws an

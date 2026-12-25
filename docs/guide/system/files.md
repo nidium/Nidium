@@ -35,7 +35,7 @@ application directory: see [Globals and threads](system.md#modules)).
 | `http://...`, `https://...` | read only, asynchronously (`File.read()`, `Stream`, images, `import`) |
 
 `private://` is `~/Library/Caches/nidium/<identifier>/` on macOS and `$XDG_CACHE_HOME/nidium/<identifier>/`
-(`~/.cache/nidium/<identifier>/` by default) on Linux, where `<identifier>` is the `<identifier>` in the `<meta>`
+(`~/.cache/nidium/<identifier>/` by default) on Linux, and `%LOCALAPPDATA%\nidium\<identifier>\` on Windows, where `<identifier>` is the `<identifier>` in the `<meta>`
 of the NML file with its dots turned into slashes: for `com.example.notes`, it's
 `~/Library/Caches/nidium/com/example/notes/`. A macOS application made with `nidium build` uses
 `~/Library/Application Support/<identifier>/` instead, dots kept. On iOS it's `Library/Caches/nidium/<identifier>/`

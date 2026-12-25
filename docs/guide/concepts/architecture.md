@@ -26,17 +26,17 @@ Blink. It's made of these parts:
 | Part | Library | What it does for you |
 |---|---|---|
 | JavaScript | V8 15.9 (Chrome's engine) | modern JS: ES modules, async/await, classes with private fields, `Intl`, typed arrays, `WeakRef`... |
-| 2D drawing | Skia m159 (Chrome's 2D library) on Metal (macOS, iOS, with Graphite, its new renderer) or OpenGL 3.2 (Linux) | the 2D context, text, images, composition of the window |
+| 2D drawing | Skia m159 (Chrome's 2D library) on Metal (macOS, iOS, with Graphite, its new renderer), Direct3D 11 (Windows, with Graphite too) or OpenGL 3.2 (Linux) | the 2D context, text, images, composition of the window |
 | Layout | Yoga 3 (flexbox) | the position and size of every canvas |
 | Text | Skia paragraphs, HarfBuzz 13 | shaping, bidi, line breaking, font fallback |
-| WebGL | ANGLE (OpenGL ES on Metal) | WebGL 1 and 2, with WebGL's validation |
-| WebGPU | Dawn (macOS, iOS) | the WebGPU API |
+| WebGL | ANGLE (OpenGL ES on Metal or Direct3D 11) | WebGL 1 and 2, with WebGL's validation |
+| WebGPU | Dawn (macOS, iOS, Windows) | the WebGPU API |
 | Window, input | SDL3 | the window, mouse, keyboard, text input methods |
-| Audio, video | FFmpeg 9, cubeb | decoding (VideoToolbox on macOS), an audio graph, output |
+| Audio, video | FFmpeg 9, cubeb | decoding (VideoToolbox on macOS, Direct3D 11 on Windows), an audio graph, output |
 | Network | libapenetwork (nidium's), OpenSSL 4, c-ares (Linux) | the event loop, timers, TCP, TLS, DNS |
 
 An application is an `.nml` file: an XML file that lists its scripts and its styles and describes its first layout.
-nidium (`nidium.app` on macOS, `nidium` on Linux) opens its window and runs it. See
+nidium (`nidium.app` on macOS, `nidium.exe` on Windows, `nidium` on Linux) opens its window and runs it. See
 [Your first application](../getting-started/first-application.md).
 
 It is built in one of two ways:
@@ -75,9 +75,9 @@ across turns of the loop.
 
 ## What a frame does
 
-On macOS the display paces the frames: at each refresh of the screen (60 or 120 Hz) a display link wakes the loop,
+On macOS and Windows the display paces the frames: at each refresh of the screen (60, 120 Hz or more) it wakes the loop,
 which handles the system events and then runs a frame **only if something may have changed**: some JS ran, a
-message arrived, a window event came, or a `requestAnimationFrame()` callback is waiting. Without a display link
+message arrived, a window event came, or a `requestAnimationFrame()` callback is waiting. Without that
 (Linux, or a sleeping display) a timer ticks every 8 ms instead.
 
 When a frame runs, it goes through these steps, in order:
@@ -139,7 +139,7 @@ The window is composed by Skia: each run of 2D canvases is drawn as one batch of
 own GPU program (WebGL, WebGPU, a 2D canvas with a shader, a video) are drawn without being copied: their texture
 (an IOSurface on macOS) is composed directly.
 
-With Metal (the default on macOS) a frame only redraws the parts of the window that changed: the difference
+With Metal (the default on macOS) and on Windows a frame only redraws the parts of the window that changed: the difference
 between two compositions gives the damaged rectangles, and only the canvases that touch them are drawn.
 
 Opacity is cheap when a canvas draws one shape (a rectangle, a rounded rectangle, a circle): it's applied to the
@@ -158,7 +158,7 @@ The main thread runs JS, layout and composition. Other work runs elsewhere and c
 | Decoding an audio file or stream | one decode thread per audio source |
 | The audio graph | the audio queue thread, one block (1024 frames by default) per round; custom audio nodes run their JS there |
 | Audio output | the device's thread (cubeb) |
-| Decoding a video | one decode thread per video, hardware decoding with VideoToolbox on macOS |
+| Decoding a video | one decode thread per video, hardware decoding with VideoToolbox on macOS and Direct3D 11 on Windows |
 | Asynchronous file reads and writes, other native tasks | a pool of up to 8 worker threads, created when needed (`DB` is synchronous) |
 | Your own JS in parallel | `Thread` objects: each has its own JS context, the function is compiled again from its source (no closure), arguments and results are copied |
 | The GPU | Metal command queues; WebGL through ANGLE has its own queue |
@@ -192,16 +192,16 @@ with them. Don't create and drop big objects every frame (an `ImageData`, a new 
 
 ## Platforms and backends
 
-| | macOS (arm64) | Linux (arm64, x86_64) |
-|---|---|---|
-| Window drawing | Skia on Metal, partial redraw | Skia on OpenGL 3.2 core, whole window each frame |
-| WebGL | WebGL 1 and 2 through ANGLE on Metal | WebGL 1 only (the older binding) |
-| WebGPU | Dawn on Metal | not available |
-| Video decoding | VideoToolbox (hardware), frames stay on the GPU | FFmpeg on the CPU (several threads) |
-| Window system | Cocoa | X11 first, then Wayland (`SDL_VIDEODRIVER=wayland`) |
-| Pixel ratio | the display's (2 on a Retina display) | 1 |
-| Images | decoded by CoreGraphics | libpng, libjpeg-turbo, libwebp, in the executable (no GIF) |
-| Fonts | CoreText ("Helvetica Neue" by default, `system-ui` is San Francisco) | fontconfig + FreeType |
+| | macOS (arm64) | Windows 11 (x64) | Linux (arm64, x86_64) |
+|---|---|---|---|
+| Window drawing | Skia on Metal, partial redraw | Skia on Direct3D 11, partial redraw | Skia on OpenGL 3.2 core, whole window each frame |
+| WebGL | WebGL 1 and 2 through ANGLE on Metal | WebGL 1 and 2 through ANGLE on Direct3D 11 | WebGL 1 only (the older binding) |
+| WebGPU | Dawn on Metal | Dawn on Direct3D 12, without `shader-f16` and `subgroups` | not available |
+| Video decoding | VideoToolbox (hardware), frames stay on the GPU | Direct3D 11 (hardware), frames stay on the GPU | FFmpeg on the CPU (several threads) |
+| Window system | Cocoa | Win32 | X11 first, then Wayland (`SDL_VIDEODRIVER=wayland`) |
+| Pixel ratio | the display's (2 on a Retina display) | the display's scale (1, 1.25, 1.5...) | 1 |
+| Images | decoded by CoreGraphics | as on Linux | libpng, libjpeg-turbo, libwebp, in the executable (no GIF) |
+| Fonts | CoreText ("Helvetica Neue" by default, `system-ui` is San Francisco) | DirectWrite (Segoe UI by default, and for `system-ui`) | fontconfig + FreeType |
 
 On iOS, the window, WebGL and WebGPU use Metal as on macOS, and videos are decoded by VideoToolbox. JavaScript runs
 without JIT, and there is no WebAssembly or `ctypes`: see [An application for iOS](../getting-started/ios.md).

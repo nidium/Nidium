@@ -88,7 +88,7 @@ On macOS (Cmd is the command key):
 | Cmd+Z, Cmd+Shift+Z | undo, redo |
 | Ctrl+A, Ctrl+E, Ctrl+B, Ctrl+F, Ctrl+P, Ctrl+N, Ctrl+D, Ctrl+H, Ctrl+K | the standard keys of macOS text fields |
 
-On Linux, Ctrl replaces Cmd for the clipboard, select all, undo and redo (Ctrl+Y also redoes), and it replaces Alt to
+On Windows and Linux, Ctrl replaces Cmd for the clipboard, select all, undo and redo (Ctrl+Y also redoes), and it replaces Alt to
 move or delete by word. Home and End go to the start and the end of the line, and Ctrl+Home and Ctrl+End to the start
 and the end of the text. The last row of the table is for macOS only.
 

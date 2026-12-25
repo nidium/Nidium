@@ -154,16 +154,16 @@ positive away from the user; `e.x`, `e.y`). `window.scrollWheel()` simulates a s
 
 | Method | |
 |---|---|
-| `openFileDialog(types, callback)` | Lets the user pick files. `types`: an array of extensions (`["png", "jpg"]`) or `null`. `callback(files)` gets an array of `File` objects ([Files and storage](../system/files.md)), empty when the user cancels (macOS). Multiple selection is allowed. |
-| `openDirDialog(callback)` | Lets the user pick a directory (macOS; on Linux it's the file dialog). |
+| `openFileDialog(types, callback)` | Lets the user pick files. `types`: an array of extensions (`["png", "jpg"]`) or `null`. `callback(files)` gets an array of `File` objects ([Files and storage](../system/files.md)), empty when the user cancels (macOS, Windows). Multiple selection is allowed. |
+| `openDirDialog(callback)` | Lets the user pick a directory (macOS and Windows; on Linux it's the file dialog). |
 | `alert(message)` | A modal alert box: the loop is blocked until it's closed. |
-| `notify(title, body, sound)` | Shows a system notification; `sound` is a boolean. |
+| `notify(title, body, sound)` | Shows a system notification; `sound` is a boolean. Does nothing on Windows yet. |
 | `openURL(url)` | Opens a URL in the system browser. Does nothing on Linux. |
-| `exec(command)` | Runs a shell command (`/bin/sh -c`) and returns its standard output. Blocks the loop until it ends. |
-| `setSystemTray({ icon, menu })` | Shows an icon in the menu bar (macOS only; does nothing on Linux): `icon` an `Image`, `menu` an array of `{ title, id }`. A click calls `window._onsystemtrayclick({ id })`. |
+| `exec(command)` | Runs a shell command (`/bin/sh -c`, `cmd /c` on Windows) and returns its standard output. Blocks the loop until it ends. |
+| `setSystemTray({ icon, menu })` | Shows an icon in the menu bar (macOS only; does nothing on Windows and Linux): `icon` an `Image`, `menu` an array of `{ title, id }`. A click calls `window._onsystemtrayclick({ id })`. |
 
-On macOS the file dialogs are sheets: the loop keeps running and the callback is called later. On Linux they
-are modal GTK dialogs, which block the loop. On iOS there is no file dialog yet (the callback gets an empty array at
+On macOS the file dialogs are sheets: the loop keeps running and the callback is called later. On Windows and
+Linux (GTK) they are modal, and block the loop. On iOS there is no file dialog yet (the callback gets an empty array at
 once), `alert()` only writes to the log, and `exec()` doesn't exist.
 
 ## Files dropped on the window
@@ -283,7 +283,7 @@ its value (`NIDIUM_NO_FRAME_SKIP=0` turns it on).
 - Typed text doesn't come with `keydown`: `keyCode` identifies the key, not the character. Use `keypress` /
   `_ontextinput` for text, and `_ontextedit` for dead keys and input methods.
 - `getPasteBuffer()`/`setPasteBuffer()` use the real clipboard: replace them first in tests that copy or paste.
-- `alert()`, `exec()` and (on Linux) the file dialogs block the event loop: no frame, timer or network
+- `alert()`, `exec()` and (on Windows and Linux) the file dialogs block the event loop: no frame, timer or network
   callback runs meanwhile.
 - `quit()` is asynchronous: code after it runs.
 - The file drop callbacks must return booleans, and `_onFileDrag` must exist for a drop to be accepted.

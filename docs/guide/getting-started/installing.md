@@ -35,6 +35,27 @@ sh Nidium-*-linux-x86_64.run
 
 Then run an application with `~/nidium/nidium path/to/index.nml`.
 
+## Windows
+
+nidium runs on Windows 11, on x64 processors.
+
+1. Download the [latest version for Windows](https://www.nidium.org/downloads/windows), a `.exe` installer.
+2. Run it. It installs nidium for your user only, without asking for an administrator, opens `.nml` files with nidium, and adds
+   the `nidium` command to your `PATH`. You can turn off the last two.
+
+The installer isn't signed yet, so Windows warns that it protected your PC, because it doesn't know who published it. Choose "More info",
+then "Run anyway". A computer with Smart App Control, or managed by a company, may refuse to run it. You can check
+the file you downloaded against the checksums of the [release](https://github.com/nidium/Nidium/releases):
+
+```powershell
+Get-FileHash Nidium-*-windows-x64.exe
+```
+
+Open a new terminal, then run an application with `nidium path\to\index.nml`. To remove nidium, use "Installed apps" in the settings
+of Windows.
+
+There is also a `.zip`, which has the same `nidium.exe`: it contains everything it needs, and runs from any directory.
+
 ## Other versions
 
 The [releases on GitHub](https://github.com/nidium/Nidium/releases) have the previous versions, what changed in each one, and

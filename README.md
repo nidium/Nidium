@@ -22,7 +22,7 @@ It's **not** a derivative of Chromium, WebKit, Electron or Node.js. It was desig
 You write applications as you would for the web, with React, Vue, Solid, Svelte or a similar framework, or you draw on canvases directly:
 
 * **Interfaces**: a DOM with CSS, made for frameworks
-* **Graphics**: Canvas 2D, WebGL, WebGPU (macOS), and your own shaders on a 2D canvas. Libraries such as three.js run unmodified
+* **Graphics**: Canvas 2D, WebGL, WebGPU (macOS, Windows), and your own shaders on a 2D canvas. Libraries such as three.js run unmodified
 * **Animations**: CSS transitions and `@keyframes`, `element.animate()`, and blocks that animate any value
 * **Audio and video**: playback, and an audio graph whose nodes can run JavaScript on the audio thread
 * **Network**: `fetch()`, HTTP, WebSocket, TCP and UDP sockets, clients and servers
@@ -31,7 +31,7 @@ You write applications as you would for the web, with React, Vue, Solid, Svelte 
 
 ## Get started
 
-[Download nidium](https://www.nidium.org/downloads) for macOS (Apple silicon) or Linux (x86_64), then write [your first application](https://www.nidium.org/docs/guide/getting-started/first-application).
+[Download nidium](https://www.nidium.org/downloads) for macOS (Apple silicon), Windows 11 (x64) or Linux (x86_64), then write [your first application](https://www.nidium.org/docs/guide/getting-started/first-application).
 
 To use an existing framework, see [Building with Vite](https://www.nidium.org/docs/guide/getting-started/vite). nidium can also turn your application into a [macOS application](https://www.nidium.org/docs/guide/getting-started/macos), signed and notarized, or an [iOS application](https://www.nidium.org/docs/guide/getting-started/ios).
 
@@ -50,10 +50,11 @@ nidium's features still change, and it isn't ready for production yet. macOS on 
 | | |
 |---|---|
 | macOS (Apple silicon) | Everything |
+| Windows 11 (x64) | Everything but notifications, the tray icon and dropping files on the window |
 | Linux (x86_64) | No WebGPU, WebGL 1 only |
 | Linux (arm64) | The same, but there is no download yet: build it from the sources |
 | iOS | Runs, built from the sources |
-| Android, Windows | Not supported yet |
+| Android | Not supported yet |
 
 ## Composition and layout
 

@@ -26,15 +26,15 @@ browser documentation applies; only what is specific to nidium is covered here.
 
 There are two implementations, chosen when nidium is built:
 
-| | macOS (default build) | Linux, and macOS builds with `NIDIUM_WEBGL_ANGLE=OFF` |
+| | macOS (default build), Windows | Linux, and macOS builds with `NIDIUM_WEBGL_ANGLE=OFF` |
 |---|---|---|
-| Drawn by | ANGLE (the GLES implementation of Chrome) on Metal | the system's OpenGL |
+| Drawn by | ANGLE (the GLES implementation of Chrome) on Metal or Direct3D 11 | the system's OpenGL |
 | `getContext("webgl")` | WebGL 1 (OpenGL ES 2.0) | WebGL 1, an older binding |
 | `getContext("webgl2")` | WebGL 2 (OpenGL ES 3.0) | `null` |
 | Binding | generated from the Khronos IDL: arguments converted and checked following Web IDL | written by hand, loose conversions |
 | Extensions | 38 for WebGL 1, 37 for WebGL 2 (listed below) | none: `getExtension()` always returns `null` |
 | Context attributes | honored, `getContextAttributes()` reports them | ignored; no `getContextAttributes()`, no `getSupportedExtensions()`, no `drawingBufferWidth`/`Height` |
-| Khronos conformance pages passing every check | 903 of 940 (WebGL 1), 1932 of 2072 (WebGL 2) | 205 (WebGL 1), with crashes |
+| Khronos conformance pages passing every check | 903 of 940 (WebGL 1), 1932 of 2072 (WebGL 2); on Windows 907 and 1958 | 205 (WebGL 1), with crashes |
 
 The rest of this page describes the ANGLE implementation. On Linux, write for WebGL 1 and detect the features you use:
 

@@ -398,7 +398,7 @@ The clients (`HTTP` with `https://`, `WebSocket` with `wss://`, `Socket.connect(
 ## DNS
 
 Names are resolved asynchronously, **IPv4 only**: a host with only an IPv6 address can't be reached, and IPv6
-literals aren't accepted. On macOS and iOS, the system resolves them, as for other applications (a VPN, encrypted
+literals aren't accepted. On macOS, iOS and Windows, the system resolves them, as for other applications (a VPN, encrypted
 DNS, `/etc/hosts`, `.local` names). On Linux, c-ares queries the servers listed in `/etc/resolv.conf`, and an
 unreachable server ends with an error after about 10 seconds.
 

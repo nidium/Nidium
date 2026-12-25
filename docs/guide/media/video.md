@@ -4,7 +4,7 @@ title: Video
 
 # Video
 
-The `Video` class plays a video file on a canvas: it decodes with FFmpeg (and VideoToolbox on macOS), keeps the
+The `Video` class plays a video file on a canvas: it decodes with FFmpeg (and VideoToolbox on macOS, Direct3D 11 on Windows), keeps the
 frames on the GPU, synchronizes them with the sound, and sends its sound to the audio graph. This page covers
 creating a video, playing and seeking, its events and properties, its sound, how frames are displayed and
 performance costs. In a standard DOM application, `<video>` and `<audio>` are built on `Video` and on the audio
@@ -182,6 +182,8 @@ The sound of a video never makes the graph wait: if it has nothing ready, the ot
 - On a display that isn't HDR, HDR video (PQ: HDR10, and the base layer of Dolby Vision) is tone-mapped on the GPU
   (BT.2390 curve; white at 203 nits; the peak of the file from its metadata, 1000 nits otherwise), BT.2020 becomes
   BT.709, gamma 2.4. Without this the video would look gray and pale.
+- On Windows, Direct3D 11 decodes H.264, HEVC, VP9 and AV1 when the GPU can, and the frames stay on the GPU. FFmpeg falls back to
+  the CPU for the rest.
 - On Linux, everything is decoded by the CPU (no VAAPI yet).
 
 ## Memory and garbage collection

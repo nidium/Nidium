@@ -54,7 +54,7 @@ nidium looks for a plain name:
 
 1. in its own modules: `OS`, `DB` and `VM`.
 2. in the `modules` and `node_modules` directories next to the importing file, then in each parent directory.
-3. in the directories listed in the `NIDIUM_MODULE_PATH` environment variable (separated by `:`).
+3. in the directories listed in the `NIDIUM_MODULE_PATH` environment variable (separated by `:`, `;` on Windows).
 
 The `package.json` of a package sets its entry: the `exports` field (a file, conditions, sub paths and `./dir/*`
 patterns; the `nidium`, `browser`, `import`, `module` and `default` conditions are used, in that order), then

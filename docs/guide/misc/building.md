@@ -5,7 +5,7 @@ description: "Building nidium"
 
 # Building from the sources
 
-nidium is built with [CMake](https://cmake.org). The build needs about 4GB of disk space. A build from scratch takes from 5 minutes to an hour, depending on the speed of your computer.
+nidium is built with [CMake](https://cmake.org). The build needs about 4GB of disk space (6GB on Windows). A build from scratch takes from 5 minutes to an hour, depending on the speed of your computer.
 
 ## macOS dependencies
 
@@ -42,6 +42,27 @@ An executable runs with the C library it was built with or a later version, but 
 are therefore built on an old distribution, Ubuntu 22.04 (glibc 2.35), with newer compilers than its own:
 `tools/ci/linux-env.sh` installs them in a container, and `tools/ci/linux-distro-test.sh` runs the result in a
 container of another distribution.
+
+## Windows dependencies
+
+nidium is built on Windows 11, x64, with clang. It needs:
+
+- Visual Studio 2026, or its Build Tools, with "Desktop development with C++", "C++ Clang tools for Windows" and the Windows 11 SDK
+- CMake 3.25 or later, Ninja, Python 3, Rust and [NASM](https://www.nasm.us)
+- [Git for Windows](https://gitforwindows.org), whose shell also builds some of the libraries. Turn off its conversion of line endings
+  before you clone: `git config --global core.autocrlf false`
+- a Perl for Windows, for OpenSSL: [Strawberry Perl](https://strawberryperl.com), or the `ucrt64` one of MSYS2
+
+Build in the "x64 Native Tools Command Prompt" of Visual Studio, with its clang first in the `PATH`:
+
+```bat
+set PATH=%VCINSTALLDIR%Tools\Llvm\x64\bin;%PATH%
+cmake --preset windows
+cmake --build --preset windows
+bin\nidium.exe
+```
+
+nidium-server isn't available on Windows.
 
 ## Building
 

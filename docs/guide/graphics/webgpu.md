@@ -22,7 +22,7 @@ specific to nidium is covered here.
 
 ## Where it is
 
-WebGPU is available on macOS and iOS, where it's built by default (`NIDIUM_WEBGPU`), but not on Linux.
+WebGPU is available on macOS, iOS and Windows, where it's built by default (`NIDIUM_WEBGPU`), but not on Linux.
 
 | | |
 |---|---|
@@ -273,7 +273,7 @@ Install it with npm: see [npm packages](../system/modules.md#npm-packages).
 
 ## Limits
 
-- macOS and iOS only, main context only.
+- macOS, iOS and Windows only, main context only. On Windows, `shader-f16` and `subgroups` aren't available.
 - `device.importExternalTexture()` throws (`TypeError: ... it is not supported`), and so does a bind group layout
   entry with `externalTexture`: copy the current frame of a `<video>` with `copyExternalImageToTexture()` instead.
 - A canvas with a `webgpu` context can't be a source of `copyExternalImageToTexture()`, `drawImage()` or
@@ -284,5 +284,5 @@ Install it with npm: see [npm packages](../system/modules.md#npm-packages).
 - A device lost because of the system (GPU removed, driver failure) was never tested: `device.lost` should
   resolve, and its canvases keep showing their last frame.
 - Don't keep the texture returned by `getCurrentTexture()` across frames: it's destroyed once shown.
-- Code that falls back to WebGL when WebGPU is missing (three.js) gets WebGL 2 on macOS, not on Linux; see
+- Code that falls back to WebGL when WebGPU is missing (three.js) gets WebGL 2 on macOS and Windows, not on Linux; see
   [WebGL](webgl.md).

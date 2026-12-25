@@ -31,7 +31,7 @@ classes with private fields and static blocks, `using` and `DisposableStack`, to
 iterator helpers, the new `Set` methods, `Promise.withResolvers()`/`Promise.try()`, `Array.fromAsync()`,
 `Object.groupBy()`, `RegExp.escape()`, `Uint8Array.fromBase64()`, `Float16Array`, `Math.sumPrecise()`,
 `Error.isError()`, the `v` flag of regular expressions, `Intl` (`Intl.Segmenter`, number and date formats),
-`WeakRef`, `FinalizationRegistry`, `SharedArrayBuffer`, and `WebAssembly` on macOS and Linux. Not supported:
+`WeakRef`, `FinalizationRegistry`, `SharedArrayBuffer`, and `WebAssembly` on macOS, Windows and Linux. Not supported:
 `Temporal`, decorators (a syntax error), and `WebAssembly` on iOS (it would need to generate machine code).
 
 `Intl` includes data for about 45 languages, the same set as Chromium on iOS (among them Arabic, Chinese, Czech,
@@ -126,13 +126,13 @@ and `table()` (which log their arguments as `log()` does), `trace()` (with the s
 | `process.cwd()` | the current directory, with a trailing `/` |
 | `process.exit([code])` | ends the process at once, with this code (0 by default). Nothing after it runs, and no event is fired |
 | `process.getOwner()` | `{ uid, gid, user, group }` |
-| `process.setOwner(user [, group])` | changes the user (and group) of the process, by name or id |
+| `process.setOwner(user [, group])` | changes the user (and group) of the process, by name or id. Neither exists on Windows: they throw |
 
 ## OS
 
 ```javascript
 import OS from "OS";        // or: import { platform, language } from "OS"
-OS.platform;    // "mac", "linux" or "ios"
+OS.platform;    // "mac", "windows", "linux" or "ios"
 OS.language;    // the language of the user, a BCP 47 tag ("en-US", "fr-FR")
 ```
 

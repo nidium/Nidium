@@ -1,12 +1,12 @@
 ---
 title: GPU
-description: "WebGPU, as on the web (https://www.w3.org/TR/webgpu/), drawing with Dawn on Metal: navigator.gpu in a standard application, and __nidium__.gpu in any application (undefined when nidium is built without NIDIUM_WEBGPU)"
+description: "WebGPU, as on the web (https://www.w3.org/TR/webgpu/), drawing with Dawn on Metal, or on Direct3D 12 on Windows: navigator.gpu in a standard application, and __nidium__.gpu in any application (undefined when nidium is built without NIDIUM_WEBGPU)"
 group: WebGL and WebGPU
 ---
 
 # GPU
 
-WebGPU, as on the web (https://www.w3.org/TR/webgpu/), drawing with Dawn on Metal. Use `navigator.gpu` in a standard application, or `__nidium__.gpu` in any application. Both are `undefined` when nidium is built without `NIDIUM_WEBGPU`, which is the case on Linux.
+WebGPU, as on the web (https://www.w3.org/TR/webgpu/), drawing with Dawn on Metal, or on Direct3D 12 on Windows. Use `navigator.gpu` in a standard application, or `__nidium__.gpu` in any application. Both are `undefined` when nidium is built without `NIDIUM_WEBGPU`, which is the case on Linux.
 
 The classes and constants of the specification are globals (`GPUDevice`, `GPUBuffer`, `GPUTexture`, `GPUBufferUsage`, `GPUTextureUsage`, `GPUValidationError`...), with their standard methods. Shaders are written in WGSL. WebGPU is only available in the main context, not in threads.
 

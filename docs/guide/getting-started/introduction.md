@@ -57,7 +57,7 @@ memory, a processor that heats, a battery.
 But the biggest difference is how much you can decide. A browser chooses for you what becomes a layer, what stays
 in memory and what is drawn again. Here you choose what is recorded and what is a texture, what is drawn at each
 frame, and what goes to another thread or to [native code](../native/write-native-code.md). The window is only
-drawn when something changed, and on macOS only the parts that did.
+drawn when something changed, and on macOS and Windows only the parts that did.
 
 The amount of work depends on what changes. In a page of a thousand elements where one moves at each frame, at 120
 frames a second, nidium uses about 14% of a core and Chrome about 38%: it styles that element, and draws that part
@@ -72,7 +72,7 @@ Browsers use some of these libraries too. nidium takes them on their own, with n
 | | |
 |---|---|
 | JavaScript | V8, Chrome's engine: ES modules, `import()`, top-level `await`, WebAssembly (not on iOS) |
-| 2D | Skia, on Metal (macOS) or OpenGL (Linux) |
+| 2D | Skia, on Metal (macOS), Direct3D 11 (Windows) or OpenGL (Linux) |
 | 3D | WebGL 1 and 2 through ANGLE, WebGPU through Dawn: Chrome's implementations. three.js runs unmodified, with its WebGPU renderer |
 | Interfaces | nidium's own DOM, which runs React, Vue and similar frameworks unmodified |
 | CSS | Stylo, Firefox's style engine |
@@ -88,7 +88,7 @@ nidium isn't a browser: it doesn't aim to display web pages. Its DOM and its CSS
 made with frameworks such as React and Vue. There is no grid, and the markup is XML.
 [Coming from the browser](from-the-browser.md) lists the differences, and what to use instead.
 
-It's also a work in progress. macOS on Apple Silicon is the main platform. Linux supports less (no WebGPU, WebGL 1
+It's also a work in progress. macOS on Apple Silicon is the main platform. Windows 11 has the same graphics, audio and video, but no notifications, tray icon or file drops yet. Linux supports less (no WebGPU, WebGL 1
 only). Phones are the goal: [iPhones and iPads](ios.md) work today, Android doesn't yet.
 
 ## With an agent

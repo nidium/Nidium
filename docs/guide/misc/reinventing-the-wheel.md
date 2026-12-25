@@ -18,7 +18,7 @@ We made it for engineers, coders, hackers, application designers, and people who
 
 ## Where it runs
 
-nidium runs on macOS, its main platform, on Linux, and on [iOS](../getting-started/ios.md).
+nidium runs on macOS, its main platform, on Windows 11, on Linux, and on [iOS](../getting-started/ios.md).
 
 ## How does nidium interoperate with existing JavaScript libraries?
 
@@ -26,4 +26,4 @@ We stick as close as possible to web standards, but nidium isn't a browser: a li
 
 * __React__
 * __Vue__
-* __three.js__, with its WebGPU renderer (macOS and iOS) 
+* __three.js__, with its WebGPU renderer (macOS, Windows and iOS) 

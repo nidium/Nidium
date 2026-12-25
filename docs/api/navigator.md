@@ -124,7 +124,7 @@ See also: [`window.navigator`](window.md#navigator)
 readonly platform: string
 ```
 
-The system: `MacIntel` on macOS, `Linux x86_64` on Linux, `iPhone` on iOS. These are the values browsers use, which libraries look for.
+The system: `MacIntel` on macOS, `Win32` on Windows, `Linux x86_64` on Linux, `iPhone` on iOS. These are the values browsers use, which libraries look for.
 
 See also: [`window.navigator`](window.md#navigator)
 

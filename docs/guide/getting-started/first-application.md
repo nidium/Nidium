@@ -25,6 +25,7 @@ From the root of a built checkout (see [building nidium](../misc/building.md)):
 ```sh
 ./bin/nidium.app/Contents/MacOS/nidium path/to/index.nml [arguments]    # macOS
 ./bin/nidium path/to/index.nml [arguments]                              # Linux
+bin\nidium.exe path\to\index.nml [arguments]                          # Windows
 ```
 
 Without a file, nidium opens `src/Embed/default.nml`. The arguments after the file are in `process.argv`
@@ -279,7 +280,7 @@ frameworks.
 directory; nothing is bundled or minified for you, unless it's built with Vite ([Building with Vite](vite.md)).
 
 To give your application its own name and icon, see [An application for macOS](macos.md) and [An application for
-iOS](ios.md). There is no equivalent for Linux yet: distribute the nidium package with your application's
+iOS](ios.md). There is no equivalent for Windows and Linux yet: distribute the nidium package with your application's
 directory.
 
 ## Pitfalls

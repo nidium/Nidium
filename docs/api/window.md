@@ -383,6 +383,8 @@ Shows a system notification.
 
 - `sound`: Plays a sound. Default: `false`. Ignored on Linux
 
+Does nothing on Windows yet.
+
 Does nothing on iOS.
 
 ### open()
@@ -399,7 +401,7 @@ Shows the window again after `close()`.
 openDirDialog(fn: (files: File[]) => void): void
 ```
 
-Lets the user pick a directory on macOS. On Linux, it opens the file dialog.
+Lets the user pick a directory on macOS and Windows. On Linux, it opens the file dialog.
 
 - `fn`: Called with the choice
   - `files`: The directory, in an array

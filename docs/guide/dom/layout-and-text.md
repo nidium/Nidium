@@ -154,7 +154,7 @@ Not supported: `text-indent`, `hyphens`, tabs (`tab-size`), floats around text, 
 
 - `system-ui`, `-apple-system`, `BlinkMacSystemFont`, `ui-sans-serif` are the macOS system font (San Francisco), and
   `ui-monospace` is its monospaced font. `sans-serif` is Helvetica Neue, `serif` Times New Roman, `monospace` Menlo.
-  On Linux, fontconfig picks an installed font for these names.
+  On Windows they are Segoe UI, and Consolas for `monospace`. On Linux, fontconfig picks an installed font for these names.
 - You can name any font installed on the system (`"Menlo"`, `"Hiragino Sans"`).
 - The default font is 16px `system-ui`; form controls use 13.33px `system-ui`, and `<textarea>` 13.33px
   `monospace`.
@@ -195,7 +195,7 @@ Not supported: `conic-gradient()`, `repeating-*-gradient()` (drawn once), `backg
 `<img>` and `url()` share one loader: each URL (relative to the directory of the application, or `http(s):`, or
 `data:`) is loaded once by nidium's image class and shared by everything that uses it. A box waiting for an image is
 repainted when it arrives. The supported formats are PNG, JPEG, WebP, any other format the system decodes
-(CoreGraphics on macOS; libpng, libjpeg and libwebp on Linux, so no GIF there), and SVG, which stays sharp at any
+(CoreGraphics on macOS; libpng, libjpeg and libwebp on Windows and Linux, so no GIF there), and SVG, which stays sharp at any
 size.
 
 `<img>`:

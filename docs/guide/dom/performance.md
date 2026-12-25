@@ -30,7 +30,7 @@ new styles. Then, once per frame:
    content or styles change.
 4. Yoga computes the layout; inline blocks are placed in their lines (the layout runs again, up to 4 times, when
    one moved); `scroll` events fire.
-5. The window is drawn only if what it shows changed (on macOS with Metal, only the parts that changed).
+5. The window is drawn only if what it shows changed (on macOS with Metal and on Windows, only the parts that changed).
 
 Steps 3 to 5 run no JavaScript for plain boxes and text. They do for the few things the DOM still draws itself: text
 fields and other controls, and video.
