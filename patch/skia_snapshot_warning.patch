@@ -1,0 +1,16 @@
+diff --color -ru a/src/gpu/graphite/Surface_Graphite.cpp b/src/gpu/graphite/Surface_Graphite.cpp
+--- a/src/gpu/graphite/Surface_Graphite.cpp	2026-12-25 21:16:03
++++ b/src/gpu/graphite/Surface_Graphite.cpp	2026-12-25 21:16:03
+@@ -63,10 +63,8 @@
+ }
+ 
+ sk_sp<Image> Surface::asImage() const {
+-    if (this->hasCachedImage()) {
+-        SKIA_LOG_W("Intermingling makeImageSnapshot and asImage calls may produce "
+-                    "unexpected results. Please use either the old _or_ new API.");
+-    }
++    // nidium: no warning when there is a cached copy too (a canvas drawn in another one, and in the window).
++    // The copy is dropped by what is drawn next, this image follows it: both are what is wanted
+     return fImageView;
+ }
+ 

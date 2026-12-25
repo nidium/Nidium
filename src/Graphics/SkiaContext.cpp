@@ -895,6 +895,40 @@ SkiaGPU *SkiaContext::GetGrContext(Frontend::Context *fctx)
     return gr;
 }
 
+static uint32_t g_DeviceGeneration = 0;
+
+uint32_t SkiaContext::DeviceGeneration()
+{
+    return g_DeviceGeneration;
+}
+
+#ifdef NIDIUM_GRAPHITE
+SkiaGPU *SkiaContext::ReplaceGrContext(Frontend::Context *fctx)
+{
+    Frontend::LocalContext *lc = Frontend::LocalContext::Get();
+
+    g_DeviceGeneration++;
+    RecordImages().clear();
+
+    if (SkiaGPU *lost = lc->getGrContext()) {
+        /* Its reference stays, see abandon() */
+        lost->abandon();
+        lc->setGrContext(nullptr);
+    }
+
+    return GetGrContext(fctx);
+}
+#endif
+
+void SkiaContext::surfaceReplaced(const SkM44 &matrix)
+{
+    this->restoreCanvasState(this->getCanvas(), matrix);
+
+    if (m_Attached2DContext) {
+        m_Attached2DContext->contextIsRestored();
+    }
+}
+
 void SkiaContext::resetGrBackendContext(uint32_t flag)
 {
 #ifndef NIDIUM_GRAPHITE

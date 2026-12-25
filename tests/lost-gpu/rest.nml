@@ -1,0 +1,7 @@
+<application>
+    <meta>
+        <title>Lost GPU, at rest</title>
+        <viewport>600x400</viewport>
+    </meta>
+    <body style="margin: 0; background: #00ff00">Nothing moves: only what tells that the GPU is lost wakes the window</body>
+</application>

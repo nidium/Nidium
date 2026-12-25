@@ -46,8 +46,13 @@ public:
     bool presentPending() const override;
     bool readPixels(SkiaGPU *gr, uint8_t *pixels, int width, int height) override;
 
-    /* The device of the process, made the first time. Null when there is none */
+    bool isLost() override;
+    bool recover() override;
+
+    /* The device of the process, made the first time ; another one once it was lost. Null when there is none */
     static ID3D11Device *Device();
+    /* Signaled when the device is lost (a HANDLE), another one with each device */
+    static void *LostEvent();
 
     /*
         |texture|, of Device(), as one of Skia : the same memory, nothing is copied. To give to
@@ -88,6 +93,8 @@ private:
     bool m_Presented = true;
     /* The last surface couldn't be shown yet */
     bool m_Pending = false;
+    /* Utils::GetTick() : when the device was lost, and when another one was asked last */
+    uint64_t m_LostSince = 0, m_LastTry = 0;
 };
 
 } // namespace Graphics

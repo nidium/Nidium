@@ -112,7 +112,7 @@ The binding of the ANGLE implementation (`Binding/JSWebGL.{h,cpp}` and what is g
   in. Once `OES_texture_float` is enabled, with the extensions of ANGLE for it, `texImage2D()` gives such a
   texture its sized format (`sizedFormat()`: `RGBA32F`, as Chrome does), so it can be attached to a
   framebuffer (`WEBGL_color_buffer_float`). An application can't give a sized format itself.
-- Lost contexts (`WEBGL_lose_context`; nothing else loses one). `loseContext()` loses it at once: the
+- Lost contexts (`WEBGL_lose_context`, and a GPU that is lost: `deviceLost()`, Windows, see [skia.md](skia.md)). `loseContext()` loses it at once: the
   objects become the ones of no context (`m_Context` is null: `validate()` refuses them, `isBuffer()` is
   false), nothing is bound, the objects of the other extensions are lost for good (`JSWebGLExtension::m_Lost`:
   `getExtension()` makes others once restored), and each native returns what the IDL says for a lost context

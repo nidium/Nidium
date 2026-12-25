@@ -108,7 +108,9 @@ on Metal; Linux only supports WebGL 1, and `"webgl2"` returns null). The context
   support that size), and the default viewport covers it. With `autosize` they are the size of the box in points, and
   `gl.viewport()` takes points too.
 - `texImage2D()`/`texSubImage2D()` (and the WebGL 2 forms) take an `<img>`, a `<canvas>` or a `<video>`.
-- `webglcontextlost` and `webglcontextrestored` (`WebGLContextEvent`) fire on the element.
+- `webglcontextlost` and `webglcontextrestored` (`WebGLContextEvent`) fire on the element. On Windows a context is lost
+  when the driver of the GPU is updated or restarted: call `preventDefault()` on the first event and make your objects
+  again on the second one, as in a browser.
 
 ## WebGPU
 

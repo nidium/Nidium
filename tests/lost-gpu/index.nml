@@ -1,0 +1,9 @@
+<application>
+    <meta>
+        <title>Lost GPU</title>
+        <viewport>600x400</viewport>
+    </meta>
+    <assets>
+        <script type="module" src="main.js"></script>
+    </assets>
+</application>

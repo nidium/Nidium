@@ -1437,6 +1437,18 @@ row.addEventListener("paint", () => {
 row.addEventListener("contextlost", () => { ctx = null; });
 ```
 
+### contextrestored
+
+```ts
+addEventListener("contextrestored", () => void)
+```
+
+Fired when the GPU was lost and the 2D context has a new surface (on Windows, when the driver of the GPU is updated or restarted). What was drawn is lost: draw it again. The context is the same one, and keeps its state (transform, clip, styles). A canvas painted by a `paint` listener gets `contextlost` instead, and paints again. A context that records loses nothing.
+
+```js
+canvas.addEventListener("contextrestored", () => drawEverything());
+```
+
 ### dblclick
 
 ```ts

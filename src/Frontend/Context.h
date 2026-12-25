@@ -158,6 +158,9 @@ public:
         m_ForceDraw = true;
     }
 
+    /* The window has another device (WindowRenderer::recover()) : what was of the previous one is made again */
+    void deviceLost();
+
     /* Frames run, and the ones of them that drew the window */
     uint64_t getFrameCount() const
     {

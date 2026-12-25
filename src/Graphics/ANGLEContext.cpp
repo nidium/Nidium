@@ -53,8 +53,16 @@ static ANGLEContext *g_Current = nullptr;
 
 static EGLDisplay Display()
 {
-    static EGLDisplay display = EGL_NO_DISPLAY;
-    static bool tried         = false;
+    static EGLDisplay display  = EGL_NO_DISPLAY;
+    static bool tried          = false;
+    static uint32_t generation = 0;
+
+    if (generation != SkiaContext::DeviceGeneration()) {
+        /* The one of a device that was lost stays for the contexts it has */
+        generation = SkiaContext::DeviceGeneration();
+        display    = EGL_NO_DISPLAY;
+        tried      = false;
+    }
 
     if (tried) {
         return display;
@@ -119,8 +127,15 @@ static EGLDisplay Display()
 */
 static EGLConfig ConfigFor(EGLDisplay display, const ANGLEContext::Attributes &attributes)
 {
+    static EGLDisplay owner = EGL_NO_DISPLAY;
     static EGLConfig configs[16];
     static bool tried[16];
+
+    if (owner != display) {
+        owner = display;
+        std::fill_n(configs, 16, nullptr);
+        std::fill_n(tried, 16, false);
+    }
 
 #ifndef __linux__
     const bool alpha = true;
@@ -269,6 +284,7 @@ ANGLEContext *ANGLEContext::Create(int width, int height, const Attributes &attr
 
     ANGLEContext *ctx = new ANGLEContext();
 
+    ctx->m_Display    = display;
     ctx->m_Context    = context;
     ctx->m_Config     = config;
     ctx->m_Attributes = attributes;
@@ -283,7 +299,7 @@ ANGLEContext *ANGLEContext::Create(int width, int height, const Attributes &attr
 
 ANGLEContext::~ANGLEContext()
 {
-    EGLDisplay display = Display();
+    EGLDisplay display = static_cast<EGLDisplay>(m_Display);
 
 #ifdef NIDIUM_NO_OPENGL
     if (m_WrappedImage && this->makeCurrent()) {
@@ -297,6 +313,11 @@ ANGLEContext::~ANGLEContext()
     if (m_Context) {
         EGL_DestroyContext(display, static_cast<EGLContext>(m_Context));
     }
+}
+
+bool ANGLEContext::isLost() const
+{
+    return m_Display != Display();
 }
 
 #ifdef _WIN32
@@ -314,10 +335,13 @@ static ID3D11Texture2D *MakeSamples(int width, int height)
 /* What was drawn goes to the image. Nothing of the state of ANGLE is changed */
 void ANGLEContext::resolve()
 {
+    Microsoft::WRL::ComPtr<ID3D11Device> device;
     Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
 
     if (m_Samples && m_Images[0].handle()) {
-        D3D11Context::Device()->GetImmediateContext(&context);
+        /* Theirs : it can be one that was lost */
+        m_Samples->GetDevice(&device);
+        device->GetImmediateContext(&context);
         context->ResolveSubresource(m_Images[0].handle(), 0, m_Samples, 0, DXGI_FORMAT_B8G8R8A8_UNORM);
     }
 }
@@ -326,7 +350,7 @@ void ANGLEContext::resolve()
 #ifndef __linux__
 bool ANGLEContext::createSurface(int width, int height)
 {
-    EGLDisplay display = Display();
+    EGLDisplay display = static_cast<EGLDisplay>(m_Display);
 #ifdef _WIN32
     /* What has samples is copied to what is shown : it's the other buffer */
     int count = m_Attributes.preserve || m_Attributes.antialias ? 1 : 2;
@@ -408,7 +432,7 @@ bool ANGLEContext::createSurface(int width, int height)
 
 void ANGLEContext::destroySurface()
 {
-    EGLDisplay display = Display();
+    EGLDisplay display = static_cast<EGLDisplay>(m_Display);
 
     if (g_Current == this) {
         EGL_MakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
@@ -440,7 +464,7 @@ bool ANGLEContext::makeCurrent()
 
     EGLSurface surface = static_cast<EGLSurface>(m_Surfaces[m_Back]);
 
-    if (!surface || !EGL_MakeCurrent(Display(), surface, surface, static_cast<EGLContext>(m_Context))) {
+    if (!surface || !EGL_MakeCurrent(static_cast<EGLDisplay>(m_Display), surface, surface, static_cast<EGLContext>(m_Context))) {
         return false;
     }
 
@@ -474,7 +498,7 @@ void ANGLEContext::flush()
     GL_Flush();
 #else
     GL_Flush();
-    EGL_WaitUntilWorkScheduledANGLE(Display());
+    EGL_WaitUntilWorkScheduledANGLE(static_cast<EGLDisplay>(m_Display));
 #endif
 }
 
@@ -526,7 +550,7 @@ static const EGLint kFourCCWithAlpha = 0x34324241, kFourCCWithoutAlpha = 0x34324
 
 bool ANGLEContext::createSurface(int width, int height)
 {
-    EGLDisplay display     = Display();
+    EGLDisplay display     = static_cast<EGLDisplay>(m_Display);
     EGLConfig config       = static_cast<EGLConfig>(m_Config);
     VulkanContext *vulkan  = VulkanContext::Get();
     GrDirectContext *skia  = SkiaContext::GetGrContext();
@@ -667,7 +691,7 @@ bool ANGLEContext::createSurface(int width, int height)
 
 void ANGLEContext::destroySurface()
 {
-    EGLDisplay display = Display();
+    EGLDisplay display = static_cast<EGLDisplay>(m_Display);
 
     if ((m_Texture || m_Framebuffer) && this->makeCurrent()) {
         GL_DeleteFramebuffers(1, &m_Framebuffer);
@@ -712,7 +736,7 @@ bool ANGLEContext::makeCurrent()
 
     EGLSurface surface = static_cast<EGLSurface>(m_Surfaces[0]);
 
-    if (!surface || !EGL_MakeCurrent(Display(), surface, surface, static_cast<EGLContext>(m_Context))) {
+    if (!surface || !EGL_MakeCurrent(static_cast<EGLDisplay>(m_Display), surface, surface, static_cast<EGLContext>(m_Context))) {
         return false;
     }
 
@@ -814,7 +838,7 @@ uint32_t ANGLEContext::wrapTexture(void *texture)
 #else
     const EGLenum kind = EGL_METAL_TEXTURE_ANGLE;
 #endif
-    EGLDisplay display = Display();
+    EGLDisplay display = static_cast<EGLDisplay>(m_Display);
 
     if (texture == m_Wrapped && m_WrappedTexture) {
         return m_WrappedTexture;
@@ -855,7 +879,7 @@ uint32_t ANGLEContext::wrapTexture(void *texture)
 void ANGLEContext::waitEvent(void *event, uint64_t value)
 {
 #ifndef _WIN32
-    EGLDisplay display = Display();
+    EGLDisplay display = static_cast<EGLDisplay>(m_Display);
 
     const EGLAttrib attributes[] = {
         EGL_SYNC_METAL_SHARED_EVENT_OBJECT_ANGLE, reinterpret_cast<EGLAttrib>(event),

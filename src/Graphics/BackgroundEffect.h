@@ -46,6 +46,8 @@ public:
         sk_sp<SkImage> image;
         /* What was under the canvas when it was made : the same number is the same image. 0 : nothing is kept */
         uint64_t signature = 0;
+        /* The device it's of, SkiaContext::DeviceGeneration() */
+        uint32_t generation = 0;
     };
 
     BackgroundEffect();

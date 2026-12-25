@@ -12,6 +12,7 @@
 #include "Graphics/GPUSwapChain.h"
 
 #include "Core/Utils.h"
+#include "Graphics/SkiaContext.h"
 
 namespace Nidium {
 namespace Graphics {
@@ -39,6 +40,9 @@ GPUSwapChain::GPUSwapChain(const Config &config) : m_Config(config)
     m_Config.height = nidium_max(m_Config.height, 1);
 
     wgpuDeviceAddRef(m_Config.device);
+#ifdef _WIN32
+    m_Generation = SkiaContext::DeviceGeneration();
+#endif
 }
 
 GPUSwapChain::~GPUSwapChain()
@@ -141,6 +145,24 @@ WGPUTexture GPUSwapChain::acquire()
         return m_Texture;
     }
 
+#ifdef _WIN32
+    if (m_Generation != SkiaContext::DeviceGeneration()) {
+        /* The device of Skia was lost, this one wasn't (another GPU) : the images are shared with the next one */
+        for (Buffer &buffer : m_Buffers) {
+            this->drop(buffer);
+        }
+
+        if (m_Fence) {
+            wgpuSharedFenceRelease(m_Fence);
+            m_Fence = nullptr;
+        }
+
+        m_Interop    = std::make_unique<D3D11Interop>();
+        m_Generation = SkiaContext::DeviceGeneration();
+        m_Front      = -1;
+    }
+#endif
+
     m_Back = m_Front == 0 ? 1 : 0;
 
     Buffer &buffer = m_Buffers[m_Back];
@@ -186,16 +208,16 @@ WGPUTexture GPUSwapChain::acquire()
     /* The two queues have no order : Dawn waits until Skia is done with what it was asked */
     uint64_t value = 0;
 
-    if (!m_Fence && m_Interop.fence()) {
+    if (!m_Fence && m_Interop->fence()) {
         WGPUSharedFenceDXGISharedHandleDescriptor shared = WGPU_SHARED_FENCE_DXGI_SHARED_HANDLE_DESCRIPTOR_INIT;
         WGPUSharedFenceDescriptor fence                  = WGPU_SHARED_FENCE_DESCRIPTOR_INIT;
 
-        shared.handle     = m_Interop.fence();
+        shared.handle     = m_Interop->fence();
         fence.nextInChain = &shared.chain;
         m_Fence           = wgpuDeviceImportSharedFence(m_Config.device, &fence);
     }
 
-    if (m_Fence && (value = m_Interop.signal())) {
+    if (m_Fence && (value = m_Interop->signal())) {
         begin.fenceCount          = 1;
         begin.fences              = &m_Fence;
         begin.signaledValueCount = 1;
@@ -239,7 +261,7 @@ bool GPUSwapChain::present()
 
                 info.nextInChain = &shared.chain;
                 wgpuSharedFenceExportInfo(state.fences[i], &info);
-                m_Interop.wait(shared.handle, state.signaledValues[i]);
+                m_Interop->wait(shared.handle, state.signaledValues[i]);
             }
 #else
             if (drawn && metal.commandsScheduledFuture.id != 0) {

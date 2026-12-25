@@ -297,7 +297,9 @@ public:
         CONTEXTLOST_EVENT,
         /* WEBGL_lose_context : the events of WebGL, see WebGLContext::loseContext() */
         WEBGLCONTEXTLOST_EVENT,
-        WEBGLCONTEXTRESTORED_EVENT
+        WEBGLCONTEXTRESTORED_EVENT,
+        /* A 2D context whose surface was lost with the GPU has another one, empty */
+        CONTEXTRESTORED_EVENT
     };
 
     enum Position

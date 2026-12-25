@@ -78,10 +78,18 @@ addEventListener("resize", (event: Event) => void)
 
 Fired with `autoSize` when the box changes size. Draw again when you get it.
 
+### contextlost
+
+```ts
+addEventListener("contextlost" | "contextrestored", (event: Event) => void)
+```
+
+Fired one after the other when the GPU was lost (on Windows, when its driver is updated or restarted) and the 2D context has another bitmap, empty: draw again on `contextrestored`. Unlike in a browser, the context keeps its state (transform, clip, styles).
+
 ### webglcontextlost
 
 ```ts
 addEventListener("webglcontextlost" | "webglcontextrestored", (event: WebGLContextEvent) => void)
 ```
 
-Fired when the WebGL context is lost, or restored. Call `preventDefault()` on `webglcontextlost` to allow the context to be restored. `statusMessage` is always empty.
+Fired when the WebGL context is lost (with `WEBGL_lose_context`, or with the GPU), or restored. Call `preventDefault()` on `webglcontextlost` to allow the context to be restored. `statusMessage` is always empty.

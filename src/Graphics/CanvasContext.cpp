@@ -10,6 +10,8 @@
 #include <stdbool.h>
 #include <string.h>
 
+#include <unordered_set>
+
 #include "include/core/SkCanvas.h"
 
 #include "Interface/SystemInterface.h"
@@ -302,12 +304,28 @@ uint32_t CanvasContext::CreatePassThroughProgram()
 #endif
 }
 
+/* Only the thread of the window makes them */
+static std::unordered_set<CanvasContext *> &Contexts()
+{
+    static auto *contexts = new std::unordered_set<CanvasContext *>();
+
+    return *contexts;
+}
+
 CanvasContext::CanvasContext(CanvasHandler *handler)
     : m_Mode(CONTEXT_2D), m_Handler(handler),
       m_PixelRatio(handler ? handler->getPixelRatio()
                            : SystemInterface::GetInstance()->backingStorePixelRatio()),
       m_GLState(NULL)
 {
+    Contexts().insert(this);
+}
+
+void CanvasContext::DeviceLost()
+{
+    for (CanvasContext *context : Contexts()) {
+        context->deviceLost();
+    }
 }
 
 void CanvasContext::getComposedSize(int *width, int *height) const
@@ -339,6 +357,8 @@ void CanvasContext::setPixelBytes(size_t bytes)
 
 CanvasContext::~CanvasContext()
 {
+    Contexts().erase(this);
+
     if (m_PixelBytes) {
         if (v8::Isolate *cx = v8::Isolate::TryGetCurrent()) {
             m_PixelMemory.Decrease(cx, m_PixelBytes);

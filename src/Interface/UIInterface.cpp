@@ -573,7 +573,7 @@ void UIInterface::countIdleTick()
                    || m_TouchScroll.busy();
 
 #ifdef NIDIUM_WINDOW_RENDERER
-    pending = pending || (m_Renderer && m_Renderer->presentPending());
+    pending = pending || (m_Renderer && (m_Renderer->presentPending() || m_Renderer->isLost()));
 #endif
 
     /* NIDIUM_NO_REST=1 : the display always ticks, to compare with */
@@ -643,6 +643,19 @@ void UIInterface::tick(uint64_t frameTime)
     UIInterface *uii = this;
 
     FrameTrace::Count(FrameTrace::Ticks);
+
+#ifdef NIDIUM_WINDOW_RENDERER
+    /* Nothing of the application runs here. No frame without a device : the rest of the loop goes on */
+    if (m_Renderer && m_Renderer->isLost()) {
+        if (!m_Renderer->recover()) {
+            return;
+        }
+
+        if (uii->isContextReady()) {
+            uii->m_NidiumCtx->deviceLost();
+        }
+    }
+#endif
 
     bool gotEvents = uii->pollEvents();
 

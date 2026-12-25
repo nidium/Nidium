@@ -9,6 +9,7 @@
 #include <dxgi1_6.h>
 #include <wrl/client.h>
 
+#include <thread>
 #include <vector>
 
 #include <dawn/native/D3D11Backend.h>
@@ -187,57 +188,105 @@ static sk_sp<SkSurface> MakeSurface(SkiaGPU *gpu, ID3D11Texture2D *texture)
     return surface;
 }
 
-// {{{ D3D11Context
-ID3D11Device *D3D11Context::Device()
+// {{{ The device
+/* What is of the device of the process */
+struct CurrentDevice
 {
-    static ComPtr<ID3D11Device> device;
-    static bool tried = false;
+    ComPtr<ID3D11Device> device;
+    /* Signaled when it's removed */
+    HANDLE lost = nullptr;
+    /* The one of the processor : there was no other. Its factory tells when there is one */
+    bool software = false;
+    ComPtr<IDXGIFactory1> factory;
+    bool tried = false;
+};
 
-    if (tried) {
-        return device.Get();
-    }
+static CurrentDevice &Current()
+{
+    /* Never destroyed : the process ends without running destructors */
+    static CurrentDevice *current = new CurrentDevice();
 
-    tried = true;
-
-    const D3D_FEATURE_LEVEL levels[] = { D3D_FEATURE_LEVEL_12_1, D3D_FEATURE_LEVEL_12_0, D3D_FEATURE_LEVEL_11_1 };
-    HRESULT result                   = E_FAIL;
-
-    /* The GPU of the main display, then the one of the processor (a virtual machine) */
-    for (D3D_DRIVER_TYPE type : { D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP }) {
-        ComPtr<ID3D11DeviceContext> context;
-
-        result = D3D11CreateDevice(nullptr, type, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels,
-                                   sizeof(levels) / sizeof(levels[0]), D3D11_SDK_VERSION, &device, nullptr, &context);
-
-        if (FAILED(result)) {
-            device.Reset();
-            continue;
-        }
-
-        /* The threads that compile the pipelines use the device too */
-        ComPtr<ID3D11Multithread> threads;
-
-        if (SUCCEEDED(context.As(&threads))) {
-            threads->SetMultithreadProtected(TRUE);
-        }
-
-        ComPtr<IDXGIDevice> dxgi;
-        ComPtr<IDXGIAdapter> adapter;
-        DXGI_ADAPTER_DESC description;
-
-        if (SUCCEEDED(device.As(&dxgi)) && SUCCEEDED(dxgi->GetAdapter(&adapter))
-            && SUCCEEDED(adapter->GetDesc(&description))) {
-            ndm_logf(NDM_LOG_INFO, "D3D11Context", "Direct3D 11 device : %ls", description.Description);
-        }
-
-        return device.Get();
-    }
-
-    LogError("No Direct3D 11 device", result);
-
-    return nullptr;
+    return *current;
 }
 
+static bool MakeDevice(CurrentDevice *made, D3D_DRIVER_TYPE type)
+{
+    const D3D_FEATURE_LEVEL levels[] = { D3D_FEATURE_LEVEL_12_1, D3D_FEATURE_LEVEL_12_0, D3D_FEATURE_LEVEL_11_1 };
+    ComPtr<ID3D11DeviceContext> context;
+    HRESULT result = D3D11CreateDevice(nullptr, type, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels,
+                                       sizeof(levels) / sizeof(levels[0]), D3D11_SDK_VERSION, &made->device, nullptr,
+                                       &context);
+
+    if (FAILED(result)) {
+        LogError("No Direct3D 11 device", result);
+        made->device.Reset();
+        return false;
+    }
+
+    /* The threads that compile the pipelines use the device too */
+    ComPtr<ID3D11Multithread> threads;
+    ComPtr<ID3D11Device4> device;
+    ComPtr<IDXGIDevice> dxgi;
+    ComPtr<IDXGIAdapter> adapter;
+    DXGI_ADAPTER_DESC description = {};
+    DWORD cookie                  = 0;
+
+    if (SUCCEEDED(context.As(&threads))) {
+        threads->SetMultithreadProtected(TRUE);
+    }
+
+    made->lost = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+
+    if (SUCCEEDED(made->device.As(&device))) {
+        device->RegisterDeviceRemovedEvent(made->lost, &cookie);
+    }
+
+    /* NIDIUM_LOSE_GPU=<ms> : as if the first device was lost that long after it was made (the tests) */
+    static const char *after = getenv("NIDIUM_LOSE_GPU");
+
+    if (after) {
+        std::thread([lost = made->lost, delay = static_cast<DWORD>(atoi(after))] {
+            Sleep(delay);
+            SetEvent(lost);
+        }).detach();
+        after = nullptr;
+    }
+
+    if (SUCCEEDED(made->device.As(&dxgi)) && SUCCEEDED(dxgi->GetAdapter(&adapter))
+        && SUCCEEDED(adapter->GetDesc(&description))) {
+        adapter->GetParent(IID_PPV_ARGS(&made->factory));
+        ndm_logf(NDM_LOG_INFO, "D3D11Context", "Direct3D 11 device : %ls", description.Description);
+    }
+
+    /* 1414 : Microsoft. What Windows gives while the driver of the GPU isn't there is software too */
+    made->software = type == D3D_DRIVER_TYPE_WARP || description.VendorId == 0x1414;
+
+    return true;
+}
+
+ID3D11Device *D3D11Context::Device()
+{
+    CurrentDevice &current = Current();
+
+    if (!current.tried) {
+        current.tried = true;
+
+        /* The GPU of the main display, then the one of the processor (a virtual machine) */
+        if (!MakeDevice(&current, D3D_DRIVER_TYPE_HARDWARE)) {
+            MakeDevice(&current, D3D_DRIVER_TYPE_WARP);
+        }
+    }
+
+    return current.device.Get();
+}
+
+void *D3D11Context::LostEvent()
+{
+    return Current().lost;
+}
+// }}}
+
+// {{{ D3D11Context
 D3D11Context::D3D11Context() : m_Window(std::make_unique<Window>())
 {
 }
@@ -316,6 +365,89 @@ bool D3D11Context::createSwapChain(int width, int height)
     m_Window->ready  = m_Window->chain->GetFrameLatencyWaitableObject();
     m_Window->width  = width;
     m_Window->height = height;
+
+    return true;
+}
+
+bool D3D11Context::isLost()
+{
+    CurrentDevice &current = Current();
+
+    if (m_LostSince) {
+        return true;
+    }
+
+    /* The driver came back since : what is drawn by the processor goes to the GPU again */
+    const bool replaced = current.software && current.factory && !current.factory->IsCurrent();
+
+    if (!replaced && WaitForSingleObject(current.lost, 0) != WAIT_OBJECT_0) {
+        return false;
+    }
+
+    LogError("The GPU is gone, everything is made again with what there is now",
+             current.device->GetDeviceRemovedReason());
+    m_LostSince = Core::Utils::GetTick();
+
+    return true;
+}
+
+/* How long a driver that is replaced is waited for, before the processor draws */
+static const uint64_t kDriverTimeout = 5000 * 1000000ULL;
+static const uint64_t kRetryPeriod   = 250 * 1000000ULL;
+
+bool D3D11Context::recover()
+{
+    const uint64_t now = Core::Utils::GetTick();
+    const bool late    = now - m_LostSince > kDriverTimeout;
+    CurrentDevice made;
+
+    if (m_LastTry && now - m_LastTry < kRetryPeriod) {
+        return false;
+    }
+
+    m_LastTry = now;
+
+    if (!MakeDevice(&made, D3D_DRIVER_TYPE_HARDWARE) || (made.software && !late)) {
+        if (!late || (!made.device && !MakeDevice(&made, D3D_DRIVER_TYPE_WARP))) {
+            if (made.lost) {
+                CloseHandle(made.lost);
+            }
+
+            return false;
+        }
+    }
+
+    /* A window has one swap chain : nothing may be left of the previous one, which goes when its commands do */
+    HWND handle = m_Window->handle;
+
+    m_Window->chain.Reset();
+    m_Window->context->ClearState();
+    m_Window->context->Flush();
+    m_Surface.reset();
+
+    m_Window         = std::make_unique<Window>();
+    m_Window->handle = handle;
+
+    if (Current().lost) {
+        CloseHandle(Current().lost);
+    }
+
+    made.tried = true;
+    Current()  = std::move(made);
+    Current().device->GetImmediateContext(&m_Window->context);
+
+    RECT size = {};
+
+    GetClientRect(handle, &size);
+    this->damageAll();
+    m_Presented = true;
+    m_Pending   = false;
+
+    if (!this->createSwapChain(nidium_max(static_cast<int>(size.right), 1), nidium_max(static_cast<int>(size.bottom), 1))) {
+        return false;
+    }
+
+    m_LostSince = m_LastTry = 0;
 
     return true;
 }
@@ -481,11 +613,8 @@ void D3D11Context::present(SkiaGPU *gr)
     window->isReady = false;
 
     if (FAILED(result)) {
+        /* DXGI_ERROR_DEVICE_REMOVED, DXGI_ERROR_DEVICE_RESET : see isLost() */
         LogError("Can't show an image", result);
-
-        if (result == DXGI_ERROR_DEVICE_REMOVED) {
-            LogError("The GPU is gone", Device()->GetDeviceRemovedReason());
-        }
 
         return;
     }

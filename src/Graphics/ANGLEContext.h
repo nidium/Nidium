@@ -133,6 +133,9 @@ public:
     void waitEvent(void *event, uint64_t value);
 #endif
 
+    /* The GPU it draws with is gone (SkiaContext::ReplaceGrContext()) : only good to be destroyed */
+    bool isLost() const;
+
     int width() const
     {
         return m_Width;
@@ -154,6 +157,7 @@ private:
     bool createSurface(int width, int height);
     void destroySurface();
 
+    void *m_Display = nullptr; /* EGLDisplay */
     void *m_Context = nullptr; /* EGLContext */
     void *m_Config  = nullptr; /* EGLConfig */
     Attributes m_Attributes;

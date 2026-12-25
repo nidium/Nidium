@@ -70,6 +70,21 @@ public:
     }
 
     /*
+        The device it draws with is gone (Windows : its driver was updated, or was restarted because it hung) :
+        nothing it made is of any use. recover() makes another one, and what is of the window ; false when there is
+        none yet : to call again. Everything else is for SkiaContext::ReplaceGrContext() and who calls it.
+    */
+    virtual bool isLost()
+    {
+        return false;
+    }
+
+    virtual bool recover()
+    {
+        return false;
+    }
+
+    /*
         What the last surface has, presented or not : |width| x |height|
         RGBA pixels, from the top. What is out of the surface is left as it is.
     */

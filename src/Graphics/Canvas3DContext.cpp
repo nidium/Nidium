@@ -223,6 +223,13 @@ sk_sp<SkImage> Canvas3DContext::composeImage(Composed *info)
         return nullptr;
     }
 
+    if (m_ANGLE->isLost()) {
+        /* Nothing is left of it, until it's restored */
+        info->empty = true;
+
+        return nullptr;
+    }
+
     if (!m_Attributes.preserveDrawingBuffer) {
         /*
             As on the web : what was drawn since the last frame is what is

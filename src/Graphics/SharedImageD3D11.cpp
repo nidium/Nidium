@@ -57,20 +57,30 @@ bool SharedImage::create(int width, int height, Format format, int flags)
     m_Format = format;
     m_Handle = CreateHandle(m_Width, m_Height, m_Format, flags);
 
+    m_Generation = SkiaContext::DeviceGeneration();
+
     return m_Handle != nullptr;
 }
 
 void SharedImage::clear()
 {
+    ComPtr<ID3D11Device> device;
     ComPtr<ID3D11RenderTargetView> view;
     ComPtr<ID3D11DeviceContext> context;
     const float nothing[4] = { 0, 0, 0, 0 };
 
-    if (!m_Handle || FAILED(D3D11Context::Device()->CreateRenderTargetView(m_Handle, nullptr, &view))) {
+    if (!m_Handle) {
         return;
     }
 
-    D3D11Context::Device()->GetImmediateContext(&context);
+    /* Its own : it can be one that was lost */
+    m_Handle->GetDevice(&device);
+
+    if (FAILED(device->CreateRenderTargetView(m_Handle, nullptr, &view))) {
+        return;
+    }
+
+    device->GetImmediateContext(&context);
     context->ClearRenderTargetView(view.Get(), nothing);
 }
 
@@ -86,6 +96,13 @@ void SharedImage::reset()
 
 sk_sp<SkImage> SharedImage::image(bool bottomUp, bool opaque, uint64_t, bool straight)
 {
+    if (m_Generation != SkiaContext::DeviceGeneration()) {
+        /* Of a device that was lost */
+        m_Image.reset();
+
+        return nullptr;
+    }
+
     if (m_Image) {
         return m_Image;
     }

@@ -164,6 +164,7 @@ public:
     uint32_t createProgram(const char *data);
 
     void drawTexture(uint32_t textureID, bool border);
+    void deviceLost() override;
     sk_sp<SkImage> composeImage(Composed *info) override;
     sk_sp<SkPicture> composePicture(double opacity, bool *flat, bool larger) override;
 
@@ -303,6 +304,7 @@ private:
     Canvas2DContextState *m_CurrentState = nullptr;
 
     void contextIsGone();
+    void contextIsRestored();
 };
 // }}}
 

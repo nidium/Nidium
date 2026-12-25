@@ -103,6 +103,9 @@ public:
 
     CanvasSurface *reclaim();
 
+    /* Its device was lost : a new surface, empty, whose canvas is told */
+    bool recover(SkiaGPU *gr);
+
 private:
     void touch();
 

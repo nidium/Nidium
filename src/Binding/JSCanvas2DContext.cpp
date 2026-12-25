@@ -1879,6 +1879,26 @@ void Canvas2DContext::contextIsGone()
     }
 }
 
+/* Another surface, with nothing in it : the context keeps its state, what it showed is to draw again */
+void Canvas2DContext::contextIsRestored()
+{
+    if (m_Handler) {
+        Core::Args args;
+
+        m_Handler->fireEvent<Graphics::CanvasHandler>(Graphics::CanvasHandler::CONTEXTRESTORED_EVENT, args, true);
+    }
+}
+
+void Canvas2DContext::deviceLost()
+{
+#ifdef NIDIUM_NO_OPENGL
+    if (m_ShaderLayer) {
+        ndm_log(NDM_LOG_ERROR, "Canvas2DContext", "The GPU was lost, and the shader of a canvas with it");
+        m_ShaderLayer.reset();
+    }
+#endif
+}
+
 Canvas2DContext::~Canvas2DContext()
 {
     delete m_Skia;

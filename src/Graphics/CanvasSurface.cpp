@@ -195,4 +195,29 @@ CanvasSurface *CanvasSurface::reclaim()
     return this;
 }
 
+bool CanvasSurface::recover(SkiaGPU *gr)
+{
+    if (m_CurrentSkiaContext && m_CurrentSkiaContext->canGiveSurface()) {
+        /* Its canvas can paint again : what it does when its surface goes to another one */
+        this->reclaim();
+    }
+
+    const SkM44 matrix       = m_SkiaSurface->getCanvas()->getLocalToDevice();
+    sk_sp<SkSurface> surface = CreateSurface(gr, m_Width, m_Height, m_Multisampling);
+
+    if (!surface) {
+        return false;
+    }
+
+    surface->getCanvas()->clear(0x00000000);
+    Guard(surface.get());
+    m_SkiaSurface = surface;
+
+    if (m_CurrentSkiaContext) {
+        m_CurrentSkiaContext->surfaceReplaced(matrix);
+    }
+
+    return true;
+}
+
 }}

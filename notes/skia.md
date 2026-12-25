@@ -214,8 +214,21 @@ smoothed", which wants 8 samples), every suite of `tests/dom/run.sh` but `dev`, 
   of late frames in the first run, 190 in the next ones, which are its JS and its pictures. No gain from
   `d3d_skip_shader_optimizations`, nor from `GraphitePipelines` once the files are there: it's what makes the first run shorter.
 - The driver of NVIDIA has about a hundred threads that sleep.
-- Not done: the scale of a window that goes to another display, a device that is lost, the contrast of small text (thinner
-  than in the other applications of Windows).
+- **A device that is lost** (its driver is updated, or restarted because it hung): Windows signals an event, which wakes an
+  application at rest (`D3D11Context::LostEvent()`), and `UIInterface::tick()` does the rest before anything of the application runs:
+  - `D3D11Context::recover()`: another device and another swap chain. While the driver isn't there Windows gives the one of the
+    processor: it's taken after 5 s only, and left when there is a GPU again (`IDXGIFactory1::IsCurrent()`).
+  - `Frontend::Context::deviceLost()`: another context of Skia (`SkiaContext::ReplaceGrContext()`). The previous one is never destroyed,
+    the images that are left refer to it; `patch/skia_lost_device.patch` has them draw nothing with the next one.
+  - The 2D canvases: another surface, empty, with the state of their context (`CanvasSurface::recover()`), and `contextrestored`; the ones
+    a `paint` listener draws get `contextlost`, as when their surface goes to another. The records, the boxes and the pictures need nothing.
+  - WebGL: `webglcontextlost`, and `webglcontextrestored` without being asked when the first was canceled. Another display of ANGLE.
+  - WebGPU: its device is another one, lost by itself (`device.lost`). When it isn't, its canvases share images with the new device.
+  - Not kept: the shader of a 2D canvas (`attachShader()`), the picture of a video that is paused, an `Image` made of a canvas.
+  - `SkiaContext::DeviceGeneration()` tells what is of another device: whatever keeps something of the GPU has to compare it.
+  - `NIDIUM_LOSE_GPU=<ms>` signals the event without a loss: `tests/lost-gpu`. A real one was never seen.
+- Not done: the scale of a window that goes to another display, the contrast of small text (thinner than in the other applications of
+  Windows).
 
 ## Vulkan (`NIDIUM_VULKAN`)
 

@@ -38,6 +38,17 @@ public:
     explicit CanvasContext(CanvasHandler *handler);
     virtual ~CanvasContext();
 
+    /*
+        The device was lost, SkiaContext has the next one : what the context has of the GPU is to make again.
+        No JS is run by it, what the application is told comes from the loop. The surfaces of the 2D ones are
+        for SurfaceCache::recover().
+    */
+    virtual void deviceLost()
+    {
+    }
+    /* Of every context there is */
+    static void DeviceLost();
+
     /* Explicit name used by glBindAttribLocation */
     enum
     {

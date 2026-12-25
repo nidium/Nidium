@@ -824,6 +824,14 @@ class HTMLCanvasElement extends HTMLElement {
             });
         }
 
+        if (type === "2d") {
+            /* The GPU was lost : what was drawn is, and the bitmap is another one already */
+            surface.addEventListener("contextrestored", () => {
+                events.fire(this, new events.Event("contextlost"));
+                events.fire(this, new events.Event("contextrestored"));
+            });
+        }
+
         if (webgl) {
             /*
                 A context that is lost (WEBGL_lose_context) : the canvas of nidium is told, and waits

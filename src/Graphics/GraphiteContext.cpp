@@ -313,8 +313,22 @@ GraphiteContext::~GraphiteContext()
     m_Context.reset();
 }
 
+void GraphiteContext::abandon()
+{
+    m_Pipelines.reset();
+    m_Images->clear();
+    /* Its surfaces have no recorder then */
+    m_Recorder.reset();
+    /* Nothing asks for a pipeline anymore */
+    m_Workers.reset();
+}
+
 bool GraphiteContext::submit(bool wait)
 {
+    if (!m_Recorder) {
+        return false;
+    }
+
     std::unique_ptr<graphite::Recording> recording = m_Recorder->snap();
     bool ok = recording != nullptr;
 

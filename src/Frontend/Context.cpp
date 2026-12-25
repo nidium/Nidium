@@ -598,6 +598,25 @@ void Context::setWindowSize(int w, int h)
     }
 }
 
+void Context::deviceLost()
+{
+#ifdef NIDIUM_GRAPHITE
+    m_Moving.clear();
+    m_VerifySurface.reset();
+
+    SkiaGPU *gpu = SkiaContext::ReplaceGrContext(this);
+
+    Graphics::CanvasContext::DeviceLost();
+
+    if (gpu) {
+        m_ContextCache.recover(gpu);
+    }
+
+    this->forceDraw();
+    this->requestFrame();
+#endif
+}
+
 void Context::setWindowFrame(int x, int y, int w, int h)
 {
     assert(m_UI != NULL);
@@ -2150,6 +2169,11 @@ bool Context::frame(bool draw)
                     BackgroundEffect::Backdrop apart;
                     /* |fresh| : with nothing of what was kept, nor anything kept */
                     BackgroundEffect::Backdrop &kept = fresh ? apart : com.handler->backdrop();
+
+                    if (kept.generation != SkiaContext::DeviceGeneration()) {
+                        kept            = BackgroundEffect::Backdrop();
+                        kept.generation = SkiaContext::DeviceGeneration();
+                    }
 
                     if (!item.backdrop.isEmpty() && (fresh || item.under == 0 || kept.signature != item.under || !kept.image)) {
                         kept.image     = item.effect->filter(canvas->getSurface(), item.backdrop, ratio, &kept);

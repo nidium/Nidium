@@ -655,6 +655,18 @@ void WebGLContext::loseContext(v8::Isolate *cx)
 void WebGLContext::contextLostEventFired(bool prevented)
 {
     m_Restorable = m_Lost && prevented;
+
+    if (m_DeviceLost && m_Restorable) {
+        this->restoreContext(nullptr);
+    }
+}
+
+void WebGLContext::deviceLost()
+{
+    if (!m_Lost) {
+        this->loseContext(nullptr);
+        m_DeviceLost = true;
+    }
 }
 
 void WebGLContext::restoreContext(v8::Isolate *cx)
@@ -694,6 +706,7 @@ bool WebGLContext::restoreLostContext()
     m_LostErrorGiven         = false;
     m_Restorable             = false;
     m_Restoring              = false;
+    m_DeviceLost             = false;
     m_UnpackFlipY            = false;
     m_UnpackPremultiplyAlpha = false;
     m_SizedFloatRGBA         = false;

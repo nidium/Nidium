@@ -109,3 +109,9 @@ ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 ../../build/sanitiz
   `CanvasPixels.js` did (`done(true)` there removes what is displayed and leaves the result to the
   exception), which hid two bugs of the OpenGL builds (the sampler and the `gl_FragCoord` of a canvas drawn with
   `preComposeOn()`, see OpenGL in [skia.md](skia.md)).
+
+## A GPU that is lost (Windows)
+
+`NIDIUM_LOSE_GPU=2500 bin\nidium.exe tests/lost-gpu/index.nml` (in the session of somebody logged in) ends with 0 when everything is drawn
+again: boxes, text, a picture, a backdrop, 2D canvases, WebGL, WebGPU. `rest.nml` is an application at rest, that only the loss wakes. On
+the other platforms nothing is lost, and it fails.

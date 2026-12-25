@@ -11,6 +11,8 @@
 #include <utility>
 #include <vector>
 
+#include "Graphics/SkiaGPU.h"
+
 
 
 namespace Nidium {
@@ -23,6 +25,9 @@ class SurfaceCache
 public:
     SurfaceCache(){};
     ~SurfaceCache(){};
+
+    /* The device was lost, |gr| is the one of the next one : the surfaces are made again */
+    void recover(SkiaGPU *gr);
 
     void emptyCache() {
         m_Store.clear();

@@ -100,6 +100,10 @@ private:
     Format m_Format = kBGRA8_Format;
 
     sk_sp<SkImage> m_Image;
+#ifdef _WIN32
+    /* The device it's of, SkiaContext::DeviceGeneration() */
+    uint32_t m_Generation = 0;
+#endif
     /* The image is a copy, of this version */
     bool m_Copied      = false;
     uint64_t m_Version = 0;

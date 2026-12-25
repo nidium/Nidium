@@ -268,6 +268,17 @@ public:
         It's lazy created if it's not yet created and |fctx| is set
     */
     static SkiaGPU *GetGrContext(Frontend::Context *fctx = nullptr);
+#ifdef NIDIUM_GRAPHITE
+    /*
+        The device was lost and the window has another one (WindowRenderer::recover()) : another context of Skia.
+        The surfaces and the images of the previous one are to make again, DeviceGeneration() tells which ones.
+    */
+    static SkiaGPU *ReplaceGrContext(Frontend::Context *fctx);
+#endif
+    /* Changes with each device */
+    static uint32_t DeviceGeneration();
+    /* The surface is another one, with nothing in it : the state of the context is put back */
+    void surfaceReplaced(const SkM44 &matrix);
 
     /*
         How much memory is kept to draw faster (the caches of Skia : textures,

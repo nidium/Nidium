@@ -24,6 +24,7 @@
 
 #include "Core/Thread.h"
 #include "Core/Utils.h"
+#include "Graphics/D3D11Context.h"
 #include "Interface/LoopTurn.h"
 #include "Interface/SystemInterface.h"
 #include "Interface/windows/WindowsUIInterface.h"
@@ -261,7 +262,8 @@ void WindowsUIInterface::wakeDisplay()
 
 void WindowsUIInterface::waitAtRest(int64_t timeout)
 {
-    HANDLE handles[] = { APE_loop_handle(m_Gnet), m_Timer };
+    HANDLE handles[] = { APE_loop_handle(m_Gnet), m_Timer, Graphics::D3D11Context::LostEvent() };
+    const DWORD count = handles[2] ? 3 : 2;
     LARGE_INTEGER due;
 
     /* In 100 ns, negative : from now */
@@ -271,8 +273,8 @@ void WindowsUIInterface::waitAtRest(int64_t timeout)
         return;
     }
 
-    /* A message : it's read right after (loopTurn()) */
-    if (MsgWaitForMultipleObjectsEx(2, handles, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE) == WAIT_OBJECT_0 + 2) {
+    /* A message, that is read right after (loopTurn()), or a device that is lost (tick()) */
+    if (MsgWaitForMultipleObjectsEx(count, handles, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE) >= WAIT_OBJECT_0 + 2) {
         LoopTurn turn(m_Gnet);
 
         this->wakeDisplay();

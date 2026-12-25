@@ -1,0 +1,40 @@
+diff --color -ru a/src/gpu/graphite/RecorderPriv.h b/src/gpu/graphite/RecorderPriv.h
+--- a/src/gpu/graphite/RecorderPriv.h	2026-12-25 21:13:58
++++ b/src/gpu/graphite/RecorderPriv.h	2026-12-25 21:13:58
+@@ -67,6 +67,8 @@
+     void pushKeyAndDataBuilder(std::unique_ptr<KeyAndDataBuilder> keyDB);
+ 
+     const Caps* caps() const { return fRecorder->fSharedContext->caps(); }
++    // nidium: what its resources are of, see Resource::isOf()
++    const SharedContext* device() const { return fRecorder->fSharedContext.get(); }
+ 
+     ResourceProvider* resourceProvider() { return fRecorder->fResourceProvider; }
+ 
+diff --color -ru a/src/gpu/graphite/Resource.h b/src/gpu/graphite/Resource.h
+--- a/src/gpu/graphite/Resource.h	2026-12-25 21:12:11
++++ b/src/gpu/graphite/Resource.h	2026-12-25 21:12:11
+@@ -279,6 +279,9 @@
+     // object yet.
+     bool wasDestroyed() const { return fSharedContext == nullptr; }
+ 
++    // nidium: false for what a context that lost its device made
++    bool isOf(const SharedContext* context) const { return fSharedContext == context; }
++
+     // Describes the type of gpu resource that is represented by the implementing
+     // class (e.g. texture, buffer, etc).  This data is used for diagnostic
+     // purposes by dumpMemoryStatistics().
+diff --color -ru a/src/gpu/graphite/TextureUtils.cpp b/src/gpu/graphite/TextureUtils.cpp
+--- a/src/gpu/graphite/TextureUtils.cpp	2026-12-25 21:12:11
++++ b/src/gpu/graphite/TextureUtils.cpp	2026-12-25 21:13:58
+@@ -668,6 +668,11 @@
+         const auto graphiteImage = static_cast<const Image_Base*>(result.get());
+         bool isTexturable = true;
+         for (const TextureProxyView& view : graphiteImage->textureProxyViews()) {
++            // nidium: an image that is left of a device that was lost draws nothing
++            if (view && view.proxy()->texture() &&
++                !view.proxy()->texture()->isOf(recorder->priv().device())) {
++                return {nullptr, sampling};
++            }
+             if (view && !recorder->priv().caps()->isTexturable(view.proxy()->textureInfo())) {
+                 isTexturable = false;
+                 break;

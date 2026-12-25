@@ -78,4 +78,25 @@ void SurfaceCache::sweep(uint64_t nowMs)
     }
 }
 
+void SurfaceCache::recover(SkiaGPU *gr)
+{
+    std::vector<std::shared_ptr<CanvasSurface>> used;
+
+    for (auto &store : m_Store) {
+        std::erase_if(store.second, [&](const std::shared_ptr<CanvasSurface> &surface) {
+            const bool unused = surface.use_count() == 1;
+
+            m_Counter -= unused ? 1 : 0;
+
+            return unused;
+        });
+        used.insert(used.end(), store.second.begin(), store.second.end());
+    }
+
+    /* Tells the canvases, whose listeners can make others */
+    for (auto &surface : used) {
+        surface->recover(gr);
+    }
+}
+
 }}

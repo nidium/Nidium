@@ -64,6 +64,12 @@ public:
     /* What was drawn since the last time goes to the GPU. |wait| : until it's done */
     bool submit(bool wait = false);
 
+    /*
+        Its device is lost : what still draws on its surfaces draws nothing. It's never destroyed after that, the
+        images that are left have what it is.
+    */
+    void abandon();
+
     void setResourceCacheLimit(size_t bytes);
     void getResourceCacheUsage(int *count, size_t *bytes) const;
     void freeGpuResources();

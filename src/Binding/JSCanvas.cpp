@@ -2387,6 +2387,9 @@ void JSCanvas::onMessage(const SharedMessages::Message &msg)
             JSUtils::SetSlot(m_Instance, 0, v8::Undefined(cx));
             fire("contextlost");
             break;
+        case NIDIUM_EVENT(CanvasHandler, CONTEXTRESTORED_EVENT):
+            fire("contextrestored");
+            break;
         case NIDIUM_EVENT(CanvasHandler, WEBGLCONTEXTLOST_EVENT): {
             v8::Local<v8::Object> event     = fire("webglcontextlost");
             v8::Local<v8::Value> prevented = v8::Undefined(cx);

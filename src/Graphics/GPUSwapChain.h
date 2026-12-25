@@ -109,7 +109,9 @@ private:
     Config m_Config;
     Buffer m_Buffers[2];
 #ifdef _WIN32
-    D3D11Interop m_Interop;
+    std::unique_ptr<D3D11Interop> m_Interop = std::make_unique<D3D11Interop>();
+    /* The device of Skia these images are shared with, SkiaContext::DeviceGeneration() */
+    uint32_t m_Generation = 0;
     /* The fence of m_Interop, for the device */
     WGPUSharedFence m_Fence = nullptr;
 #endif
