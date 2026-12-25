@@ -275,6 +275,10 @@ endif()
 cmake_options(leveldb_options OFF
     LEVELDB_BUILD_TESTS LEVELDB_BUILD_BENCHMARKS LEVELDB_INSTALL
     HAVE_SNAPPY HAVE_CRC32C HAVE_TCMALLOC BUILD_SHARED_LIBS)
+if(WIN32)
+    # It's built with -Werror, and the headers of Microsoft call strdup() deprecated
+    string(APPEND leveldb_options " -DCMAKE_CXX_FLAGS=-Wno-deprecated-declarations")
+endif()
 nidium_dependency(leveldb VERSION 1.23
     URL https://github.com/google/leveldb/archive/99b3c03b3284f5886f9ef9a4ef703d57373e61be.tar.gz
     SHA256 bc87b9bbc5674c91246a89813355e78401759761342cc049e1c3d56350a8a9d1
