@@ -55,7 +55,10 @@ function cacheServer(handler) {
                 out += "Content-Length: " + body.length + "\r\n";
             }
 
-            client.write(out + "\r\n" + (body || ""));
+            client.write(out + "\r\n");
+            if (body) {
+                client.write(body);
+            }
         }
     };
 
@@ -155,9 +158,60 @@ Tests.registerAsync("HTTP cache (kept while fresh, confirmed once old, removed w
                                 Assert.equal(server.requests.length, 4);
                                 Assert.equal(text, "second");
 
+                                server.disconnect();
                                 next();
                             });
                         });
+                    });
+                }, 2100);
+            });
+        });
+    });
+}, 8000);
+
+Tests.registerAsync("HTTP cache and streams (a compressed response)", function(next) {
+    // "nidium " 1000 times
+    var gzip = new Uint8Array("1f8b08000000000002ffedc5310100000400b02ac2791c7cfa4ba0c1f66c2a6b3b46922449922449922449d2df01a10c7142581b0000".match(/../g).map((byte) => parseInt(byte, 16)));
+    var text = "nidium ".repeat(1000);
+    var path = "/gzip-" + Date.now() + "-" + Math.floor(Math.random() * 1e9);
+
+    var server = cacheServer(function(request) {
+        var headers = {"Cache-Control": request.url == path ? "max-age=1" : "no-store", "ETag": '"v1"',
+                       "Vary": "Accept-Encoding"};
+
+        if (request.headers["if-none-match"]) {
+            // The same, and not to keep anymore
+            return ["304 Not Modified", {"Cache-Control": "no-store", "Content-Encoding": "gzip"}];
+        }
+
+        if (request.headers["accept-encoding"] == "identity") {
+            return ["200 OK", headers, text];
+        }
+
+        headers["Content-Encoding"] = "gzip";
+        return ["200 OK", headers, gzip];
+    });
+
+    readWhole(server.url + path, function(got) {
+        Assert(got === text, "The content is decoded");
+        Assert.equal(server.requests[0].headers["accept-encoding"], "gzip, deflate");
+
+        // What is kept is the content
+        readPackets(server.url + path, function(got) {
+            Assert(got === text, "What was kept is decoded");
+            Assert.equal(server.requests.length, 1);
+
+            // A reader of packets doesn't ask for anything compressed
+            readPackets(server.url + path + "-packets", function(got) {
+                Assert(got === text);
+                Assert.equal(server.requests[1].headers["accept-encoding"], "identity");
+
+                setTimeout(function() {
+                    readWhole(server.url + path, function(got) {
+                        Assert(got === text, "Confirmed, it's still the content");
+                        Assert.equal(server.requests[2].headers["if-none-match"], '"v1"');
+                        server.disconnect();
+                        next();
                     });
                 }, 2100);
             });

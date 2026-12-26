@@ -11,9 +11,13 @@
 
 #include "unittest.h"
 
+#include <zlib.h>
+
 #include <Net/HTTP.h>
+#include <Net/HTTPDecoder.h>
 #include <Net/HTTPParser.h>
 
+using Nidium::Net::HTTPDecoder;
 using Nidium::Net::HTTPHeaders;
 using Nidium::Net::HTTPParser;
 using Nidium::Net::HTTPRequest;
@@ -765,4 +769,180 @@ TEST(HTTPRequest, Methods)
     EXPECT_FALSE(invalid.isValid());
 }
 
+// }}}
+
+TEST(HTTPRequest, AcceptEncoding)
+{
+    HTTPRequest req("http://example.com/");
+
+    EXPECT_TRUE(Has(HeadersOf(req), "\r\nAccept-Encoding: gzip, deflate\r\n"));
+
+    /* A part of what is compressed is of no use */
+    req.setHeader("Range", "bytes=10-");
+    EXPECT_TRUE(Has(HeadersOf(req), "\r\nAccept-Encoding: identity\r\n"));
+
+    req.setHeader("accept-encoding", "br");
+    std::string head = HeadersOf(req);
+    EXPECT_TRUE(Has(head, "\r\nAccept-Encoding: br\r\n"));
+    EXPECT_FALSE(Has(head, "identity"));
+}
+
+// {{{ HTTPDecoder
+namespace {
+
+const int kGzip = 16 + MAX_WBITS, kZlib = MAX_WBITS, kRaw = -MAX_WBITS;
+
+std::string Compress(const std::string &data, int bits, int level = Z_DEFAULT_COMPRESSION)
+{
+    z_stream z = {};
+    std::string out(data.size() + data.size() / 100 + 1024, '\0');
+
+    EXPECT_EQ(deflateInit2(&z, level, Z_DEFLATED, bits, 8, Z_DEFAULT_STRATEGY), Z_OK);
+    z.next_in   = reinterpret_cast<Bytef *>(const_cast<char *>(data.data()));
+    z.avail_in  = static_cast<uInt>(data.size());
+    z.next_out  = reinterpret_cast<Bytef *>(&out[0]);
+    z.avail_out = static_cast<uInt>(out.size());
+    EXPECT_EQ(deflate(&z, Z_FINISH), Z_STREAM_END);
+    out.resize(z.total_out);
+    deflateEnd(&z);
+
+    return out;
+}
+
+struct Decoded
+{
+    std::string body;
+    bool valid    = true;
+    bool complete = false;
+};
+
+/* |data| in two parts, cut at |cut|, or |step| bytes at a time */
+Decoded Decode(const char *encoding, const std::string &data, size_t cut, size_t step = 0)
+{
+    std::unique_ptr<HTTPDecoder> decoder = HTTPDecoder::Create(encoding);
+    Decoded ret;
+    size_t off = 0;
+
+    while (off < data.size() && ret.valid) {
+        size_t len     = step ? std::min(step, data.size() - off) : (off < cut ? cut : data.size() - off);
+        const char *in = data.data() + off;
+
+        off += len;
+
+        for (;;) {
+            const char *out;
+            size_t outLen;
+
+            ret.valid = decoder->decode(&in, &len, &out, &outLen);
+            if (!ret.valid || outLen == 0) {
+                break;
+            }
+            ret.body.append(out, outLen);
+        }
+
+        if (ret.valid) {
+            EXPECT_EQ(len, 0u);
+        }
+    }
+
+    ret.complete = decoder->isComplete();
+
+    return ret;
+}
+
+} // namespace
+
+TEST(HTTPDecoder, Encodings)
+{
+    for (const char *name : { "gzip", "GZIP", "x-gzip", "deflate" }) {
+        EXPECT_TRUE(HTTPDecoder::Create(name) != nullptr) << name;
+    }
+    for (const char *name : { "", "identity", "br", "gzip, br" }) {
+        EXPECT_TRUE(HTTPDecoder::Create(name) == nullptr) << name;
+    }
+    EXPECT_TRUE(HTTPDecoder::Create(NULL) == nullptr);
+
+    /* No body at all (a 304) is one */
+    EXPECT_TRUE(HTTPDecoder::Create("gzip")->isComplete());
+}
+
+TEST(HTTPDecoder, CutAnywhere)
+{
+    std::string text;
+    for (int i = 0; i < 100; i++) {
+        text += "line " + std::to_string(i * i) + "\n";
+    }
+
+    for (int level : { 0, 1, 9 }) {
+        for (int bits : { kGzip, kZlib, kRaw }) {
+            const char *name = bits == kGzip ? "gzip" : "deflate";
+            std::string data = Compress(text, bits, level);
+
+            for (size_t cut = 0; cut <= data.size(); cut++) {
+                Decoded got = Decode(name, data, cut);
+                ASSERT_TRUE(got.valid && got.complete && got.body == text) << bits << " " << level << " " << cut;
+
+                /* Truncated there */
+                if (cut > 0 && cut < data.size()) {
+                    got = Decode(name, data.substr(0, cut), cut);
+                    ASSERT_TRUE(got.valid && !got.complete) << bits << " " << level << " " << cut;
+                }
+            }
+            EXPECT_EQ(Decode(name, data, 0, 1).body, text);
+        }
+    }
+}
+
+TEST(HTTPDecoder, Large)
+{
+    /* Compressible and not, over the size of a part, and what gives the most */
+    std::string mixed, zeros(5 * 1024 * 1024, '\0');
+    unsigned int seed = 1;
+    for (int i = 0; i < 300000; i++) {
+        seed = seed * 1103515245 + 12345;
+        mixed += static_cast<char>(i % 3 ? seed >> 16 : 'a');
+    }
+
+    for (const std::string &text : { mixed, zeros, std::string(32 * 1024, 'x'), std::string() }) {
+        std::string data = Compress(text, kGzip, 9);
+        EXPECT_LE(text.size(), data.size() * HTTPDecoder::kMaxRatio);
+
+        for (size_t step : { size_t(0), size_t(1000), size_t(65536) }) {
+            Decoded got = Decode("gzip", data, 0, step);
+            EXPECT_TRUE(got.valid && got.complete && got.body == text) << text.size() << " " << step;
+        }
+    }
+}
+
+TEST(HTTPDecoder, Invalid)
+{
+    std::string text(1000, 'a');
+    std::string data = Compress(text + "b", kGzip);
+
+    EXPECT_FALSE(Decode("gzip", "this isn't compressed", 0).valid);
+    EXPECT_FALSE(Decode("deflate", "\xff\xff\xff\xff", 0).valid);
+
+    /* The checksum */
+    std::string corrupt = data;
+    corrupt[corrupt.size() - 6] ^= 1;
+    EXPECT_FALSE(Decode("gzip", corrupt, 0).valid);
+}
+
+TEST(HTTPDecoder, WhatFollows)
+{
+    std::string one = Compress("one", kGzip), two = Compress("two", kGzip);
+
+    /* Several gzips are one body, and what isn't one is ignored */
+    for (const std::string &rest : { std::string(), std::string(10, '\0'), std::string("garbage\x1f") }) {
+        std::string data = one + two + rest;
+
+        for (size_t cut = 0; cut <= data.size(); cut++) {
+            Decoded got = Decode("gzip", data, cut);
+            EXPECT_TRUE(got.valid && got.complete && got.body == "onetwo") << rest << " " << cut;
+        }
+        EXPECT_EQ(Decode("gzip", data, 0, 1).body, "onetwo");
+    }
+
+    EXPECT_FALSE(Decode("gzip", one + two.substr(0, 5), 0).complete);
+}
 // }}}

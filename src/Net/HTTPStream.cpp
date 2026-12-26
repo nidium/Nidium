@@ -10,6 +10,8 @@
 #include <stdbool.h>
 #include <string.h>
 
+#include <algorithm>
+
 #include "Binding/NidiumJS.h"
 #include "Core/FileSystem.h"
 
@@ -331,6 +333,13 @@ void HTTPStream::onStart(size_t packets, size_t seek)
         req = new HTTPRequest(m_Location);
     }
 
+    if (packets != 0) {
+        /* A reader of packets (audio, video) seeks, and wants to know the size */
+        req->setHeader("Accept-Encoding", "identity");
+    } else {
+        req->removeHeader("Accept-Encoding");
+    }
+
     if (seek == 0 && this->loadCached(req)) {
         if (m_Http->getRequest() != req) {
             delete req;
@@ -500,9 +509,14 @@ void HTTPStream::onHeader()
 
     this->releaseBuffer();
     /*
-        HTTP didn't returned a partial content (HTTP 206) (seek failed?)
+        HTTP didn't returned a partial content (HTTP 206) (seek failed?), or
+        a part of something else : of what is compressed
     */
-    if (m_PendingSeek && m_Http->getStatusCode() != 206) {
+    const char *encoding = m_Http->getHeader("content-encoding");
+
+    if (m_PendingSeek
+        && (m_Http->getStatusCode() != 206
+            || (encoding != NULL && strcasecmp(encoding, "identity") != 0))) {
         this->errorSync(Stream::kErrors_Seek, -1);
 
         m_PendingSeek = false;
@@ -533,6 +547,12 @@ void HTTPStream::onHeader()
     m_SizeKnown   = m_Http->m_HTTP.m_ContentLength != 0;
     m_Mapped.size = (m_SizeKnown ? m_Http->m_HTTP.m_ContentLength
                                  : SIZE_FOR_UNKNOWN_CONTENT_LENGTH);
+
+    if (m_Http->isDecoded() && m_Http->hasContentLength()) {
+        /* Not known, but it can't be more than this */
+        m_Mapped.size = std::min<uint64_t>(
+            m_Mapped.size, (m_Http->getContentLength() + 1) * HTTPDecoder::kMaxRatio);
+    }
 
     m_Mapped.addr = Core::Pages::Reserve(m_Mapped.size);
 

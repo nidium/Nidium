@@ -336,6 +336,8 @@ void HTTP::clearResponse()
     buffer_destroy(m_HTTP.m_Data);
     m_HTTP.m_Data = NULL;
 
+    m_Decoder.reset();
+
     m_Redirect.enabled = false;
     m_Redirect.to.clear();
 
@@ -738,6 +740,18 @@ HTTPParser::HeadersAction HTTP::onHTTPHeaders()
 
         return action;
     } else {
+        /*
+            What is compressed is decoded, whatever was asked. Not a part of
+            it (206), which can't be : it's given as it came.
+        */
+        if (status != 206) {
+            m_Decoder = HTTPDecoder::Create(this->getHeader("content-encoding"));
+        }
+
+        if (m_Decoder) {
+            m_HTTP.m_ContentLength = 0;
+        }
+
         m_FileSize = m_HTTP.m_ContentLength;
     }
 
@@ -754,6 +768,42 @@ bool HTTP::onHTTPBody(const char *data, size_t len)
         return true;
     }
 
+    if (!m_Decoder) {
+        return this->deliverBody(data, len);
+    }
+
+    uint64_t generation = m_Generation;
+
+    for (;;) {
+        const char *out;
+        size_t outLen;
+
+        if (!m_Decoder->decode(&data, &len, &out, &outLen)) {
+            ndm_logf(NDM_LOG_ERROR, "HTTP", "Corrupt %s body from %s",
+                     this->getHeader("content-encoding"), m_Request->getHost());
+
+            m_PendingError = ERROR_RESPONSE;
+
+            return false;
+        }
+
+        if (outLen == 0) {
+            return true;
+        }
+
+        if (!this->deliverBody(out, outLen)) {
+            return false;
+        }
+
+        if (generation != m_Generation) {
+            /* The delegate stopped the request : the decoder is gone */
+            return true;
+        }
+    }
+}
+
+bool HTTP::deliverBody(const char *data, size_t len)
+{
     if (m_HTTP.m_Data == NULL) {
         m_HTTP.m_Data = buffer_new(2048);
     }
@@ -781,6 +831,15 @@ bool HTTP::onHTTPBody(const char *data, size_t len)
 void HTTP::responseEnded(bool connectionEnded)
 {
     this->clearTimeout();
+
+    if (m_Decoder && !m_Decoder->isComplete()) {
+        ndm_logf(NDM_LOG_ERROR, "HTTP", "Truncated %s body from %s",
+                 this->getHeader("content-encoding"), m_Request->getHost());
+
+        this->fail(ERROR_RESPONSE);
+
+        return;
+    }
 
     const char *connection = m_Request->getHeader("connection");
 
@@ -1135,6 +1194,15 @@ buffer *HTTPRequest::getHeadersData() const
         buffer_append_string_n(ret, ": ", 2);
         buffer_append_string_n(ret, header.second.c_str(),
                                header.second.size());
+        buffer_append_string_n(ret, CONST_STR_LEN("\r\n"));
+    }
+
+    if (this->getHeader("Accept-Encoding") == NULL) {
+        /* A part of what is compressed can't be decoded */
+        buffer_append_string_n(ret, CONST_STR_LEN("Accept-Encoding: "));
+        buffer_append_string(ret, this->getHeader("Range") == NULL
+                                      ? HTTPDecoder::kAccepted
+                                      : "identity");
         buffer_append_string_n(ret, CONST_STR_LEN("\r\n"));
     }
 

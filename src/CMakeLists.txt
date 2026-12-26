@@ -117,6 +117,7 @@ set(core_sources
 
     Net/HTTP.cpp
     Net/HTTPCache.cpp
+    Net/HTTPDecoder.cpp
     Net/HTTPParser.cpp
     Net/HTTPServer.cpp
     Net/HTTPStream.cpp
@@ -135,7 +136,7 @@ function(nidium_core target product)
     add_library(${target} STATIC EXCLUDE_FROM_ALL ${core_sources})
     target_include_directories(${target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(${target} PUBLIC
-        nidium-options apenetwork dep::v8 dep::leveldb dep::llhttp dep::jsoncpp dep::ada)
+        nidium-options apenetwork dep::v8 dep::leveldb dep::llhttp dep::jsoncpp dep::ada dep::zlib)
     # ctypes, on the libffi of the system. Not on iOS : nothing loads a library there, and the
     # system has no libffi
     if(NOT NIDIUM_IOS)

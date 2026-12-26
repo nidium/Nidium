@@ -151,8 +151,8 @@ const items = await response.json();
 ```
 
 The differences: no streams (`response.body` is `null`, and the promise resolves once the whole body has arrived),
-no `Blob` or `FormData`, no cookies, no cache, no CORS (a response is never opaque), and bodies aren't
-decompressed. `HTTP` adds progress events, bodies converted according to their `Content-Type` (an image becomes an
+no `Blob` or `FormData`, no cookies, no cache, no CORS (a response is never opaque), and
+gzip and deflate are the only compressions. `HTTP` adds progress events, bodies converted according to their `Content-Type` (an image becomes an
 `Image`), and connections to a server whose certificate isn't valid (`rejectUnauthorized: false`, for tests). See
 [`fetch()`](../../api/globals.md#fetch) and [Network](../system/network.md).
 

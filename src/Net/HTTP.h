@@ -6,6 +6,7 @@
 #ifndef net_http_h__
 #define net_http_h__
 
+#include <memory>
 #include <string>
 #include <vector>
 #include <utility>
@@ -17,6 +18,7 @@
 
 #include "Core/Messages.h"
 #include "Core/Port.h"
+#include "Net/HTTPDecoder.h"
 #include "Net/HTTPParser.h"
 
 namespace Nidium {
@@ -281,7 +283,7 @@ public:
     {
         /* The body received so far : resetData() empties it */
         buffer *m_Data;
-        /* 0 when the response doesn't tell */
+        /* 0 when the response doesn't tell, or tells the size of what is compressed */
         uint64_t m_ContentLength;
         uint16_t m_StatusCode;
     } m_HTTP;
@@ -296,6 +298,15 @@ public:
             return;
         }
         m_HTTP.m_Data->used = 0;
+    }
+
+    /*
+        The body is compressed, and decoded as it comes : what the delegate
+        gets isn't getContentLength() long
+    */
+    bool isDecoded() const
+    {
+        return m_Decoder != nullptr;
     }
 
     uint64_t getFileSize() const
@@ -404,6 +415,7 @@ private:
     void clearTimeout();
     void clearResponse();
     void readContentType();
+    bool deliverBody(const char *data, size_t len);
 
     uint64_t m_FileSize;
     HTTPRequest *m_Request;
@@ -434,6 +446,9 @@ private:
 
     int m_MaxRedirect;
     bool m_FollowLocation;
+
+    /* When the body of the response is compressed */
+    std::unique_ptr<HTTPDecoder> m_Decoder;
 
     std::string m_Path;
     std::string m_ContentType;

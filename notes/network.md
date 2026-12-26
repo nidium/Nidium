@@ -27,6 +27,14 @@ they would pass for headers), and has the limits (64 KB of headers, 512 of them,
   anymore). Interim responses (1xx) are skipped, redirections (301, 302, 303, 307, 308) are followed in
   `responseEnded()`, the timeout is about silence (`m_LastActivity`), and a kept connection the server closed
   before any byte of the response is replaced once (`m_Reused`).
+- Compressed responses (2026-12-26): the client asks for `gzip, deflate` and `onHTTPBody()` decodes them as they come
+  (`HTTPDecoder`, zlib), so the delegates and the disk cache only see the content. The `Content-Length` is then the one of what is
+  compressed: `m_ContentLength` and `getFileSize()` are 0, and `HTTPStream` reserves 1032 times that size (the
+  most deflate gives) instead of 1 GB. A request with a `Range`, and a stream read by packets (audio, video: they
+  seek, and need the size), ask for `identity`; a 206 is never decoded, and fails a seek if it's compressed. A body
+  that is cut or corrupt is an `ERROR_RESPONSE`; the 2 GB limit is on what is decoded. An encoding that wasn't asked for
+  (brotli, zstd: not dependencies) is given as it came. The delegate can stop the request between two parts of
+  what one read gave: `m_Generation` tells, the decoder is gone. `deflate` without the header of zlib is accepted.
 - Server: the requests of a connection are handled one at a time. What a client sends while its response isn't
   ended waits in `m_Backlog` (1 MB at most) and is read from a timer of 0 ms once it is (`Drain`). It also
   waits while the client has more than 1 MB of responses to read (`outputBlocked()`, what the socket still has

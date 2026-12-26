@@ -192,8 +192,8 @@ previous request, including its `path` and the server a redirection led to.
 | `maxRedirects` | 8 by default, for each request; more than that fails with the error 6 |
 | `rejectUnauthorized` | `false` disables certificate verification (see [TLS](#tls)) |
 
-nidium sends the headers `User-Agent`, `Accept-Charset: UTF-8`, `Accept` and `Host`; yours are added, or replace
-them. A POST, PUT or PATCH without a body sends `Content-Length: 0`. Credentials in the URL
+nidium sends the headers `User-Agent`, `Accept-Charset: UTF-8`, `Accept`, `Accept-Encoding` and `Host`; yours are
+added, or replace them. A POST, PUT or PATCH without a body sends `Content-Length: 0`. Credentials in the URL
 (`http://user:password@host/`) are sent as `Authorization: Basic`. There is no cookie jar: set `Cookie` yourself.
 
 In a redirection, the `Location` can be relative. A 303, and a 301 or a 302 in response to a POST, are followed
@@ -206,7 +206,7 @@ followed (it fires no `headers` or `progress` event).
 | Event | Fields |
 |---|---|
 | `headers` | `statusCode`, `headers` (names in lower case; the values of a header sent several times are joined with `", "`; the trailers of a chunked body aren't included) |
-| `progress` | `read` (bytes so far), `total` (`Content-Length`, 0 without it), `type` (`"string"` or `"binary"`), `data` (the new part: a string, never cut inside a character, or an `ArrayBuffer`) |
+| `progress` | `read` (bytes so far), `total` (`Content-Length`, 0 without it or for a compressed response), `type` (`"string"` or `"binary"`), `data` (the new part: a string, never cut inside a character, or an `ArrayBuffer`) |
 | `response` | `statusCode`, `statusText`, `headers`, `type`, `data`, `url` and `redirected` |
 | `error` | `errorCode`, `error` (a description) |
 
@@ -214,6 +214,10 @@ A status of 404 or 500 is a `response`, not an `error`. Interim responses (`100 
 skipped. The error codes are 1 timeout, 2 invalid response (not HTTP), 3 disconnected (connection refused, or
 closed before the end of the response), 4 socket error (the name can't be resolved...), 6 too many redirections, 7
 invalid certificate (the description contains the reason, e.g. "self-signed certificate").
+
+Compressed responses (gzip and deflate) are asked for and decoded: `data` and `read` are about the content, while
+`headers` are the ones the server sent. A response cut in the middle, or corrupt, is the error 2. With a `Range`
+header the request asks for an uncompressed response, and a partial response (206) is never decoded.
 
 With `eval: true` (the default), the `type` and `data` of the response depend on the `Content-Type`:
 
@@ -237,8 +241,7 @@ Text is decoded as UTF-8 (invalid bytes become U+FFFD), or as one byte per chara
 
 The connection is kept open after a response (keep-alive) and reused by the next `request()` of the same object
 when it goes to the same server. If the server closed it in the meantime, it's replaced without an error. The whole
-body is kept in memory until the `response` event (2 GB at most). Bodies aren't decompressed: no `Accept-Encoding`
-is sent.
+body is kept in memory until the `response` event (2 GB at most, once decompressed).
 
 ## HTTPServer
 
@@ -428,4 +431,5 @@ unreachable server ends with an error after about 10 seconds.
 - Socket `encoding` must be `"utf8"` to decode UTF-8; the default decodes one byte per character. `write()` always
   sends a string as UTF-8: send binary data as an `ArrayBuffer` or a typed array.
 - Messages sent with `WebSocket.send()` before `onopen` are lost. The client has no `readyState` or `onerror`.
-- No HTTPS or WSS server, no IPv6, no HTTP/2, no cookie handling, no compressed bodies (gzip).
+- No HTTPS or WSS server, no IPv6, no HTTP/2, no cookie handling, no brotli nor zstd. `HTTPServer` doesn't
+  compress its responses, nor decompress requests.
