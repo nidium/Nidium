@@ -4,6 +4,10 @@
    that can be found in the LICENSE file.
 */
 #include <cmath>
+#include "include/core/SkBBHFactory.h"
+#include "include/core/SkPicture.h"
+#include "include/core/SkPictureRecorder.h"
+
 #include "Graphics/CanvasHandler.h"
 
 #include <stdio.h>
@@ -755,6 +759,80 @@ private:
     bool m_Counts = false;
 };
 
+void CanvasHandler::takeSize(float width, float height)
+{
+    /*
+        Check if we need to resize the element.
+        p_Width|Height alternative values hold the last computed Yoga value.
+
+        This will trigger an onResize event on the element
+    */
+    if (width != p_Width.getCachedValue() || height != p_Height.getCachedValue()) {
+        p_Width.setCachedValue(width);
+        p_Height.setCachedValue(height);
+        this->deviceSetSize(width, height);
+        m_NeedPaint = true;
+    }
+
+    /* (the flag of Yoga is for layerize() to clear) */
+    if (m_Box && (m_TextMoved || YGNodeGetHasNewLayout(m_YogaRef))) {
+        this->placeText(width, height);
+    }
+}
+
+void CanvasHandler::paintIfNeeded()
+{
+    if (m_NeedPaint) {
+        m_NeedPaint = false;
+        this->paint();
+    }
+}
+
+SkRect CanvasHandler::imageRect(const SkImage *image, const SkIPoint &origin, float ratio) const
+{
+    /* A surface with its own size is stretched to its canvas */
+    if (this->hasSurfaceSize()) {
+        return SkRect::MakeWH(this->getComputedWidth() * ratio, this->getComputedHeight() * ratio);
+    }
+
+    /* The image starts before the canvas when it has more (deformed vertices) */
+    return SkRect::MakeXYWH(origin.x(), origin.y(), image->width(), image->height());
+}
+
+/* Is all that |picture| draws in its rectangle */
+static bool DrawsInside(const SkPicture *picture)
+{
+    /* Recorded again with room around it, by what finds the bounds of each thing it draws */
+    const SkRect bounds = picture->cullRect(), room = bounds.makeOutset(bounds.width() + 100, bounds.height() + 100);
+    SkRTreeFactory factory;
+    SkPictureRecorder recorder;
+
+    picture->playback(recorder.beginRecording(room, &factory));
+
+    return bounds.contains(recorder.finishRecordingAsPicture()->cullRect());
+}
+
+bool CanvasHandler::drawsInside(const SkPicture *picture, bool now)
+{
+    const uint32_t id = picture->uniqueID();
+
+    if (m_InsideOf != id) {
+        m_InsideOf    = id;
+        m_InsideKnown = false;
+
+        if (!now) {
+            return false;
+        }
+    }
+
+    if (!m_InsideKnown) {
+        m_Inside      = DrawsInside(picture);
+        m_InsideKnown = true;
+    }
+
+    return m_Inside;
+}
+
 void CanvasHandler::layerize(LayerizeContext &layerContext,
     std::vector<ComposeContext> &compList, bool draw, uint64_t frame)
 {
@@ -763,7 +841,7 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
     /* Dragging the window from here : said by this canvas, or by the closest parent that says */
     bool drag = m_WindowDrag == kWindowDrag_Inherit ? layerContext.m_Drag : m_WindowDrag == kWindowDrag_Yes;
 
-    if (m_Visibility == CANVAS_VISIBILITY_HIDDEN || p_Opacity == 0.0 || this->isFlattened()) {
+    if (!this->isDrawn()) {
         return;
     }
 
@@ -779,26 +857,7 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
         return;
     }
 
-    /*
-        Check if we need to resize the element.
-        p_Width|Height alternative values hold the last computed Yoga value.
-
-        This will trigger an onResize event on the element
-    */
-    if (nwidth != p_Width.getCachedValue()
-        || nheight != p_Height.getCachedValue()) {
-
-        p_Width.setCachedValue(nwidth);
-        p_Height.setCachedValue(nheight);
-
-
-        deviceSetSize(nwidth, nheight);
-        m_NeedPaint = true;
-    }
-
-    if (m_Box && (m_TextMoved || YGNodeGetHasNewLayout(m_YogaRef))) {
-        this->placeText(nwidth, nheight);
-    }
+    this->takeSize(nwidth, nheight);
 
     int maxChildrenWidth  = p_Width.getCachedValue(),
         maxChildrenHeight = p_Height.getCachedValue();
@@ -965,10 +1024,7 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
             /* XXX: This could mutate the current state
                of the canvas since it enter the JS */
 
-            if (m_NeedPaint) {
-                m_NeedPaint = false;
-                this->paint();
-            }
+            this->paintIfNeeded();
 
             /*
                 The JS callback could have removed
@@ -1356,7 +1412,7 @@ bool CanvasHandler::addInk(float scrolledLeft,
                            float scrolledTop,
                            float ink[4]) const
 {
-    if (m_Visibility == CANVAS_VISIBILITY_HIDDEN || p_Opacity == 0.0 || this->isFlattened()) {
+    if (!this->isDrawn()) {
         /* Draws nothing : showing it calls spilled() */
         return true;
     }

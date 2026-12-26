@@ -465,15 +465,18 @@ section of `tests/dom/display`; with that variable only the ones that count text
 
 `node.toImage()` (and `element.toImage()`, `dom/geometry.js`) draws a canvas and all it has on a surface of its own, at any
 scale, and encodes it. `CanvasHandler::drawTo()` is a second, simpler walk: `layerize()` depends on the window everywhere (the
-clip, the places, the mouse, the groups and what moves as a whole), and only paints what is seen. **What changes how a canvas is
-drawn has to be done in both.** It draws the records (`composePicture()` with `larger`, never the image that is kept of one), so
+clip, the places, the mouse, the groups and what moves as a whole), and only paints what is seen. What the two do the same
+way is in functions they share (`isDrawn()`, `takeSize()`, `paintIfNeeded()`, `drawsInside()`, `imageRect()`, `BackgroundEffect::draw()`): **a rule
+about how a canvas is drawn goes there**, and gets a scene in the "as in the window" checks of `tests/dom/display`, which compare
+the pixels of the window with the ones of `toImage()`. It draws the records (`composePicture()` with `larger`, never the image that is kept of one), so
 nothing is stretched but the surfaces (a `<canvas>`, WebGL).
 
-- What the walk never went to has no size nor record: `drawTo()` does what the walk would (`deviceSetSize()`, `placeText()`,
-  `paint()`), and leaves the flag of Yoga (`YGNodeGetHasNewLayout()`) to it.
+- What the walk never went to has no size nor record: `drawTo()` does what the walk would (`takeSize()`,
+  `paintIfNeeded()`), and leaves the flag of Yoga (`YGNodeGetHasNewLayout()`) to it.
 - The rows of a long list are made first, for good (`DisplayNode::makeRows()`): out of the window none would be.
 - Left out: what is placed in the window (`position: "absolute"` of the canvases), and what a program of OpenGL draws
-  (`preComposeOn()`). A background effect in a translucent parent doesn't see what this parent has under it (a layer).
+  (`preComposeOn()`). As in the window, a translucent parent
+  isn't drawn as a whole when something in it reads what is under it: each of its canvases has the opacity.
 - CoreGraphics encodes the JPEG on macOS and iOS (that Skia has no libjpeg). No WebP: CoreGraphics doesn't write it.
 
 A frame of 360x420 with a field, a blur and 200 rows, at 2x: 6 ms, PNG included (95 the first time: the rows, the pipelines).

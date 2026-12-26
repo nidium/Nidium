@@ -1259,7 +1259,8 @@ window.addEventListener("load", async () => {
 
                 ctx.drawImage(shown, 0, 0);
 
-                return { size: `${image.width}x${image.height}`, at: (x, y) => alpha(ctx, x, y) };
+                return { size: `${image.width}x${image.height}`, at: (x, y) => alpha(ctx, x, y),
+                         all: () => ctx.getImageData(0, 0, image.width, image.height).data };
             };
             const away = document.createElement("div");
 
@@ -1293,8 +1294,93 @@ window.addEventListener("load", async () => {
             const jpeg = shot.toImage({ type: "image/jpeg", quality: 0.5, scale: 1 });
 
             check("toImage() : a JPEG", `${jpeg.type} ${Array.from(new Uint8Array(jpeg.data, 0, 2)).join()}`, "image/jpeg 255,216");
+            shot.style.transform = "scale(0)";
+            check("toImage() : its own transform doesn't matter", (await picture({ scale: 1 }, shot)).at(5, 5), "255,255,0,255");
             away.remove();
             check("toImage() : what isn't displayed", shot.toImage(), null);
+
+            /*
+                The window and toImage() have their own walk (CanvasHandler::layerize() with Context::frame(), and drawTo()) :
+                each of these has to give the same pixels with both. What changes how a box is drawn gets a line here.
+            */
+            const box = (style, inside = "") => `<div style="${style}">${inside}</div>`;
+            const lines = "background: linear-gradient(90deg, #f00, #00f)";
+            const same = {
+                "a box and its text": box("margin: 10px; padding: 8px; border: 3px solid #084; border-radius: 9px; background: #fd8", "Some text"),
+                "a shadow": box("margin: 25px; height: 40px; background: #fff; box-shadow: 4px 6px 10px rgba(0, 0, 0, 0.6)"),
+                "opacity, with what it has": box("opacity: 0.5; margin: 10px; height: 60px; background: #f00",
+                                                 box("width: 50px; height: 80px; background: #00f")),
+                "opacity in opacity": box("opacity: 0.6; height: 80px; background: #0a0",
+                                          box("opacity: 0.5; height: 40px; background: #00f", box("width: 40px; height: 20px; background: #ff0"))),
+                "a transform": box("margin: 30px; width: 70px; height: 40px; transform: rotate(30deg) scale(1.2); background: #06c",
+                                   box("width: 30px; height: 30px; transform: translate(10px, 5px); background: #fc0")),
+                "a transform of 0": box("height: 40px; transform: scale(0); background: #000"),
+                "what is clipped": box("margin: 10px; width: 60px; height: 40px; overflow: hidden; background: #ccc",
+                                       box("width: 200px; height: 20px; margin-top: 30px; background: #c0c")),
+                "what is clipped, turned": box("margin: 30px; width: 60px; height: 40px; overflow: hidden; transform: rotate(20deg); background: #ccc",
+                                               box("width: 200px; height: 20px; margin-top: 10px; background: #c0c")),
+                "what scrolled": box("height: 90px; overflow: hidden", box("height: 70px; background: #a00") + box("height: 70px; background: #0a0")
+                                                                       + box("height: 70px; background: #00a")),
+                "what is hidden": box("visibility: hidden; height: 40px; background: #000", box("visibility: visible; width: 40px; height: 20px; background: #0cc")),
+                "what is fixed": box("transform: translate(5px, 5px); height: 80px", box("position: fixed; left: 20px; top: 10px; width: 30px; height: 30px; background: #808")),
+                "a backdrop": box(`height: 100px; ${lines}`, box("margin-left: 40px; width: 60px; height: 60px; border-radius: 10px; backdrop-filter: blur(6px) invert(1); background: rgba(255, 255, 255, 0.2)")),
+                "a backdrop, turned": box(`height: 120px; ${lines}`, box("margin-left: 50px; width: 60px; height: 60px; transform: rotate(25deg); backdrop-filter: invert(1)")),
+                "a backdrop, translucent": box(`height: 100px; ${lines}`, box("opacity: 0.5; margin-left: 40px; width: 60px; height: 60px; backdrop-filter: invert(1); background: rgba(0, 255, 0, 0.3)")),
+                "a backdrop in what is translucent": box(`height: 100px; ${lines}`,
+                    box("opacity: 0.8; margin-left: 30px; width: 90px; height: 90px; background: #0f0", box("width: 50px; height: 50px; backdrop-filter: invert(1)"))),
+                "a <canvas>": '<canvas width="20" height="10" style="display: block; margin: 10px; width: 100px; height: 60px; border: 2px solid #000"></canvas>',
+                "a <canvas>, translucent and turned": '<canvas width="80" height="40" style="display: block; margin: 40px; opacity: 0.5; transform: rotate(15deg)"></canvas>'
+            };
+            const scene = document.createElement("div");
+
+            scene.style.cssText = "position: absolute; left: 0; top: 0; width: 180px; height: 160px; overflow: hidden; z-index: 1000; background: #eef";
+            document.body.appendChild(scene);
+
+            for (const [what, markup] of Object.entries(same)) {
+                scene.style.background = "#eee";
+                scene.innerHTML = markup;
+
+                const bitmap = scene.querySelector("canvas");
+
+                if (bitmap !== null) {
+                    const ctx = bitmap.getContext("2d");
+
+                    ctx.fillStyle = "#e40";
+                    ctx.fillRect(0, 0, bitmap.width, bitmap.height);
+                    ctx.fillStyle = "#04e";
+                    ctx.fillRect(0, 0, bitmap.width / 2, bitmap.height / 2);
+                }
+
+                await frames(2);
+
+                if (what === "what scrolled") {
+                    scene.firstChild.scrollTop = 45;
+                }
+
+                /* Drawn again : the window only knows at the second frame that a record doesn't have to be clipped (drawsInside()) */
+                scene.style.background = "#eef";
+                await draw();
+
+                const ratio = screen.width / innerWidth, taken = await picture({ scale: ratio }, scene);
+                const pixels = taken.all(), width = 180 * ratio, height = 160 * ratio;
+                let other = 0, most = 0, blank = true;
+
+                for (let y = 0; y < height; y++) {
+                    for (let x = 0; x < width; x++) {
+                        const a = (y * width + x) * 4, b = (y * screen.width + x) * 4;
+                        const apart = Math.max(...[0, 1, 2].map((i) => Math.abs(pixels[a + i] - screen.data[b + i])));
+
+                        most = Math.max(most, apart);
+                        other += apart > 6 ? 1 : 0;
+                        blank = blank && pixels[a] === pixels[0] && pixels[a + 1] === pixels[1] && pixels[a + 2] === pixels[2];
+                    }
+                }
+
+                check(`toImage() : as in the window, ${what}`, `${taken.size} ${blank} ${other > 0 ? `${other} pixels, by ${most} at most` : "same"}`,
+                      `${width}x${height} ${what === "a transform of 0"} same`);
+            }
+
+            scene.remove();
         }
 
         /* In a text (inline, as a <canvas> and an <img> are by default) : the sizes of CSS are the ones of its box */

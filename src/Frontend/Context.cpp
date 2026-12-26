@@ -62,8 +62,6 @@
 #include "IO/SystemStream.h"
 #include "Interface/UIInterface.h"
 #include <unordered_set>
-#include "include/core/SkBBHFactory.h"
-#include "include/core/SkPictureRecorder.h"
 #include "include/core/SkRegion.h"
 #include "include/core/SkSurface.h"
 #include "include/core/SkPicture.h"
@@ -202,19 +200,6 @@ void EnterInner(SkCanvas *canvas, const Nidium::Graphics::TransformScope *scope,
     }
 
     canvas->concat(InPixels(scope->own, ratio));
-}
-
-/* Is all that |picture| draws in its rectangle */
-bool DrawsInside(const SkPicture *picture)
-{
-    /* Recorded again with room around it, by what finds the bounds of each thing it draws */
-    const SkRect bounds = picture->cullRect(), room = bounds.makeOutset(bounds.width() + 100, bounds.height() + 100);
-    SkRTreeFactory factory;
-    SkPictureRecorder recorder;
-
-    picture->playback(recorder.beginRecording(room, &factory));
-
-    return bounds.contains(recorder.finishRecordingAsPicture()->cullRect());
 }
 
 /* What follows is drawn in |scope|, on a |canvas| in the pixels of the window. |clips| : by what is around it */
@@ -1371,19 +1356,7 @@ bool Context::frame(bool draw)
             key.content = item.picture->uniqueID();
 
             if (com.scope) {
-                CanvasHandler *handler = com.handler;
-                const uint32_t id      = item.picture->uniqueID();
-
-                if (handler->m_InsideOf != id) {
-                    /* Asked at the next frame, if it's still this one : not for a canvas drawn at each frame */
-                    handler->m_InsideOf    = id;
-                    handler->m_InsideKnown = false;
-                } else if (!handler->m_InsideKnown) {
-                    handler->m_Inside      = DrawsInside(item.picture.get());
-                    handler->m_InsideKnown = true;
-                }
-
-                item.inside = handler->m_InsideKnown && handler->m_Inside;
+                item.inside = com.handler->drawsInside(item.picture.get(), false);
             }
 
             /* Nothing out of the surface it would have */
@@ -1403,20 +1376,17 @@ bool Context::frame(bool draw)
                 key.width   = item.image->width();
                 key.height  = item.image->height();
 
-                /* The image starts before the canvas when it has more (deformed vertices) */
+                const bool stretched = com.handler->hasSurfaceSize();
+
                 item.src = SkRect::MakeIWH(item.image->width(), item.image->height());
-                item.dst = item.src.makeOffset(OnPixel(com.left * ratio) + info.origin.x(),
-                                               OnPixel(com.top * ratio) + info.origin.y());
+                item.dst = com.handler->imageRect(item.image.get(), info.origin, ratio)
+                               .makeOffset(stretched ? com.left * ratio : OnPixel(com.left * ratio),
+                                           stretched ? com.top * ratio : OnPixel(com.top * ratio));
 
                 /* How many pixels of the image a pixel of the window is */
                 float stretchX = 1, stretchY = 1;
 
-                if (com.handler->hasSurfaceSize()) {
-                    /* A surface with its own size is stretched to its canvas */
-                    item.dst = SkRect::MakeXYWH(com.left * ratio, com.top * ratio,
-                                                com.handler->getComputedWidth() * ratio,
-                                                com.handler->getComputedHeight() * ratio);
-
+                if (stretched) {
                     key.stretchWidth  = item.dst.width();
                     key.stretchHeight = item.dst.height();
 
@@ -2303,8 +2273,8 @@ bool Context::frame(bool draw)
                     canvas->translate(item.box.left(), item.box.top());
                     canvas->scale(ratio, ratio);
 
-                    /* Its backdrop is the pixels of the window : where they are in the box, turned back when it's turned */
-                    SkMatrix pixels = SkMatrix::Translate(item.box.left(), item.box.top()), place;
+                    /* From its box to the pixels of the window */
+                    SkMatrix pixels = SkMatrix::Translate(item.box.left(), item.box.top());
 
                     if (com.scope) {
                         pixels.postConcat(InPixels(com.scope->toWindow, ratio));
@@ -2312,12 +2282,9 @@ bool Context::frame(bool draw)
 
                     pixels.preScale(ratio, ratio);
 
-                    if (pixels.invert(&place)) {
-                        place.preTranslate(item.backdrop.left(), item.backdrop.top());
-                        item.effect->draw(canvas, item.box.width() / ratio, item.box.height() / ratio,
-                                          com.handler->getBackgroundRadius(), item.backdrop.isEmpty() ? nullptr : kept.image,
-                                          place, static_cast<float>(com.opacity));
-                    }
+                    item.effect->draw(canvas, item.box.width() / ratio, item.box.height() / ratio,
+                                      com.handler->getBackgroundRadius(), item.backdrop.isEmpty() ? nullptr : kept.image,
+                                      item.backdrop.topLeft(), pixels, static_cast<float>(com.opacity));
 
                     canvas->restore();
                 }

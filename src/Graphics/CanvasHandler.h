@@ -919,8 +919,35 @@ public:
     class Whole;
     void layerize(LayerizeContext &layerContext,
         std::vector<ComposeContext> &compList, bool draw, uint64_t frame);
-    /* It and what it has, out of the window (Capture). |itself| : it's what is captured, wherever it's placed */
-    void drawTo(SkCanvas *canvas, SkSurface *surface, float scale, bool itself);
+    /*
+        It and what it has, out of the window (Capture). |opacity| : the one of what it's in, when that isn't drawn as a
+        whole. |itself| : it's what is captured, wherever it's placed
+    */
+    void drawTo(SkCanvas *canvas, SkSurface *surface, float scale, float opacity, bool itself);
+
+    /* {{{ What the window (layerize(), then Context::frame()) and a capture (drawTo()) both follow */
+    /* Something of it, or of what it has, can show : wherever it's placed, and there */
+    bool hasInk() const
+    {
+        return m_Visibility != CANVAS_VISIBILITY_HIDDEN && p_Opacity != 0.0;
+    }
+    bool isDrawn() const
+    {
+        return this->hasInk() && !this->isFlattened();
+    }
+    /* Its context and its text get the size the layout gave */
+    void takeSize(float width, float height);
+    /* The "paint" event, if it waits for one. It enters the JS */
+    void paintIfNeeded();
+    /*
+        Is all that its record draws in its rectangle : it's not clipped to it then, which would smooth the edges of what is
+        turned, or between two pixels, twice. |now| : or it's only known at the next frame, if the record is still
+        this one (not for a canvas drawn at each frame)
+    */
+    bool drawsInside(const SkPicture *picture, bool now);
+    /* Where its image is drawn, in pixels from its corner (the one of its coating). |origin| : CanvasContext::Composed */
+    SkRect imageRect(const SkImage *image, const SkIPoint &origin, float ratio) const;
+    /* }}} */
 
     CanvasHandler *m_Parent;
     CanvasHandler *m_Children;

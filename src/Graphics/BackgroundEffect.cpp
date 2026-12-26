@@ -386,8 +386,18 @@ sk_sp<SkImage> BackgroundEffect::filter(SkSurface *window, const SkIRect &rect, 
 }
 
 void BackgroundEffect::draw(SkCanvas *canvas, double width, double height, double radius,
-                            const sk_sp<SkImage> &backdrop, const SkMatrix &place, float opacity) const
+                            const sk_sp<SkImage> &backdrop, const SkIPoint &from, const SkMatrix &pixels,
+                            float opacity) const
 {
+    SkMatrix place;
+
+    /* Flat : nothing of it shows */
+    if (!pixels.invert(&place)) {
+        return;
+    }
+
+    place.preTranslate(from.x(), from.y());
+
     const float spread  = static_cast<float>(m_Spread);
     const SkRRect shape = SkRRect::MakeRectXY(SkRect::MakeWH(width, height).makeOutset(spread, spread), radius, radius);
     sk_sp<SkShader> under;

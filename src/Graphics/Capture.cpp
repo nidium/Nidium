@@ -86,38 +86,42 @@ static sk_sp<SkData> EncodeJPEG(const SkBitmap &pixels, float quality)
 }
 #endif
 
+/* Something in |canvas| reads what is under it : it can't be in a layer, as in the window (Context::frame()) */
+static bool ReadsUnder(const CanvasHandler *canvas)
+{
+    if (const BackgroundEffect *effect = canvas->getBackgroundEffect(); effect && effect->readsBackdrop()) {
+        return true;
+    }
+
+    for (const CanvasHandler *child = canvas->m_Children; child; child = child->m_Next) {
+        if (child->isDrawn() && ReadsUnder(child)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 /*
     As layerize() and Context::frame() do for the window, but one canvas after the other, on a |canvas| in points whose
     surface has |scale| pixels in each. A canvas the walk of the frames never went to (it's out of the window) gets the
     size of its layout and is painted here : it then has what the walk would have given it.
+
+    What the two do the same way is in the functions they share (isDrawn(), takeSize(), imageRect()...) : a rule about how
+    a canvas is drawn goes there. tests/dom/display compares the pixels of the two.
 */
-void CanvasHandler::drawTo(SkCanvas *canvas, SkSurface *surface, float scale, bool itself)
+void CanvasHandler::drawTo(SkCanvas *canvas, SkSurface *surface, float scale, float opacity, bool itself)
 {
     float width, height, left, top;
 
     /* What is placed in the window isn't a part of what it's in */
-    if (m_Visibility == CANVAS_VISIBILITY_HIDDEN || p_Opacity == 0.0
-        || (!itself && (this->isFlattened() || m_CoordPosition == COORD_ABSOLUTE))
+    if (!(itself ? this->hasInk() : this->isDrawn()) || (!itself && m_CoordPosition == COORD_ABSOLUTE)
         || !this->getDimensions(&width, &height, &left, &top)) {
         return;
     }
 
-    if (width != p_Width.getCachedValue() || height != p_Height.getCachedValue()) {
-        p_Width.setCachedValue(width);
-        p_Height.setCachedValue(height);
-        this->deviceSetSize(width, height);
-        m_NeedPaint = true;
-    }
-
-    /* (the flag of Yoga stays : the next walk still has to go there) */
-    if (m_Box && (m_TextMoved || YGNodeGetHasNewLayout(m_YogaRef))) {
-        this->placeText(width, height);
-    }
-
-    if (m_NeedPaint) {
-        m_NeedPaint = false;
-        this->paint();
-    }
+    this->takeSize(width, height);
+    this->paintIfNeeded();
 
     SkAutoCanvasRestore restore(canvas, true);
 
@@ -129,10 +133,19 @@ void CanvasHandler::drawTo(SkCanvas *canvas, SkSurface *surface, float scale, bo
         canvas->translate(left, top);
     }
 
-    if (p_Opacity < 1) {
+    opacity *= p_Opacity;
+
+    if (opacity < 1 && !ReadsUnder(this)) {
         /* Of it and all it has, at once */
-        canvas->saveLayerAlphaf(nullptr, p_Opacity);
+        canvas->saveLayerAlphaf(nullptr, opacity);
+        opacity = 1;
     }
+
+    SkPaint paint;
+
+    /* The edges of an image that is turned, as in the window */
+    paint.setAntiAlias(true);
+    paint.setAlphaf(opacity);
 
     if (const BackgroundEffect *effect = this->getBackgroundEffect()) {
         const float spread    = static_cast<float>(effect->spread());
@@ -140,17 +153,12 @@ void CanvasHandler::drawTo(SkCanvas *canvas, SkSurface *surface, float scale, bo
         SkIRect area = pixels.mapRect(SkRect::MakeWH(width, height).makeOutset(spread, spread)).roundOut();
         BackgroundEffect::Backdrop kept;
         sk_sp<SkImage> backdrop;
-        SkMatrix place;
 
-        /* What is in the layer of a translucent parent isn't on the surface yet : it isn't filtered */
-        if (area.intersect(SkIRect::MakeWH(surface->width(), surface->height())) && pixels.invert(&place)) {
-            if (effect->readsBackdrop()) {
-                backdrop = effect->filter(surface, area, scale, &kept);
-            }
-
-            place.preTranslate(area.left(), area.top());
-            effect->draw(canvas, width, height, this->getBackgroundRadius(), backdrop, place, 1);
+        if (effect->readsBackdrop() && area.intersect(SkIRect::MakeWH(surface->width(), surface->height()))) {
+            backdrop = effect->filter(surface, area, scale, &kept);
         }
+
+        effect->draw(canvas, width, height, this->getBackgroundRadius(), backdrop, area.topLeft(), pixels, opacity);
     }
 
     if (m_Context) {
@@ -160,20 +168,20 @@ void CanvasHandler::drawTo(SkCanvas *canvas, SkSurface *surface, float scale, bo
 
         SkAutoCanvasRestore own(canvas, true);
 
+        /* In its pixels, from the corner of its coating */
         canvas->translate(-p_Coating, -p_Coating);
+        canvas->scale(1 / ratio, 1 / ratio);
 
         /* |larger| : never the image that is kept of a record, which has the pixels of the window */
         if (sk_sp<SkPicture> picture = m_Context->composePicture(1, &flat, true)) {
-            canvas->scale(1 / ratio, 1 / ratio);
-            canvas->clipRect(picture->cullRect(), true);
-            canvas->drawPicture(picture);
-        } else if (sk_sp<SkImage> image = m_Context->composeImage(&info)) {
-            const SkRect to = this->hasSurfaceSize()
-                                  ? SkRect::MakeWH(width, height)
-                                  : SkRect::MakeXYWH(info.origin.x() / ratio, info.origin.y() / ratio,
-                                                     image->width() / ratio, image->height() / ratio);
+            if (!this->drawsInside(picture.get(), true)) {
+                canvas->clipRect(picture->cullRect(), true);
+            }
 
-            canvas->drawImageRect(image, to, SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kNone));
+            canvas->drawPicture(picture, nullptr, opacity < 1 ? &paint : nullptr);
+        } else if (sk_sp<SkImage> image = m_Context->composeImage(&info)) {
+            canvas->drawImageRect(image, this->imageRect(image.get(), info.origin, ratio),
+                                  SkSamplingOptions(SkFilterMode::kLinear), &paint);
         }
         /* (what is drawn with a program of OpenGL, preComposeOn(), only can be in the window) */
     }
@@ -191,7 +199,7 @@ void CanvasHandler::drawTo(SkCanvas *canvas, SkSurface *surface, float scale, bo
             canvas->translate(-scrolledLeft, -scrolledTop);
         }
 
-        child->drawTo(canvas, surface, scale, false);
+        child->drawTo(canvas, surface, scale, opacity, false);
     }
 }
 
@@ -232,7 +240,7 @@ sk_sp<SkData> Capture::make(CanvasHandler *canvas, const char **error)
 
     surface->getCanvas()->clear(background);
     surface->getCanvas()->scale(scale, scale);
-    canvas->drawTo(surface->getCanvas(), surface.get(), scale, true);
+    canvas->drawTo(surface->getCanvas(), surface.get(), scale, 1, true);
 
     if (!pixels.tryAllocPixels(SkImageInfo::Make(width, height, kRGBA_8888_SkColorType, kPremul_SkAlphaType))
         || !ReadGPUPixels(gpu, surface.get(), pixels.info(), pixels.getPixels(), pixels.rowBytes(), 0, 0)) {
