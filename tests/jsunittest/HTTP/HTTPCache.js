@@ -112,8 +112,8 @@ Tests.registerAsync("HTTP cache (kept while fresh, confirmed once old, removed w
         Assert.equal(request.url, path);
 
         if (count == 1) {
-            // Good for a second, then to confirm
-            return ["200 OK", {"Cache-Control": "max-age=1", "ETag": '"v1"'}, "first"];
+            // Good for a second at least (the times are whole seconds), then to confirm
+            return ["200 OK", {"Cache-Control": "max-age=2", "ETag": '"v1"'}, "first"];
         }
         if (count == 2) {
             // It didn't change, and isn't to keep anymore
@@ -163,11 +163,11 @@ Tests.registerAsync("HTTP cache (kept while fresh, confirmed once old, removed w
                             });
                         });
                     });
-                }, 2100);
+                }, 3100);
             });
         });
     });
-}, 8000);
+}, 10000);
 
 Tests.registerAsync("HTTP cache and streams (a compressed response)", function(next) {
     // "nidium " 1000 times
@@ -176,7 +176,7 @@ Tests.registerAsync("HTTP cache and streams (a compressed response)", function(n
     var path = "/gzip-" + Date.now() + "-" + Math.floor(Math.random() * 1e9);
 
     var server = cacheServer(function(request) {
-        var headers = {"Cache-Control": request.url == path ? "max-age=1" : "no-store", "ETag": '"v1"',
+        var headers = {"Cache-Control": request.url == path ? "max-age=2" : "no-store", "ETag": '"v1"',
                        "Vary": "Accept-Encoding"};
 
         if (request.headers["if-none-match"]) {
@@ -213,8 +213,8 @@ Tests.registerAsync("HTTP cache and streams (a compressed response)", function(n
                         server.disconnect();
                         next();
                     });
-                }, 2100);
+                }, 3100);
             });
         });
     });
-}, 8000);
+}, 10000);
