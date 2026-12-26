@@ -186,14 +186,16 @@ private:
     void run()
     {
         Core::NameThread("GraphiteWorker");
-        /* The thread that draws may wait for it */
+        bool first = true;
+
         Core::PrioritizeThread();
         std::unique_lock<std::mutex> lock(m_Lock);
 
         while (true) {
             m_Wake.wait(lock, [this] { return m_Ended || !m_Work[0].empty() || !m_Work[1].empty(); });
 
-            std::deque<std::function<void()>> &list = m_Work[0].empty() ? m_Work[1] : m_Work[0];
+            const bool waited                       = !m_Work[0].empty();
+            std::deque<std::function<void()>> &list = waited ? m_Work[0] : m_Work[1];
 
             if (list.empty()) {
                 return;
@@ -203,6 +205,13 @@ private:
 
             list.pop_front();
             lock.unlock();
+
+            /* The thread that draws may wait for it, or nobody does : the application is starting then */
+            if (waited != first) {
+                first = waited;
+                first ? Core::PrioritizeThread() : Core::DeprioritizeThread();
+            }
+
             work();
             work = nullptr;
             lock.lock();

@@ -71,6 +71,12 @@ void NameThread(const char *name);
 /* The thread that calls it feeds a device, or one waits for it to draw : before what can wait */
 void PrioritizeThread();
 
+/*
+    After the others, for work nobody waits for : on Windows a thread with a higher priority always goes first, a few
+    of them that work take every core of a small machine
+*/
+void DeprioritizeThread();
+
 } // namespace Core
 } // namespace Nidium
 

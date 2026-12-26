@@ -46,5 +46,14 @@ void PrioritizeThread()
 #endif
 }
 
+void DeprioritizeThread()
+{
+#ifdef __APPLE__
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0);
+#elif defined(_WIN32)
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+#endif
+}
+
 } // namespace Core
 } // namespace Nidium

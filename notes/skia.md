@@ -108,6 +108,9 @@ Drawing on a canvas is the same with both. What isn't is behind `Graphics/SkiaGP
 The pipelines are compiled by 4 threads (`GraphiteWorkers`, `NIDIUM_GRAPHITE_THREADS=<n>`, 0 for none).
 `GraphitePipelines` describes the ones about any application needs (boxes, texts, pictures, gradients, shadows, paths, with and without
 round clips: some 150) and Skia queues them on these threads when the context starts, behind what a frame waits for. `NIDIUM_NO_PRECOMPILE=1`: none.
+What a frame waits for is compiled with a high priority, what is compiled ahead with a low one (`DeprioritizeThread()`, since
+2026-12-26). It had the high one: Windows always runs that first, and 4 such threads took every core of a small machine while an
+application started (held to one core, its first `Thread` answered after 2.7 s, 4 ms now; the CI's four cores failed a test of it).
 `NIDIUM_GRAPHITE_PIPELINES=<file>` adds the ones a run needs to a file, and compiles the ones of the file when the
 next run starts: what an application could ship besides. Only the same version of Skia
 reads them. Ganesh has something close (`GrContextOptions::fPersistentCache` and `precompileShader()`, on the thread
