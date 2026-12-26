@@ -362,7 +362,6 @@ endif()
 nidium_dependency(rapidxml VERSION 1.13
     URL https://downloads.sourceforge.net/project/rapidxml/rapidxml/rapidxml%201.13/rapidxml-1.13.zip
     SHA256 c3f0b886374981bb20fabcf323d755db4be6dba42064599481da64a85f5b3571
-    PATCHES ${patches}/rapidxml.patch
     INCLUDES .)
 
 # The text shaper used by Skia (skparagraph), at the commit Skia m159 uses. Only its
@@ -561,8 +560,7 @@ nidium_dependency(skia VERSION m159
     SHA256 ${skia_sha256}
     PATCHES ${patches}/skia_tokenizer.patch ${patches}/skia_emoji.patch ${patches}/skia_word_breaking.patch
             ${patches}/skia_graphite_dependencies.patch ${patches}/skia_lost_device.patch
-            ${patches}/skia_snapshot_warning.patch ${patches}/skia_font_faces.patch
-            ${patches}/skia_line_height.patch
+            ${patches}/skia_font_faces.patch ${patches}/skia_line_height.patch
     ${skia_variant}
     BUILD_DIR ${skia_out}
     BUILD "${cmake_configure}${skia_flags} -DSKIA_SRC='${NIDIUM_DEPS_DIR}/skia'${skia_text} '${CMAKE_SOURCE_DIR}/cmake/skia'"

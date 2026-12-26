@@ -30,6 +30,7 @@
 #include "Binding/JSWebGLInternal.h"
 #include "Graphics/Image.h"
 #include "Graphics/SkiaContext.h"
+#include "Graphics/SkiaGPU.h"
 
 #include "include/core/SkImage.h"
 #include "include/core/SkImageInfo.h"
@@ -3047,7 +3048,7 @@ bool WebGLContext::readSource(v8::Isolate *cx, v8::Local<v8::Value> source, Pixe
 
         if (context && context->getContextType() == Graphics::CanvasContext::CONTEXT_2D) {
             sk_sp<SkSurface> surface = static_cast<Canvas2DContext *>(context)->getSkiaContext()->getSurface();
-            sk_sp<SkImage> image     = surface ? surface->makeImageSnapshot() : nullptr;
+            sk_sp<SkImage> image     = surface ? Graphics::ImageOfSurface(surface.get()) : nullptr;
 
             if (!image || !ReadImage(image.get(), m_UnpackPremultiplyAlpha, &pixels->rgba)) {
                 this->generateError(WGL::INVALID_OPERATION, "the pixels of the canvas can't be read");

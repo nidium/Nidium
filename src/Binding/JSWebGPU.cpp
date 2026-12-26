@@ -66,6 +66,7 @@
 #include "Graphics/Canvas3DContext.h"
 #include "Graphics/Image.h"
 #include "Graphics/SkiaContext.h"
+#include "Graphics/SkiaGPU.h"
 
 namespace Nidium {
 namespace Binding {
@@ -2363,7 +2364,7 @@ static bool ReadExternalImage(Scratch &s, v8::Local<v8::Value> source, uint32_t 
                 sk_sp<SkSurface> surface
                     = static_cast<Canvas2DContext *>(context)->getSkiaContext()->getSurface();
 
-                image = surface ? surface->makeImageSnapshot() : nullptr;
+                image = surface ? Graphics::ImageOfSurface(surface.get()) : nullptr;
                 break;
             }
             case Graphics::CanvasContext::CONTEXT_WEBGL: {

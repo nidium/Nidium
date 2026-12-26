@@ -4,6 +4,7 @@
    that can be found in the LICENSE file.
 */
 #include "Graphics/BackgroundEffect.h"
+#include "Graphics/SkiaGPU.h"
 
 #include <algorithm>
 #include <cmath>
@@ -330,7 +331,7 @@ sk_sp<SkImage> BackgroundEffect::filter(SkSurface *window, const SkIRect &rect, 
 {
     if (!this->hasFilter()) {
         /* As it is : a copy, what the shader draws goes where it reads */
-        return window->makeImageSnapshot(rect);
+        return CopyOfSurface(window, &rect);
     }
 
     /* Read once, before anything else is drawn : the window itself, when it can be a texture, or a copy of this part */
@@ -339,7 +340,7 @@ sk_sp<SkImage> BackgroundEffect::filter(SkSurface *window, const SkIRect &rect, 
     const SkRect to      = SkRect::MakeIWH(rect.width(), rect.height());
 
     if (!under) {
-        under = window->makeImageSnapshot(rect);
+        under = CopyOfSurface(window, &rect);
         from  = to;
     }
 

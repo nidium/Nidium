@@ -66,6 +66,12 @@ sk_sp<SkSurface> MakeGPUSurface(SkiaGPU *gpu, const SkImageInfo &info, bool budg
 */
 sk_sp<SkImage> ImageOfSurface(SkSurface *surface);
 
+/*
+    The same, of a surface that is drawn on afterwards : of |part| of it, or of all of it. With Graphite nothing calls
+    makeImageSnapshot() on a surface that ImageOfSurface() is given too : Skia refuses that the two are mixed.
+*/
+sk_sp<SkImage> CopyOfSurface(SkSurface *surface, const SkIRect *part = nullptr);
+
 /* The texture isn't copied, and has to live as long as the image */
 sk_sp<SkImage> WrapGPUTexture(SkiaGPU *gpu, const SkiaTexture &texture, bool bottomUp, SkColorType colorType,
                               SkAlphaType alpha);

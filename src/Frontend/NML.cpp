@@ -305,23 +305,8 @@ v8::Local<v8::Object> NML::BuildLSTFromNode(v8::Isolate *cx, rapidxml::xml_node<
                     NODE_PROP(obj_attr, attr->name(), str);
                 }
 
-                if (!strncasecmp(child->name(), CONST_STR_LEN("script"))
-                        || !strncasecmp(child->name(), CONST_STR_LEN("template"))) {
-                    v8::Local<v8::Object> objChildren = JSUtils::NewObject(cx);
-                    v8::Local<v8::Object> childrenArray = JSUtils::NewArray(cx, 1);
-                    v8::Local<v8::String> typeStr = NODE_STR("textNode", 8);
-                    v8::Local<v8::String> childStr = NODE_STR(child->value(), child->value_size());
-
-                    NODE_PROP(objChildren, "type", typeStr);
-                    NODE_PROP(objChildren, "text", childStr);
-
-                    JSUtils::SetElement(cx, childrenArray, 0, objChildren);
-
-                    NODE_PROP(obj, "children", childrenArray);
-                } else {
-                    v8::Local<v8::Object> objChildren = BuildLSTFromNode(cx, *child);
-                    NODE_PROP(obj, "children", objChildren);
-                }
+                v8::Local<v8::Object> objChildren = BuildLSTFromNode(cx, *child);
+                NODE_PROP(obj, "children", objChildren);
             } break;
             default:
                 skip = true;
@@ -736,20 +721,18 @@ NML::nidium_xml_ret_t NML::loadAssets(rapidxml::xml_node<> &node)
             m_Assets->addToPendingList(item);
 
             /*
-                A script in a CDATA section can have what XML refuses (a < in
-                the code): the section is then its content
+                A script in a CDATA section can have what XML refuses (a < in the code), and one with a "]]>" is
+                in several of them
             */
-            xml_node<> *cdata = child->first_node();
+            std::string text;
 
-            while (cdata && cdata->type() != node_cdata) {
-                cdata = cdata->next_sibling();
+            for (xml_node<> *part = child->first_node(); part; part = part->next_sibling()) {
+                if (part->type() == node_cdata || part->type() == node_data) {
+                    text.append(part->value(), part->value_size());
+                }
             }
 
-            if (cdata && child->value_size() == 0) {
-                item->setContent(cdata->value(), cdata->value_size(), true);
-            } else {
-                item->setContent(child->value(), child->value_size(), true);
-            }
+            item->setContent(text.data(), text.size(), true);
         }
 
         item->setTagName(child->name());

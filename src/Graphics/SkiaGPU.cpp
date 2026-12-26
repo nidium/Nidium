@@ -28,6 +28,11 @@ sk_sp<SkImage> ImageOfSurface(SkSurface *surface)
     return surface->makeImageSnapshot();
 }
 
+sk_sp<SkImage> CopyOfSurface(SkSurface *surface, const SkIRect *part)
+{
+    return part ? surface->makeImageSnapshot(*part) : surface->makeImageSnapshot();
+}
+
 sk_sp<SkImage> WrapGPUTexture(SkiaGPU *gpu, const SkiaTexture &texture, bool bottomUp, SkColorType colorType,
                               SkAlphaType alpha)
 {

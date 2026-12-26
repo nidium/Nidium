@@ -393,6 +393,16 @@ sk_sp<SkImage> ImageOfSurface(SkSurface *surface)
     return SkSurfaces::AsImage(sk_ref_sp(surface));
 }
 
+sk_sp<SkImage> CopyOfSurface(SkSurface *surface, const SkIRect *part)
+{
+    if (sk_sp<SkImage> image = SkSurfaces::AsImageCopy(sk_ref_sp(surface), part)) {
+        return image;
+    }
+
+    /* Not on the GPU */
+    return part ? surface->makeImageSnapshot(*part) : surface->makeImageSnapshot();
+}
+
 sk_sp<SkImage> WrapGPUTexture(SkiaGPU *gpu, const SkiaTexture &texture, bool bottomUp, SkColorType, SkAlphaType alpha)
 {
     return SkImages::WrapTexture(gpu->recorder(), texture, alpha, nullptr,

@@ -25,7 +25,7 @@ as URL of a GitHub archive, only a commit.
 | llhttp | v9.5.0 | replaces http-parser, compiled in libnidiumcore |
 | ada | 4.1.1 | the URL parser of the `URL` class (the two files of its release), compiled in libnidiumcore |
 | leveldb, jsoncpp, libzip | 1.23, 1.9.8, 1.12.1 | leveldb and libzip are built with cmake |
-| Stylo | 1660a7f | the style engine of Servo, patched (`patch/stylo_safe_area.patch`); built in `tools/stylo-host` by cargo, see [stylo.md](stylo.md) |
+| Stylo | 1660a7f | the style engine of Servo, patched (`patch/stylo_*.patch`); built in `tools/stylo-host` by cargo, see [stylo.md](stylo.md) |
 | cubeb | a68c257 | the audio output of Firefox: no release, a commit of its master branch. Not on iOS (`AV/AudioUnit.mm` there) |
 | cubeb-coreaudio-rs | 840f69c | the macOS backend of cubeb, in Rust: the commit cubeb has as a submodule (`git ls-tree <commit> src/` in cubeb gives it), to update with it |
 | webrtc-audio-processing | 2.1 | the audio processing of WebRTC (AEC3, noise suppression, AGC2) for `openInput()`, from PulseAudio's project (gitlab.freedesktop.org/pulseaudio/webrtc-audio-processing: WebRTC's sources, without the rest). Built by `cmake/webrtc-audio-processing`, whose lists are the ones of its `meson.build` files (no Meson); its output was checked against its Meson build (the same results, 2026-12-19). To update: the lists again, from its `meson.build` files |
@@ -35,7 +35,7 @@ as URL of a GitHub archive, only a commit.
 | googletest | 1.17.0 | only with `NIDIUM_UNIT_TESTS` |
 | libpng, libjpeg-turbo, libwebp | 1.6.59, 3.2.2, 1.6.0 | Linux only, static, for the codecs of Skia (CoreGraphics decodes on macOS) |
 
-Not updated: rapidxml 1.13. libcoroutine, basekit and zita-resampler were removed with the coroutines of the audio
+Not updated: rapidxml 1.13 (without patch since 2026-12-26: a `<script>` or a `<template>` is XML as the others). libcoroutine, basekit and zita-resampler were removed with the coroutines of the audio
 sources (swresample resamples). giflib, gperftools, jemalloc, breakpad and the Android SDK aren't dependencies
 anymore (unused or dead recipes), libnotify is the one of the system, loaded when a notification is sent (Linux).
 
@@ -65,7 +65,10 @@ anymore (unused or dead recipes), libnotify is the one of the system, loaded whe
 - `patch/sdl_windows_no_title.patch` (Windows only): a window that has the property `nidium.NoTitle` has nothing over its client area,
   in the sizes SDL works out (`<titlebar>hidden</titlebar>`, `notes/applications.md`).
 - `patch/webrtc_clang_windows.patch`: the fields of the vectors of Microsoft's compiler, that clang doesn't have.
-- `patch/skia_lost_device.patch`, `patch/skia_snapshot_warning.patch`: a GPU that is lost, and a warning for each frame ([skia.md](skia.md)).
+- `patch/skia_lost_device.patch`: a GPU that is lost ([skia.md](skia.md)). Skia warns when `makeImageSnapshot()` and `AsImage()` are used on one
+  surface: a picture of a surface is `ImageOfSurface()` or `CopyOfSurface()` (`SkiaGPU.h`), never `makeImageSnapshot()`.
+- The headers of an archive get the date they are unpacked (`NidiumDependency.cmake`): with the ones of the archive, what was built with
+  another patch wasn't built again (two versions of rapidxml in one executable, 2026-12-26).
 - SDL3 is built without its audio (`SDL_AUDIO=OFF`): window and events only. It doesn't enable text input by default: `SDLUIInterface` calls `SDL_StartTextInput()` (when a field gets the focus where the keyboard is on the screen). Native handles come from the
   properties of the window (`SDL_PROP_WINDOW_COCOA_WINDOW_POINTER`...); nothing asks for them on Linux.
   Its video drivers are the ones whose headers were installed when it was built (X11, Wayland, KMS), loaded at

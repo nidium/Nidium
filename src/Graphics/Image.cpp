@@ -31,6 +31,7 @@
 
 #include "Core/Utils.h"
 #include "Graphics/SkiaContext.h"
+#include "Graphics/SkiaGPU.h"
 
 namespace Nidium {
 namespace Graphics {
@@ -355,7 +356,7 @@ Image *Image::CreateFromEncoded(void *data, size_t len)
 
 Image *Image::CreateFromSurface(sk_sp<SkSurface> surface)
 {
-    return CreateFromSkImage(surface->makeImageSnapshot());
+    return CreateFromSkImage(CopyOfSurface(surface.get()));
 }
 
 Image *Image::CreateFromSkImage(sk_sp<SkImage> skimage)

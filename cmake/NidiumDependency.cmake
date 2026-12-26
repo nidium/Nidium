@@ -178,6 +178,12 @@ function(_nidium_dep_fetch label name dir)
         else()
             file(RENAME "${dir}.tmp" "${dir}")
         endif()
+        # They have the dates of the archive : what was built with others (another patch) has to be built again.
+        # Only the headers, the scripts of autoconf compare the dates of the rest
+        file(GLOB_RECURSE headers "${dir}/*.h" "${dir}/*.hpp")
+        if(headers)
+            file(TOUCH ${headers})
+        endif()
     else()
         message(STATUS "${label}: fetching")
         _nidium_dep_run("${label}: fetch" "${dir}"

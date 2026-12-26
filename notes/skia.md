@@ -1,6 +1,6 @@
 # Skia: Metal, Vulkan, OpenGL, text
 
-The sources are the `chrome/m159` branch with four patches (`patch/skia_*.patch`, see below). Include its
+The sources are the `chrome/m159` branch with patches (`patch/skia_*.patch`, see below). Include its
 headers from its root (`"include/core/SkCanvas.h"`).
 
 - `cmake/skia/config/include/config/SkUserConfig.h` replaces the file of the same name of Skia, for both Skia and nidium: an

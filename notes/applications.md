@@ -18,7 +18,7 @@ framework and don't run anymore).
 - The ends of lines are the ones of XML: `"\r\n"` and a `"\r"` alone are `"\n"` (`NormalizeLineEnds()` in
   `NML.cpp`, before rapidxml, which keeps them, for the NML file and `NML.parse()`). A file written on Windows had
   `"\r\n"` in its text (the value of a `<textarea>`) until 2026-12-20.
-- An inline script can be a CDATA section (`<script type="module"><![CDATA[ ... ]]></script>`): what XML refuses
+- An inline script can be a CDATA section (`<script><![CDATA[ ... ]]></script>`, or several: a `]]>` in it is split between two): what XML refuses
   (a `<` in the code) is allowed there. Otherwise the NML file doesn't parse.
 - Classic scripts share one global scope: `const` at the top level of two scripts collide.
 - What an NML file names (`<script src>`, `<link href>`) is read through `Path`, which `NML.cpp` chroots to the
