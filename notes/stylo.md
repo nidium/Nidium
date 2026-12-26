@@ -82,14 +82,14 @@ are told with the ones of the transitions (`TransitionStep`). `patch/stylo_anima
 animation added to an element never started; one that is over was forgotten, and played again when the list or a stylesheet changed (it's
 kept as long as the style names it); one that is canceled left its value until the next style; keyframes without a `from` or a `to`
 took the value another animation gave at that time; only one iteration went by at each frame; the order of the list wasn't kept;
-`0s` with `forwards` did nothing (what reduced motion uses). A change of the sheets sets `ForCSSRuleChanges`, for the
-`@keyframes` that are other ones. What isn't displayed, or is in what isn't, is canceled by `follow_transitions()`. An `!important` value is
+`0s` with `forwards` did nothing (what reduced motion uses), and one that is played stops when its duration becomes `0s`. A change of the sheets sets `ForCSSRuleChanges`, for the
+`@keyframes` that are other ones. What isn't displayed, or is in what isn't, is canceled by `follow_transitions()`; what is removed, when it is (`forget_styles()`, which only looks at the nodes that go: every animated one was, for each node removed, until 2026-12-26). An `!important` value is
 above an animation: the element is then styled at each frame (`drawn_as_told()`). Not there: the values a running animation took
 from the element (no `to`, `em`) don't follow it when they change; CSS animations and transitions in `getAnimations()`.
 **`Element.animate()`** (2026-12-24). `dom/animations.js` has the timing model of Web Animations (start, hold, rate, pending, finished,
 replaced) and nothing that runs at each frame; the values are the host's. The keyframes are written as the text of an `@keyframes`, parsed
 once per text (`Doc::keyframes()`), and wait in `ElementAnimationSet::asked` for the next style of the element, which computes them; `Timing`
-then moves the same `Animation` (pause, seek, rate, fill) without computing them again. They have a number (`Animation::script`), are above
+(the host's: the patch only has what needs the private parts of Stylo) then moves the same `Animation` (pause, seek, rate, fill) without computing them again. They have a number (`Animation::script`), are above
 the ones of the style and above the transitions, in the order they were made, and are never canceled by the style. Playing backwards is the
 other direction from the other end (`#played()`). The end is found in JS, in `flush()` or by one timer: `finished` has to resolve
 when nothing is displayed, and an element that isn't runs no frame. An element that leaves the document keeps its node and its animations; only one that was never in it
@@ -125,7 +125,7 @@ opacity 5.1 / 46 (120 / 41), `left` 16 / 36 (66 / 34), background 17 / 68 (59 / 
 the canvas (`DisplayNode::m_Moving`, in place of the matrix of its style). It's styled at the end, or when something else changes.
 `getComputedStyle()` asks the host, which gives the value of now (`moving_value()`). The whole way is kept when a child inherits one of these
 values (`opacity: inherit`), and for what isn't drawn by its own canvas alone: an inline text, a box a script draws (`move_by_style()`).
-The others (`left`, a color) are styled again at each frame. `patch/stylo_transition_time.patch`: Stylo styled them twice, the second time
+The others (`left`, a color) are styled again at each frame. Stylo styled them twice (`patch/stylo_animations.patch` too), the second time
 without the transition to see whether another one starts, when only the time had changed; finished transitions are dropped by
 `follow_transitions()` since then.
 Measured 2026-12-23 against Chrome 159, windows shown, 1000x800 at 2x, every process of Chrome counted, in milliseconds of processor time

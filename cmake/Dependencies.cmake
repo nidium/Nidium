@@ -647,7 +647,7 @@ if(NIDIUM_FRONTEND)
         URL https://github.com/servo/stylo/archive/1660a7f8b08e3e3f48d1546b88d18b3c4c4011c6.tar.gz
         SHA256 3694a55b79b4e2f00920197ace6436291653430d58c6f4a7a4c993d96e1c182d
         PATCHES ${patches}/stylo_safe_area.patch ${patches}/stylo_color_scheme.patch
-            ${patches}/stylo_transition_time.patch ${patches}/stylo_animations.patch)
+            ${patches}/stylo_animations.patch)
     set(stylo_patch "")
     foreach(crate
             stylo:style stylo_traits:style_traits stylo_dom:stylo_dom stylo_atoms:stylo_atoms

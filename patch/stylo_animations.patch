@@ -49,21 +49,23 @@
      }
  
      fn needs_animations_update(
-@@ -550,11 +592,11 @@
+@@ -550,6 +592,15 @@
          use crate::animation::AnimationSetKey;
          use crate::dom::TDocument;
  
--        // Only the time changed for the transitions of this element : no other one starts, which would
 +        // Only the time changed for what moves in this element : nothing else starts, which would
-         // take another cascade, without them, to know (Gecko does the same)
-         if context.shared.traversal_flags.for_animation_only()
-             && old_styles.primary.is_some()
--            && self.has_css_transitions(context.shared, /* pseudo_element = */ None)
++        // take another cascade, without them, to know (Gecko does the same)
++        if context.shared.traversal_flags.for_animation_only()
++            && old_styles.primary.is_some()
 +            && self.has_animations(context.shared)
-         {
-             return;
-         }
-@@ -719,7 +761,6 @@
++        {
++            return;
++        }
++
+         let style_changed = self.process_animations_for_style(
+             context,
+             &mut old_styles.primary,
+@@ -710,7 +761,6 @@
          pseudo_element: Option<PseudoElement>,
      ) -> bool {
          use crate::animation::{AnimationSetKey, AnimationState};
@@ -71,13 +73,18 @@
  
          // We need to call this before accessing the `ElementAnimationSet` from the
          // map because this call will do a RwLock::read().
-@@ -744,9 +785,19 @@
+@@ -733,11 +783,24 @@
+             return false;
+         }
  
++        // The style of the element itself, when something animates it
++        let mut own_values = None;
          let mut after_change_style = None;
          if might_need_transitions_update {
 -            after_change_style = self.after_change_style(context, new_values);
-+            after_change_style = self
-+                .style_without_animations(context, new_values)
++            own_values = self.style_without_animations(context, new_values);
++            after_change_style = own_values
++                .clone()
 +                .or_else(|| self.after_change_style(context, new_values));
          }
  
@@ -92,7 +99,7 @@
          let key = AnimationSetKey::new(self.as_node().opaque(), pseudo_element);
          let shared_context = context.shared;
          let mut animation_set = shared_context
-@@ -755,11 +806,16 @@
+@@ -746,11 +809,19 @@
              .write()
              .remove(&key)
              .unwrap_or_default();
@@ -105,24 +112,23 @@
          if needs_animations_update {
 +            // What the keyframes start from, or go to, when they don't say it : the values of the
 +            // element, not the ones the animations give it now
-+            let base = self.style_without_animations(context, new_values);
++            if !might_need_transitions_update {
++                own_values = self.style_without_animations(context, new_values);
++            }
++
              let mut resolver = StyleResolverForElement::new(
                  *self,
                  context,
-@@ -767,10 +823,11 @@
-                 PseudoElementResolution::IfApplicable,
-             );
- 
-+
+@@ -761,7 +832,7 @@
              animation_set.update_animations_for_new_style::<Self>(
                  *self,
                  &shared_context,
 -                &new_values,
-+                base.as_ref().unwrap_or(&new_values),
++                own_values.as_ref().unwrap_or(&new_values),
                  &mut resolver,
              );
          }
-@@ -778,7 +835,7 @@
+@@ -769,7 +840,7 @@
          animation_set.update_transitions_for_new_style(
              might_need_transitions_update,
              &shared_context,
@@ -131,7 +137,7 @@
              after_change_style.as_ref().unwrap_or(new_values),
          );
  
-@@ -788,16 +845,8 @@
+@@ -779,16 +850,8 @@
              .transitions
              .retain(|transition| transition.state != AnimationState::Finished);
  
@@ -313,18 +319,18 @@
  
          if self.delay != old_delay {
              // `started_at` incorporates the delay, so changing the delay necessarily changes `started_at`.
-@@ -801,6 +786,10 @@
+@@ -800,6 +785,10 @@
+                 (
                      &mut KeyframesIterationState::Finite(ref mut iters, _),
                      KeyframesIterationState::Finite(old_iters, _),
-                 ) => *iters = old_iters,
++                ) => *iters = old_iters,
 +                (
 +                    &mut KeyframesIterationState::Infinite(ref mut iters),
 +                    KeyframesIterationState::Infinite(old_iters),
-+                ) => *iters = old_iters,
+                 ) => *iters = old_iters,
                  _ => {},
              }
- 
-@@ -895,122 +884,114 @@
+@@ -895,120 +884,88 @@
          // Progress clamped to the current iteration [0.0, 1.0].
          let total_progress = progress.min(self.current_iteration_end_progress()).max(0.0);
  
@@ -338,7 +344,13 @@
 -            add_declarations_to_map(keyframe);
 -            return;
 -        }
--
++        // From here, where it is between the first keyframe and the last one, whichever way it goes :
++        // played in reverse, the timing functions are reversed too
++        let mut progress = match self.current_direction {
++            AnimationDirection::Reverse => 1. - total_progress,
++            _ => total_progress,
++        };
+ 
 -        // Get the indices of the previous (from) keyframe and the next (to) keyframe.
 -        let next_keyframe_index;
 -        let prev_keyframe_index;
@@ -371,8 +383,15 @@
 -                    .unwrap_or(num_steps - 1)
 -            },
 -            _ => unreachable!(),
--        }
--
++        if let Some(ref easing) = self.easing {
++            // (it can go before the first one, or after the last one)
++            progress = easing.calculate_output(
++                progress,
++                BeforeFlag::Unset,
++                1. / (200. * self.duration),
++            );
+         }
+ 
 -        debug!(
 -            "Animation::get_property_declaration_at_time: keyframe from {:?} to {:?}",
 -            prev_keyframe_index, next_keyframe_index
@@ -388,26 +407,12 @@
 -                     Reverse direction: keyframe with start_percentage 0.0 always satisfies."
 -                );
 -            }
-+        // From here, where it is between the first keyframe and the last one, whichever way it goes :
-+        // played in reverse, the timing functions are reversed too
-+        let mut progress = match self.current_direction {
-+            AnimationDirection::Reverse => 1. - total_progress,
-+            _ => total_progress,
-         };
- 
+-        };
+-
 -        // Prevent division by zero from percentage_between_keyframes.
 -        // This can happen for reverse direction at total_progress == 0.0.
 -        if prev_keyframe_index == next_keyframe_index {
 -            add_declarations_to_map(&prev_keyframe);
-+        if let Some(ref easing) = self.easing {
-+            // (it can go before the first one, or after the last one)
-+            progress = easing.calculate_output(
-+                progress,
-+                BeforeFlag::Unset,
-+                1. / (200. * self.duration),
-+            );
-+        }
-+
 +        if progress == 0. || progress == 1. {
 +            add_declarations_to_map(if progress == 0. {
 +                self.computed_steps.first().unwrap()
@@ -417,7 +422,15 @@
              return;
          }
  
--        // Interpolate a new value for each animating property
++        let last = self.computed_steps.len() - 1;
++        let next = self
++            .computed_steps
++            .iter()
++            .position(|step| progress < step.start_percentage)
++            .unwrap_or(last)
++            .max(1);
++
+         // Interpolate a new value for each animating property
 -        let reversed = self.current_direction != AnimationDirection::Normal;
 -        for property_index in 0..self.number_of_animating_properties {
 -            let Some(previous_keyframe) = self.next_relevant_keyframe_for_property_in_direction(
@@ -428,13 +441,10 @@
 -                // Animation of this property has not started yet
 -                continue;
 -            };
-+        let last = self.computed_steps.len() - 1;
-+        let next = self
-+            .computed_steps
-+            .iter()
-+            .position(|step| progress < step.start_percentage)
-+            .unwrap_or(last)
-+            .max(1);
++        for index in 0..self.number_of_animating_properties {
++            let from = self.relevant_keyframe(index, next - 1, Direction::Backward);
++            let to = self.relevant_keyframe(index, next, Direction::Forward);
++            let length = to.start_percentage - from.start_percentage;
  
 -            let Some(next_keyframe) = self.next_relevant_keyframe_for_property_in_direction(
 -                property_index,
@@ -446,9 +456,14 @@
 -                    previous_keyframe.value.id().to_owned(),
 -                    previous_keyframe.value.clone(),
 -                );
--                continue;
++            if length <= 0. {
++                // Two keyframes at the same place, and an easing that goes past the first or the last
++                let value = if progress < from.start_percentage { from.value } else { to.value };
++                map.insert(value.id().to_owned(), value.clone());
+                 continue;
 -            };
--
++            }
+ 
 -            let percentage_between_keyframes =
 -                (next_keyframe.start_percentage - previous_keyframe.start_percentage).abs();
 -            let duration_between_keyframes = percentage_between_keyframes * self.duration;
@@ -460,11 +475,6 @@
 -            let progress_between_keyframes = (total_progress
 -                - direction_aware_prev_keyframe_start_percentage)
 -                / percentage_between_keyframes;
-+        // Interpolate a new value for each animating property
-+        for index in 0..self.number_of_animating_properties {
-+            let from = self.relevant_keyframe(index, next - 1, Direction::Backward);
-+            let to = self.relevant_keyframe(index, next, Direction::Forward);
-+            let length = to.start_percentage - from.start_percentage;
              let animation = PropertyAnimation {
 -                from: previous_keyframe.value.clone(),
 -                to: next_keyframe.value.clone(),
@@ -508,53 +518,19 @@
 +            smooth: false,
          }
      }
-+
-+    /// Where a script says it is : when it started (its delay is over), or the iterations it's paused at.
-+    pub fn set_timing(
-+        &mut self,
-+        duration: f64,
-+        iterations: f64,
-+        direction: AnimationDirection,
-+        fill_mode: AnimationFillMode,
-+        started_at: f64,
-+        paused: Option<f64>,
-+        now: f64,
-+    ) {
-+        self.duration = duration;
-+        self.started_at = started_at;
-+        self.fill_mode = fill_mode;
-+        self.direction = direction;
-+        self.current_direction = match direction {
-+            AnimationDirection::Normal | AnimationDirection::Alternate => AnimationDirection::Normal,
-+            _ => AnimationDirection::Reverse,
-+        };
-+        self.iteration_state = if iterations.is_infinite() {
-+            KeyframesIterationState::Infinite(0.)
-+        } else {
-+            KeyframesIterationState::Finite(0., iterations)
-+        };
-+        self.state = match paused {
-+            Some(progress) => AnimationState::Paused(progress),
-+            None if started_at > now => AnimationState::Pending,
-+            None => AnimationState::Running,
-+        };
-+        self.iterate_by(paused.unwrap_or((now - started_at) / duration));
-+    }
  }
- 
- impl fmt::Debug for Animation {
-@@ -1184,6 +1165,10 @@
+@@ -1184,6 +1141,10 @@
      /// The transitions for this element.
      pub transitions: Vec<Transition>,
  
 +    /// What a script asked to play, whose values aren't computed yet.
 +    #[ignore_malloc_size_of = "short-lived"]
-+    pub asked: Vec<(KeyframesAnimation, Animation)>,
++    pub asked: Vec<(Arc<KeyframesAnimation>, Animation)>,
 +
      /// Whether or not this ElementAnimationSet has had animations or transitions
      /// which have been added, removed, or had their state changed.
      pub dirty: bool,
-@@ -1241,7 +1226,7 @@
+@@ -1241,7 +1202,7 @@
      /// Whether this `ElementAnimationSet` is empty, which means it doesn't
      /// hold any animations in any state.
      pub fn is_empty(&self) -> bool {
@@ -563,7 +539,7 @@
      }
  
      /// Whether or not this state needs animation ticks for its transitions
-@@ -1271,9 +1256,11 @@
+@@ -1271,9 +1232,11 @@
  
      /// If this `ElementAnimationSet` has any any active animations.
      pub fn has_active_animation(&self) -> bool {
@@ -578,12 +554,10 @@
      }
  
      /// If this `ElementAnimationSet` has any any active transitions.
-@@ -1294,13 +1281,56 @@
+@@ -1294,13 +1257,53 @@
      ) where
          E: TElement,
      {
--        for animation in self.animations.iter_mut() {
--            if animation.is_cancelled_in_new_style(new_style) {
 +        let count = self.animations.len();
 +
 +        // (one that is over isn't canceled : it goes)
@@ -594,7 +568,8 @@
 +        });
 +        self.dirty |= self.animations.len() != count;
 +
-+        for animation in self.animations.iter_mut() {
+         for animation in self.animations.iter_mut() {
+-            if animation.is_cancelled_in_new_style(new_style) {
 +            if animation.script == 0 && animation.is_cancelled_in_new_style(new_style) {
                  animation.state = AnimationState::Canceled;
 +                self.dirty = true;
@@ -606,14 +581,11 @@
 +        // The last one of the list wins, whenever each was added
 +        let ui = new_style.get_ui();
 +        self.animations.sort_by_key(|animation| {
-+            (
-+                animation.script != 0,
-+                ui.animation_name_iter()
-+                    .position(|name| Some(&animation.name) == name.as_atom()),
-+            )
++            ui.animation_name_iter()
++                .position(|name| Some(&animation.name) == name.as_atom())
 +        });
 +
-+        // Then the ones of the scripts, in the order they were asked for
++        // Then the ones of the scripts, in the order they were asked for (see the end)
 +        for (keyframes, mut animation) in std::mem::take(&mut self.asked) {
 +            (
 +                animation.computed_steps,
@@ -637,7 +609,7 @@
      }
  
      /// Update our transitions given a new style, canceling or starting new animations
-@@ -1330,8 +1360,15 @@
+@@ -1330,8 +1333,15 @@
          }
  
          // We convert old values into `before-change-style` here.
@@ -655,7 +627,7 @@
          }
  
          let transitioning_properties = start_transitions_if_applicable(
-@@ -1561,6 +1598,15 @@
+@@ -1561,6 +1571,15 @@
      /// Generate a `AnimationValueMap` for this `ElementAnimationSet`'s
      /// transitions, ignoring those specified by the `ignore_transitions`
      /// argument.
@@ -671,20 +643,20 @@
      fn get_value_map_for_transitions(
          &self,
          now: f64,
-@@ -1592,6 +1638,12 @@
-             map.insert(value.id().to_owned(), value);
-         }
+@@ -1590,6 +1609,12 @@
  
+             let value = transition.calculate_value(now);
+             map.insert(value.id().to_owned(), value);
++        }
++
 +        if matches!(ignore_transitions, IgnoreTransitions::CanceledAndFinished) {
 +            for property in self.get_values_of_scripts(now).keys() {
 +                map.remove(property);
 +            }
-+        }
-+
-         Some(map)
-     }
+         }
  
-@@ -1805,6 +1857,70 @@
+         Some(map)
+@@ -1805,8 +1830,72 @@
      }
  
      properties_that_transition
@@ -729,8 +701,8 @@
 +    );
 +
 +    (steps, count)
-+}
-+
+ }
+ 
 +/// The properties that have nothing between the first keyframe and the last one keep the value of the
 +/// element all along.
 +fn keep_smooth(steps: &mut [ComputedKeyframe], style: &ComputedValues) {
@@ -752,10 +724,12 @@
 +            }
 +        }
 +    }
- }
- 
++}
++
  /// Triggers animations for a given node looking at the animation property
-@@ -1826,9 +1942,15 @@
+ /// values.
+ pub fn maybe_start_animations<E>(
+@@ -1826,9 +1915,22 @@
          };
  
          debug!("maybe_start_animations: name={}", name);
@@ -768,13 +742,20 @@
 +        let at_once = duration == 0.;
 +        if at_once {
 +            if !matches!(fill_mode, AnimationFillMode::Forwards | AnimationFillMode::Both) {
++                // The one that was playing had a duration
++                for one in animation_state.animations.iter_mut() {
++                    if one.script == 0 && one.name == *name {
++                        one.state = AnimationState::Canceled;
++                        animation_state.dirty = true;
++                    }
++                }
 +                continue;
 +            }
 +            duration = 1e-6;
          }
  
          let Some(keyframe_animation) = context.stylist.lookup_keyframes(name, element) else {
-@@ -1843,7 +1965,9 @@
+@@ -1843,7 +1945,9 @@
          let delay = style.animation_delay_mod(i).seconds() as f64;
  
          let iteration_count = style.animation_iteration_count_mod(i);
@@ -785,7 +766,7 @@
              KeyframesIterationState::Infinite(0.0)
          } else {
              KeyframesIterationState::Finite(0.0, iteration_count.0 as f64)
-@@ -1861,27 +1985,14 @@
+@@ -1861,27 +1965,14 @@
          };
  
          let now = context.current_time_for_animations;
@@ -815,7 +796,7 @@
              element,
              &keyframe_animation,
              context,
-@@ -1889,8 +2000,6 @@
+@@ -1889,8 +1980,6 @@
              style.animation_timing_function_mod(i),
              style.animation_composition_mod(i),
              resolver,
@@ -824,7 +805,7 @@
          );
  
          let mut new_animation = Animation {
-@@ -1899,7 +2008,7 @@
+@@ -1899,7 +1988,7 @@
              computed_steps,
              started_at,
              duration,
@@ -833,7 +814,7 @@
              delay,
              iteration_state,
              state,
-@@ -1907,6 +2016,9 @@
+@@ -1907,6 +1996,9 @@
              current_direction: initial_direction,
              number_of_animating_properties,
              is_new: true,
@@ -843,7 +824,7 @@
          };
  
          // If we started with a negative delay, make sure we iterate the animation if
-@@ -1916,16 +2028,14 @@
+@@ -1916,16 +2008,14 @@
          animation_state.dirty = true;
  
          // If the animation was already present in the list for the node, just update its state.

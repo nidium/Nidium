@@ -1053,7 +1053,25 @@ impl Timing {
         };
         let paused = (!self.paused.is_nan()).then_some(self.paused);
 
-        one.set_timing(self.duration, self.iterations, self.direction(), fill, self.started_at, paused, now);
+        one.duration = self.duration;
+        one.started_at = self.started_at;
+        one.fill_mode = fill;
+        one.direction = self.direction();
+        one.current_direction = match one.direction {
+            AnimationDirection::Normal | AnimationDirection::Alternate => AnimationDirection::Normal,
+            _ => AnimationDirection::Reverse,
+        };
+        one.iteration_state = if self.iterations.is_infinite() {
+            KeyframesIterationState::Infinite(0.)
+        } else {
+            KeyframesIterationState::Finite(0., self.iterations)
+        };
+        one.state = match paused {
+            Some(progress) => AnimationState::Paused(progress),
+            None if self.started_at > now => AnimationState::Pending,
+            None => AnimationState::Running,
+        };
+        one.iterate_by(paused.unwrap_or((now - self.started_at) / self.duration));
     }
 }
 
@@ -1614,6 +1632,49 @@ fn cancel_own(set: &mut ElementAnimationSet) {
     for one in set.transitions.iter_mut().filter(|one| one.state != AnimationState::Finished) {
         one.state = AnimationState::Canceled;
     }
+}
+
+/// What happened to the ones of |node| is told. False when nothing is left of them
+fn follow(set: &mut ElementAnimationSet, node: u32, nodes: &[Node], now: f64, events: &mut Vec<TransitionEvent>) -> bool {
+    if !displayed(nodes, node) {
+        set.animations.retain(|one| one.script != 0 || one.state != AnimationState::Finished);
+        cancel_own(set);
+    }
+
+    for one in set.transitions.iter_mut() {
+        if one.state == AnimationState::Canceled {
+            /* (one that comes and goes in the same flush was never there) */
+            if !one.is_new {
+                let elapsed = (now - one.start_time).clamp(0., one.property_animation.duration);
+
+                events.push(event(node, TransitionStep::Cancel, one, elapsed));
+            }
+        } else if one.is_new {
+            one.is_new = false;
+            events.push(event(node, TransitionStep::Run, one, (-one.delay).max(0.)));
+        }
+    }
+
+    for one in set.animations.iter_mut() {
+        if one.state == AnimationState::Canceled {
+            if !one.is_new && one.script == 0 {
+                events.push(animation_event(node, TransitionStep::AnimationCancel, one, played(one, now)));
+            }
+        } else if one.is_new {
+            one.is_new = false;
+
+            /* It's paused where it starts, but it has started */
+            if matches!(one.state, AnimationState::Paused(progress) if progress >= 0.) {
+                events.push(animation_event(node, TransitionStep::AnimationStart, one, (-one.delay).max(0.)));
+            }
+        }
+    }
+
+    set.animations.retain(|one| one.state != AnimationState::Canceled);
+
+    /* The ones that are over are in the style now */
+    set.transitions.retain(|one| !matches!(one.state, AnimationState::Canceled | AnimationState::Finished));
+    !set.is_empty()
 }
 
 /// The way of a box is the same as long as this is
@@ -2842,7 +2903,7 @@ impl Doc {
     }
 
     pub fn remove(&mut self, child: u32) {
-        self.forget_transitions(child);
+        /* (it isn't in the document anymore, nor what it has) */
         self.forget_styles(child);
         self.unlink(child);
 
@@ -3363,7 +3424,7 @@ impl Doc {
             .entry(AnimationSetKey::new_for_non_pseudo(OpaqueNode(node as usize + 1)))
             .or_default()
             .asked
-            .push(((*keyframes).clone(), one));
+            .push((keyframes, one));
         self.hint(node, RestyleHint::RESTYLE_SELF);
 
         true
@@ -3444,11 +3505,12 @@ impl Doc {
         if let Some(set) = self.animations.sets.read().get(&AnimationSetKey::new_for_non_pseudo(OpaqueNode(index as usize + 1))) {
             let now = values_at(set, self.now);
             let mut alone = ElementAnimationSet::default();
+            let once = Timing { started_at: 0., duration: 1., iterations: 1., paused: f64::NAN, direction: 0, fill: 3 };
 
             for one in set.animations.iter().filter(|one| moves_box(one)) {
                 let mut one = one.clone();
 
-                one.set_timing(1., 1., AnimationDirection::Normal, AnimationFillMode::Both, 0., None, 0.);
+                once.give(&mut one, 0.);
                 alone.animations.push(one);
             }
 
@@ -3576,55 +3638,13 @@ impl Doc {
     fn follow_transitions(&mut self) {
         let events = &mut self.transition_events;
         let nodes = &self.nodes;
+        let now = self.now;
 
-        self.animations.sets.write().retain(|key, set| {
-            /* ::before and ::after aren't displayed */
-            if key.pseudo_element.is_some() {
-                return false;
-            }
-
-            let node = key.node.0 as u32 - 1;
-
-            if !displayed(nodes, node) {
-                set.animations.retain(|one| one.script != 0 || one.state != AnimationState::Finished);
-                cancel_own(set);
-            }
-
-            for one in set.transitions.iter_mut() {
-                if one.state == AnimationState::Canceled {
-                    /* (one that comes and goes in the same flush was never there) */
-                    if !one.is_new {
-                        let elapsed = (self.now - one.start_time).clamp(0., one.property_animation.duration);
-
-                        events.push(event(node, TransitionStep::Cancel, one, elapsed));
-                    }
-                } else if one.is_new {
-                    one.is_new = false;
-                    events.push(event(node, TransitionStep::Run, one, (-one.delay).max(0.)));
-                }
-            }
-
-            for one in set.animations.iter_mut() {
-                if one.state == AnimationState::Canceled {
-                    if !one.is_new && one.script == 0 {
-                        events.push(animation_event(node, TransitionStep::AnimationCancel, one, played(one, self.now)));
-                    }
-                } else if one.is_new {
-                    one.is_new = false;
-
-                    /* It's paused where it starts, but it has started */
-                    if matches!(one.state, AnimationState::Paused(progress) if progress >= 0.) {
-                        events.push(animation_event(node, TransitionStep::AnimationStart, one, (-one.delay).max(0.)));
-                    }
-                }
-            }
-
-            set.animations.retain(|one| one.state != AnimationState::Canceled);
-
-            /* The ones that are over are in the style now */
-            set.transitions.retain(|one| !matches!(one.state, AnimationState::Canceled | AnimationState::Finished));
-            !set.is_empty()
-        });
+        /* ::before and ::after aren't displayed */
+        self.animations
+            .sets
+            .write()
+            .retain(|key, set| key.pseudo_element.is_none() && follow(set, key.node.0 as u32 - 1, nodes, now, events));
     }
 
     /// What leaves the document has no style before the one it gets when it's put back : nothing goes from one to the other
@@ -3640,37 +3660,23 @@ impl Doc {
 
         let mut child = node.first;
 
+        if node.animated.load(Ordering::Relaxed) {
+            let mut sets = self.animations.sets.write();
+            let key = AnimationSetKey::new_for_non_pseudo(OpaqueNode(index as usize + 1));
+
+            if let Some(set) = sets.get_mut(&key) {
+                cancel_own(set);
+
+                if !follow(set, index, &self.nodes, self.now, &mut self.transition_events) {
+                    sets.remove(&key);
+                }
+            }
+        }
+
         while child != NONE {
             self.forget_styles(child);
             child = self.nodes[child as usize].next;
         }
-    }
-
-    /// |index| isn't in the document anymore, nor what it has
-    fn forget_transitions(&mut self, index: u32) {
-        if self.animations.sets.read().is_empty() {
-            return;
-        }
-
-        let inside = |mut at: u32| loop {
-            if at == index {
-                break true;
-            }
-
-            if at == NONE {
-                break false;
-            }
-
-            at = self.nodes[at as usize].parent;
-        };
-
-        for (key, set) in self.animations.sets.write().iter_mut() {
-            if inside(key.node.0 as u32 - 1) {
-                cancel_own(set);
-            }
-        }
-
-        self.follow_transitions();
     }
 
     /// Styles what has to be : the elements that came, and the ones that may match something else
@@ -5043,6 +5049,31 @@ mod tests {
         assert!(early < 20. && (width(&doc, back) - early).abs() < 0.5);
         at(&mut doc, 11.);
         assert_eq!((width(&doc, p), width(&doc, back)), (100., 0.));
+    }
+
+    /// Its duration goes while it's played, and two keyframes at one place with an easing that goes past them
+    #[test]
+    fn animations_without_length() {
+        let mut doc = doc("@keyframes go { from { width: 0px } to { width: 100px } } p { width: 7px } .a { animation: go 1s linear }");
+        let p = add(&mut doc, 0, "p", "a");
+
+        at(&mut doc, 10.);
+        at(&mut doc, 10.5);
+        assert_eq!(doc.computed(p, "width"), "50px");
+        doc.set_attribute(p, "style", Some("animation-duration: 0s"));
+        doc.flush();
+        assert_eq!((doc.computed(p, "width"), doc.has_transitions()), ("7px".into(), false));
+        assert_eq!(steps(&mut doc), ["AnimationStart go 0.00", "AnimationCancel go 0.50"]);
+
+        let timing = Timing { started_at: 0., duration: 1., iterations: 1., paused: 0.1, direction: 0, fill: 3 };
+        let css = "from { width: 20px } 0.0% { width: 30px } to { width: 40px }";
+
+        assert!(doc.animate(p, 1, css, "cubic-bezier(0.5, -2, 0.5, 1)", &timing));
+        doc.flush();
+
+        let width = doc.computed(p, "width");
+
+        assert!(width.trim_end_matches("px").parse::<f64>().is_ok_and(|width| width.is_finite()), "{width}");
     }
 
     /// What Element.animate() asks for
