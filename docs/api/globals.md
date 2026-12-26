@@ -146,7 +146,7 @@ It can fetch:
 - The application's files: a relative URL (to the document, or to the directory of the application without one), `file:` in that directory, and nidium's locations (`private://`, `user://`, `system://`, `embed://`), through `File.read()`. `GET` and `HEAD` only; the `Content-Type` comes from the extension.
 - `data:` URLs.
 
-The differences from a browser: no streams (`response.body` is `null`, and the promise resolves once the whole body has arrived), no `Blob` or `FormData` bodies, no cookies, no HTTP cache, and no CORS. There are no origins to protect from each other, so a response is never opaque. Bodies aren't decompressed: nidium doesn't ask for compressed ones.
+The differences from a browser: no streams (`response.body` is `null`, and the promise resolves once the whole body has arrived), no `Blob` or `FormData` bodies, no cookies, no HTTP cache, and no CORS. There are no origins to protect from each other, so a response is never opaque. Compressed responses are asked for and decompressed: gzip and deflate, and brotli over `https`.
 
 ### setImmediate()
 
