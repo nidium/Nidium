@@ -879,8 +879,9 @@ nidium_dependency(abseil VERSION 20240722.0
     SHA256 f50e5ac311a81382da7fa75b97310e4b9006474f9560ac46f54a9967f07d4ae3
     INCLUDES .)
 nidium_dependency(webrtc-audio-processing VERSION 2.1
-    URL https://gitlab.freedesktop.org/pulseaudio/webrtc-audio-processing/-/archive/v2.1/webrtc-audio-processing-v2.1.tar.gz
-    SHA256 2358883a8551711f3b6169f6799c003dc1a6efd37bdb24a135a015cc9e3d7713
+    # (not an archive GitLab makes when it's asked : its checksum changes)
+    URL https://freedesktop.org/software/pulseaudio/webrtc-audio-processing/webrtc-audio-processing-2.1.tar.xz
+    SHA256 ae9302824b2038d394f10213cab05312c564a038434269f11dbf68f511f9f9fe
     # The fields of the vectors of Microsoft's compiler, that clang doesn't have
     PATCHES ${patches}/webrtc_clang_windows.patch
     BUILD_DIR out
