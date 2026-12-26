@@ -134,4 +134,4 @@ Called when the connection can't be established. `onclose` follows.
 onclose = (event: CloseEvent) => void
 ```
 
-Called when the connection is closed. `event.wasClean` is true after your `close()`. `event.code` is 1005 in that case, 1006 otherwise: the code sent by the server isn't known.
+Called when the connection is closed. `event.wasClean` is true after your `close()`. `event.code` is 1005 in that case, 1006 otherwise: the code sent by the server isn't known. A server that doesn't follow the protocol, or sends a text that isn't valid UTF-8, has its connection closed.

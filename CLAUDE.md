@@ -73,10 +73,10 @@ tests/dom/run.sh wpt|interact|display|styles|targets|reload|dev    # the DOM (se
 tests/webgl/run.sh [--version 2]                        # WebGL conformance (see tests/webgl/README.md)
 ```
 
-Expected on macOS: the 247 server tests, and 592 of the 594 frontend ones (`Canvas.fillRect` and `Canvas.left`
-need `skdiff`, which isn't built). On Linux: 247, and 557 of 568. On Windows: 586 of 589. On an iPhone the
+Expected on macOS: the 248 server tests, and 593 of the 595 frontend ones (`Canvas.fillRect` and `Canvas.left`
+need `skdiff`, which isn't built). On Linux: 248, and 558 of 569. On Windows: 587 of 590. On an iPhone the
 frontend: 431 of 433 (`notes/tests.md` says how). C++ tests (`-DNIDIUM_UNIT_TESTS=ON`): 139
-and 91 (90 on Linux; 140 and 85 on Windows: `cmake --preset windows`, `notes/build.md`). The other counts are in `notes/tests.md` and in the note of each area.
+and 94 (93 on Linux; 140 and 85 on Windows: `cmake --preset windows`, `notes/build.md`). The other counts are in `notes/tests.md` and in the note of each area.
 
 What to run after a change, beyond the suites of what changed:
 
@@ -89,6 +89,7 @@ What to run after a change, beyond the suites of what changed:
 | The display tree, `dom/display.js` | `tests/dom/run.sh interact`, `display`, `styles`, `targets` |
 | The host of Stylo | `cargo test --release --locked --lib` in `tools/stylo-host`, then `run.sh styles` |
 | The module loader, the Vite plugin | `tests/dom/run.sh dev` |
+| `ape_websocket.c` | `tests/autobahn/run.sh` (Docker): 301 of 301 on each side |
 | The WebGL binding | `tests/webgl/run.sh` and `--version 2` (`--update` records progress, commit the file) |
 | Something JS sees | its page of `docs/api`, then `tools/check_docs.py` |
 | The CLI of macOS (`resources/osx/cli`, `app/osx`) | `tests/cli/macos.sh`, with a build that embeds (`notes/release.md`) |

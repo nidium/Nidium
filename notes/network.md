@@ -130,6 +130,11 @@ redirections) and `redirected`. Each request of an `HTTP` starts from its own op
   A protocol that `connect()` doesn't know throws: it spoke in clear.
 - WebSocket: the server lets the client close the TCP connection first, and does it itself after 2 s
   (`APE_socket_shutdown_delay()`): the end that closes first has the `TIME_WAIT`. Autobahn counts that as unclean.
+- WebSocket is strict since 2026-12-26 (`ape_websocket.c`): 1002 for reserved bits, opcodes that don't exist, control frames in
+  parts, frames out of order and close codes that can't be sent; 1007 for a text that isn't UTF-8, checked as it comes
+  (`ape_ws_utf8()`), and refused before its end; 1009 for more than 64 MB. The check of ASCII doesn't show in the measures (32 MB in 3 ms,
+  11 with a mask); text with only accents takes 22 ms. A mask that is missing (server) or that shouldn't be there (client) is
+  accepted. `tests/autobahn/run.sh` runs the suite of Autobahn on both sides (in Docker, 80 s): 301 of 301, about 203 before.
 - WebSocket: before the handshake is done, `close()` destroys the connection without a frame, `send()` and `ping()` do nothing.
 
 ## Bugs fixed on 2026-12-20

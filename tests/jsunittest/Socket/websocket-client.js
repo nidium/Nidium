@@ -297,3 +297,25 @@ Tests.registerAsync("WebSocket - an address that can't be reached", function(nex
         next();
     };
 }, 3000);
+
+// The other end refuses a text that isn't UTF-8, which half a pair of surrogates can't be
+Tests.registerAsync("WebSocket - half a pair of surrogates", function(next) {
+    var server = new WebSocketServer("ws://127.0.0.1:9153/");
+    var client = new WebSocket("ws://127.0.0.1:9153/");
+    var got = [];
+
+    server.onmessage = function(peer, ev) {
+        peer.send(ev.data + "\ud83d");
+    };
+    client.onopen = function() {
+        client.send("a\ud83db \u00e9\ud83d\ude00");
+    };
+    client.onmessage = function(ev) {
+        got.push(ev.data);
+        client.close();
+    };
+    client.onclose = function() {
+        Assert.equal(got[0], "a\ufffdb \u00e9\ud83d\ude00\ufffd");
+        next();
+    };
+}, 3000);
