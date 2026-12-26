@@ -20,7 +20,7 @@ Two products share the same core:
   documented for now (decided 2026-12-17 and 18), but it builds and its tests pass.
 
 The code dates from 2016-2018 and was revived in December 2026. Platforms: arm64 macOS (Metal) and Linux (arm64 and
-x86_64, OpenGL; Vulkan as an option). Windows 11 (x64, Direct3D 11) is being ported: `notes/build.md`. Intel macs weren't tested since; Android isn't supported.
+x86_64, OpenGL; Vulkan as an option) and Windows 11 (x64, Graphite on Direct3D 11, frontend only: `notes/build.md`). Intel macs weren't tested since; Android isn't supported.
 
 ## Build
 
