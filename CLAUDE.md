@@ -108,6 +108,9 @@ For any change:
 - There is no `require()` and no CommonJS: ES modules only (`import`, native modules included).
 - `.clang-format` describes the style, but the tree was never formatted: format the lines you change
   (`git clang-format`), not whole files.
+- When a branch is merged, its worktree, its builds and the branch go in the same step (a worktree has its own `build/deps`: 8 to 16 GB),
+  as do the builds made for one test. Before: nothing uncommitted, and no commit that is only there, in `src/libapenetwork` too
+  (`git log HEAD --branches --not --remotes`, after a fetch).
 - What is found and not done goes in `ROADMAP.md`, with its status; what is done is removed from it.
 
 JS engine, V8 (the full list is in `notes/bindings.md`: read it before writing a binding):
