@@ -10,6 +10,7 @@ media queries, transforms, transitions and animations. There is a limit, though:
 - [Adding styles](#adding-styles)
 - [What works](#what-works)
 - [What doesn't](#what-doesnt)
+- [Scoped styles](#scoped-styles)
 - [Transforms](#transforms)
 - [Transitions](#transitions)
 - [Animations](#animations)
@@ -66,7 +67,7 @@ Stylesheets have to be local files of your application: nidium doesn't load them
 
 - The cascade: specificity, `!important`, `@layer`, inheritance, `inherit`, `initial`, `unset`, `revert`.
 - Variables, with fallbacks, and `@property`.
-- Nested rules, `@media`, `@supports`.
+- Nested rules, `@media`, `@supports`, `@scope`.
 - Modern [selectors](../../api/dom/selectors.md), including `:has()` and `:is()`.
 
 ## What doesn't
@@ -79,11 +80,53 @@ These are parsed without an error, but do nothing:
 | `z-index` | the document order: later elements are drawn above |
 | `::before`, `::after` | an element |
 | `pointer-events` | a test in the listener |
-| `@container`, `@scope` | classes |
+| `@container` | classes |
 
 `CSS.supports("display: grid")` is still true: it only means that the declaration is understood.
 
 The rest of the list is in [CSS properties](../../api/dom/css-properties.md#without-effect).
+
+## Scoped styles
+
+`@scope` keeps the rules of a component in it. `:scope` is its root:
+
+```css
+@scope (.card) {
+    :scope { padding: 12px; }
+    p { color: gray; }
+}
+```
+
+- Only the `<p>` in a `.card` are gray. In a rule, `p` means `:scope p`: the root itself is only selected by `:scope`.
+- `@scope (.card) to (.content)` stops at `.content`: neither it nor what it has gets the rules.
+- When two scopes give the same property with the same specificity, the closest root wins.
+- Always give the root: `@scope` alone, in a `<style>`, isn't about the parent of that `<style>`.
+
+In a Vue component, `<style scoped>` does the same without `@scope`.
+
+### Keeping the styles of the application out
+
+To make a part of the document that the rules around don't reach, stop them at its children, and reset what it inherits:
+
+```css
+@scope (:root) to (.island > *) {
+    /* the rules of the application */
+    p { color: gray; }
+    :scope.dark p { color: white; }
+}
+
+.island { all: initial; display: block; }
+
+@scope (.island) {
+    /* its own rules */
+    p { color: teal; }
+}
+```
+
+- Every stylesheet of the application has to be written this way: a rule out of the `@scope` still reaches the island.
+- In `@scope (:root)`, write `:scope` for the root element: `:root`, `html` and `.dark p` (with the class on `<html>`)
+  select nothing there. Leave `@font-face`, `@keyframes` and the `:root` rule of your variables out of it.
+- Variables go through: `all: initial` doesn't reset them. The names of fonts and animations are shared too.
 
 ## Transforms
 

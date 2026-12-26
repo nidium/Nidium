@@ -1825,6 +1825,7 @@ fn prefs() {
         /* (a selector that isn't known drops its whole rule) */
         style_config::set_pref!("layout.css.has-selector.enabled", true);
         style_config::set_pref!("layout.css.nth-child-of.enabled", true);
+        style_config::set_pref!("layout.css.at-scope.enabled", true);
         style_config::set_pref!("layout.css.first-line.enabled", true);
         style_config::set_pref!("layout.css.flexbox-balance.enabled", true);
         style_config::set_pref!("layout.css.background-clip.text.enabled", true);
@@ -4333,6 +4334,49 @@ mod tests {
         let third = add(&mut doc, root, "p", "a");
 
         assert_eq!(color(&mut doc, third), RED);
+    }
+
+    #[test]
+    fn scope_is_from_its_root_to_its_limit() {
+        let mut doc = doc("@scope (.card) to (.hole) { p { color: red } } \
+                           @scope (.far) { b { color: blue } } @scope (.near) { b { color: red } } @scope (.far) { b { color: blue } }");
+        let outside = add(&mut doc, 0, "p", "");
+        let card = add(&mut doc, 0, "div", "card");
+        let inside = add(&mut doc, card, "p", "");
+        let hole = add(&mut doc, card, "div", "hole");
+        let deep = add(&mut doc, hole, "p", "");
+        let far = add(&mut doc, 0, "div", "far");
+        let near = add(&mut doc, far, "div", "near");
+        let bold = add(&mut doc, near, "b", "");
+
+        assert_eq!([color(&mut doc, outside), color(&mut doc, inside), color(&mut doc, deep)], [BLACK, RED, BLACK]);
+        assert_eq!(color(&mut doc, bold), RED, "the closest root, before the order of the rules");
+        doc.set_classes(hole, "");
+        assert_eq!(color(&mut doc, deep), RED);
+        doc.set_classes(hole, "hole");
+        assert_eq!(color(&mut doc, deep), BLACK);
+        doc.set_classes(card, "");
+        assert_eq!(color(&mut doc, inside), BLACK);
+        doc.set_classes(card, "card");
+        assert_eq!(color(&mut doc, inside), RED);
+    }
+
+    /// What docs/guide/dom/css.md gives to keep the styles of an application out of a part of it
+    #[test]
+    fn an_island_has_none_of_the_styles_around() {
+        let mut doc = doc("@scope (:root) to (.island > *) { :scope { color: red } p { color: red } .in p { color: red } } \
+                           .island { all: initial; display: block }");
+        let html = add(&mut doc, 0, "html", "");
+        let outside = add(&mut doc, html, "p", "");
+        let island = add(&mut doc, html, "div", "island in");
+        let text = add(&mut doc, island, "p", "");
+        let deep = add(&mut doc, text, "p", "");
+
+        assert_eq!([color(&mut doc, outside), color(&mut doc, island), color(&mut doc, text), color(&mut doc, deep)],
+                   [RED, BLACK, BLACK, BLACK]);
+        assert_eq!(doc.computed(island, "display"), "block");
+        doc.set_classes(island, "in");
+        assert_eq!([color(&mut doc, text), color(&mut doc, deep)], [RED, RED]);
     }
 
     #[test]

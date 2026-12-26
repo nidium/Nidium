@@ -162,22 +162,67 @@ const changes = {
 };
 /* }}} */
 
+/*
+    A rule can be in @scope (from) to (to) : its selector is then about what is in a root, but for what is in
+    a limit. Said here with querySelectorAll(), from each root there is.
+*/
+function createRule() {
+    const rule = { selector: complex(0), from: null, to: null };
+
+    if (random(3) == 0) {
+        rule.from = complex(1);
+        rule.to   = random(2) ? complex(1) : null;
+    }
+
+    rule.name = rule.from === null ? rule.selector
+                : `@scope (${rule.from})${rule.to === null ? "" : ` to (${rule.to})`} { ${rule.selector} }`;
+
+    return rule;
+}
+
+const everything = () => [document.documentElement, ...document.documentElement.querySelectorAll("*")];
+
+/* What tells whether an element has a rule */
+function matcher(rule) {
+    if (rule.from === null) {
+        return (element) => element.matches(rule.selector);
+    }
+
+    const matched = new Set();
+
+    for (const from of everything()) {
+        if (from.matches(rule.from)) {
+            const limits = rule.to === null ? [] : [...from.querySelectorAll(`:scope ${rule.to}`)];
+
+            for (const element of from.querySelectorAll(`:scope ${rule.selector}`)) {
+                if (!limits.some((limit) => limit.contains(element))) {
+                    matched.add(element);
+                }
+            }
+        }
+    }
+
+    return (element) => matched.has(element);
+}
+
 const found = new Map();
 const sheet = document.createElement("style");
 let checks = 0, differences = 0;
 
-function check(selectors, what) {
+function check(rules, what) {
+    const matchers = rules.map(matcher);
+
     for (const element of [document.documentElement, document.body, root, ...root.querySelectorAll("*")]) {
         const style = getComputedStyle(element);
 
-        selectors.forEach((selector, i) => {
-            const matches = element.matches(selector);
+        rules.forEach((rule, i) => {
+            const matches = matchers[i](element);
             const styled = style.getPropertyValue(names[i]) === properties[names[i]];
 
             checks++;
 
             if (matches !== styled) {
-                const key = `${what}: ${selector}`;
+                const key = `${what}: ${rule.name}`;
 
                 differences++;
 
@@ -206,17 +251,21 @@ for (let round = 0; round < rounds; round++) {
         }
     }
 
-    const selectors = names.map(() => complex(0));
+    const rules = names.map(createRule);
 
-    sheet.textContent = selectors.map((selector, i) => `${selector} { ${names[i]}: ${properties[names[i]]} }`).join("\n");
-    check(selectors, "the first time");
+    sheet.textContent = rules.map((rule, i) => {
+        const text = `${rule.selector} { ${names[i]}: ${properties[names[i]]} }`;
+
+        return rule.from === null ? text : `@scope (${rule.from})${rule.to === null ? "" : ` to (${rule.to})`} { ${text} }`;
+    }).join("\n");
+    check(rules, "the first time");
 
     for (let i = 0; i < 12; i++) {
         const elements = root.querySelectorAll("*");
         const what = pick(Object.keys(changes));
 
         if (elements.length > 0 && changes[what](pick(elements)) !== false) {
-            check(selectors, `after ${what}`);
+            check(rules, `after ${what}`);
         }
     }
 }

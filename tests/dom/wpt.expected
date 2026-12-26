@@ -6,7 +6,7 @@ skip css/css-cascade/all-prop-initial-xml.html
 0/43 css/css-cascade/at-scope-parsing.html
 0/8 css/css-cascade/at-scope-relative-syntax.html
 0/28 css/css-cascade/declaration-context.html
-15/17 css/css-cascade/duplicate-stylesheets.html
+16/17 css/css-cascade/duplicate-stylesheets.html
 skip css/css-cascade/idlharness.html
 skip css/css-cascade/import-conditions.html
 0/1 css/css-cascade/import-mime-type-quirks.html
@@ -64,7 +64,7 @@ skip css/css-cascade/presentational-hints-rollback.html
 0/26 css/css-cascade/scope-evaluation.html
 skip css/css-cascade/scope-focus.html
 skip css/css-cascade/scope-hover.html
-2/14 css/css-cascade/scope-implicit-constructed-document.html
+0/14 css/css-cascade/scope-implicit-constructed-document.html
 skip css/css-cascade/scope-implicit-external.html
 0/2 css/css-cascade/scope-implicit-remove-sheet.html
 0/1 css/css-cascade/scope-implicit-sibling-mutations.html
@@ -78,8 +78,8 @@ skip css/css-cascade/scope-implicit-external.html
 0/2 css/css-cascade/scope-import-scope-start.html
 0/5 css/css-cascade/scope-insert-rule.html
 0/31 css/css-cascade/scope-invalidation.html
-0/1 css/css-cascade/scope-layer.html
-0/1 css/css-cascade/scope-media.html
+1/1 css/css-cascade/scope-layer.html
+1/1 css/css-cascade/scope-media.html
 0/4 css/css-cascade/scope-name-defining-rules.html
 0/24 css/css-cascade/scope-nesting.html
 0/1 css/css-cascade/scope-overlapping-has.html
@@ -91,7 +91,7 @@ skip css/css-cascade/scope-implicit-external.html
 0/1 css/css-cascade/scope-starting-style.html
 0/13 css/css-cascade/scope-style-sharing-001.html
 0/17 css/css-cascade/scope-style-sharing-002.html
-0/1 css/css-cascade/scope-supports.html
+1/1 css/css-cascade/scope-supports.html
 0/16 css/css-cascade/scope-visited-cssom.html
 0/1 css/css-cascade/unset-value-storage.html
 0/2 css/css-conditional/at-media-matches-001.html

@@ -98,7 +98,7 @@ count isn't a goal). Ask before adding what no target application uses.
   the element 0.4 to 0.5 ms; a sheet added, removed, disabled or changed 2 to 2.5 ms (as Chrome); a row added
   before 5,000 others when a rule uses `+`, `~` or `:nth-child()` 7 ms (every sibling after it is styled again,
   as Firefox does: `children_changed()`); a class an ancestor selector reads 8 ms. `docs/guide/dom/performance.md` has the table.
-  Not there: pseudo-elements are only computed (`getComputedStyle(e, "::before")`), `@scope`, `@container`,
+  Not there: pseudo-elements are only computed (`getComputedStyle(e, "::before")`), `@container`,
   animations are read and not applied (transitions are: `notes/stylo.md`), and a declaration is kept as written (`el.style.margin`
   isn't normalized).
 - What Vite and the routers ask of the window and of `<link>`, found with a Vue application that uses Pinia and

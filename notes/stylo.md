@@ -154,3 +154,23 @@ LTO): the executable exports its symbols, and its linker would otherwise keep th
 On Linux everything but its C interface is then made local (`ld -r`, `objcopy`): another Rust library (a native
 module made with `nidium_cargo_library()`) has the standard library of Rust too, and the linker refuses what is
 defined twice.
+
+## `@scope` (2026-12-26)
+
+Stylo has it, behind `layout.css.at-scope.enabled` (`prefs()`). It's how styles are kept in a part of a document, and out of another
+(`docs/guide/dom/css.md`, "Scoped styles"): there is no shadow tree. If a guarantee is needed for sheets nobody can wrap,
+Stylo takes the rules of an element from its `containing_shadow()` when there is one, instead of the document: a node with its
+own sheets could be that, without the DOM of shadow trees.
+
+- A selector in it is relative to the root (`p` is `:scope p`): it never selects the root itself, nor starts above it.
+- `@scope` without a root is about the root of the document: `implicit_scope_root()` of a sheet is always `None` in Stylo out of
+  Gecko, so the parent of the `<style>` isn't known.
+- `@font-face` in it is dropped.
+- 15,000 elements, 800 rules: the first styles take 15.5 ms with all of them in `@scope (:root)`, 16.3 with a limit, 8.1 without. A
+  class that changes costs the same (10 us).
+
+In web-platform-tests, `scope-implicit-constructed-document.html` has 2 checks less than without `@scope`: they expect that a rule
+without a root matches nothing, which was true of a rule that was dropped.
+
+Tests: `scope_is_from_its_root_to_its_limit()` and `an_island_has_none_of_the_styles_around()` in the host, and a third of the rules of
+`tests/dom/styles` are in one, with or without a limit.
