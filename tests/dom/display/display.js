@@ -3837,6 +3837,31 @@ window.addEventListener("load", async () => {
             check("letters higher than their line", `${box.offsetHeight} ${around(20)}`, "20 0101");
             box = await show("width: 60px; font-size: 40px; line-height: 20px; overflow: hidden", "Åg");
             check("which a box can hide", around(20), "0000");
+
+            /* What Skia rounds of a line is less than a point : the rows of pixels that have ink, with and without padding */
+            const rows = async (css) => {
+                await show(css, "gypqj,\u00c5");
+                const ratio = screen.width / innerWidth;
+                const found = [];
+
+                for (let y = Math.round(80 * ratio); y < 160 * ratio; y++) {
+                    for (let x = 90 * ratio; x < 300 * ratio; x++) {
+                        if (screen.data[(y * screen.width + x) * 4 + 1] < 200) {
+                            found.push(y);
+                            break;
+                        }
+                    }
+                }
+
+                return `${found.length} ${found[0] / ratio}`;
+            };
+
+            for (const size of [12, 13, 14, 16, 17]) {
+                const font = `font: ${size}px system-ui; white-space: nowrap`;
+
+                check(`no row of the letters is cut at ${size}px`, await rows(font), await rows(`${font}; padding: 20px 0; margin-top: -20px`));
+            }
+
             box = await show("width: 60px; text-shadow: 0px 30px 0px rgb(255, 0, 0)", "abc");
             check("the shadow of a text", around(Math.max(box.offsetHeight, 25)), "0001");
 

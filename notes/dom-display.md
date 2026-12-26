@@ -92,8 +92,13 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
     shadow. After each layout the canvas asks its paragraph how far (`CanvasHandler::placeText()`,
     `Paragraph::spill()`) and takes it as its `coating`, the same on the four sides; what goes out on the right and under
     also counts in what there is to scroll. How high the letters are comes from the metrics of the font, not from the glyphs
-    (`Paragraph::Around()`): with a `line-height` of `normal`, a glyph higher than its font says is still cut. A box that
-    hides its overflow clips its text at its borders (`BoxContext::paint()`).
+    (`Paragraph::Around()`). With a `line-height` of `normal` the line has the height of its fonts, but Skia rounds its baseline and its
+    height to whole points: at 14px `system-ui` goes from 13.5 to 14 and from 16.5 to 16, and the end of a "g" is out of the box (at 16px,
+    the top of an "Å"). Nearly no size loses nothing, so such a text always has a point around it (2026-12-26; until then its edges were
+    cut by a row of pixels at common sizes). Measured with 9,000 texts: at most 4% of the processor time of a frame, no texture. A glyph
+    higher than its font says by more than that is still cut. A box that hides its overflow clips its text at its borders
+    (`BoxContext::paint()`), these pixels included: a browser rounds the ascent and the descent separately, so its line is 17 points
+    there, not 16, and has room for the "g".
   - In a row, an item that only has text gets the longest word as its minimal width (`DisplayTree::keepWords()`: the
     `min-width: auto` of CSS), or two words would be drawn one over the other. An item that has boxes doesn't: it would
     need a layout of what it has, for each item, before the one of the row.

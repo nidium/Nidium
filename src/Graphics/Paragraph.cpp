@@ -307,13 +307,21 @@ float Paragraph::Around(const TextStyle &style)
             const float half = (style.getHeight() * size
                                 - (metrics.fDescent - metrics.fAscent))
                                / 2;
-            const float up = std::max(-metrics.fAscent, kUp * size)
-                             - (half - metrics.fAscent);
-            const float down = std::max(metrics.fDescent, kDown * size)
-                               - (half + metrics.fDescent);
+            /* Skia rounds them : the baseline, and the height of the line */
+            const float base   = std::floor(half - metrics.fAscent + 0.5f);
+            const float height = std::round(style.getHeight() * size);
+            const float up     = std::max(-metrics.fAscent, kUp * size) - base;
+            const float down   = std::max(metrics.fDescent, kDown * size) - (height - base);
 
             around = std::max({ up, down, 0.f });
         }
+    } else if (!style.getHeightOverride()) {
+        /*
+            The line is as high as the font (and the ones of the characters it doesn't have), but for what Skia rounds,
+            less than a point : with system-ui at 14px, the baseline at 13.5 goes to 14 and the height of 16.5 to 16,
+            and the end of a "g" is out. Nearly no size is without it, which isn't worth asking the font
+        */
+        around = 1;
     }
 
     float shadows = 0;
