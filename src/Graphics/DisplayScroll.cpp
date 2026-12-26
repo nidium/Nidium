@@ -824,21 +824,32 @@ void DisplayTree::stopBars()
 /* The box whose bar is at a point of the window, shown or not */
 DisplayNode *DisplayTree::laneAt(float x, float y)
 {
-    DisplayNode *node = this->nodeAt(x, y);
-
-    for (node = node ? node : m_Root; node; node = node->m_Parent) {
+    auto onLane = [x, y](const DisplayNode *box) {
         Bar bar;
 
-        if (!BarOf(node, &bar)) {
-            continue;
+        if (!box->m_Canvas || !BarOf(box, &bar)) {
+            return false;
         }
 
-        CanvasHandler *canvas = node->m_Canvas;
+        CanvasHandler *canvas = box->m_Canvas;
         const float right     = canvas->getPropLeftAbsolute() + Laid(canvas->getComputedWidth());
         const float top       = canvas->getPropTopAbsolute();
         float inX = x, inY = y;
 
-        if (canvas->windowToLayout(&inX, &inY) && inX >= right - kLane && inX < right && inY >= top && inY < top + bar.height) {
+        return canvas->windowToLayout(&inX, &inY) && inX >= right - kLane && inX < right && inY >= top
+               && inY < top + bar.height;
+    };
+
+    /* Each move of the mouse asks : what is there is only looked for when a bar could be */
+    if (std::none_of(m_Scrollers.begin(), m_Scrollers.end(), onLane)) {
+        return nullptr;
+    }
+
+    /* (something can be over the bar) */
+    DisplayNode *node = this->nodeAt(x, y);
+
+    for (node = node ? node : m_Root; node; node = node->m_Parent) {
+        if (onLane(node)) {
             return node;
         }
     }

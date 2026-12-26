@@ -92,7 +92,7 @@ count isn't a goal). Ask before adding what no target application uses.
   `font` of a 2D context (`fontOf()` in `html.js`). What `display.js` draws with text (a field, the
   label of a button) has the style nidium made for it (`node.getText()`).
   The states (`:hover`, `:active`, `:focus`, `:focus-visible`, `:checked`, `:disabled`...) are told to the
-  nodes by `display.js` (`states()`, `setState()`): whatever makes an element focused, hovered or checked
+  nodes by `display.js` (`states()`, `setState()`; the ones of a control aren't asked again for an attribute none depends on, `stateless`): whatever makes an element focused, hovered or checked
   without telling it is a wrong style.
   What a change costs, in a document of 15,000 elements (2026-12-18): the `style` attribute or a class of
   the element 0.4 to 0.5 ms; a sheet added, removed, disabled or changed 2 to 2.5 ms (as Chrome); a row added

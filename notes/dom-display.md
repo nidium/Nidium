@@ -45,7 +45,7 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
   positions, limits, bars, `scrollTop`, `scrollHeight`, `clientWidth`... (the DOM reads the node), `scrollIntoView()`. The wheel and
   the trackpad are native (see "Scrolling" in [applications.md](applications.md)); the `mousewheel` event of the canvases is the
   `wheel` of the DOM. What `display.js` does: it fires `scroll` once per frame for the nodes `takeScrolled()` gives (`scrollPass()`: on the
-  element, on the document for the window), and gives the mouse to the bars before anything else (`tree.scrollBarEvent()` in
+  element, on the document for the window), and gives the mouse to the bars before anything else (what is under it is only looked for when it's on the lane of one: `laneAt()`; `tree.scrollBarEvent()` in
   `Display.mouse()`): the document gets none of what is done to a bar (no focus, no click), only the hover. A thumb that is dragged
   goes on when the mouse is out of the window: SDL keeps the mouse for the window while a button is down, and
   the moves and the release that are over no canvas go to the one that was pressed

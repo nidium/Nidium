@@ -354,6 +354,8 @@ const s_Vector = Symbol("vector");
 const states = ["link", "disabled", "enabled", "checked", "required", "optional", "read-write", "placeholder-shown",
                 "indeterminate", "default", "valid"];
 const stateful = new Set(["a", "area", "button", "input", "select", "textarea", "option", "optgroup", "fieldset"]);
+/* The attributes no state depends on, that scripts change all the time */
+const stateless = /^(?:style|class|id|data-.*|aria-.*)$/;
 /* The ones that don't answer to the mouse when they are disabled */
 const disableable = new Set(["button", "input", "select", "textarea"]);
 /* The ones that disable what they have */
@@ -988,7 +990,7 @@ class Display {
 
         if (attr.local === "disabled" && containers.has(element[s_Local])) {
             this.statesIn(element);
-        } else if (stateful.has(element[s_Local])) {
+        } else if (stateful.has(element[s_Local]) && !stateless.test(attr.local)) {
             this.states(element, native);
         }
 
