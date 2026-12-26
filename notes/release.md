@@ -113,9 +113,11 @@ The runner has no GPU: Direct3D draws with WARP. A run started by hand chooses w
 Building the dependencies takes some 1 h 50 there, and a run that finds them 7 minutes (2026-12-26). The runner has no audio device either: of the whole suite,
 555 of 582 pass, the 27 being the three of any Windows and the 24 that listen to an output.
 
-The `distributions` job then unpacks the `.run` in the containers of other distributions (Debian 12,
-Ubuntu 24.04 and 26.04, Fedora, AlmaLinux 10, openSUSE Tumbleweed, Arch) and runs
-`tools/ci/linux-distro-test.sh` there; a release waits for it.
+The `distributions` job then unpacks the `.run` in the containers of other distributions and runs
+`tools/ci/linux-distro-test.sh` there: Ubuntu 26.04 and Fedora for a push (since 2026-12-26: the build itself runs on Ubuntu
+22.04, older than all of them), and Debian 12, Ubuntu 24.04, AlmaLinux 10, openSUSE Tumbleweed and Arch too for a tag,
+whose release waits for it, or a run started by hand (`gh workflow run build.yml --ref <branch> -f system=others`): to
+do when a dependency, or what is linked, changes.
 
 For a tag, or a run started by hand with `sign`, the packages of macOS are signed and notarized with
 the secrets of the repository (`MACOS_CERTIFICATE`, the `.p12` in base64, `MACOS_CERTIFICATE_PASSWORD`,

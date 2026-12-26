@@ -519,14 +519,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image:
-          - "debian:12"
-          - "ubuntu:24.04"
-          - "ubuntu:26.04"
-          - "fedora:latest"
-          - "almalinux:10"
-          - "opensuse/tumbleweed"
-          - "archlinux:latest"
+        # All of them for a release, and for a run started by hand (to do when a dependency or
+        # what is linked changes). Otherwise two : one of each family
+        image: ${{ fromJSON((github.ref_type == 'tag' || github.event_name == 'workflow_dispatch')
+          && '["ubuntu:26.04", "fedora:latest", "debian:12", "ubuntu:24.04", "almalinux:10", "opensuse/tumbleweed", "archlinux:latest"]'
+          || '["ubuntu:26.04", "fedora:latest"]') }}
     steps:
       # Without git in the image : an archive of the sources, which is enough for the tests
       - uses: actions/checkout@v7
