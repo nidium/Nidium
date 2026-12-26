@@ -9,11 +9,45 @@
 
 #include <mutex>
 
+#ifdef _WIN32
+#include "Core/Port.h"
+
+#include <combaseapi.h>
+#endif
+
 #include "AudioCubeb.h"
 #include "Core/Utils.h"
 
 namespace Nidium {
 namespace AV {
+
+bool AudioCubeb_Init(cubeb **context)
+{
+#ifdef _WIN32
+    /*
+        WASAPI needs COM on the thread that calls it, and cubeb aborts without.
+        Only the main thread starts it : with this the other ones have it too,
+        until the process ends.
+    */
+    static const HRESULT started = [] {
+        CO_MTA_USAGE_COOKIE cookie;
+
+        return CoIncrementMTAUsage(&cookie);
+    }();
+
+    if (FAILED(started)) {
+        *context = nullptr;
+        return false;
+    }
+#endif
+
+    if (cubeb_init(context, "nidium", nullptr) != CUBEB_OK) {
+        *context = nullptr;
+        return false;
+    }
+
+    return true;
+}
 
 // {{{ Devices
 std::vector<AudioDevice> AudioDevice::List(bool input)
@@ -22,7 +56,7 @@ std::vector<AudioDevice> AudioDevice::List(bool input)
     cubeb *context = nullptr;
     cubeb_device_collection found;
 
-    if (cubeb_init(&context, "nidium", nullptr) != CUBEB_OK) {
+    if (!AudioCubeb_Init(&context)) {
         return list;
     }
 
@@ -104,7 +138,7 @@ class CubebInput : public AudioInput
 public:
     bool init()
     {
-        return cubeb_init(&m_Context, "nidium", nullptr) == CUBEB_OK;
+        return AudioCubeb_Init(&m_Context);
     }
 
     ~CubebInput() override

@@ -34,12 +34,8 @@ public:
 
     bool init()
     {
-        int error = cubeb_init(&m_Context, "nidium", nullptr);
-
-        if (error != CUBEB_OK) {
-            ndm_logf(NDM_LOG_ERROR, "Audio", "cubeb : no audio output (%d)",
-                     error);
-            m_Context = nullptr;
+        if (!AudioCubeb_Init(&m_Context)) {
+            ndm_log(NDM_LOG_ERROR, "Audio", "cubeb : no audio output");
 
             return false;
         }

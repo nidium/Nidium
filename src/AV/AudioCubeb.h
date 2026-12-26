@@ -14,6 +14,12 @@ namespace Nidium {
 namespace AV {
 
 /*
+    A context of cubeb, from any thread : false, and null, when there is no
+    device at all.
+*/
+bool AudioCubeb_Init(cubeb **context);
+
+/*
     The device of |context| that has this id. Null is the default one : for an
     empty id, and with |found| false when there is no such device. What cubeb
     calls a device is only good for the context it was asked to.

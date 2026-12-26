@@ -82,7 +82,9 @@ process ended with `Assertion '!negative' failed`). The call fails instead, and 
 it was told last (`AudioOutputCubeb.cpp`), so that the clocks don't jump. Not reproduced on purpose: the
 patched build wasn't seen getting such an answer.
 
-On Windows cubeb plays and listens with WASAPI (`"cubeb/wasapi"`). The queue thread has the scheduling of what makes sound ("Pro
+On Windows cubeb plays and listens with WASAPI (`"cubeb/wasapi"`). It needs COM on the thread that calls it, and aborts
+the process without: the devices are listed on a thread of the tasks, so every context is made by `AudioCubeb_Init()`, which starts COM for all the
+threads (2026-12-26: `Audio.getOutputs()` before any sound crashed, and so did a machine without a device). The queue thread has the scheduling of what makes sound ("Pro
 Audio" of MMCSS, as cubeb's own thread). Measured on 2026-12-25 with the default block, a device at 48 kHz: 0.08 to 0.1 s of latency, no
 underrun with the main thread busy 60 ms out of 65. Seen and heard the same day (`dom-showcase`: a film in 4K at 60 pictures per second,
 music): smooth, clean. The microphone wasn't tried (the suites open the devices of the tests), nor a default
