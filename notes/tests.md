@@ -21,6 +21,8 @@ Expected on macOS (2026-12-20): the 229 server tests pass, and 505 of the 507 fr
   screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
   `Layout.js`, which checks the geometry computed by Yoga.
 
+`tests/yoga/compare.py` compares the Yoga of `build/deps` with Chrome on random trees (macOS, with Chrome installed; nidium isn't needed).
+
 The tests of `JS/JS_modules.js` need the `/http/module-*.js` routes of the tests server, and the PUT and DELETE ones of
 `HTTP/HTTPClient.js` its `/http/method` route: restart (or rebuild the Docker
 image of) one started before they were added.

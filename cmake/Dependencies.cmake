@@ -708,11 +708,10 @@ if(NIDIUM_FRONTEND)
 endif()
 
 # cmake/yoga : upstream builds with -Werror
-nidium_dependency(yoga VERSION 3.2.2
-    URL https://github.com/facebook/yoga/archive/8e31207cf5d5e6bd9ec06b55a5a5b2d492dde2d9.tar.gz
-    SHA256 7ca891c0e5a597c8a4f9c5963e903351f165e85ba678849a4bd06891f1582e88
-    PATCHES ${patches}/yoga_flex_lengths.patch ${patches}/yoga_flex_basis_percent.patch
-             ${patches}/yoga_aspect_ratio_definite.patch
+nidium_dependency(yoga VERSION d2023f77
+    URL https://github.com/facebook/yoga/archive/d2023f775376c1e8bf7895983a0f2d34052d22c1.tar.gz
+    SHA256 877cb6235d68c0e491a78ae1b97733777a2b8a6ff4bf4ee77742e468b7600fdc
+    PATCHES ${patches}/yoga_flex_lengths.patch
     BUILD_DIR out
     BUILD "${cmake_configure} -DYOGA_SRC='${NIDIUM_DEPS_DIR}/yoga' '${CMAKE_SOURCE_DIR}/cmake/yoga'"
           "${cmake_build}"

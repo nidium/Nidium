@@ -16,7 +16,7 @@ as URL of a GitHub archive, only a commit.
 | libffi | 3.8.3 | Windows only (x64), for `ctypes`: macOS and Linux have theirs. Built by `cmake/ffi`, not by its `configure` |
 | zlib | 1.4 | V8 has its own copy |
 | LZ4 | 1.10.0 | only for the `"tcp-lz4"` sockets (libapenetwork had a copy of 1.7.1) |
-| Yoga | v3.2.2 | built by `cmake/yoga` (upstream uses `-Werror`), with three patches (see below) |
+| Yoga | d2023f77 | its master branch of 2026-12-25: no release since 3.2.1 has what it corrected. Built by `cmake/yoga` (upstream uses `-Werror`), with a patch (see below) |
 | HarfBuzz | 13.1.0 | the commit Skia m159 uses. Only its `harfbuzz.cc`, compiled in `libskia.a` by `cmake/skia` |
 | SDL | 3.4.22 | not on iOS |
 | FFmpeg | 9.1 | installed in `build/deps/ffmpeg/out`: its root has a `VERSION` file that `#include <version>` would pick. Only the decoders and demuxers of the lists of `cmake/Dependencies.cmake` |
@@ -41,21 +41,19 @@ anymore (unused or dead recipes), libnotify is the one of the system, loaded whe
 
 ## Yoga, SDL
 
+- Yoga keeps its old mistakes in a new configuration: each thing it corrected is an "errata" that has to be cleared, and percentages
+  as `flex-basis` need the experimental `WebFlexBasis`. `CanvasHandler::ConfigureLayout()` says what we take: look at `YGErrata` and
+  `YGExperimentalFeature` at each update, what is new there is off (or wrong) until it's in that function.
 - `patch/yoga_flex_lengths.patch`: the sizes of the items of a line are worked out as CSS says (`resolveMainSizes()`, "resolving
   flexible lengths": the space is shared from the bases, and again each time a minimum or a maximum stops
-  some items). Yoga had two passes, from bases that already had their minimum: `flex: 1` on three items with other
-  minimums made three widths, and an item stopped by its own could leave its share to nobody. With it, a minimum wins
-  over a smaller maximum, and a lone item with a factor under 1 only takes that part of the space. 2026-12-24: of
-  1,500 random rows and columns (factors, bases, minimums, maximums, margins, gaps, wrapping), 321 were different from
-  Chrome, none is now. `Layout.js` has some.
-- `patch/yoga_flex_basis_percent.patch`: a `flex-basis` in percents (`flex: 1` gives `0%`) is the size of what the
-  item has while its container's main size isn't definite (Yoga's sizing mode isn't `StretchFit`), as in CSS, and
-  is worked out again at each pass (Yoga keeps a basis from a pass to the next). Yoga took the percentage of the
-  space available: `flex: 1` on an item of a column as high as what it has (a label in a row) gave it 0
-  (2026-12-20, found by an agent that built an application).
-- `patch/yoga_aspect_ratio_definite.patch`: an `aspectRatio` only gives the cross size of a flex item when its style
-  doesn't: a `<canvas>` (its bitmap gives the ratio, `DisplayTree.cpp`) of `width: 100%; flex: 1` in a column was
-  its flexed height times the ratio wide, out of the column. `Layout.js` has both cases.
+  some items). Yoga has two passes: a row of 300 with minimums of 140 and 90 gives 140, 90 and 80, and an item stopped by
+  its own can leave its share to nobody. With it, a minimum wins over a smaller maximum too. `Layout.js` has some.
+- `tests/yoga/compare.py` lays out random trees with one or more Yogas and with Chrome (its header says how): to run at
+  each update. 2026-12-26, trees of 3,000 that differ from Chrome, with the Yoga of the 3rd of December and three patches, then with
+  this one: one line of items 621 and 414, nested boxes 1942 and 1357, ratios 1064 and 198; 3 that were right are wrong (nested,
+  a minimum over a maximum or a wrong basis two levels up). Two patches went with that update (a basis in percents, a ratio with a size given).
+  What is left, mostly: the basis of an item without a size is its measured size already held to its minimum (`flex-grow: 0.3;
+  min-width: 90px` in 300 is 153, and 90 in Chrome), and an item with a basis in a column as high as what it has.
 - Yoga 3 follows the W3C behaviors but for one errata (`Frontend::Context`): an out of flow child (`position: "relative"`
   or `"absolute"` in nidium) without `left` (or `top`) starts at the edge of its parent, not after its padding, as
   with the Yoga of 2017 (the framework of 2016 relied on it). Its size in percents is relative

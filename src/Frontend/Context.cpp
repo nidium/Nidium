@@ -464,9 +464,7 @@ Context::Context(ape_global *net)
         version 2, and what the applications and the framework expect (the
         layer of a pressed button covers the button).
     */
-    YGConfigSetErrata(m_YogaConfig, YGErrataAbsolutePositionWithoutInsetsExcludesPadding);
-    YGConfigSetPointScaleFactor(m_YogaConfig,
-        Interface::SystemInterface::GetInstance()->backingStorePixelRatio());
+    CanvasHandler::ConfigureLayout(m_YogaConfig, YGErrataAbsolutePositionWithoutInsetsExcludesPadding);
 
     Binding::NidiumLocalContext *nlc = Binding::NidiumLocalContext::Get();
 

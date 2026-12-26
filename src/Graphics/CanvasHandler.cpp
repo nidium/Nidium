@@ -168,14 +168,25 @@ void CanvasHandler::setMeasure(std::shared_ptr<Paragraph> paragraph)
     }
 }
 
+void CanvasHandler::ConfigureLayout(YGConfigRef config, YGErrata errata)
+{
+    /*
+        Yoga keeps its old mistakes unless it's told not to (YGErrataFlex..., the default of a new configuration) : it
+        does what CSS says here, but for the automatic minimum size of an item, which is 0 (docs, Layout and text)
+    */
+    YGConfigSetErrata(config, static_cast<YGErrata>(YGErrataMinSizeUndefinedInsteadOfAuto | errata));
+    /* A basis in percents ("flex: 1" is 0%) is the size of the content while the one of the container isn't known */
+    YGConfigSetExperimentalFeatureEnabled(config, YGExperimentalFeatureWebFlexBasis, true);
+    YGConfigSetPointScaleFactor(config, Interface::SystemInterface::GetInstance()->backingStorePixelRatio());
+}
+
 YGConfigRef CanvasHandler::StandardLayoutConfig()
 {
     static YGConfigRef standard = nullptr;
 
     if (standard == nullptr) {
         standard = YGConfigNew();
-        YGConfigSetPointScaleFactor(standard,
-            Interface::SystemInterface::GetInstance()->backingStorePixelRatio());
+        ConfigureLayout(standard, YGErrataNone);
     }
 
     return standard;

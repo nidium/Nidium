@@ -763,6 +763,8 @@ public:
         of the old Yoga
     */
     static YGConfigRef StandardLayoutConfig();
+    /* What Yoga does as CSS, |errata| is what it doesn't */
+    static void ConfigureLayout(YGConfigRef config, YGErrata errata);
 
     /* The layout of a box of CSS, copied from a node that has it. Its overflow says whether what is out of the canvas is drawn */
     void setLayoutFrom(YGNodeConstRef from);
