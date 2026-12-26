@@ -128,6 +128,8 @@ redirections) and `redirected`. Each request of an `HTTP` starts from its own op
 - `"tcp-lz4"` was removed on 2026-12-26 (its receiver corrupted what came in small pieces, and nothing used it), with the lz4
   library and about 1000 lines of libapenetwork that nidium didn't call (`ape_array`, gzip in `ape_buffer`, statistics...).
   A protocol that `connect()` doesn't know throws: it spoke in clear.
+- WebSocket: the server lets the client close the TCP connection first, and does it itself after 2 s
+  (`APE_socket_shutdown_delay()`): the end that closes first has the `TIME_WAIT`. Autobahn counts that as unclean.
 - WebSocket: before the handshake is done, `close()` destroys the connection without a frame, `send()` and `ping()` do nothing.
 
 ## Bugs fixed on 2026-12-20
