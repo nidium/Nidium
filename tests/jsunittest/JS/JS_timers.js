@@ -98,3 +98,47 @@ Tests.registerAsync("Timers order when they are late", function(next) {
         next();
     }, 50);
 }, 2000);
+
+Tests.registerAsync("setImmediate - in the order of the calls", function(next) {
+    var calls = [];
+
+    setImmediate(() => {
+        calls.push(1);
+        // After the ones that wait already
+        setImmediate(() => {
+            Assert.equal(calls.join(" "), "1 2 3");
+            next();
+        });
+    });
+    setImmediate(() => calls.push(2));
+    setImmediate(() => calls.push(3));
+}, 1000);
+
+// The loop slept with one that waited : about 8 a second
+Tests.registerAsync("setImmediate - one made by another doesn't wait", function(next) {
+    var count = 0;
+
+    (function again() {
+        if (++count == 200) {
+            next();
+        } else {
+            setImmediate(again);
+        }
+    })();
+}, 1000);
+
+// What V8 runs between two turns of the loop (the end of a compilation) : a timer made there was up to 1 s late
+Tests.registerAsync("setTimeout - after WebAssembly.compile()", async function(next) {
+    const wasm = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);
+    let latest = 0;
+
+    for (let i = 0; i < 5; i++) {
+        await WebAssembly.compile(wasm);
+        const start = Date.now();
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        latest = Math.max(latest, Date.now() - start);
+    }
+
+    Assert.equal(latest < 300, true, latest + " ms");
+    next();
+}, 6000);

@@ -175,6 +175,11 @@ bool WebSocketClientConnection::onUpgrade(const char *to)
 
     char *ws_computed_key = ape_ws_compute_key(ws_key, strlen(ws_key));
 
+    /* Not a key : 24 characters */
+    if (ws_computed_key == NULL) {
+        return false;
+    }
+
     APE_socket_cork(m_SocketClient);
     APE_socket_write(m_SocketClient,
                      (void *)CONST_STR_LEN(WEBSOCKET_HARDCODED_HEADERS),

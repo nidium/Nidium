@@ -404,3 +404,14 @@ Tests.registerAsync("Socket sendTo (typed array)", function(next) {
 
     server.sendTo("127.0.0.1", 9151, new Uint8Array([9, 1, 0, 2, 9]).subarray(1, 4));
 }, 2000);
+
+// It said nothing, and never ended
+Tests.register("Socket - a local port that is taken", function() {
+    var server = new Socket("127.0.0.1", 9150).listen();
+
+    Assert.throws(function() {
+        new Socket("127.0.0.1", 9150).connect("tcp", 9150);
+    });
+
+    server.disconnect();
+});

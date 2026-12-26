@@ -62,8 +62,10 @@ clients (`ape_ssl_sessions_t` in `ape_ssl.c`): 16 names, 8 sessions each, the na
 Only a session of a connection that was verified is kept, and only such a connection is offered one: nothing is
 resumed with `rejectUnauthorized: false`, nor to an address without a name. A session of TLS 1.3 is used once, but
 the last one of a name, which stays until the server gives another (a burst of connections would find none
-otherwise). The tests server can't check this (its certificate isn't verified); it was checked by hand against
-public servers with `SSL_session_reused()`.
+otherwise). OpenSSL forgets the session of a connection freed without a shutdown, also the one kept here (the same
+object): when the server closes, `ape_socket_read()` answers with ours before it destroys the socket (2026-12-26, no
+session was resumed after a server that closed first). `tests/unittest_ssl.cpp` has both ends closing first, with TLS 1.2
+and 1.3, with a server and a certificate of its own.
 
 ## OpenSSL, DNS, llhttp
 
@@ -106,6 +108,17 @@ redirections) and `redirected`. Each request of an `HTTP` starts from its own op
 `followLocation` and `maxRedirects` of the one before were kept until then. `tests/jsunittest/HTTP/Fetch.js`
 (frontend list); the web-platform-tests harness keeps reading the data of a test relative to the test
 (`tests/dom/wpt-harness.js`), the real `fetch()` only gets URLs with a scheme.
+
+## Sockets, what isn't obvious
+
+- What the server sent before the loop knew that the connection was made is told with it, and only once: the socket is
+  read right after `on_connected` (2026-12-26). With epoll the two are one event, and the data was never read. The same read
+  starts the handshake of TLS, which a server that speaks first waits for.
+- An event can be for a socket that another event of the same turn closed: `APE_loop_step()` skips it, for all the systems.
+- `APE_socket_connect()` returns -1 once the socket is destroyed (its memory goes at the next turn): who made it forgets it.
+- A cork does nothing for UDP: a datagram is what was given to one write.
+- The descriptors are closed in the programs nidium runs (`SOCK_CLOEXEC`).
+- WebSocket: before the handshake is done, `close()` destroys the connection without a frame, `send()` and `ping()` do nothing.
 
 ## Bugs fixed on 2026-12-20
 

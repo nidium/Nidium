@@ -246,3 +246,35 @@ Tests.registerAsync("WebSocket : the protocols of the handshake", function(next)
         next();
     };
 }, 3000);
+
+// There is no socket to write to yet : it crashed
+Tests.registerAsync("WebSocket - close() and ping() before the connection", function(next) {
+    var server = new WebSocketServer("ws://127.0.0.1:9148/");
+    var client = new WebSocket("ws://127.0.0.1:9148/");
+    var returned = false;
+
+    client.onopen = function() {
+        throw new Error("It was closed before");
+    };
+
+    client.onclose = function() {
+        Assert.equal(returned, true, "not called by close() itself");
+        next();
+    };
+
+    client.ping();
+    client.send("dropped");
+    client.close();
+    client.close();
+    returned = true;
+}, 3000);
+
+// connect() fails at once : the object thought it had a socket
+Tests.registerAsync("WebSocket - an address that can't be reached", function(next) {
+    var client = new WebSocket("ws://255.255.255.255:1/");
+
+    client.onclose = function() {
+        client.close();
+        next();
+    };
+}, 3000);

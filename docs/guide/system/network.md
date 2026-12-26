@@ -69,11 +69,11 @@ sock.connect();                              // returns the socket
 
 | Argument | Meaning |
 |---|---|
-| `protocol` | `"tcp"` (the default), `"ssl"` (TLS, see [TLS](#tls)), `"udp"`, `"tcp-lz4"` (both ends must use it, see below) |
+| `protocol` | `"tcp"` (the default), `"ssl"` (TLS, see [TLS](#tls)), `"udp"`, `"unix"` (the host is the path of the socket, the port isn't used; not on Windows), `"tcp-lz4"` (both ends must use it, see below) |
 | `localPort` | the local port to bind, 0 for any |
 | `options` | the last argument when it's an object: `{ rejectUnauthorized: false }` disables certificate verification |
 
-It throws when the socket can't be created or the resolution fails at once. If the connection fails later (refused,
+It throws when the socket can't be created, the local port is taken, or the resolution fails at once. If the connection fails later (refused,
 unreachable, name not found, certificate refused), `ondisconnect` is called without `onconnect`.
 
 ### Server
@@ -435,5 +435,3 @@ unreachable server ends with an error after about 10 seconds.
   sends a string as UTF-8: send binary data as an `ArrayBuffer` or a typed array.
 - Messages sent with `WebSocket.send()` before `onopen` are lost. The client has no `readyState` or `onerror`.
 - No HTTPS or WSS server, no IPv6, no HTTP/2, no cookie handling, no compressed bodies (gzip).
-- `connect("unix")` exists in the code (the host is the path of the socket) but didn't connect in a test: don't
-  rely on it.

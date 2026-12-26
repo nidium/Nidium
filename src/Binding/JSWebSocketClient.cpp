@@ -88,12 +88,16 @@ void JSWebSocket::connect(v8::Isolate *cx, bool ssl, bool verifyCertificate)
         ssl, static_cast<ape_global *>(NidiumJS::GetContextPrivate(cx)),
         verifyCertificate);
 
-    if (!ret) {
-        JSUtils::ReportWarning(cx, "Failed to connect to WS endpoint\n");
-        return;
-    }
-
     m_WebSocketClient->addListener(this);
+
+    if (!ret) {
+        /* Told as any connection that fails : "onclose", once the script set it */
+        Core::Args args;
+
+        args[0].set(m_WebSocketClient);
+        m_WebSocketClient->fireEvent<WebSocketClient>(
+            WebSocketClient::kEvents_ClientClose, args, true);
+    }
 }
 
 void JSWebSocket::onMessage(const Core::SharedMessages::Message &msg)

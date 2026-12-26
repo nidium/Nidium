@@ -42,8 +42,12 @@ C: event loop, timers, DNS, TLS. Everything, rendering included, is driven by it
 eventfd with epoll, a packet posted to the completion port on Windows), which then calls the wake up callbacks (`APE_loop_add_wakeup_callback()`, each one checks
 if it has something to do). `Messages::postMessage()`, the display link and the platform of V8 use it, so a
 message (or a task of V8) is delivered at once and an idle server doesn't wake up. Nothing has to poll with a
-short timer anymore. Any wake up is a turn, and the end of a turn is after the loop computed how long it waits
-next: a timer made there (by `turn.end`) needs one more wake up to be counted.
+short timer anymore. How long the loop waits is computed last, after `turn.end` (`ape_timers_next_ns()`): V8 runs its
+tasks there, and a timer their JS made was up to 1 s late when it was computed before (until 2026-12-26).
+
+`APE_logf()` (`ndm_logf()`) works from any thread: there is one logger for the process, behind a lock
+(`APE_setlogger()`, `ape_log.c`), and what another thread logs is posted to the loop (`Context::log()`). It was the
+logger of the loop of the thread, which crashed in the threads of the tasks (2026-12-26).
 
 On macOS the loop runs in a block AppKit called, and AppKit catches what is thrown under it: an Objective-C exception
 ended the loop and left a window nothing drew anymore. `UICocoaInterface::nextEvent()` catches the ones of an event
@@ -64,7 +68,7 @@ should have run, not from the time it did. The loop sleeps with a timeout in nan
 made by a timer is one deeper (`g_TimerNesting`, per thread) and from the fifth level it waits 4 ms at least; an
 interval is one deeper at each call, and waits 1 ms at least (the delay its callback returns to the loop, 0
 would end it). They waited 8 ms at least since 2016, so `setTimeout(f, 0)` ran about once per frame at 120 Hz.
-`setImmediate()` has no minimum.
+`setImmediate()` is a timer of 0 ms, without the minimum: in the order of the calls, and one made by another runs at the next turn.
 
 Sockets have `TCP_NODELAY`. A message written in several parts goes between `APE_socket_cork()` and
 `APE_socket_uncork()`: it's then one packet and one TLS record (up to 64 kB, more is sent directly).

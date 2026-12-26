@@ -233,11 +233,13 @@ bool JSGlobal::JS_setImmediate(v8::Isolate *cx, JSCallArgs &args)
     struct nidium_sm_timer *params
         = new nidium_sm_timer(cx, m_Instance.get(cx), args, 1);
 
-    ape_timer_async_t *async
-        = APE_async(static_cast<ape_global *>(NidiumJS::GetContextPrivate(cx)),
-                    nidium_timerng_wrapper, static_cast<void *>(params));
+    /* No minimum, unlike setTimeout() : its nesting stays 0 */
+    ape_timer_t *timer = APE_timer_create(
+        static_cast<ape_global *>(NidiumJS::GetContextPrivate(cx)), 0,
+        nidium_timerng_wrapper, static_cast<void *>(params));
 
-    APE_async_setclearfunc(async, nidium_timer_deleted);
+    APE_timer_unprotect(timer);
+    APE_timer_setclearfunc(timer, nidium_timer_deleted);
 
     args.rval().setNull();
 

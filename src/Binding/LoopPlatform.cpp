@@ -261,12 +261,6 @@ void LoopPlatform::armDelayed(v8::Isolate *isolate)
 
     waker->timer     = APE_timer_getid(timer);
     waker->timerTime = next;
-
-    /*
-        The end of a turn comes after the loop computed how long it waits (its
-        timers then) : once more, for it to count this one
-    */
-    APE_loop_wakeup(ape);
 }
 
 } // namespace Binding

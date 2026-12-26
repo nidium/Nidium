@@ -67,7 +67,16 @@ int Context::Ping(void *arg)
 
 void Context::log(const char *str)
 {
-    this->postMessageSync(strdup(str), kContextMessage_log);
+    if (this->isGenesisThread()) {
+        this->postMessageSync(strdup(str), kContextMessage_log);
+        return;
+    }
+
+    char *copy = strdup(str);
+
+    if (!this->postMessage(copy, kContextMessage_log, true)) {
+        free(copy);
+    }
 }
 
 void Context::vlog(const char *format, ...)
@@ -107,6 +116,9 @@ Context::~Context()
 {
     APE_timer_destroy(m_APECtx, m_PingTimer);
     destroyJS();
+
+    /* What the other threads log from now on isn't for this object */
+    APE_setlogger(APE_LOG_ERROR, nullptr, nullptr, nullptr, nullptr);
 
     /*
         We need to cleanup the message queue beforehand

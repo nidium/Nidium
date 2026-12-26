@@ -202,3 +202,28 @@ Tests.registerAsync("Websocket - NUL in a string", function(next) {
         next();
     };
 }, 3000);
+
+// One request was enough to crash the server
+Tests.registerAsync("Websocket - a key that is too long is refused", function(next) {
+    var server = new WebSocketServer("ws://127.0.0.1:9149/");
+    var client = new Socket("127.0.0.1", 9149).connect();
+    var answer = "";
+
+    server.onopen = function() {
+        throw new Error("It isn't a handshake");
+    };
+
+    client.onconnect = function() {
+        client.write("GET / HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                     + "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: " + "A".repeat(40) + "\r\n\r\n");
+    };
+
+    client.onread = function(data) {
+        answer += data;
+        if (answer.includes("\r\n\r\n")) {
+            Assert.equal(answer.startsWith("HTTP/1.1 426"), true, answer);
+            client.disconnect();
+            next();
+        }
+    };
+}, 3000);

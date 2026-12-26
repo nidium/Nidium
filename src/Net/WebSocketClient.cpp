@@ -136,6 +136,8 @@ bool WebSocketClient::connect(bool ssl, ape_global *ape, bool verifyCertificate)
     APE_socket_set_verify(m_Socket, verifyCertificate);
 
     if (APE_socket_connect(m_Socket, m_Port, m_Host, 0) == -1) {
+        /* The loop frees it */
+        m_Socket = NULL;
         return false;
     }
 
@@ -173,7 +175,7 @@ HTTPParser::HeadersAction WebSocketClient::onHTTPHeaders()
 
 void WebSocketClient::write(uint8_t *data, size_t len, bool binary)
 {
-    if (!m_Socket) return;
+    if (!m_Socket || !m_HandShakeDone) return;
 
     ape_ws_write(&m_WSState, data, len, binary, APE_DATA_COPY);
 }
@@ -182,12 +184,18 @@ void WebSocketClient::close()
 {
     if (!m_Socket) return;
 
+    if (!m_HandShakeDone) {
+        /* Nothing to say to the server yet. onClose() comes later, not from here */
+        APE_socket_shutdown_delay(m_Socket, 0);
+        return;
+    }
+
     ape_ws_close(&m_WSState);
 }
 
 void WebSocketClient::ping()
 {
-    if (!m_Socket) return;
+    if (!m_Socket || !m_HandShakeDone) return;
 
     ape_ws_ping(&m_WSState);
 }
