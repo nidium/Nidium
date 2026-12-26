@@ -13,6 +13,11 @@
 namespace Nidium {
 namespace Interface {
 
+/* Windows has UTF-16, nidium UTF-8 */
+std::wstring ToWide(const char *text);
+/* With slashes, as every path of nidium */
+std::string PathOf(const wchar_t *path);
+
 class System : public SystemInterface
 {
 public:

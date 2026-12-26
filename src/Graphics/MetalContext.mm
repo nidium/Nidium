@@ -96,44 +96,12 @@ static id<MTLDevice> Device()
 */
 static WGPUTexture ImportIOSurface(SkiaGPU *gpu, IOSurfaceRef surface, WGPUTextureUsage usage)
 {
-    WGPUSharedTextureMemoryIOSurfaceDescriptor io      = WGPU_SHARED_TEXTURE_MEMORY_IO_SURFACE_DESCRIPTOR_INIT;
-    WGPUSharedTextureMemoryDescriptor descriptor       = WGPU_SHARED_TEXTURE_MEMORY_DESCRIPTOR_INIT;
-    WGPUSharedTextureMemoryBeginAccessDescriptor begin = WGPU_SHARED_TEXTURE_MEMORY_BEGIN_ACCESS_DESCRIPTOR_INIT;
-    WGPUTextureDescriptor shape                        = WGPU_TEXTURE_DESCRIPTOR_INIT;
-    WGPUSharedTextureMemoryProperties properties       = WGPU_SHARED_TEXTURE_MEMORY_PROPERTIES_INIT;
+    WGPUSharedTextureMemoryIOSurfaceDescriptor io = WGPU_SHARED_TEXTURE_MEMORY_IO_SURFACE_DESCRIPTOR_INIT;
 
-    io.ioSurface           = surface;
-    descriptor.nextInChain = &io.chain;
-    begin.initialized      = true;
+    io.ioSurface = surface;
 
-    WGPUSharedTextureMemory memory = wgpuDeviceImportSharedTextureMemory(gpu->dawn()->device(), &descriptor);
-
-    if (!memory) {
-        return nullptr;
-    }
-
-    WGPUTexture texture = nullptr;
-
-    if (wgpuSharedTextureMemoryGetProperties(memory, &properties) == WGPUStatus_Success) {
-        shape.usage  = usage;
-        shape.size   = properties.size;
-        shape.format = properties.format;
-        texture      = wgpuSharedTextureMemoryCreateTexture(memory, &shape);
-
-        if (texture && wgpuSharedTextureMemoryBeginAccess(memory, texture, &begin) != WGPUStatus_Success) {
-            wgpuTextureRelease(texture);
-            texture = nullptr;
-        }
-    }
-
-    /* The texture keeps what it needs of it */
-    wgpuSharedTextureMemoryRelease(memory);
-
-    return texture;
+    return gpu->dawn()->importTexture(&io.chain, usage);
 }
-
-static const WGPUTextureUsage kDrawnUsage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding
-                                            | WGPUTextureUsage_CopySrc | WGPUTextureUsage_CopyDst;
 #endif
 
 MetalContext *MetalContext::Create(void *hostLayer, void *view)
@@ -277,7 +245,7 @@ bool MetalContext::createBuffer(SkiaGPU *gr, int width, int height, Buffer *out)
     SkSurfaceProps props(0, kUnknown_SkPixelGeometry);
 
 #ifdef NIDIUM_DAWN
-    WGPUTexture texture = ImportIOSurface(gr, surface, kDrawnUsage);
+    WGPUTexture texture = ImportIOSurface(gr, surface, DawnDevice::kDrawnUsage);
 
     if (!texture) {
         CFRelease(surface);
@@ -343,24 +311,14 @@ bool MetalContext::createBuffer(SkiaGPU *gr, int width, int height, Buffer *out)
 void MetalContext::addDamage(const SkRegion &damage)
 {
     for (Buffer &buffer : m_Buffers) {
-        if (buffer.m_Stale) {
-            continue;
-        }
-
-        buffer.m_Dirty.op(damage, SkRegion::kUnion_Op);
-
-        /* Too many pieces cost more than what they save */
-        if (buffer.m_Dirty.computeRegionComplexity() > 256) {
-            buffer.m_Dirty.setRect(buffer.m_Dirty.getBounds());
-        }
+        buffer.m_Damage.add(damage);
     }
 }
 
 void MetalContext::damageAll()
 {
     for (Buffer &buffer : m_Buffers) {
-        buffer.m_Stale = true;
-        buffer.m_Dirty.setEmpty();
+        buffer.m_Damage.addAll();
     }
 }
 
@@ -449,15 +407,9 @@ sk_sp<SkSurface> MetalContext::nextSurface(SkiaGPU *gr, SkRegion *dirty)
         if (dirty) {
             Buffer &buffer = m_Buffers[found];
 
-            if (buffer.m_Stale) {
-                dirty->setRect(SkIRect::MakeWH(buffer.m_Width, buffer.m_Height));
-            } else {
-                *dirty = buffer.m_Dirty;
-            }
-
+            *dirty = buffer.m_Damage.get(buffer.m_Width, buffer.m_Height);
             /* Drawn by the caller */
-            buffer.m_Stale = false;
-            buffer.m_Dirty.setEmpty();
+            buffer.m_Damage.clear();
         }
 
         return m_Surface;

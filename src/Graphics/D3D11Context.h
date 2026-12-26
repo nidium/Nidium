@@ -10,6 +10,7 @@
 
 #include <memory>
 
+#include "Graphics/Damage.h"
 #include "Graphics/WindowRenderer.h"
 
 struct ID3D11Device;
@@ -101,10 +102,9 @@ private:
     /* What is of Direct3D and DXGI */
     std::unique_ptr<Window> m_Window;
     sk_sp<SkSurface> m_Surface;
-    /* What changed since the last surface was given. Nothing of it is right if m_Stale */
-    SkRegion m_Dirty;
-    bool m_Stale     = true;
-    bool m_Presented = true;
+    /* Since the last surface was given */
+    Damage m_Damage;
+    bool m_Presented = true, m_Submitted = true;
     /* The last surface couldn't be shown yet */
     bool m_Pending = false;
     /* Utils::GetTick() : when the device was lost, and when another one was asked last */

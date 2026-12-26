@@ -201,49 +201,6 @@ struct VulkanContext::Device
 };
 // }}}
 
-// {{{ Damage
-void VulkanContext::Damage::add(const SkRegion &damage)
-{
-    if (m_Whole) {
-        return;
-    }
-
-    m_Region.op(damage, SkRegion::kUnion_Op);
-
-    /* Too many pieces cost more than what they save */
-    if (m_Region.computeRegionComplexity() > 256) {
-        m_Region.setRect(m_Region.getBounds());
-    }
-}
-
-void VulkanContext::Damage::addAll()
-{
-    m_Whole = true;
-    m_Region.setEmpty();
-}
-
-void VulkanContext::Damage::clear()
-{
-    m_Whole = false;
-    m_Region.setEmpty();
-}
-
-SkRegion VulkanContext::Damage::get(int width, int height) const
-{
-    SkIRect all = SkIRect::MakeWH(width, height);
-
-    if (m_Whole) {
-        return SkRegion(all);
-    }
-
-    SkRegion region(m_Region);
-
-    region.op(all, SkRegion::kIntersect_Op);
-
-    return region;
-}
-// }}}
-
 // {{{ Creation
 VulkanContext::VulkanContext() = default;
 

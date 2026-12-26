@@ -1527,7 +1527,7 @@ bool JSWindow::JS_exec(v8::Isolate *cx, JSCallArgs &args)
     JSAutoByteString curl(cx, url);
     const char *ret = SystemInterface::GetInstance()->execute(curl.ptr());
 
-    v8::Local<v8::String> retStr = JSUtils::NewString(cx, ret);
+    v8::Local<v8::String> retStr = JSUtils::NewString(cx, ret ? ret : "");
     args.rval().setString(retStr);
 
     return true;

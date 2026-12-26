@@ -196,10 +196,7 @@ const char *System::getUserDirectory()
 
 void System::alert(const char *message, AlertType type)
 {
-    /* No window (NIDIUM_HIDDEN_WINDOW) : nobody is there to press OK */
-    const char *hidden = getenv("NIDIUM_HIDDEN_WINDOW");
-
-    if (hidden && *hidden && strcmp(hidden, "0") != 0) {
+    if (HidesWindow()) {
         fprintf(stderr, "nidium: %s\n", message);
         return;
     }

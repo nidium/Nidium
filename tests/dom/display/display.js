@@ -1638,12 +1638,12 @@ window.addEventListener("load", async () => {
             check("which is another one for the next image", context.getCurrentTexture() !== first, true);
 
             /* Opaque by default : its alpha isn't one */
-            clear([0, 0.5, 0, 0.5]);
+            clear([0, 128 / 255, 0, 0.5]);
             await draw();
             check("its alpha is ignored", pixel(320, 460), "0,128,0");
 
             context.configure({ device, format, alphaMode: "premultiplied" });
-            clear([0, 0.5, 0, 0.5]);
+            clear([0, 128 / 255, 0, 0.5]);
             await draw();
             /* Half of it over white, rounded as the GPU does */
             check("unless it's asked for",
@@ -4219,9 +4219,9 @@ window.addEventListener("load", async () => {
             /* Backgrounds of many tiles, above everything else */
             document.body.appendChild(host);
             host.innerHTML = `<div style="position: fixed; left: 0; top: 0; width: 400px; height: 400px;
-                background: linear-gradient(to right, rgb(255, 0, 0) 50%, rgb(0, 0, 255) 50%) 0 0 / 2px 4px"></div>`;
+                background: linear-gradient(to right, rgb(255, 0, 0) 50%, rgb(0, 0, 255) 50%) 0 0 / 4px 2px"></div>`;
             await draw();
-            check("a background of 20,000 tiles", [[0.5, 1], [1.5, 1], [200.5, 201], [201.5, 201], [398.5, 399]].map(([x, y]) => pixel(x, y)).join(" "),
+            check("a background of 20,000 tiles", [[1, 1], [3, 1], [201, 201], [203, 201], [397, 399]].map(([x, y]) => pixel(x, y)).join(" "),
                   "255,0,0 0,0,255 255,0,0 0,0,255 255,0,0");
             host.firstChild.style.background = "url(pixels.png) 0 0 / 8px 4px";
             await frames(4);

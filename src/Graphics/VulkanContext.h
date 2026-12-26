@@ -9,6 +9,7 @@
 #include <memory>
 #include <vector>
 
+#include "Graphics/Damage.h"
 #include "Graphics/WindowRenderer.h"
 
 #include "include/core/SkImage.h"
@@ -122,19 +123,6 @@ public:
 private:
     struct Functions;
     struct Device;
-
-    /* What changed in our image since another one was like it */
-    struct Damage
-    {
-        SkRegion m_Region;
-        /* All of it */
-        bool m_Whole = true;
-
-        void add(const SkRegion &damage);
-        void addAll();
-        void clear();
-        SkRegion get(int width, int height) const;
-    };
 
     /* An image of the swapchain */
     struct Image

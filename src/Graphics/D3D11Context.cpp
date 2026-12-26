@@ -9,6 +9,7 @@
 #include <dxgi1_6.h>
 #include <wrl/client.h>
 
+#include <algorithm>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -44,9 +45,6 @@ namespace Graphics {
 static const UINT kBuffers = 3;
 /* A region of more pieces than this is copied as one : a call each costs more than the pixels */
 static const int kMaxPieces = 32;
-
-static const WGPUTextureUsage kDrawnUsage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding
-                                            | WGPUTextureUsage_CopySrc | WGPUTextureUsage_CopyDst;
 
 struct D3D11Context::Window
 {
@@ -117,40 +115,11 @@ static std::vector<RECT> Pieces(const SkRegion &region)
 */
 static WGPUTexture Import(SkiaGPU *gpu, ID3D11Texture2D *texture, WGPUTextureUsage usage)
 {
-    dawn::native::d3d11::SharedTextureMemoryD3D11Texture2DDescriptor direct;
-    WGPUSharedTextureMemoryDescriptor descriptor       = WGPU_SHARED_TEXTURE_MEMORY_DESCRIPTOR_INIT;
-    WGPUSharedTextureMemoryBeginAccessDescriptor begin = WGPU_SHARED_TEXTURE_MEMORY_BEGIN_ACCESS_DESCRIPTOR_INIT;
-    WGPUTextureDescriptor shape                        = WGPU_TEXTURE_DESCRIPTOR_INIT;
-    WGPUSharedTextureMemoryProperties properties       = WGPU_SHARED_TEXTURE_MEMORY_PROPERTIES_INIT;
+    dawn::native::d3d11::SharedTextureMemoryD3D11Texture2DDescriptor memory;
 
-    direct.texture         = texture;
-    descriptor.nextInChain = reinterpret_cast<WGPUChainedStruct *>(&direct);
-    begin.initialized      = true;
+    memory.texture = texture;
 
-    WGPUSharedTextureMemory memory = wgpuDeviceImportSharedTextureMemory(gpu->dawn()->device(), &descriptor);
-
-    if (!memory) {
-        return nullptr;
-    }
-
-    WGPUTexture imported = nullptr;
-
-    if (wgpuSharedTextureMemoryGetProperties(memory, &properties) == WGPUStatus_Success) {
-        shape.usage  = usage;
-        shape.size   = properties.size;
-        shape.format = properties.format;
-        imported     = wgpuSharedTextureMemoryCreateTexture(memory, &shape);
-
-        if (imported && wgpuSharedTextureMemoryBeginAccess(memory, imported, &begin) != WGPUStatus_Success) {
-            wgpuTextureRelease(imported);
-            imported = nullptr;
-        }
-    }
-
-    /* The texture keeps what it needs of it */
-    wgpuSharedTextureMemoryRelease(memory);
-
-    return imported;
+    return gpu->dawn()->importTexture(reinterpret_cast<WGPUChainedStruct *>(&memory), usage);
 }
 
 static ComPtr<ID3D11Texture2D> MakeTexture(int width, int height)
@@ -173,7 +142,7 @@ static ComPtr<ID3D11Texture2D> MakeTexture(int width, int height)
 /* A surface of Skia that draws in |texture|, which it keeps */
 static sk_sp<SkSurface> MakeSurface(SkiaGPU *gpu, ID3D11Texture2D *texture)
 {
-    WGPUTexture imported = Import(gpu, texture, kDrawnUsage);
+    WGPUTexture imported = Import(gpu, texture, DawnDevice::kDrawnUsage);
 
     if (!imported) {
         return nullptr;
@@ -196,12 +165,47 @@ struct CurrentDevice
 {
     ComPtr<ID3D11Device> device;
     /* Signaled when it's removed */
-    HANDLE lost = nullptr;
+    HANDLE lost  = nullptr;
+    DWORD cookie = 0;
     /* The one of the processor : there was no other. Its factory tells when there is one */
     bool software = false;
     ComPtr<IDXGIFactory1> factory;
     bool tried = false;
+
+    void closeEvent()
+    {
+        ComPtr<ID3D11Device4> removed;
+
+        if (cookie && device && SUCCEEDED(device.As(&removed))) {
+            removed->UnregisterDeviceRemoved(cookie);
+        }
+
+        if (lost) {
+            CloseHandle(lost);
+        }
+
+        cookie = 0;
+        lost   = nullptr;
+    }
 };
+
+/* 1414 : Microsoft. What Windows gives while the driver of the GPU isn't there is software too */
+static const UINT kSoftwareVendor = 0x1414;
+
+static bool HasGPU(IDXGIFactory1 *factory)
+{
+    ComPtr<IDXGIAdapter1> adapter;
+    DXGI_ADAPTER_DESC1 description;
+
+    for (UINT i = 0; SUCCEEDED(factory->EnumAdapters1(i, &adapter)); i++) {
+        if (SUCCEEDED(adapter->GetDesc1(&description)) && !(description.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)
+            && description.VendorId != kSoftwareVendor) {
+            return true;
+        }
+    }
+
+    return false;
+}
 
 static CurrentDevice &Current()
 {
@@ -234,7 +238,6 @@ static bool MakeDevice(CurrentDevice *made, D3D_DRIVER_TYPE type)
     ComPtr<IDXGIDevice> dxgi;
     ComPtr<IDXGIAdapter> adapter;
     DXGI_ADAPTER_DESC description = {};
-    DWORD cookie                  = 0;
 
     if (SUCCEEDED(context.As(&threads))) {
         threads->SetMultithreadProtected(TRUE);
@@ -243,7 +246,7 @@ static bool MakeDevice(CurrentDevice *made, D3D_DRIVER_TYPE type)
     made->lost = CreateEventW(nullptr, TRUE, FALSE, nullptr);
 
     if (SUCCEEDED(made->device.As(&device))) {
-        device->RegisterDeviceRemovedEvent(made->lost, &cookie);
+        device->RegisterDeviceRemovedEvent(made->lost, &made->cookie);
     }
 
     /* NIDIUM_LOSE_GPU=<ms> : as if the first device was lost that long after it was made (the tests) */
@@ -263,8 +266,7 @@ static bool MakeDevice(CurrentDevice *made, D3D_DRIVER_TYPE type)
         ndm_logf(NDM_LOG_INFO, "D3D11Context", "Direct3D 11 device : %ls", description.Description);
     }
 
-    /* 1414 : Microsoft. What Windows gives while the driver of the GPU isn't there is software too */
-    made->software = type == D3D_DRIVER_TYPE_WARP || description.VendorId == 0x1414;
+    made->software = type == D3D_DRIVER_TYPE_WARP || description.VendorId == kSoftwareVendor;
 
     return true;
 }
@@ -383,7 +385,17 @@ bool D3D11Context::isLost()
     }
 
     /* The driver came back since : what is drawn by the processor goes to the GPU again */
-    const bool replaced = current.software && current.factory && !current.factory->IsCurrent();
+    bool replaced = false;
+
+    if (current.software && current.factory && !current.factory->IsCurrent()) {
+        /* (or only a display came or went) */
+        ComPtr<IDXGIFactory1> factory;
+
+        if (SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) {
+            replaced        = HasGPU(factory.Get());
+            current.factory = std::move(factory);
+        }
+    }
 
     if (!replaced && WaitForSingleObject(current.lost, 0) != WAIT_OBJECT_0) {
         return false;
@@ -403,7 +415,8 @@ static const uint64_t kRetryPeriod   = 250 * 1000000ULL;
 bool D3D11Context::recover()
 {
     const uint64_t now = Core::Utils::GetTick();
-    const bool late    = now - m_LostSince > kDriverTimeout;
+    /* (the processor drew already : there is no driver to wait for) */
+    const bool late = Current().software || now - m_LostSince > kDriverTimeout;
     CurrentDevice made;
 
     if (m_LastTry && now - m_LastTry < kRetryPeriod) {
@@ -414,10 +427,7 @@ bool D3D11Context::recover()
 
     if (!MakeDevice(&made, D3D_DRIVER_TYPE_HARDWARE) || (made.software && !late)) {
         if (!late || (!made.device && !MakeDevice(&made, D3D_DRIVER_TYPE_WARP))) {
-            if (made.lost) {
-                CloseHandle(made.lost);
-            }
-
+            made.closeEvent();
             return false;
         }
     }
@@ -433,10 +443,7 @@ bool D3D11Context::recover()
     m_Window         = std::make_unique<Window>();
     m_Window->handle = handle;
 
-    if (Current().lost) {
-        CloseHandle(Current().lost);
-    }
-
+    Current().closeEvent();
     made.tried = true;
 
     {
@@ -477,15 +484,12 @@ sk_sp<SkiaGPU> D3D11Context::createGrContext(const GrContextOptions &)
 
 void D3D11Context::addDamage(const SkRegion &damage)
 {
-    if (!m_Stale) {
-        m_Dirty.op(damage, SkRegion::kUnion_Op);
-    }
+    m_Damage.add(damage);
 }
 
 void D3D11Context::damageAll()
 {
-    m_Stale = true;
-    m_Dirty.setEmpty();
+    m_Damage.addAll();
 }
 
 sk_sp<SkSurface> D3D11Context::nextSurface(SkiaGPU *gr, SkRegion *dirty)
@@ -526,25 +530,20 @@ sk_sp<SkSurface> D3D11Context::nextSurface(SkiaGPU *gr, SkRegion *dirty)
         this->damageAll();
     }
 
-    const SkIRect all = SkIRect::MakeWH(width, height);
-    SkRegion changed(all);
-
-    if (dirty) {
-        if (!m_Stale) {
-            changed = m_Dirty;
-            changed.op(all, SkRegion::kIntersect_Op);
-        }
-
-        *dirty  = changed;
-        m_Stale = false;
-    } else {
+    if (!dirty) {
         /* The caller can draw anything */
-        m_Stale = true;
+        this->damageAll();
     }
 
-    m_Dirty.setEmpty();
+    const SkRegion changed = m_Damage.get(width, height);
+
+    if (dirty) {
+        *dirty = changed;
+        m_Damage.clear();
+    }
+
     window->changed(changed);
-    m_Presented = false;
+    m_Presented = m_Submitted = false;
 
     return m_Surface;
 }
@@ -562,7 +561,11 @@ void D3D11Context::present(SkiaGPU *gr)
         return;
     }
 
-    gr->submit();
+    /* (once, however long the window takes) */
+    if (!m_Submitted) {
+        m_Submitted = true;
+        gr->submit();
+    }
 
     /* Never waited for : an image that doesn't go now goes at the next tick (presentPending()) */
     if (!window->isReady && WaitForSingleObject(window->ready, 0) != WAIT_OBJECT_0) {
@@ -691,7 +694,7 @@ struct VideoFrame
     }
 };
 
-/* The ones nothing draws, for the next pictures : of the last size used, and a few */
+/* The ones nothing draws, for the next pictures : a few, the last ones used */
 std::vector<std::unique_ptr<VideoFrame>> g_FreeVideoFrames;
 constexpr size_t kMostFreeVideoFrames = 4;
 } // namespace
@@ -700,21 +703,11 @@ ID3D11Device *D3D11Context::DeviceForDecoding()
 {
     std::lock_guard<std::mutex> lock(g_DeviceLock);
     ID3D11Device *device = Current().device.Get();
-    ComPtr<ID3D11DeviceContext> context;
-    ComPtr<ID3D11Multithread> threads;
 
-    if (!device) {
-        return nullptr;
+    /* (several threads can use it : MakeDevice()) */
+    if (device) {
+        device->AddRef();
     }
-
-    device->GetImmediateContext(&context);
-
-    if (FAILED(context.As(&threads))) {
-        return nullptr;
-    }
-
-    threads->SetMultithreadProtected(TRUE);
-    device->AddRef();
 
     return device;
 }
@@ -750,14 +743,17 @@ bool D3D11Context::WrapVideoFrame(SkiaGPU *gpu, ID3D11Texture2D *decoded, int sl
     const uint32_t generation = SkiaContext::DeviceGeneration();
     std::unique_ptr<VideoFrame> frame;
 
-    while (!frame && !g_FreeVideoFrames.empty()) {
-        frame = std::move(g_FreeVideoFrames.back());
-        g_FreeVideoFrames.pop_back();
+    /* (the ones of a device that was lost) */
+    std::erase_if(g_FreeVideoFrames, [&](const auto &free) { return free->generation != generation; });
 
-        if (frame->generation != generation || frame->format != desc.Format || frame->width != width
-            || frame->height != height) {
-            frame.reset();
-        }
+    /* Several videos can play, of several sizes */
+    const auto found = std::find_if(g_FreeVideoFrames.begin(), g_FreeVideoFrames.end(), [&](const auto &free) {
+        return free->format == desc.Format && free->width == width && free->height == height;
+    });
+
+    if (found != g_FreeVideoFrames.end()) {
+        frame = std::move(*found);
+        g_FreeVideoFrames.erase(found);
     }
 
     if (!frame) {
@@ -810,10 +806,16 @@ void D3D11Context::ReleaseVideoFrame(void *arg)
 {
     std::unique_ptr<VideoFrame> frame(static_cast<VideoFrame *>(arg));
 
-    if (frame && frame->generation == SkiaContext::DeviceGeneration()
-        && g_FreeVideoFrames.size() < kMostFreeVideoFrames) {
-        g_FreeVideoFrames.push_back(std::move(frame));
+    if (!frame || frame->generation != SkiaContext::DeviceGeneration()) {
+        return;
     }
+
+    /* The one that waits for the longest goes : what played with it may be over */
+    if (g_FreeVideoFrames.size() == kMostFreeVideoFrames) {
+        g_FreeVideoFrames.erase(g_FreeVideoFrames.begin());
+    }
+
+    g_FreeVideoFrames.push_back(std::move(frame));
 }
 // }}}
 

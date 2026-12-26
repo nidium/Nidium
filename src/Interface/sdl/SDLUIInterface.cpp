@@ -3,6 +3,7 @@
    Use of this source code is governed by a MIT license
    that can be found in the LICENSE file.
 */
+#include "Interface/SystemInterface.h"
 #include "Interface/sdl/SDLUIInterface.h"
 
 #include <math.h>
@@ -82,11 +83,7 @@ bool SDLUIInterface::createWindow(int width, int height)
             refresh and the window can be read back. For what runs tests on
             the desktop of somebody.
         */
-        const char *hiddenEnv  = getenv("NIDIUM_HIDDEN_WINDOW");
-        SDL_WindowFlags hidden = hiddenEnv != nullptr && hiddenEnv[0] != '\0'
-                                         && hiddenEnv[0] != '0'
-                                     ? SDL_WINDOW_HIDDEN
-                                     : 0;
+        SDL_WindowFlags hidden = SystemInterface::HidesWindow() ? SDL_WINDOW_HIDDEN : 0;
 
         if (hidden) {
             SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");

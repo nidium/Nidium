@@ -136,28 +136,11 @@ private:
 };
 // }}}
 
-// {{{ Console
-namespace {
-/* What the application logs goes to the terminal it was started from, if any */
-class Terminal : public UIInterface::UIConsole
+static HWND WindowOf(SDL_Window *window)
 {
-public:
-    void log(const char *str) override
-    {
-        fputs(str, stdout);
-        fflush(stdout);
-    }
-    void show() override {}
-    void hide() override {}
-    void clear() override {}
-    void flush() override {}
-    bool hidden() override
-    {
-        return true;
-    }
-};
-} // namespace
-// }}}
+    return static_cast<HWND>(
+        SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
+}
 
 // {{{ WindowsUIInterface
 WindowsUIInterface::WindowsUIInterface()
@@ -172,23 +155,6 @@ WindowsUIInterface::~WindowsUIInterface()
     if (m_Timer) {
         CloseHandle(m_Timer);
     }
-}
-
-UIInterface::UIConsole *WindowsUIInterface::getConsole(bool create, bool *created)
-{
-    if (created) {
-        *created = false;
-    }
-
-    if (!m_Log && create) {
-        m_Log = std::make_unique<Terminal>();
-
-        if (created) {
-            *created = true;
-        }
-    }
-
-    return m_Log.get();
 }
 
 void WindowsUIInterface::quitApplication()
@@ -396,8 +362,7 @@ float WindowsUIInterface::windowScale() const
         return g_TestScale;
     }
 
-    const UINT dpi = GetDpiForWindow(static_cast<HWND>(
-        SDL_GetPointerProperty(SDL_GetWindowProperties(m_Win), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr)));
+    const UINT dpi = GetDpiForWindow(WindowOf(m_Win));
 
     return dpi ? dpi / 96.0f : m_Unit;
 }
@@ -433,7 +398,11 @@ void WindowsUIInterface::followScale()
 void WindowsUIInterface::whileResized()
 {
     if (!m_Pumping) {
-        this->liveResizeUpdate();
+        /* Not in what the application is doing : a dialog that it waits for has a loop of its own */
+        if (!m_InTurn) {
+            this->liveResizeUpdate();
+        }
+
         return;
     }
 
@@ -463,12 +432,6 @@ void WindowsUIInterface::onFirstImage()
 static const wchar_t kNoTitle[] = L"nidium.NoTitle";
 static const wchar_t kInterface[] = L"nidium.UIInterface";
 
-static HWND WindowOf(SDL_Window *window)
-{
-    return static_cast<HWND>(
-        SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
-}
-
 /* Without its title it has no frame at all : it's in full screen */
 static bool HasFrame(HWND window)
 {
@@ -483,9 +446,22 @@ static int FrameThickness(HWND window)
     return GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
 }
 
+/* Its messages go through TitleBarProc() first */
+void WindowsUIInterface::watchWindow()
+{
+    HWND window = WindowOf(m_Win);
+
+    if (!m_WindowProc) {
+        SetPropW(window, kInterface, this);
+        m_WindowProc = reinterpret_cast<void *>(
+            SetWindowLongPtrW(window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&WindowsUIInterface::TitleBarProc)));
+    }
+}
+
 void WindowsUIInterface::onNMLLoaded()
 {
     SDLUIInterface::onNMLLoaded();
+    this->watchWindow();
 
     if (m_TitleBarHidden && !m_Nml->getMetaTitleBarHidden()) {
         /* Another application, that has one */
@@ -506,11 +482,7 @@ void WindowsUIInterface::setTitleBarHidden(int, int)
     /* It gets another one with another frame */
     const int width = m_Width, height = m_Height;
 
-    if (!m_WindowProc) {
-        SetPropW(window, kInterface, this);
-        m_WindowProc = reinterpret_cast<void *>(
-            SetWindowLongPtrW(window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&WindowsUIInterface::TitleBarProc)));
-    }
+    this->watchWindow();
 
     if (!m_TitleBarHidden) {
         m_TitleBarHidden = true;
@@ -611,8 +583,8 @@ intptr_t WindowsUIInterface::titleBarHit(intptr_t at)
     RECT client;
 
     /* The other edges are out of what is drawn : the system has them */
-    if (DefWindowProcW(window, WM_NCHITTEST, 0, at) != HTCLIENT) {
-        return HTNOWHERE;
+    if (const LRESULT area = DefWindowProcW(window, WM_NCHITTEST, 0, at); area != HTCLIENT) {
+        return area;
     }
 
     GetClientRect(window, &client);
@@ -784,6 +756,18 @@ intptr_t WindowsUIInterface::TitleBarProc(void *window, unsigned int message, ui
         return result;
     }
 
+    /*
+        The frame stays the one of the system : with a hit test (canvas.windowDrag), SDL answers that all that isn't
+        dragged is the content, and no edge could resize the window
+    */
+    if (message == WM_NCHITTEST) {
+        const LRESULT area = DefWindowProcW(hwnd, message, wParam, lParam);
+
+        if (area != HTCLIENT) {
+            return area;
+        }
+    }
+
     const auto before = reinterpret_cast<WNDPROC>(ui->m_WindowProc);
 
     if (message == WM_NCDESTROY) {
@@ -830,10 +814,7 @@ void WindowsUIInterface::openFileDialog(const char *files[],
         dialog->SetOptions(options);
 
         for (int i = 0; files && files[i]; i++) {
-            wchar_t extension[128] = L"";
-
-            MultiByteToWideChar(CP_UTF8, 0, files[i], -1, extension, 128);
-            patterns += (patterns.empty() ? L"*." : L";*.") + std::wstring(extension);
+            patterns += (patterns.empty() ? L"*." : L";*.") + ToWide(files[i]);
         }
 
         if (!patterns.empty()) {
@@ -842,12 +823,10 @@ void WindowsUIInterface::openFileDialog(const char *files[],
             dialog->SetFileTypes(1, &filter);
         }
 
-        HWND owner = static_cast<HWND>(
-            SDL_GetPointerProperty(SDL_GetWindowProperties(m_Win), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
         ComPtr<IShellItemArray> items;
         DWORD count = 0;
 
-        if (SUCCEEDED(dialog->Show(owner)) && SUCCEEDED(dialog->GetResults(&items))) {
+        if (SUCCEEDED(dialog->Show(WindowOf(m_Win))) && SUCCEEDED(dialog->GetResults(&items))) {
             items->GetCount(&count);
         }
 
@@ -859,20 +838,8 @@ void WindowsUIInterface::openFileDialog(const char *files[],
                 continue;
             }
 
-            int size = WideCharToMultiByte(CP_UTF8, 0, name, -1, nullptr, 0, nullptr, nullptr);
-            std::string path(size > 0 ? size - 1 : 0, '\0');
-
-            WideCharToMultiByte(CP_UTF8, 0, name, -1, path.data(), size, nullptr, nullptr);
+            chosen.push_back(PathOf(name));
             CoTaskMemFree(name);
-
-            /* Paths have slashes in nidium */
-            for (char &c : path) {
-                if (c == '\\') {
-                    c = '/';
-                }
-            }
-
-            chosen.push_back(std::move(path));
         }
     }
 

@@ -187,5 +187,41 @@ bool DawnDevice::has(WGPUFeatureName feature) const
     return wgpuDeviceHasFeature(m_Device, feature);
 }
 
+WGPUTexture DawnDevice::importTexture(WGPUChainedStruct *from, WGPUTextureUsage usage) const
+{
+    WGPUSharedTextureMemoryDescriptor descriptor       = WGPU_SHARED_TEXTURE_MEMORY_DESCRIPTOR_INIT;
+    WGPUSharedTextureMemoryBeginAccessDescriptor begin = WGPU_SHARED_TEXTURE_MEMORY_BEGIN_ACCESS_DESCRIPTOR_INIT;
+    WGPUTextureDescriptor shape                        = WGPU_TEXTURE_DESCRIPTOR_INIT;
+    WGPUSharedTextureMemoryProperties properties       = WGPU_SHARED_TEXTURE_MEMORY_PROPERTIES_INIT;
+
+    descriptor.nextInChain = from;
+    begin.initialized      = true;
+
+    WGPUSharedTextureMemory memory = wgpuDeviceImportSharedTextureMemory(m_Device, &descriptor);
+
+    if (!memory) {
+        return nullptr;
+    }
+
+    WGPUTexture texture = nullptr;
+
+    if (wgpuSharedTextureMemoryGetProperties(memory, &properties) == WGPUStatus_Success) {
+        shape.usage  = usage;
+        shape.size   = properties.size;
+        shape.format = properties.format;
+        texture      = wgpuSharedTextureMemoryCreateTexture(memory, &shape);
+
+        if (texture && wgpuSharedTextureMemoryBeginAccess(memory, texture, &begin) != WGPUStatus_Success) {
+            wgpuTextureRelease(texture);
+            texture = nullptr;
+        }
+    }
+
+    /* The texture keeps what it needs of it */
+    wgpuSharedTextureMemoryRelease(memory);
+
+    return texture;
+}
+
 } // namespace Graphics
 } // namespace Nidium

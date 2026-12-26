@@ -197,6 +197,10 @@ smoothed", which wants 8 samples), every suite of `tests/dom/run.sh` but `dev`, 
 - Skia draws in one texture that stays (BGRA), and only the regions that changed are copied to the images of the swap
   chain, which Dawn never sees. The chain is of the flip model, 3 images, one frame ahead at most; its waitable object is
   only asked, never waited for: a frame that can't be presented is at the next tick (`presentPending()`).
+- What each image doesn't have yet is a `Damage` (`Graphics/Damage.h`), as with Metal and Vulkan; a texture of the system becomes one of Dawn
+  in `DawnDevice::importTexture()`, as on macOS with `NIDIUM_DAWN`.
+- While the processor draws (WARP, or the adapter of Microsoft when a driver is missing), a change of the adapters is looked at: the GPU is
+  used when there is one (`HasGPU()`), a display that comes or goes isn't one. `NIDIUM_LOSE_GPU=<ms>` tests a device that is lost.
 - `CreateSwapChainForHwnd()` fails (0x887a0022) in a session without a desktop (ssh): a hidden window needs the session of
   somebody who is logged in, by a scheduled task for instance.
 - The window is made hidden and shown with its first image (`UIInterface::onFirstImage()`), which is held until the application

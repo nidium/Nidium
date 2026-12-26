@@ -60,8 +60,6 @@ anymore (unused or dead recipes), libnotify is the one of the system, loaded whe
   or `"absolute"` in nidium) without `left` (or `top`) starts at the edge of its parent, not after its padding, as
   with the Yoga of 2017 (the framework of 2016 relied on it). Its size in percents is relative
   to the padding box of its parent, it was the content box with the old Yoga.
-- `patch/sdl_windows_hit_test.patch` (Windows only): with a hit test (`canvas.windowDrag`), SDL answers that all that isn't dragged is the
-  content, the frame included: no edge could resize the window. Windows is asked first.
 - `patch/sdl_windows_no_title.patch` (Windows only): a window that has the property `nidium.NoTitle` has nothing over its client area,
   in the sizes SDL works out (`<titlebar>hidden</titlebar>`, `notes/applications.md`).
 - `patch/webrtc_clang_windows.patch`: the fields of the vectors of Microsoft's compiler, that clang doesn't have.

@@ -45,6 +45,15 @@ public:
 
     bool has(WGPUFeatureName feature) const;
 
+    /* What Skia draws in, and reads */
+    static constexpr WGPUTextureUsage kDrawnUsage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding
+                                                    | WGPUTextureUsage_CopySrc | WGPUTextureUsage_CopyDst;
+    /*
+        A texture of the system (|memory| says which) as one of Dawn, to release : the same memory. Null when it
+        can't be. Its access is never given back.
+    */
+    WGPUTexture importTexture(WGPUChainedStruct *memory, WGPUTextureUsage usage) const;
+
 private:
     DawnDevice() = default;
 

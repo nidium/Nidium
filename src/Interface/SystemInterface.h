@@ -62,6 +62,17 @@ public:
         return SystemInterface::_interface;
     }
     static SystemInterface *_interface;
+
+    /*
+        NIDIUM_HIDDEN_WINDOW=1 : the window is never shown (what runs tests on the desktop of somebody), and nobody
+        is there to answer a dialog
+    */
+    static bool HidesWindow()
+    {
+        const char *hidden = getenv("NIDIUM_HIDDEN_WINDOW");
+
+        return hidden && *hidden && strcmp(hidden, "0") != 0;
+    }
     virtual ~SystemInterface(){};
 
     virtual void print(const char *buf)

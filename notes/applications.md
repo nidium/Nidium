@@ -162,6 +162,9 @@ framework and don't run anymore).
   drag regions are `HTCAPTION`, for the double click, the snapping and the menu of the window. A maximized window goes
   past its display by the thickness of its frame: the client area starts that much lower. SDL works out sizes from the
   style, with a title: `patch/sdl_windows_no_title.patch` asks for the property `nidium.NoTitle` of the window.
+  Every window goes through `TitleBarProc()`: with a hit test (`canvas.windowDrag`), SDL answers that the frame is the content, and no edge
+  could resize the window (a patch of SDL until 2026-12-26).
+  A dialog the application waits for (`alert()`) has a loop of its own: nothing of nidium runs in it (`whileResized()`, `m_InTurn`).
   The menu of the window (right button) is opened by nidium too (`showWindowMenu()`): the system doesn't, without its title.
   What the application does to its window (`setFullscreen()`, `maximize()`) resizes it inside of the call, and a click is
   handled in the walk of a frame: the frame of the new size ran in that one, and handled the click again (full screen went on

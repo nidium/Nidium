@@ -26,7 +26,7 @@ static std::string ToUTF8(const wchar_t *text)
     return out;
 }
 
-static std::wstring ToWide(const char *text)
+std::wstring ToWide(const char *text)
 {
     int size = MultiByteToWideChar(CP_UTF8, 0, text, -1, nullptr, 0);
     std::wstring out(size > 0 ? size - 1 : 0, L'\0');
@@ -36,8 +36,7 @@ static std::wstring ToWide(const char *text)
     return out;
 }
 
-/* With slashes, as every path of nidium */
-static std::string PathOf(const wchar_t *path)
+std::string PathOf(const wchar_t *path)
 {
     std::string out = ToUTF8(path);
 
@@ -147,14 +146,14 @@ void System::alert(const char *message, AlertType type)
 {
     fprintf(stderr, "%s\n", message);
 
-    /* Nobody would close it */
-    if (getenv("NIDIUM_HIDDEN_WINDOW")) {
+    if (HidesWindow()) {
         return;
     }
 
     UINT icon = type == ALERT_CRITIC ? MB_ICONERROR : (type == ALERT_WARNING ? MB_ICONWARNING : MB_ICONINFORMATION);
 
-    MessageBoxW(nullptr, ToWide(message).c_str(), L"nidium", MB_OK | MB_SETFOREGROUND | icon);
+    /* The application waits for it : its window takes nothing meanwhile (MB_TASKMODAL) */
+    MessageBoxW(nullptr, ToWide(message).c_str(), L"nidium", MB_OK | MB_SETFOREGROUND | MB_TASKMODAL | icon);
 }
 
 void System::openURLInBrowser(const char *url)
@@ -168,22 +167,58 @@ void System::openURLInBrowser(const char *url)
     ShellExecuteW(nullptr, L"open", ToWide(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
+/* _popen() opens a console for each command : an application with a window has none to give */
 const char *System::execute(const char *cmd)
 {
-    char buffer[256];
-    FILE *pipe = _popen(cmd, "r");
+    SECURITY_ATTRIBUTES inherited = { sizeof(inherited), nullptr, TRUE };
+    HANDLE output, input;
 
-    if (!pipe) {
+    if (!CreatePipe(&output, &input, &inherited, 0)) {
         return nullptr;
     }
 
-    m_Output.clear();
+    SetHandleInformation(output, HANDLE_FLAG_INHERIT, 0);
 
-    while (fgets(buffer, sizeof(buffer), pipe)) {
-        m_Output += buffer;
+    STARTUPINFOW startup        = {};
+    PROCESS_INFORMATION process = {};
+    const wchar_t *shell        = _wgetenv(L"COMSPEC");
+    /* With /s, only the first and the last quotes go */
+    std::wstring line = L"cmd.exe /s /c \"" + ToWide(cmd) + L"\"";
+
+    startup.cb         = sizeof(startup);
+    startup.dwFlags    = STARTF_USESTDHANDLES;
+    startup.hStdInput  = GetStdHandle(STD_INPUT_HANDLE);
+    startup.hStdOutput = input;
+    startup.hStdError  = GetStdHandle(STD_ERROR_HANDLE);
+
+    const bool started = CreateProcessW(shell, line.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr,
+                                        &startup, &process);
+
+    /* It ends when nobody has the other side */
+    CloseHandle(input);
+
+    if (!started) {
+        CloseHandle(output);
+        return nullptr;
     }
 
-    _pclose(pipe);
+    char buffer[4096];
+    DWORD size;
+
+    m_Output.clear();
+
+    while (ReadFile(output, buffer, sizeof(buffer), &size, nullptr) && size > 0) {
+        m_Output.append(buffer, size);
+    }
+
+    WaitForSingleObject(process.hProcess, INFINITE);
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    CloseHandle(output);
+
+    for (size_t at = 0; (at = m_Output.find("\r\n", at)) != std::string::npos;) {
+        m_Output.erase(at, 1);
+    }
 
     return m_Output.c_str();
 }

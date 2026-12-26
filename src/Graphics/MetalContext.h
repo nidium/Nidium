@@ -12,6 +12,7 @@
 
 #include <IOSurface/IOSurfaceRef.h>
 
+#include "Graphics/Damage.h"
 #include "Graphics/WindowRenderer.h"
 
 namespace Nidium {
@@ -121,12 +122,8 @@ private:
         int m_Height = 0;
         /* When it was given to the layer : m_Presents at that time */
         uint64_t m_PresentedAt = 0;
-        /*
-            What changed in the window since this image was drawn : nothing
-            of it is right if m_Stale
-        */
-        SkRegion m_Dirty;
-        bool m_Stale = true;
+        /* Since this image was drawn */
+        Damage m_Damage;
     };
 
     bool createBuffer(SkiaGPU *gr, int width, int height, Buffer *out);

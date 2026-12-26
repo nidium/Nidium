@@ -37,7 +37,11 @@ public:
                         int flags = 0) override;
     void onNMLLoaded() override;
     void setTitleBarHidden(int buttonsX, int buttonsY) override;
-    UIConsole *getConsole(bool create = false, bool *created = NULL) override;
+    /* None : what an application logs goes to the terminal it was started from, if any */
+    UIConsole *getConsole(bool create = false, bool *created = NULL) override
+    {
+        return nullptr;
+    }
 
 protected:
     void hitRefresh() override;
@@ -65,6 +69,7 @@ private:
 
     /* {{{ A window without title bar, see setTitleBarHidden() */
     static intptr_t __stdcall TitleBarProc(void *window, unsigned int message, uintptr_t wParam, intptr_t lParam);
+    void watchWindow();
     bool titleBarMessage(unsigned int message, uintptr_t wParam, intptr_t lParam, intptr_t *result);
     intptr_t titleBarHit(intptr_t at);
     void updateTitleBar(int width);
@@ -83,7 +88,6 @@ private:
     /* }}} */
 
     std::unique_ptr<DisplayClock> m_Clock;
-    std::unique_ptr<UIConsole> m_Log;
     /* The timer of waitAtRest() (HANDLE) */
     void *m_Timer = nullptr;
     /* The messages are being asked (SDL_PumpEvents()) : outside of any turn of the loop */
