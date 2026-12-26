@@ -17,7 +17,10 @@ cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object {
         "$($matches[1])=$($matches[2])" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
     } elseif ($_ -match '^Path=(.*)$') {
         # The last line that is written is the first directory of the PATH
-        $new = $matches[1] -split ';' | Where-Object { $_ -and ($env:Path -split ';') -notcontains $_ }
+        # (without the CMake and the Ninja of Visual Studio, older than the ones of the image)
+        $new = $matches[1] -split ';' | Where-Object {
+            $_ -and ($env:Path -split ';') -notcontains $_ -and $_ -notlike '*\CommonExtensions\Microsoft\CMake\*'
+        }
         [array]::Reverse($new)
         $new | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
     }

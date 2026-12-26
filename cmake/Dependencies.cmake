@@ -405,7 +405,9 @@ if(NIDIUM_FRONTEND AND (NIDIUM_WEBGPU OR NIDIUM_DAWN))
         TINT_BUILD_GLSL_WRITER TINT_BUILD_GLSL_VALIDATOR TINT_BUILD_HLSL_WRITER
         TINT_BUILD_IR_BINARY BUILD_SHARED_LIBS)
     if(WIN32)
-        cmake_options(dawn_windows_off OFF DAWN_USE_BUILT_DXC DAWN_USE_WINDOWS_UI TINT_BUILD_MSL_WRITER)
+        # (its C++ module isn't used, and only some versions of CMake can build it with clang-cl)
+        cmake_options(dawn_windows_off OFF DAWN_USE_BUILT_DXC DAWN_USE_WINDOWS_UI TINT_BUILD_MSL_WRITER
+            DAWN_SUPPORTS_CXX_MODULES)
         string(APPEND dawn_off "${dawn_windows_off}")
         # The last value given is the one that counts. Without DAWN_FORCE_SYSTEM_COMPONENT_LOAD it looks for a d3dcompiler_47.dll next to the executable
         cmake_options(dawn_on ON DAWN_ENABLE_D3D11 DAWN_ENABLE_D3D12 TINT_BUILD_WGSL_READER TINT_BUILD_HLSL_WRITER

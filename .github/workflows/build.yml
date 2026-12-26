@@ -405,6 +405,15 @@ jobs:
           path: build/deps/.log
           include-hidden-files: true
 
+      # They take more than an hour : when one fails, the next run starts from the ones before it
+      - name: Keep the dependencies that were built
+        if: failure()
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            build/deps
+          key: ${{ steps.cache.outputs.cache-primary-key }}-until-${{ github.run_id }}
+
       - name: Keep the dependencies
         if: steps.cache.outputs.cache-hit != 'true'
         run: rm -rf build/deps/.download
