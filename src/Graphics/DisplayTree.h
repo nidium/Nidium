@@ -559,8 +559,6 @@ private:
     DisplayRun *m_PartOf = nullptr;
     /* The box whose child, item or atom its layout is the one of */
     DisplayNode *m_LayoutParent = nullptr;
-    /* Its minimal width is the one of its text : DisplayTree::keepWords() */
-    bool m_AsWords              = false;
     int8_t m_ItemOf             = -1;
     /* How it lays out what it has : DisplayStyle::kInBlock or kInFlex */
     uint8_t m_Mode = 0;
@@ -810,8 +808,6 @@ private:
     void addText(DisplayPen &pen, const std::u16string &data, const DisplayStyle &style);
     void endRun(DisplayPen &pen);
     void build(DisplayRun *run);
-    void keepWords(DisplayRun *run, DisplayNode *box);
-    void keepOwnWords(DisplayNode *box);
     void settle(DisplayRun *run, int shrink);
     void disown(DisplayNode *box);
     void dropRun(DisplayRun *run);

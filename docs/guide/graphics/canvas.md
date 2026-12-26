@@ -105,9 +105,8 @@ or `null` unsets.
 
 `setSize(width, height)` sets both sizes at once.
 
-There are two differences with CSS. A child out of the flow (`"relative"` or `"absolute"`) without `left`
-(or `top`) starts at the edge of its parent, not after its padding. Percentages of such a child are relative
-to the padding box of its parent.
+As in CSS, a child out of the flow (`"relative"` or `"absolute"`) without `left` (or `top`) starts after the
+padding of its parent, and its percentages are relative to the padding box of its parent.
 
 ### `setLayout(style)`: the style with the names of CSS
 

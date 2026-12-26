@@ -717,7 +717,7 @@ bool DisplayTree::showBar(DisplayNode *box)
         static YGNodeRef node = nullptr;
 
         if (!node) {
-            node = YGNodeNewWithConfig(CanvasHandler::StandardLayoutConfig());
+            node = YGNodeNewWithConfig(CanvasHandler::LayoutConfig());
             YGNodeStyleSetPositionType(node, YGPositionTypeAbsolute);
             YGNodeStyleSetPosition(node, YGEdgeRight, 0);
             YGNodeStyleSetPosition(node, YGEdgeTop, 0);

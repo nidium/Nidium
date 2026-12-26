@@ -389,7 +389,6 @@ public:
     void fontsChanged(const std::string &family);
     void removeDisplayTree(Graphics::DisplayTree *tree);
 
-    YGConfigRef m_YogaConfig;
     uint64_t m_Walk             = 0;
     uint64_t m_Placement        = 0;
     bool m_Walking              = false;

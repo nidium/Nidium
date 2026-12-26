@@ -1029,6 +1029,22 @@ bool DisplayNode::offset(const DisplayNode *from, SkRect *rect)
     return !std::isnan(left) && !std::isnan(top);
 }
 
+/* The text of |run| with the lines it has in its box : it may have been measured at another width since it was drawn */
+static skia::textlayout::Paragraph *TextInBox(DisplayRun *run)
+{
+    float width = Laid(run->m_Leaf->getComputedWidth());
+
+    if (run->m_Self) {
+        const CanvasHandler::Insets insets = run->m_Leaf->getInsets();
+
+        width -= insets.left + insets.right;
+    }
+
+    run->m_Paragraph->layout(std::max(width, 0.f));
+
+    return run->m_Paragraph->get();
+}
+
 bool DisplayNode::area(SkRect *rect)
 {
     DisplayTree *tree = this->tree();
@@ -1049,7 +1065,7 @@ bool DisplayNode::area(SkRect *rect)
         return false;
     }
 
-    skia::textlayout::Paragraph *paragraph = run->m_Paragraph->get();
+    skia::textlayout::Paragraph *paragraph = TextInBox(run);
     SkRect all                             = SkRect::MakeEmpty();
 
     for (const DisplayRun::Span &span : run->m_Spans) {
@@ -2535,7 +2551,6 @@ void DisplayTree::syncChildren(DisplayNode *box)
         if (own->m_Changed) {
             own->m_Changed = false;
             canvas->setMeasure(own->m_Paragraph);
-            this->keepOwnWords(box);
             Paints(box);
         }
 
@@ -2979,63 +2994,6 @@ void DisplayTree::build(DisplayRun *run)
     m_Built++;
 }
 
-/*
-    The automatic minimal width of CSS, for a text in a row : an item isn't narrower than its longest word, which
-    would be drawn over the next one. |run| is the item, or the text of |box|, which is.
-    An item that has boxes gets as narrow as it's asked : what they need isn't known before the layout.
-*/
-void DisplayTree::keepWords(DisplayRun *run, DisplayNode *box)
-{
-    CanvasHandler *canvas = box ? box->m_Canvas : run->m_Canvas;
-    YGNodeRef node        = canvas->getYogaNode();
-    float least           = run->m_Paragraph->minContent();
-
-    if (box) {
-        const YGValue width = YGNodeStyleGetWidth(node),
-                      most  = YGNodeStyleGetMaxWidth(node);
-
-        if (!box->m_AsWords
-            && YGNodeStyleGetMinWidth(node).unit != YGUnitUndefined) {
-            return;
-        }
-
-        if (YGNodeStyleGetOverflow(node) != YGOverflowVisible
-            || width.unit == YGUnitPercent) {
-            least = 0;
-        }
-
-        if (YGNodeStyleGetBoxSizing(node) == YGBoxSizingBorderBox
-            && least > 0) {
-            for (YGEdge side : { YGEdgeLeft, YGEdgeRight }) {
-                const YGValue padding = YGNodeStyleGetPadding(node, side);
-                const float border    = YGNodeStyleGetBorder(node, side);
-
-                least += (padding.unit == YGUnitPoint ? padding.value : 0)
-                         + (std::isnan(border) ? 0 : border);
-            }
-        }
-
-        least
-            = width.unit == YGUnitPoint ? std::min(least, width.value) : least;
-        least = most.unit == YGUnitPoint ? std::min(least, most.value) : least;
-
-        box->m_AsWords = least > 0;
-    }
-
-    YGNodeStyleSetMinWidth(node, least > 0 ? least : YGUndefined);
-}
-
-/* The same for the text of |box|, if it has one and is in a row */
-void DisplayTree::keepOwnWords(DisplayNode *box)
-{
-    const DisplayNode *parent = box->m_LayoutParent;
-
-    if (box->m_Own && box->m_Canvas && box->m_ItemOf == DisplayStyle::kInFlex
-        && parent && parent->m_Style && parent->m_Style->row) {
-        this->keepWords(box->m_Own, box);
-    }
-}
-
 /* The layout of what the tree makes of a run : the canvas of its text, and the one that has it with its atoms */
 static YGNodeConstRef RunLayout(bool relative, int shrink)
 {
@@ -3043,7 +3001,7 @@ static YGNodeConstRef RunLayout(bool relative, int shrink)
     YGNodeRef &node = nodes[relative ? 1 : 0][shrink ? 1 : 0];
 
     if (!node) {
-        node = YGNodeNewWithConfig(CanvasHandler::StandardLayoutConfig());
+        node = YGNodeNewWithConfig(CanvasHandler::LayoutConfig());
 
         YGNodeStyleSetPositionType(node, relative ? YGPositionTypeRelative : YGPositionTypeStatic);
         YGNodeStyleSetFlexShrink(node, shrink);
@@ -3084,10 +3042,6 @@ void DisplayTree::settle(DisplayRun *run, int shrink)
     if (run->m_Changed) {
         run->m_Changed = false;
 
-        if (shrink) {
-            this->keepWords(run, nullptr);
-        }
-
         leaf->setMeasure(run->m_Paragraph);
         leaf->invalidate();
     }
@@ -3123,11 +3077,6 @@ void DisplayTree::disown(DisplayNode *box)
 
     box->m_Canvas->setMeasure(nullptr);
     box->m_Own = nullptr;
-
-    if (box->m_AsWords) {
-        box->m_AsWords = false;
-        YGNodeStyleSetMinWidth(box->m_Canvas->getYogaNode(), YGUndefined);
-    }
 
     Paints(box);
 
@@ -3259,8 +3208,6 @@ void DisplayTree::layout(DisplayNode *box, DisplayNode *parent, int itemOf)
 
     if (layouts && layouts->node(which, replaced)) {
         canvas->setLayoutFrom(layouts->node(which, replaced));
-        box->m_AsWords = false;
-        this->keepOwnWords(box);
     }
 
     if (replaced) {
@@ -3278,6 +3225,11 @@ void DisplayTree::layout(DisplayNode *box, DisplayNode *parent, int itemOf)
         };
         const float across = edge(YGEdgeLeft) + edge(YGEdgeRight), along = edge(YGEdgeTop) + edge(YGEdgeBottom);
         const float own = box->m_IntrinsicWidth, tall = box->m_IntrinsicHeight;
+
+        /* What it has to show : the least a row or a column makes of it, unless its style says a minimum */
+        YGNodeSetMinContentWidth(node, own + across);
+        YGNodeSetMinContentHeight(node, tall + along);
+
         const bool hasRatio = !std::isnan(YGNodeStyleGetAspectRatio(node));
 
         if (box->m_KeepsRatio && autoWidth != autoHeight && own > 0 && tall > 0) {
@@ -3303,6 +3255,9 @@ void DisplayTree::layout(DisplayNode *box, DisplayNode *parent, int itemOf)
                 YGNodeStyleSetHeight(node, tall + (outer ? along : 0));
             }
         }
+    } else {
+        YGNodeSetMinContentWidth(canvas->getYogaNode(), YGUndefined);
+        YGNodeSetMinContentHeight(canvas->getYogaNode(), YGUndefined);
     }
 
     /* What it is in its parent is another thing : who has its canvas may lay something of it out */
@@ -3440,10 +3395,6 @@ bool DisplayTree::placeAtoms()
             this->build(run);
             leaf->setMeasure(run->m_Paragraph);
 
-            if (run->m_Shrink == 1) {
-                this->keepWords(run, nullptr);
-            }
-
             leaf->invalidate();
             again = true;
             continue;
@@ -3501,19 +3452,14 @@ DisplayNode *DisplayTree::spanAt(DisplayRun *run, float x, float y)
         return nullptr;
     }
 
-    float width = Laid(run->m_Leaf->getComputedWidth());
-
     if (run->m_Self) {
         const CanvasHandler::Insets insets = run->m_Leaf->getInsets();
 
         x -= insets.left;
         y -= insets.top;
-        width -= insets.left + insets.right;
     }
 
-    run->m_Paragraph->layout(std::max(width, 0.f));
-
-    skia::textlayout::Paragraph *paragraph = run->m_Paragraph->get();
+    skia::textlayout::Paragraph *paragraph = TextInBox(run);
 
     if (!paragraph) {
         return nullptr;

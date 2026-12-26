@@ -197,7 +197,7 @@ YGNodeRef Layout(const Computed &style, int itemOf, bool replaced)
 {
     static const YGEdge edges[4] = { YGEdgeTop, YGEdgeRight, YGEdgeBottom, YGEdgeLeft };
 
-    YGNodeRef node            = YGNodeNewWithConfig(CanvasHandler::StandardLayoutConfig());
+    YGNodeRef node            = YGNodeNewWithConfig(CanvasHandler::LayoutConfig());
     const std::string &display = style.display;
     const bool atom           = itemOf == DisplayStyle::kAtom;
     /* An atom is put where its text has its place */

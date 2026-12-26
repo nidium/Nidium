@@ -442,16 +442,8 @@ bool JSCanvas::ApplyLayout(v8::Isolate *cx,
         return true;
     }
 
-    /*
-        The boxes of CSS are laid out as the specification says : without
-        what the configuration of the other canvases keeps of the old Yoga
-    */
     YGNodeRef node = handler->m_YogaRef;
     bool fixed = false;
-
-    if (YGNodeGetConfig(node) != Graphics::CanvasHandler::StandardLayoutConfig()) {
-        YGNodeSetConfig(node, Graphics::CanvasHandler::StandardLayoutConfig());
-    }
 
     if (!ReadLayout(cx, style, node, &fixed)) {
         return false;

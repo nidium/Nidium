@@ -3990,6 +3990,27 @@ window.addEventListener("load", async () => {
             box = await show("display: flex; width: 300px", `<div style="flex: 1">home</div><div style="flex: 1">notifications</div><div style="flex: 1">me</div>`);
             check("words that fit don't change flex: 1", [...box.children].map((item) => item.offsetWidth).join(), "100,100,100");
 
+            /* The automatic minimum sizes of CSS : an item is as small as what it has, not smaller */
+            const sizes = (list) => [...list].map((item) => `${item.offsetWidth}x${item.offsetHeight}`).join(" ");
+            const brick = (width, height) => `<div style="width: ${width}px; height: ${height}px; flex-shrink: 0"></div>`;
+            box = await show("display: flex; width: 100px", `<div>${brick(80, 10)}</div><div style="width: 90px">${brick(40, 10)}</div>`);
+            check("boxes in a row that is too narrow", sizes(box.children), "80x10 40x10");
+            box = await show("display: flex; flex-direction: column; width: 50px; height: 60px",
+                             `<div>${brick(10, 50)}</div><div style="overflow: hidden">${brick(10, 50)}</div><div style="min-height: 0">${brick(10, 50)}</div>`);
+            check("and in a column that is too low : what it hides, and min-height: 0, can be", sizes(box.children), "50x50 50x5 50x5");
+            box = await show("display: flex; width: 300px", `<div style="flex: 0 1 40px">${brick(70, 10)}</div><div style="flex: 1">${brick(10, 10)}</div>`);
+            check("a basis smaller than what the item has", sizes(box.children), "70x10 230x10");
+            box = await show("display: flex; flex-direction: column; width: 50px", `<div style="flex: 0 1 40px">${brick(10, 10)}</div><div style="flex: 1 1 0">${brick(10, 20)}</div>`);
+            check("a basis in a column as high as what it has", sizes([box, ...box.children]), "50x60 50x40 50x20");
+            box = await show("display: flex; width: 50px", `<canvas width="80" height="20"></canvas><canvas width="80" height="20" style="min-width: 0"></canvas>`);
+            check("a canvas isn't narrower than its bitmap", [...box.children].map((item) => item.offsetWidth).join(), "80,0");
+
+            /* A part of a text is where it is in its box, whatever Yoga measured it for */
+            box = await show("display: flex; width: 300px", `<p style="flex-shrink: 0; width: 100px; height: 110px; margin: 0">some words, then <b>${WORD}</b> and others that follow</p>`);
+            box.querySelector("b").textContent += "s"; // read before it's drawn again
+            const inner = box.querySelector("b").getBoundingClientRect(), outer = box.querySelector("p").getBoundingClientRect();
+            check("a part of a text in its column", inner.left - outer.left < 100 && inner.top > outer.top, true);
+
             /* Symbols among the emoji that aren't some, compared with a character no font has */
             const glyph = async (text) => {
                 await show("width: 60px; height: 30px", text);

@@ -42,22 +42,19 @@ anymore (unused or dead recipes), libnotify is the one of the system, loaded whe
 ## Yoga, SDL
 
 - Yoga keeps its old mistakes in a new configuration: each thing it corrected is an "errata" that has to be cleared, and percentages
-  as `flex-basis` need the experimental `WebFlexBasis`. `CanvasHandler::ConfigureLayout()` says what we take: look at `YGErrata` and
-  `YGExperimentalFeature` at each update, what is new there is off (or wrong) until it's in that function.
-- `patch/yoga_flex_lengths.patch`: the sizes of the items of a line are worked out as CSS says (`resolveMainSizes()`, "resolving
-  flexible lengths": the space is shared from the bases, and again each time a minimum or a maximum stops
-  some items). Yoga has two passes: a row of 300 with minimums of 140 and 90 gives 140, 90 and 80, and an item stopped by
-  its own can leave its share to nobody. With it, a minimum wins over a smaller maximum too. `Layout.js` has some.
+  as `flex-basis` need the experimental `WebFlexBasis`. `CanvasHandler::LayoutConfig()`, the only configuration (the canvases of an application and
+  the boxes of the DOM), takes all that CSS says: look at `YGErrata` and `YGExperimentalFeature` at each update.
+- `patch/yoga_flex_items.patch`, what Yoga still does otherwise than CSS, for the items of a flex container:
+  - `resolveMainSizes()`, "resolving flexible lengths": the space is shared from the bases, and again each time a minimum or a maximum stops
+    some items. Yoga has two passes: a row of 300 with minimums of 140 and 90 gives 140, 90 and 80, and an item stopped by
+    its own can leave its share to nobody.
+  - A minimum wins over a smaller maximum.
+  - An item that says its basis (`flex: 0 1 40px`) isn't smaller than its automatic minimum when nothing is flexed either
+    (`minOfFlexBasis`). Only these are asked: the basis of the others is their content.
+  - In a column as high as what it has, a basis in pixels is the height of the item, and one in percents its content, not its `height`.
 - `tests/yoga/compare.py` lays out random trees with one or more Yogas and with Chrome (its header says how): to run at
-  each update. 2026-12-26, trees of 3,000 that differ from Chrome, with the Yoga of the 3rd of December and three patches, then with
-  this one: one line of items 621 and 414, nested boxes 1942 and 1357, ratios 1064 and 198; 3 that were right are wrong (nested,
-  a minimum over a maximum or a wrong basis two levels up). Two patches went with that update (a basis in percents, a ratio with a size given).
-  What is left, mostly: the basis of an item without a size is its measured size already held to its minimum (`flex-grow: 0.3;
-  min-width: 90px` in 300 is 153, and 90 in Chrome), and an item with a basis in a column as high as what it has.
-- Yoga 3 follows the W3C behaviors but for one errata (`Frontend::Context`): an out of flow child (`position: "relative"`
-  or `"absolute"` in nidium) without `left` (or `top`) starts at the edge of its parent, not after its padding, as
-  with the Yoga of 2017 (the framework of 2016 relied on it). Its size in percents is relative
-  to the padding box of its parent, it was the content box with the old Yoga.
+  each update. 2026-12-26, trees of 1,500 that differ from Chrome, with minimums of 0, then automatic ones: one line of items 217 and 217,
+  nested boxes 450 and 400, ratios 98 and 394. What is left is in the roadmap.
 - `patch/sdl_windows_no_title.patch` (Windows only): a window that has the property `nidium.NoTitle` has nothing over its client area,
   in the sizes SDL works out (`<titlebar>hidden</titlebar>`, `notes/applications.md`).
 - `patch/webrtc_clang_windows.patch`: the fields of the vectors of Microsoft's compiler, that clang doesn't have.

@@ -64,7 +64,7 @@ CanvasHandler::CanvasHandler(float width,
         p_Height.setCachedValue(p_Height);
     }
 
-    m_YogaRef = YGNodeNewWithConfig(nctx->m_YogaConfig);
+    m_YogaRef = YGNodeNewWithConfig(LayoutConfig());
 
     YGNodeSetContext(m_YogaRef, this);
 
@@ -133,6 +133,20 @@ static YGSize MeasureParagraph(YGNodeConstRef node, float width, YGMeasureMode w
     return { size.width(), size.height() };
 }
 
+/* The least it can be : its longest word (Yoga asks with a width of 0), or as high as its lines are at |width| */
+static YGSize MeasureLeast(YGNodeConstRef node, float width, YGMeasureMode widthMode,
+                           float height, YGMeasureMode heightMode)
+{
+    if (widthMode == YGMeasureModeAtMost && width == 0) {
+        CanvasHandler *handler = static_cast<CanvasHandler *>(YGNodeGetContext(node));
+        Paragraph *paragraph   = handler ? handler->getMeasure() : nullptr;
+
+        return { paragraph ? paragraph->minContent() : 0, 0 };
+    }
+
+    return MeasureParagraph(node, width, widthMode, height, heightMode);
+}
+
 /* The baseline of its first line, for what is aligned on baselines */
 static float BaselineOfParagraph(YGNodeConstRef node, float width, float height)
 {
@@ -155,6 +169,7 @@ void CanvasHandler::setMeasure(std::shared_ptr<Paragraph> paragraph)
 
     if (m_Measure) {
         YGNodeSetMeasureFunc(m_YogaRef, MeasureParagraph);
+        YGNodeSetMinContentMeasureFunc(m_YogaRef, MeasureLeast);
         YGNodeSetBaselineFunc(m_YogaRef, BaselineOfParagraph);
         /* The sizes it is given are rounded up : a narrower box would break its last word */
         YGNodeSetNodeType(m_YogaRef, YGNodeTypeText);
@@ -168,28 +183,20 @@ void CanvasHandler::setMeasure(std::shared_ptr<Paragraph> paragraph)
     }
 }
 
-void CanvasHandler::ConfigureLayout(YGConfigRef config, YGErrata errata)
+YGConfigRef CanvasHandler::LayoutConfig()
 {
-    /*
-        Yoga keeps its old mistakes unless it's told not to (YGErrataFlex..., the default of a new configuration) : it
-        does what CSS says here, but for the automatic minimum size of an item, which is 0 (docs, Layout and text)
-    */
-    YGConfigSetErrata(config, static_cast<YGErrata>(YGErrataMinSizeUndefinedInsteadOfAuto | errata));
-    /* A basis in percents ("flex: 1" is 0%) is the size of the content while the one of the container isn't known */
-    YGConfigSetExperimentalFeatureEnabled(config, YGExperimentalFeatureWebFlexBasis, true);
-    YGConfigSetPointScaleFactor(config, Interface::SystemInterface::GetInstance()->backingStorePixelRatio());
-}
+    static YGConfigRef config = nullptr;
 
-YGConfigRef CanvasHandler::StandardLayoutConfig()
-{
-    static YGConfigRef standard = nullptr;
-
-    if (standard == nullptr) {
-        standard = YGConfigNew();
-        ConfigureLayout(standard, YGErrataNone);
+    if (config == nullptr) {
+        config = YGConfigNew();
+        /* Yoga keeps its old mistakes unless it's told not to : what CSS says, with the minimum sizes that are automatic */
+        YGConfigSetErrata(config, YGErrataNone);
+        /* A basis in percents ("flex: 1" is 0%) is the size of the content while the one of the container isn't known */
+        YGConfigSetExperimentalFeatureEnabled(config, YGExperimentalFeatureWebFlexBasis, true);
+        YGConfigSetPointScaleFactor(config, Interface::SystemInterface::GetInstance()->backingStorePixelRatio());
     }
 
-    return standard;
+    return config;
 }
 
 bool CanvasHandler::HasFractionalPixels()
@@ -201,15 +208,11 @@ bool CanvasHandler::HasFractionalPixels()
 
 void CanvasHandler::SetLayoutRatio(float ratio)
 {
-    YGConfigSetPointScaleFactor(StandardLayoutConfig(), ratio);
+    YGConfigSetPointScaleFactor(LayoutConfig(), ratio);
 }
 
 void CanvasHandler::setLayoutFrom(YGNodeConstRef from)
 {
-    if (YGNodeGetConfig(m_YogaRef) != StandardLayoutConfig()) {
-        YGNodeSetConfig(m_YogaRef, StandardLayoutConfig());
-    }
-
     YGNodeCopyStyle(m_YogaRef, from);
     this->setFixedInParent(false);
     this->setClipsContent(YGNodeStyleGetOverflow(from) != YGOverflowVisible);

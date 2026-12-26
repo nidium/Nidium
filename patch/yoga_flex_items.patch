@@ -1,5 +1,6 @@
+diff --color -ru a/yoga/algorithm/BoundAxis.cpp b/yoga/algorithm/BoundAxis.cpp
 --- a/yoga/algorithm/BoundAxis.cpp	2026-12-26 18:28:39
-+++ b/yoga/algorithm/BoundAxis.cpp	2026-12-26 18:28:39
++++ b/yoga/algorithm/BoundAxis.cpp	2026-12-26 18:36:43
 @@ -18,12 +18,14 @@
      float widthSize) {
    const auto max =
@@ -18,8 +19,34 @@
    if (min >= FloatOptional{0} && value < min) {
      return min;
    }
+diff --color -ru a/yoga/algorithm/BoundAxis.h b/yoga/algorithm/BoundAxis.h
+--- a/yoga/algorithm/BoundAxis.h	2026-12-26 18:28:39
++++ b/yoga/algorithm/BoundAxis.h	2026-12-26 18:36:43
+@@ -55,6 +55,21 @@
+       style, direction, dimension, value, axisSize, widthSize);
+ }
+ 
++// nidium: the size of a flex item before it's flexed, its basis within its
++// minimum, automatic too, and its maximum
++inline FloatOptional flexItemHypotheticalSize(
++    const yoga::Node* const child,
++    const Direction direction,
++    const FlexDirection mainAxis,
++    const FloatOptional flexBasis,
++    const float mainAxisOwnerSize,
++    const float ownerWidth) {
++  return yoga::maxOrDefined(
++      boundAxisWithinMinAndMax(
++          child, direction, mainAxis, flexBasis, mainAxisOwnerSize, ownerWidth),
++      FloatOptional{child->getLayout().minOfFlexBasis});
++}
++
+ // Like boundAxisWithinMinAndMax but also ensures that the value doesn't
+ // go below the padding and border amount.
+ #if __has_cpp_attribute(gnu::always_inline)
+diff --color -ru a/yoga/algorithm/CalculateLayout.cpp b/yoga/algorithm/CalculateLayout.cpp
 --- a/yoga/algorithm/CalculateLayout.cpp	2026-12-26 18:28:39
-+++ b/yoga/algorithm/CalculateLayout.cpp	2026-12-26 18:28:39
++++ b/yoga/algorithm/CalculateLayout.cpp	2026-12-26 18:36:43
 @@ -12,6 +12,7 @@
  #include <cmath>
  #include <cstddef>
@@ -28,12 +55,37 @@
  #include <limits>
  #include <optional>
  #include <type_traits>
-@@ -832,6 +833,158 @@
-       ? SizingMode::MaxContent
-       : SizingMode::StretchFit;
+@@ -502,7 +503,7 @@
+         child->style().positionType() == PositionType::Absolute) {
+       continue;
+     }
+-    width += boundAxisWithinMinAndMax(
++    width += flexItemHypotheticalSize(
+                  child,
+                  direction,
+                  mainAxis,
+@@ -748,7 +749,7 @@
+     return false;
+   }
+   const FloatOptional flexBaseSize = child->getLayout().computedFlexBasis;
+-  const FloatOptional hypotheticalMainSize = boundAxisWithinMinAndMax(
++  const FloatOptional hypotheticalMainSize = flexItemHypotheticalSize(
+       child, direction, mainAxis, flexBaseSize, mainAxisOwnerSize, ownerWidth);
+   return grows ? flexBaseSize > hypotheticalMainSize
+                : flexBaseSize < hypotheticalMainSize;
+@@ -769,7 +770,7 @@
+     const float mainAxisOwnerSize,
+     const float ownerWidth) {
+   const FloatOptional flexBaseSize = child->getLayout().computedFlexBasis;
+-  const FloatOptional hypotheticalMainSize = boundAxisWithinMinAndMax(
++  const FloatOptional hypotheticalMainSize = flexItemHypotheticalSize(
+       child, direction, mainAxis, flexBaseSize, mainAxisOwnerSize, ownerWidth);
+   if (flexFactorInUse == FlexFactorInUse::None ||
+       node->hasErrata(Errata::FlexFromClampedFlexBasis)) {
+@@ -834,6 +835,158 @@
    return true;
-+}
-+
+ }
+ 
 +// nidium: the main sizes of the items of a line, as CSS works them out
 +// (https://www.w3.org/TR/css-flexbox-1/#resolve-flexible-lengths). Yoga has two
 +// passes, which leave space to nobody, or take too much of it, when items are
@@ -94,7 +146,7 @@
 +        itemOwnerMainSize,
 +        itemOwnerWidth);
 +    item.base = child->getLayout().computedFlexBasis.unwrap();
-+    sizes[i] = boundAxisWithinMinAndMax(
++    sizes[i] = flexItemHypotheticalSize(
 +                   child,
 +                   direction,
 +                   mainAxis,
@@ -184,9 +236,11 @@
 +  }
 +
 +  return sizes;
- }
- 
++}
++
  // It distributes the free space to the flexible items and ensures that the size
+ // of the flex items abide the min and max constraints. At the end of this
+ // function the child nodes would have proper size. Prior using this function
 @@ -856,7 +1009,9 @@
      LayoutData& layoutMarkerData,
      const uint32_t depth,
@@ -275,3 +329,112 @@
  
    flexLine.layout.remainingFreeSpace = originalFreeSpace - distributedFreeSpace;
  }
+@@ -1641,7 +1815,7 @@
+       // dimensionWithMargin.
+       flexLine.layout.mainDim +=
+           child->style().computeMarginForAxis(mainAxis, availableInnerWidth) +
+-          boundAxisWithinMinAndMax(
++          flexItemHypotheticalSize(
+               child,
+               direction,
+               mainAxis,
+@@ -2219,6 +2393,35 @@
+       sizingModeMainDim != SizingMode::StretchFit &&
+       !node->hasContentsChildren() &&
+       !hasConflictingWidthBounds(node, direction, ownerWidth);
++
++  // nidium: an item that says its basis isn't smaller than its automatic
++  // minimum, whether it's flexed or not (css-flexbox-1 §9.2, step 3)
++  if (!node->hasErrata(Errata::MinSizeUndefinedInsteadOfAuto)) {
++    for (yoga::Node* const child : node->getLayoutChildren()) {
++      float least = 0;
++
++      if (child->style().positionType() != PositionType::Absolute &&
++          child->style().display() != Display::None) {
++        const auto basis = child->processFlexBasis();
++
++        if (basis.isPoints() || basis.isPercent()) {
++          child->processDimensions();
++          least = computeAutoMinMainSize(
++                      child,
++                      mainAxis,
++                      direction,
++                      itemOwnerMainSize,
++                      availableInnerWidth,
++                      ownerHeightForChildren,
++                      generationCount)
++                      .unwrapOrDefault(0);
++        }
++      }
++
++      child->getLayout().minOfFlexBasis = least;
++    }
++  }
++
+   const auto computeBases = [&](auto& compute) {
+     return compute(
+         node,
+diff --color -ru a/yoga/algorithm/FlexBasis.h b/yoga/algorithm/FlexBasis.h
+--- a/yoga/algorithm/FlexBasis.h	2026-12-26 18:28:39
++++ b/yoga/algorithm/FlexBasis.h	2026-12-26 18:36:43
+@@ -415,6 +415,7 @@
+   bool usesMaxContentContribution = false;
+   bool flexBasisCapsContent = false;
+   bool flexBasisFloorsContent = false;
++  bool isContentOfColumn = false;
+   if (webFlexBasis) {
+     // A percentage flex basis resolves against the container's main size, which
+     // is indefinite while the container is sized by its content; the available
+@@ -438,6 +439,14 @@
+     useResolvedFlexBasis = useResolvedFlexBasis &&
+         !isPercentageOfIndefiniteMainSize && !isFlexibleLengthInContentSizedRow;
+ 
++    // nidium: a length is the height of an item of a column, as high as its
++    // content too: it isn't its content that is (Chrome)
++    useResolvedFlexBasis = useResolvedFlexBasis ||
++        (!isMainAxisRow && styleFlexBasis.isPoints() &&
++         resolvedFlexBasis.isDefined());
++    // and a percentage is its content, not the height it says
++    isContentOfColumn = isPercentageOfIndefiniteMainSize && !isMainAxisRow;
++
+     // A container sized by its content counts each item's max-content
+     // contribution (css-flexbox-1 §9.9.3). As browsers do, take the item's
+     // content size, capped by a flex basis that is a length if the item cannot
+@@ -484,7 +493,8 @@
+         !(isFlexibleLengthInContentSizedRow &&
+           child->getProcessedDimension(Dimension::Width).isPercent());
+     const bool isColumnStyleDimDefined =
+-        child->hasDefiniteLength(Dimension::Height, ownerHeight);
++        child->hasDefiniteLength(Dimension::Height, ownerHeight) &&
++        !isContentOfColumn;
+     if (isMainAxisRow && isRowStyleDimDefined) {
+       // The width is definite, so use that as the flex basis.
+       const FloatOptional paddingAndBorder =
+diff --color -ru a/yoga/algorithm/FlexLine.cpp b/yoga/algorithm/FlexLine.cpp
+--- a/yoga/algorithm/FlexLine.cpp	2026-12-26 18:28:39
++++ b/yoga/algorithm/FlexLine.cpp	2026-12-26 18:36:43
+@@ -70,7 +70,7 @@
+     const float childLeadingGapMainAxis =
+         child == firstElementInLine ? 0.0f : gap;
+     const float flexBasisWithMinAndMaxConstraints =
+-        boundAxisWithinMinAndMax(
++        flexItemHypotheticalSize(
+             child,
+             direction,
+             mainAxis,
+diff --color -ru a/yoga/node/LayoutResults.h b/yoga/node/LayoutResults.h
+--- a/yoga/node/LayoutResults.h	2026-12-26 18:28:39
++++ b/yoga/node/LayoutResults.h	2026-12-26 18:36:43
+@@ -41,6 +41,12 @@
+   // means "no auto-min applies."
+   FloatOptional computedAutoMinMainSize = {};
+ 
++  // nidium: the same, for an item whose flex basis is a length, which can be
++  // smaller than its content before it's flexed: a part of its hypothetical
++  // size (flexItemHypotheticalSize()). 0 for the others, whose basis is their
++  // content already. Set for each item before the lines are made.
++  float minOfFlexBasis = 0;
++
+   // Memoized min-content sizes for §4.5, indexed by dimension, with the layout
+   // generation each was computed in (0 for none). Like `cachedMeasurements`,
+   // they hold until the node, its config or its direction changes. A leaf

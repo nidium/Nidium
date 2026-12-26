@@ -44,8 +44,8 @@ Layout is done by Yoga (flexbox), so it differs from CSS layout:
 - **A flex container** (`display: flex` or `inline-flex`) works as in CSS, with `flex-direction`, `flex-wrap`,
   `justify-content` (including `space-evenly`), `align-items`, `align-content` and `gap`. Its items support
   `flex-grow`, `flex-shrink`, `flex-basis` and `align-self`. `order` is ignored.
-  In a row, an item that only contains text isn't narrower than its longest word, unless you set `min-width: 0` or
-  hide its overflow. An item that contains boxes can get narrower than its content.
+  As in CSS, an item isn't shrunk below its content (its longest word, its boxes, the size of its image) unless you set
+  `min-width: 0` (`min-height: 0` in a column) or hide its overflow.
 - **A block** is a column: its children are stacked and stretched to its width, and it's as high as its content.
   Margins don't collapse.
 - **A run of text**: the text and inline boxes between two blocks form one paragraph. Yoga measures it, so the layout
@@ -279,9 +279,9 @@ track.addEventListener("pointerdown", (down) => {
 ## Pitfalls
 
 - `display: grid` lays out as a column, `float` does nothing, and tables are rows of equal cells.
-- In a flex column with a bounded height (a page that scrolls: `flex: 1; min-height: 0; overflow-y: auto`), every
-  child is **shrunk** to make everything fit, even below the height of its content, which then overflows, because Yoga
-  has no `min-height: auto`. Set `flex-shrink: 0` on the children of such a column.
+- In a flex column with a bounded height (a page that scrolls: `flex: 1; min-height: 0; overflow-y: auto`), a child that
+  has a `height`, or that hides its overflow, is **shrunk** to make everything fit, as in a browser. Set
+  `flex-shrink: 0` on it.
 - `z-index` is ignored: order the document so that the elements on top come last.
 - `position: fixed` scrolls with its container: keep fixed overlays out of scrolling boxes.
 - `calc(100% - Npx)` is ignored for sizes.

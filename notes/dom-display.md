@@ -100,9 +100,10 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
     be out of the line (at 16px the top of an "Å"), so such a text always has a point around it. Measured with 9,000 texts: at most 4%
     of the processor time of a frame, no texture. A box that hides its overflow clips its text at its borders (`BoxContext::paint()`),
     that point included, as a browser does.
-  - In a row, an item that only has text gets the longest word as its minimal width (`DisplayTree::keepWords()`: the
-    `min-width: auto` of CSS), or two words would be drawn one over the other. An item that has boxes doesn't: it would
-    need a layout of what it has, for each item, before the one of the row.
+  - The automatic minimum sizes of CSS are the ones of Yoga (`LayoutConfig()`): it asks each item that is flexed, or that says its basis,
+    how small its content can be. A text answers without being laid out again (`MeasureLeast()` in `CanvasHandler.cpp`: its longest word, or
+    its longest line if it isn't broken), an image, a `<canvas>` or a field gives its own size (`DisplayTree::layout()`), what hides its overflow
+    says 0. So a text is laid out at widths that aren't the one of its box: who reads its lines goes through `TextInBox()`.
 - Who paints: nidium (a `BoxContext` with the `BoxStyle` of the `DisplayStyle`, made by `ComputedDisplayStyle.cpp`),
   for every box and every run. An `<img>` gives its image to the node (`Display.showImage()`), and an `<svg>` the
   image made of its markup (`showVector()`, once per frame whatever changed in it; the image before stays until the
