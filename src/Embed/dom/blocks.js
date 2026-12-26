@@ -20,6 +20,7 @@ import * as animations from "./animations.js";
 import * as styles from "./style.js";
 
 const { hooks: display, playSmooth } = animations;
+const { longhandsOf } = styles;
 
 /* The block that runs */
 let current = null;
@@ -28,21 +29,6 @@ let playing = 0;
 const movesOf = new WeakMap();
 
 /* {{{ Names and values */
-const longhands = new Map();
-
-/* The properties that a property sets */
-function longhandsOf(name) {
-    let names = longhands.get(name);
-
-    if (names === undefined) {
-        /* (a custom property has nothing in between) */
-        names = name.startsWith("--") || typeof DisplayTree != "function" ? [] : DisplayTree.longhands(name);
-        longhands.set(name, names);
-    }
-
-    return names;
-}
-
 const NUMBERS = /[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi;
 
 /* The distance from a value to another, number by number : null when they aren't written the same way */

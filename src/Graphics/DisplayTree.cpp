@@ -665,6 +665,8 @@ void DisplayNode::unlink()
         m_Owner->styleUnlinked(this);
     }
 
+    DisplayTree::ForgetLayoutParent(this);
+
     DisplayNode *parent = m_Parent;
 
     if (m_Prev) {
@@ -2212,8 +2214,10 @@ void DisplayTree::detached(DisplayNode *box)
         this->unfollow(box);
     }
 
-    if (!m_Longs.empty()) {
+    if (box->m_Long) {
         this->forgetRows(box);
+        /* It's looked at when it comes back, or its rows would stay away */
+        box->m_NeedSync = true;
     }
 
     if (box->m_Anchor) {
@@ -2267,6 +2271,20 @@ void DisplayTree::Detach(DisplayItem *item)
     }
 }
 
+/* What laid it out may be gone before it's laid out again. What is in an inline box was, with it, by the box of the text */
+void DisplayTree::ForgetLayoutParent(DisplayNode *box)
+{
+    box->m_LayoutParent = nullptr;
+
+    if (!box->m_Span) {
+        return;
+    }
+
+    for (DisplayNode *child = box->m_First; child; child = child->m_Next) {
+        ForgetLayoutParent(child);
+    }
+}
+
 void DisplayTree::Drop(DisplayNode *box)
 {
     for (DisplayNode *child = box->m_First; child; child = child->m_Next) {
@@ -2313,6 +2331,7 @@ void DisplayTree::Drop(DisplayNode *box)
     box->m_Dirty        = true;
     box->m_LayoutParent = nullptr;
     box->m_ItemOf       = -1;
+    NotAway(box);
 }
 
 void DisplayTree::Styles(DisplayNode *box)
@@ -2426,13 +2445,14 @@ bool DisplayTree::flush()
 
         box->m_Queued = -1;
 
-        /* A part of a text is looked at with the box that has it */
-        if (!box->hasBox() || box->m_Span || box->m_Inline || !this->displayed(box)) {
+        if (!box->m_Canvas && box->m_Parent && box->m_Parent->m_NeedSync && box->m_Parent->m_Queued != -1) {
+            /* With its parent, which says if it's a row that can wait. What it has waits with it */
+            box->m_Queued = DisplayNode::kWithParent;
             continue;
         }
 
-        if (!box->m_Canvas && box->m_Parent && box->m_Parent->m_NeedSync && box->m_Parent->m_Queued >= 0) {
-            /* With its parent, which says if it's a row that can wait */
+        /* A part of a text is looked at with the box that has it */
+        if (!box->hasBox() || box->m_Span || box->m_Inline || !this->displayed(box)) {
             continue;
         }
 
@@ -2442,6 +2462,12 @@ bool DisplayTree::flush()
 
         if (box->m_Dirty && box->m_LayoutParent && box->m_Canvas) {
             this->layout(box, box->m_LayoutParent, box->m_ItemOf);
+        }
+    }
+
+    for (DisplayNode *box : m_Queue) {
+        if (box && box->m_Queued == DisplayNode::kWithParent) {
+            box->m_Queued = -1;
         }
     }
 
@@ -2635,6 +2661,11 @@ bool DisplayTree::collect(DisplayNode *parent, DisplayPen &pen, bool top, const 
                 this->syncChildren(child);
             }
         } else {
+            if (child->m_Away && !parent->m_Long) {
+                /* A row that isn't in a long list anymore */
+                Wake(child);
+            }
+
             if (child->m_NeedSync) {
                 if (top && parent->m_Long && !child->m_Canvas && MayWait(child)) {
                     child->m_Away = true;
@@ -2862,7 +2893,8 @@ void DisplayTree::endRun(DisplayPen &pen)
               && run->m_MaxLines == style.maxLines && run->m_Ops == ops;
 
         if (same) {
-            run->setParts(std::move(pen.spans), std::move(run->m_Atoms));
+            /* (the atoms are the same ones, but not the vector of the run : it would be empty before it lets them go) */
+            run->setParts(std::move(pen.spans), std::move(pen.atoms));
         } else {
             run->setParts(std::move(pen.spans), std::move(pen.atoms));
             run->m_Ops      = std::move(ops);
@@ -3151,6 +3183,7 @@ void DisplayTree::toSpan(DisplayNode *box)
         box->m_LayoutParent = nullptr;
         box->m_ItemOf       = -1;
         box->m_Dirty        = true;
+        NotAway(box);
     }
 }
 

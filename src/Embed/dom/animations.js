@@ -67,6 +67,8 @@ const pending = new Set();
 const playing = new Set();
 /* The elements that have some */
 const animated = new Set();
+/* The ones of them that nidium didn't know yet : they were never in the document */
+const unknown = new Set();
 
 let nextEnd = Infinity, timer = 0, timerEnd = Infinity, moved = false, lastId = 0;
 
@@ -130,15 +132,15 @@ function frame() {
 /* Nidium is told what changed. True when there was something. */
 function apply() {
     if (moved) {
-        /* An element that comes back in the document is another one for the styles */
         moved = false;
 
-        for (const ref of animated) {
+        for (const ref of [...unknown]) {
             const element = ref.deref();
 
-            if (element === undefined) {
-                animated.delete(ref);
-            } else {
+            /* (it's in there again if it still isn't known) */
+            unknown.delete(ref);
+
+            if (element !== undefined) {
                 element[s_Animations].list.forEach((animation) => changed.add(animation));
             }
         }
@@ -1206,6 +1208,10 @@ class Animation extends EventTarget {
         const node = target === null || hooks.node === null ? undefined : hooks.node(target);
 
         if (node === undefined) {
+            if (target !== null) {
+                unknown.add(listOf(target).ref);
+            }
+
             return;
         }
 
@@ -1408,7 +1414,12 @@ function display(node, now, touch, settle, shown) {
 
 /* A node came in the document */
 function inserted() {
-    moved = animated.size > 0;
+    moved = moved || unknown.size > 0;
+}
+
+/* Whether apply() has something to tell */
+function waits() {
+    return moved || changed.size > 0;
 }
 /* }}} */
 
@@ -1422,4 +1433,4 @@ for (const name of Object.keys(interfaces)) {
     finishInterface(interfaces[name], name);
 }
 
-export { interfaces, hooks, install, display, inserted, frame, apply, playSmooth };
+export { interfaces, hooks, install, display, inserted, frame, apply, waits, playSmooth };

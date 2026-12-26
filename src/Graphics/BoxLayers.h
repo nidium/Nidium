@@ -225,6 +225,8 @@ private:
     bool parseRadial(const std::vector<std::string> &args, const std::string &current);
     bool parseStops(const std::vector<std::string> &args, size_t from, const std::string &current);
     sk_sp<SkShader> shader(float width, float height) const;
+    /* What repeats the tile from (x, y) */
+    sk_sp<SkShader> tiles(SkiaContext *skia, float width, float height, float x, float y) const;
     SkSize tileIn(const SkRect &area) const;
 
     /* The shader of the last tile it was painted in : the boxes that look the same often have the same size */

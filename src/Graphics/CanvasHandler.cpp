@@ -532,10 +532,18 @@ void CanvasHandler::insertBefore(CanvasHandler *insert, CanvasHandler *ref)
     ref->m_Prev = insert;
 
     /* At the same place for Yoga : it was added at the end, and laid out after its next siblings */
-    uint32_t index = 0;
+    uint32_t index        = 0;
+    CanvasHandler *before = insert->m_Prev, *after = ref;
 
-    for (CanvasHandler *cur = insert->m_Prev; cur != NULL; cur = cur->m_Prev) {
+    /* Counted from the nearest end : what is added to a list is often put before its last canvas, its bar */
+    while (before && after) {
+        before = before->m_Prev;
+        after  = after->m_Next;
         index++;
+    }
+
+    if (before) {
+        index = m_nChildren - index;
     }
 
     YGNodeInsertChild(m_YogaRef, insert->m_YogaRef, index);
@@ -1317,9 +1325,11 @@ void CanvasHandler::place()
         return;
     }
 
-    /* As layerize() does */
-    left = floorf(left);
-    top  = floorf(top);
+    /* As getDimensions() does for layerize() */
+    if (!HasFractionalPixels()) {
+        left = floorf(left);
+        top  = floorf(top);
+    }
 
     float fromLeft = m_Parent->m_ChildrenLeft,
           fromTop  = m_Parent->m_ChildrenTop;

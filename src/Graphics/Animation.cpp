@@ -168,16 +168,38 @@ double Easing::duration(double velocity) const
         return m_Duration;
     }
 
-    /* The last time it's away from its end */
-    double last = 0;
+    /*
+        The last time it's away from its end, from the end : it's never further from it than |most|, which goes down
+        by |slows| (see spring() for the three)
+    */
+    static constexpr double kStep = 240;
+    const double w = sqrt(m_A), z = m_B / (2 * w);
+    double most = 0, slows = 0, after = kSpringLongest;
 
-    for (double at = 0; at < kSpringLongest; at += 1. / 240) {
-        if (fabs(1 - this->spring(at, velocity)) > kSpringRest) {
-            last = at;
-        }
+    if (z < 1) {
+        const double wd = w * sqrt(1 - z * z);
+
+        most  = hypot(1, (velocity - z * w) / wd);
+        slows = z * w;
+    } else if (z > 1) {
+        const double r1 = -w * (z - sqrt(z * z - 1)), r2 = -w * (z + sqrt(z * z - 1));
+        const double c = (velocity + r2) / (r1 - r2);
+
+        most  = fabs(c) + fabs(-1 - c);
+        slows = -r1;
     }
 
-    last = (last + 1. / 240) * 1000;
+    if (slows > 0) {
+        after = std::min(after, std::max(log(most / kSpringRest) / slows, 0.));
+    }
+
+    int step = static_cast<int>(ceil(after * kStep));
+
+    while (step > 0 && !(fabs(1 - this->spring(step / kStep, velocity)) > kSpringRest)) {
+        step--;
+    }
+
+    const double last = (step + 1) / kStep * 1000;
 
     if (velocity == 0) {
         m_Duration = last;
@@ -428,7 +450,7 @@ void Animation::start(const Options &options)
 
         /* What it takes over can have a speed, which takes longer to stop */
         for (const auto &track : m_Tracks) {
-            if (track->canvas && track->velocity != 0) {
+            if (track->canvas && track->velocity != 0 && track->to != track->from) {
                 m_Options.duration = std::max(m_Options.duration,
                                               m_Easing.duration(track->velocity / (track->to - track->from)));
             }

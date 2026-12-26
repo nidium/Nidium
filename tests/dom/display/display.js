@@ -4138,6 +4138,123 @@ window.addEventListener("load", async () => {
             holder.remove();
         }
         /* }}} */
+
+        /* {{{ What a review of the code found (2026-12-26) */
+        {
+            const host = document.createElement("div"), style = document.createElement("style");
+            const native = (row) => nodeOf(row.firstChild).hasCanvas;
+            const count = (list) => [...list].filter(native).length;
+            const list = Array.from({ length: 300 }, (_, i) => `<div class="far"><div>${i}</div></div>`).join("");
+
+            style.textContent = `#far { height: 100px; width: 200px; overflow-y: auto } .far { padding: 5px } .far div { height: 20px }
+                .tagged { display: inline-block; width: 20px } .tagged.wide { width: 90px; color: rgb(200, 0, 0) }`;
+            document.head.appendChild(style);
+            document.body.insertBefore(host, document.body.firstChild);
+            await frames(3);
+
+            check("inline scripts : escaped, and in several CDATA sections", (globalThis.inlineScripts ?? []).join(" "), "< true ]]>");
+
+            /* The host is displayed, and empty : where an application is mounted */
+            host.innerHTML = `<div id="far">${list}</div>`;
+            await frames(4);
+
+            let rows = [...host.firstChild.children];
+
+            check("a long list put in an empty element : its far rows wait", count(rows) < 30, true);
+
+            const other = document.createElement("div");
+
+            document.body.appendChild(other);
+            other.appendChild(rows[250]);
+            await frames(4);
+            check("a far row that goes out of its list is made", native(rows[250]), true);
+            other.appendChild(host.firstChild);
+            await frames(4);
+            other.firstChild.nextSibling.scrollTop = 1e6;
+            await frames(6);
+            check("a long list that moved makes its rows", native(rows[299]), true);
+
+            for (const [what, then] of [["toImage()", (list) => list.toImage()],
+                                        ["shown with a transform", (list, row) => { row.style.cssText = "transform: translateY(8px)"; }],
+                                        ["its rows are read", (list) => { [...list.children].slice(100, 290).forEach((row) => row.firstChild.getBoundingClientRect()); }]]) {
+                host.innerHTML = `<div id="far">${list}</div>`;
+                await frames(4);
+                rows = [...host.firstChild.children];
+                rows[200].style.display = "none";
+                await frames(3);
+                await then(host.firstChild, rows[200]);
+                await frames(3);
+                check(`a far row that was hidden, then ${what}`, rows[200].isConnected, true);
+            }
+
+            other.remove();
+
+            /* What is in a text keeps its place in it */
+            host.innerHTML = `<p style="margin: 0">text <a class="tagged">x</a><b> text</b></p>`;
+            await frames(3);
+
+            const tag = host.querySelector("a"), after = host.querySelector("b"), gaps = [];
+
+            for (let i = 0; i < 4; i++) {
+                tag.classList.toggle("wide");
+                await frames(3);
+                gaps.push(Math.round(after.getBoundingClientRect().left - tag.getBoundingClientRect().right));
+            }
+            check("an inline-block whose size and text change : what follows it", gaps.join(), "0,0,0,0");
+
+            /* Sizes that a script reads with the style it just wrote */
+            host.innerHTML = `<div style="width: 100px; height: 50px; overflow: auto"><p style="margin: 0; height: 10px"></p></div>`;
+            await frames(3);
+
+            const pane = host.firstChild;
+
+            pane.firstChild.style.height = "300px";
+            check("scrollHeight, once the style of what it has changed", pane.scrollHeight, 300);
+            pane.style.display = "none";
+            await frames(2);
+            pane.style.display = "";
+            pane.scrollTop = 40;
+            check("of a box that is displayed again, and its scroll", `${pane.scrollHeight} ${pane.scrollTop}`, "300 40");
+
+            /* Backgrounds of many tiles, above everything else */
+            document.body.appendChild(host);
+            host.innerHTML = `<div style="position: fixed; left: 0; top: 0; width: 400px; height: 400px;
+                background: linear-gradient(to right, rgb(255, 0, 0) 50%, rgb(0, 0, 255) 50%) 0 0 / 2px 4px"></div>`;
+            await draw();
+            check("a background of 20,000 tiles", [[0.5, 1], [1.5, 1], [200.5, 201], [201.5, 201], [398.5, 399]].map(([x, y]) => pixel(x, y)).join(" "),
+                  "255,0,0 0,0,255 255,0,0 0,0,255 255,0,0");
+            host.firstChild.style.background = "url(pixels.png) 0 0 / 8px 4px";
+            await frames(4);
+            await draw();
+            check("of a picture", [[1, 1], [5, 1], [201, 1], [205, 201]].map(([x, y]) => pixel(x, y)).join(" "),
+                  [[1, 1], [5, 1], [1, 1], [5, 1]].map(([x, y]) => pixel(x, y)).join(" "));
+            check("which isn't one color", pixel(1, 1) !== pixel(5, 1), true);
+            host.firstChild.style.background = "linear-gradient(rgb(0, 128, 0), rgb(0, 128, 0)) 10px 5px / 4px 4px repeat-x, rgb(255, 255, 255)";
+            await draw();
+            check("repeated in a line", [[12, 7], [390, 7], [12, 4], [12, 10]].map(([x, y]) => pixel(x, y)).join(" "),
+                  "0,128,0 0,128,0 255,255,255 255,255,255");
+
+            /* The style attribute : what is set last wins, whatever the shorthands around */
+            const order = (...sets) => {
+                const element = document.createElement("div");
+
+                sets.forEach(([name, value]) => { element.style[name] = value; });
+
+                return element.style.cssText;
+            };
+
+            check("a longhand set again after a shorthand that has it", order(["alignItems", "center"], ["placeItems", "start"], ["alignItems", "end"]),
+                  "place-items: start; align-items: end;");
+            check("two shorthands that have one in common", order(["borderTop", "1px solid red"], ["borderColor", "blue"], ["borderTop", "2px solid lime"]),
+                  "border-color: blue; border-top: 2px solid lime;");
+            check("a shorthand goes with what was set apart", order(["border", "1px solid"], ["borderTopColor", "red"], ["border", ""]), "");
+
+            host.innerHTML = "<template><p>a</p></template>";
+            check("innerHTML : what is in a <template>", host.firstChild.content.firstChild.localName, "p");
+            host.remove();
+            style.remove();
+        }
+        /* }}} */
     } catch (e) {
         console.log(`  FAIL ${e} ${e.stack}`);
     }

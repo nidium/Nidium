@@ -720,6 +720,44 @@ SkSize BoxLayer::tileIn(const SkRect &area) const
                         !autoHeight ? high : autoWidth ? ownHeight : asked * ownHeight / ownWidth);
 }
 
+/*
+    A few tiles are drawn one by one, each with its own pixels. More are one shape with what repeats them, whose tile is
+    a whole number of pixels, stretched to its size when it isn't.
+*/
+static constexpr double kMostTiles = 16;
+
+sk_sp<SkShader> BoxLayer::tiles(SkiaContext *skia, float width, float height, float x, float y) const
+{
+    const SkTileMode across = repeatX ? SkTileMode::kRepeat : SkTileMode::kDecal,
+                     along  = repeatY ? SkTileMode::kRepeat : SkTileMode::kDecal;
+    const SkRect tile = SkRect::MakeWH(width, height);
+    SkMatrix place    = SkMatrix::Translate(x, y);
+    SkPictureRecorder recorder;
+
+    if (kind == kPicture && !picture->image->picture) {
+        const sk_sp<SkImage> &image = picture->image->image;
+
+        place.preScale(width / image->width(), height / image->height());
+
+        return image->makeShader(across, along, skia->getSampling(), &place);
+    }
+
+    SkCanvas *canvas = recorder.beginRecording(tile);
+
+    if (kind == kPicture) {
+        canvas->concat(SkMatrix::RectToRect(SkRect::MakeWH(picture->image->width(), picture->image->height()), tile));
+        canvas->drawPicture(picture->image->picture);
+    } else {
+        SkPaint paint;
+
+        paint.setDither(true);
+        paint.setShader(this->shader(width, height));
+        canvas->drawRect(tile, paint);
+    }
+
+    return recorder.finishRecordingAsPicture()->makeShader(across, along, SkFilterMode::kLinear, &place, &tile);
+}
+
 void BoxLayer::paint(SkiaContext *skia, float boxWidth, float boxHeight, float radius, const float borders[4],
                      const float insets[4]) const
 {
@@ -750,10 +788,6 @@ void BoxLayer::paint(SkiaContext *skia, float boxWidth, float boxHeight, float r
         rows = std::ceil((inside.fBottom - y) / tileHeight);
     }
 
-    if (columns * rows > 10000) {
-        return;
-    }
-
     SkCanvas *canvas      = skia->getCanvas();
     const float edge      = clip == kBorderBox ? 0 : std::max(inside.fTop, inside.fLeft);
     const float corner    = std::max(radius - edge, 0.f);
@@ -774,6 +808,15 @@ void BoxLayer::paint(SkiaContext *skia, float boxWidth, float boxHeight, float r
         }
 
         skia->willDraw();
+        canvas->drawRRect(rounded, paint);
+
+        return;
+    }
+
+    if (columns * rows > kMostTiles) {
+        paint.setShader(this->tiles(skia, tileWidth, tileHeight, x, y));
+        /* Skia draws the tile apart, for each time this is drawn */
+        skia->willDraw(CanvasRecord::kPathCost);
         canvas->drawRRect(rounded, paint);
 
         return;

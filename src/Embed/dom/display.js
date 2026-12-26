@@ -503,10 +503,17 @@ class Display {
         }, (query) => this.tree.matchMedia(query));
     }
 
+    /* Tells nidium what a script changed, if it isn't told yet */
+    tellNow() {
+        if (this.restyled.size > 0 || this.stale.length > 0 || this.sheets.changed || animations.waits()) {
+            this.sync();
+        }
+    }
+
     /* Nidium styles what changed since the last frame */
     settleStyles() {
         if (this.dirty) {
-            this.sync();
+            this.tellNow();
             this.tree.flush();
         }
     }
@@ -2383,14 +2390,25 @@ function scrollArguments(args) {
 }
 
 /*
-    The sizes are the ones of the last layout : what changed since (an element that was added) is
-    only known at the next frame. A position that is set is kept in its limits after that layout,
-    and "scrollTop = scrollHeight" is the end, with what was just added (DisplayNode::scrollTo()).
+    What a script changed since the last frame counts, but for clientWidth and clientHeight, which are the ones of
+    the last layout : nidium is told of it here, and lays out when it's asked. A position that is set is kept in its
+    limits after that layout, and "scrollTop = scrollHeight" is the end, with what was just added
+    (DisplayNode::scrollTo()).
 */
 function defineScrolling() {
+    const settled = (element) => {
+        const native = scrollerOf(element);
+
+        if (native !== null) {
+            main.tellNow();
+        }
+
+        return native;
+    };
+
     const size = (name) => ({
         get() {
-            const native = scrollerOf(this);
+            const native = settled(this);
 
             return native === null ? 0 : native[name];
         },
@@ -2399,12 +2417,12 @@ function defineScrolling() {
 
     const position = (name) => ({
         get() {
-            const native = scrollerOf(this);
+            const native = settled(this);
 
             return native === null ? 0 : native[name];
         },
         set(value) {
-            const native = scrollerOf(this);
+            const native = settled(this);
 
             if (native !== null) {
                 native[name] = Number(value);
@@ -2414,7 +2432,7 @@ function defineScrolling() {
     });
 
     const scrollTo = function scrollTo(...args) {
-        const native = scrollerOf(this);
+        const native = settled(this);
 
         if (native !== null) {
             native.scrollTo(...scrollArguments(args));
@@ -2494,7 +2512,9 @@ function install(doc) {
     main = new Display(doc, sheets.stylesOf(doc));
     defineScrolling();
     geometry.install(doc, {
-        node: (element) => element[s_Display], settle: () => main.settleStyles(), root: main.tree.root
+        node: (element) => element[s_Display], root: main.tree.root,
+        /* Everything is styled, or nidium only knows what to style : it does before it lays out */
+        settle: () => main.settleStyles(), tell: () => main.tellNow()
     });
 
     /* The fingers of a touch screen */

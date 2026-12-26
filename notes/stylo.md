@@ -92,8 +92,8 @@ once per text (`Doc::keyframes()`), and wait in `ElementAnimationSet::asked` for
 then moves the same `Animation` (pause, seek, rate, fill) without computing them again. They have a number (`Animation::script`), are above
 the ones of the style and above the transitions, in the order they were made, and are never canceled by the style. Playing backwards is the
 other direction from the other end (`#played()`). The end is found in JS, in `flush()` or by one timer: `finished` has to resolve
-when nothing is displayed, and an element that isn't runs no frame. An element that comes back in the document is another node for
-the host: `timeAnimation()` then returns false, and it's given again. An animation without an end is only kept by its element.
+when nothing is displayed, and an element that isn't runs no frame. An element that leaves the document keeps its node and its animations; only one that was never in it
+isn't known yet, and its animations are given when it comes (`unknown`). An animation without an end is only kept by its element.
 Two corrections in Servo's code on the way: played in reverse, a timing function was not (`ease-in` has to end
 slowly), and a transition started from the value an animation gave (`style_without_animations()`). `composite: "add"` is computed with the
 keyframes, so it adds to the styles of the element only. Checked with Motion 15 (`motion/mini` and the whole of it).

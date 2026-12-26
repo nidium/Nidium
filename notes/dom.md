@@ -130,7 +130,7 @@ Found by a review and fixed (2026-12-22), to keep true:
 
 - Several nodes inserted at once are told to the display from the last one to the first (`tree.insert()`): each goes
   before the next one, which has to be there already.
-- `style.js`: a shorthand that is set replaces its longhands (`longhands`), and one set again goes after what would win
+- `style.js`: a shorthand that is set replaces its longhands (`longhandsOf()`: the ones Stylo says), and one set again goes after what would win
   over it. A longhand removed from a shorthand (`margin: 5px`, then `marginTop = ""`) stays.
 - A disabled control gets no press nor click of the mouse (`Display.muted()`), but `dispatchEvent()` of a click still
   checks a disabled checkbox, as in browsers (a web-platform-test says so).

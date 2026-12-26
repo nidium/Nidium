@@ -144,7 +144,7 @@ function install(doc, display) {
             return null;
         }
 
-        display.settle();
+        display.tell();
 
         return native.getOffset(from);
     };
@@ -162,7 +162,7 @@ function install(doc, display) {
 
         const parent = parentOf(this);
         /* (from the window for a body that isn't positioned) */
-        const rect = offset(this, parent === null || !positioned(parent) ? null : display.node(parent));
+        const rect = offset(this, parent === null || (parent === doc.body && !positioned(parent)) ? null : display.node(parent));
 
         return rect === null ? 0 : Math.round(rect[name]);
     });
@@ -176,7 +176,7 @@ function install(doc, display) {
                     return new DOMRect();
                 }
 
-                display.settle();
+                display.tell();
 
                 const rect = native.getBounds(true);
 

@@ -4,6 +4,8 @@
         <viewport>400x660</viewport>
     </meta>
     <assets>
+        <script>globalThis.inlineScripts = ["&lt;", 1 &lt; 2];</script>
+        <script><![CDATA[inlineScripts.push(1 < 2 ? "]]]]><![CDATA[>" : "")]]></script>
         <script src="display.js"></script>
     </assets>
     <layout>

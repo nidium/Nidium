@@ -598,8 +598,9 @@ private:
     bool m_Dirty = true;
     /* What it has is to be looked at again */
     bool m_NeedSync = true;
-    /* Where it is in the queue of its tree, -1 when it isn't there */
+    /* Where it is in the queue of its tree, -1 when it isn't there, kWithParent once left to its parent, that is */
     int32_t m_Queued = -1;
+    static constexpr int32_t kWithParent = -2;
     /* Its canvas scrolls what it has, and what is known of that : kept while it isn't displayed */
     bool m_Scrolls = false;
     std::unique_ptr<DisplayScroll> m_Scroll;
@@ -784,6 +785,7 @@ private:
     static void Restructure(DisplayNode *box);
     /* The box isn't displayed anymore, nor the ones inside */
     static void Drop(DisplayNode *box);
+    static void ForgetLayoutParent(DisplayNode *box);
     /* Gives the canvas of a box what it paints : its style and its text */
     static void Paints(DisplayNode *box);
     static void Detach(DisplayItem *item);
@@ -890,6 +892,11 @@ private:
     static uint64_t KindOf(const DisplayNode *row);
     static size_t TextOf(const DisplayNode *row);
     static void Wake(DisplayNode *row);
+    /* Its canvas is gone : another one is a row that waits only if its list says so again */
+    static void NotAway(DisplayNode *row)
+    {
+        row->m_Away = row->m_Guessed = row->m_Fresh = false;
+    }
     void wakeAll(DisplayNode *box);
     void putAway(DisplayNode *row);
     void forgetRows(DisplayNode *box);

@@ -22,7 +22,6 @@ const s_Owner = Symbol("owner");
 const s_Declarations = Symbol("declarations");
 const s_Seen = Symbol("attribute");
 const s_Style = Symbol("style");
-/* Called when the declarations of a style that isn't the one of an element change (the one of a rule) */
 /* The style getComputedStyle() returns : a function that gives the value of a property, and the names it lists */
 const s_Lookup = Symbol("lookup");
 const s_Names = Symbol("names");
@@ -125,7 +124,7 @@ function parseDeclarations(text) {
 
         /* One that isn't important doesn't replace one that is, nor a part of it */
         if (important || !declarations.some((known) => known.important && (known.name === name
-            || (Object.hasOwn(longhands, known.name) && longhands[known.name].test(name))))) {
+            || (partsOf(known.name) !== null && covers(partsOf(known.name), name))))) {
             set(declarations, name, value, important);
         }
     };
@@ -186,37 +185,59 @@ function find(declarations, name) {
     return -1;
 }
 
-/* One is a part of the other, as far as their names say : "margin" and "margin-top" */
-function related(a, b) {
-    return a.length > b.length ? a.charCodeAt(b.length) == 0x2d && a.startsWith(b)
-                               : b.charCodeAt(a.length) == 0x2d && b.startsWith(a);
+/* The longhands that a property sets, by the name of the property : nidium knows them */
+const longhands = new Map();
+
+function longhandsOf(name) {
+    let names = longhands.get(name);
+
+    if (names === undefined) {
+        /* (a custom property has nothing in it) */
+        names = name.startsWith("--") || typeof DisplayTree != "function" ? [] : DisplayTree.longhands(name);
+        longhands.set(name, names);
+    }
+
+    return names;
 }
 
-/* The longhands of a shorthand that is removed */
-const sidesOf = "-(top|right|bottom|left)$";
-const longhands = {
-    margin: new RegExp(`^margin${sidesOf}`), padding: new RegExp(`^padding${sidesOf}`),
-    inset: /^(top|right|bottom|left)$/, gap: /^(row|column)-gap$/, overflow: /^overflow-[xy]$/,
-    background: /^background-(color|image|position(-[xy])?|size|repeat|origin|clip|attachment)$/,
-    border: /^border-((top|right|bottom|left)(-(width|style|color))?|width|style|color)$/,
-    "border-top": /^border-top-(width|style|color)$/, "border-right": /^border-right-(width|style|color)$/,
-    "border-bottom": /^border-bottom-(width|style|color)$/, "border-left": /^border-left-(width|style|color)$/,
-    "border-width": /^border-(top|right|bottom|left)-width$/, "border-style": /^border-(top|right|bottom|left)-style$/,
-    "border-color": /^border-(top|right|bottom|left)-color$/,
-    "border-radius": /^border-(top|bottom)-(left|right)-radius$/,
-    outline: /^outline-(width|style|color)$/, flex: /^flex-(grow|shrink|basis)$/, "flex-flow": /^flex-(direction|wrap)$/,
-    font: /^(font-(family|size|weight|style|stretch|variant)|line-height)$/,
-    "text-decoration": /^text-decoration-(line|style|color|thickness)$/
-};
+/* The same as a set, for what sets others than itself : a shorthand, or another name of a property. null for the others */
+const parts = new Map();
+
+function partsOf(name) {
+    let set = parts.get(name);
+
+    if (set === undefined) {
+        const names = longhandsOf(name);
+
+        set = names.length === 0 || (names.length === 1 && names[0] === name) ? null : new Set(names);
+        parts.set(name, set);
+    }
+
+    return set;
+}
+
+/* Everything |name| sets is set by the shorthand whose parts these are */
+function covers(set, name) {
+    const own = partsOf(name);
+
+    return own === null ? set.has(name) : own.isSubsetOf(set);
+}
+
+/* They set something that is the same : "margin" and "margin-top", "border-top" and "border-color". |set| : partsOf(a) */
+function related(a, set, b) {
+    const other = partsOf(b);
+
+    return other === null ? set !== null && set.has(b) : set === null ? other.has(a) : !set.isDisjointFrom(other);
+}
 
 /* Returns false when nothing changed */
 function set(declarations, name, value, important) {
-    const parts = Object.hasOwn(longhands, name) ? longhands[name] : null;
+    const own = partsOf(name);
 
-    if (parts !== null) {
+    if (own !== null) {
         /* It says what its longhands said, but for the ones that are important when it isn't */
         for (let i = declarations.length - 1; i >= 0; i--) {
-            if ((important || !declarations[i].important) && parts.test(declarations[i].name)) {
+            if ((important || !declarations[i].important) && declarations[i].name !== name && covers(own, declarations[i].name)) {
                 declarations.splice(i, 1);
             }
         }
@@ -234,7 +255,7 @@ function set(declarations, name, value, important) {
 
     /* One that follows would still win over it : it goes last */
     for (let i = index + 1; i < declarations.length; i++) {
-        if (related(declarations[i].name, name)) {
+        if (related(name, own, declarations[i].name)) {
             declarations.splice(index, 1);
             declarations.push({ name, value, important });
 
@@ -424,20 +445,18 @@ class CSSStyleDeclaration {
 
         name = propertyName(name);
 
-        const parts = Object.hasOwn(longhands, name) ? longhands[name] : null;
+        const own = partsOf(name);
+        const goes = (one) => one.name === name || (own !== null && covers(own, one.name));
         let value = "", removed = false;
 
         if (hooks.write !== null && this[s_Owner] !== null) {
-            hooks.write(this[s_Owner], name, find(declarations, name) != -1
-                        || (parts !== null && declarations.some((one) => parts.test(one.name))));
+            hooks.write(this[s_Owner], name, declarations.some(goes));
         }
 
         /* A shorthand goes with the longhands that were set apart */
         for (let i = declarations.length - 1; i >= 0; i--) {
-            const own = declarations[i].name;
-
-            if (own === name || (parts !== null && parts.test(own))) {
-                value = own === name ? declarations[i].value : value;
+            if (goes(declarations[i])) {
+                value = declarations[i].name === name ? declarations[i].value : value;
                 declarations.splice(i, 1);
                 removed = true;
             }
@@ -542,4 +561,4 @@ function inlineStyle(cls) {
 
 const symbols = { s_Style, s_Declarations };
 
-export { CSSStyleDeclaration, inlineStyle, supported, createComputedStyle, symbols, hooks };
+export { CSSStyleDeclaration, inlineStyle, supported, createComputedStyle, longhandsOf, symbols, hooks };

@@ -82,7 +82,7 @@ style read from Stylo: to become native one by one (`ROADMAP.md`). `getComputedS
 the tree too, pseudo-elements included (`node.computed(property, pseudo)`).
 
 Gradients and images are drawn by the box itself (`Graphics/BoxLayers.*`, 2026-12-22). `BoxStyle::layers` has the
-gradients and the pictures of `background-image`, parsed once per set of values and shared by the styles that have the same
+gradients and the pictures of `background-image` (16 tiles at most are drawn one by one, more are one shape with a shader that repeats: `BoxLayer::tiles()`), parsed once per set of values and shared by the styles that have the same
 ones (`Layers()` in `ComputedDisplayStyle.cpp`), a gradient with the shader of the last size it was painted in. A picture
 is loaded by who has the tree (`takePictures()`, `setPicture()`). The image of a node
 (`DisplayNode::setImage()`, `node.image`) is a `BoxContent`, painted over the style where `object-fit` and
@@ -103,6 +103,10 @@ after three screens of scrolling. The height of a row that is away is the one of
 average of the rows that look like it (the same style, children of the same styles: `KindOf()`, 64 kinds at most, the average of
 all otherwise), and a line through their heights and the length of their text (`LongList::Measured`). The guesses are made again
 once twice as many rows of a kind were measured; when rows above what is seen turn out to be higher, the scroll follows (`holdAnchors()`, below).
+What a node has is looked at with its parent when that one waits to be (`kWithParent` in `flush()`), all the way up: a row
+looked at before its list was made with all it has, which a list put in an empty element that is displayed (where an application
+is mounted) had for every row until 2026-12-26. A list that leaves the tree is looked at again when it comes back, and a row
+whose canvas goes (`display: none`) isn't away anymore (`NotAway()`).
 `NIDIUM_NO_LAZY_ROWS=1` makes everything, to compare. 10,000 rows (4 boxes and 3 texts each), millions of
 instructions to build and show for 4 seconds: 4,400 with everything made, 1,100 without (DOM: 8,500, 5,400; Chrome 4,300),
 and 561 MB, 94 without. Scrolled fast, a frame takes 7.5 million, 3.5 with everything made: rows are made on the way. Test: `Display long list`.
@@ -497,7 +501,7 @@ pixel by pixel, with the whole window drawn apart, and a difference prints a `[r
 counted in `document.getFrameStats().mismatches`). Run the frontend tests and a few applications with it after
 changing the composition; `NIDIUM_NO_PARTIAL_REDRAW=1` draws the whole window, to compare. Known
 differences, which aren't forgotten parts: a background with round corners that is a gradient or an image
-(`BoxLayer::paint()` clips to the round shape when it isn't one tile) is smoothed differently by Skia when
+(`BoxLayer::paint()` clips to the round shape when it's a few tiles) is smoothed differently by Skia when
 another clip is there, so the pixels of such corners differ a little (`dom-showcase`, Animation page).
 
 With OpenGL the
