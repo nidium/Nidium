@@ -809,6 +809,24 @@ public:
     /* What it has is measured now, from the last layout : the walk does it at each frame, after that */
     void measureContent();
 
+    /* How far what a canvas has goes : its size, its text, and its children with what follows them */
+    struct ContentExtent
+    {
+        ContentExtent(const CanvasHandler *canvas, int width, int height);
+
+        /* What isn't in the flow, or isn't shown, gives nothing to scroll */
+        static bool Counts(const CanvasHandler *child);
+        void add(CanvasHandler *child);
+
+        int right, bottom;
+
+    private:
+        /* The padding and the border of a box of CSS */
+        int m_EdgeRight = 0, m_EdgeBottom = 0;
+    };
+
+    void setContentExtent(const ContentExtent &content);
+
     /* The wheel over it is for what it shows : it scrolls nothing around it (the text of a field) */
     void setKeepsScroll(bool keeps)
     {

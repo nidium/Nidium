@@ -33,11 +33,6 @@ static constexpr float kFirstGuess = 40;
 /* The kinds of rows a list is measured by */
 static constexpr size_t kMostKinds = 64;
 
-static float Laid(float value)
-{
-    return std::isnan(value) ? 0 : value;
-}
-
 static bool Enabled()
 {
     static const bool enabled = getenv("NIDIUM_NO_LAZY_ROWS") == nullptr;

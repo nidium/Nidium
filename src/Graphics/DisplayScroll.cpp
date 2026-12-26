@@ -33,11 +33,6 @@ static double Now()
     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-static float Laid(float value)
-{
-    return std::isnan(value) ? 0 : value;
-}
-
 // {{{ DisplayNode
 bool DisplayNode::scrolls() const
 {

@@ -23,13 +23,6 @@
 
 using namespace skia::textlayout;
 
-/*
-    This is what Display does in src/Embed/dom/display.js (update(),
-    syncChildren(), collect(), endRun(), settle(), order(), layout(),
-    place()), with the same boxes, runs, spans and atoms : the two are
-    compared, so what one does the other has to do.
-*/
-
 namespace Nidium {
 namespace Graphics {
 
@@ -3334,11 +3327,6 @@ void DisplayTree::layout(DisplayNode *box, DisplayNode *parent, int itemOf)
 // }}}
 
 // {{{ DisplayTree : after the layout
-static float Laid(float value)
-{
-    return std::isnan(value) ? 0 : value;
-}
-
 /* How far under its top the baseline of a box is : the one of its first line of text, -1 without any */
 float DisplayTree::baselineOf(DisplayNode *box)
 {

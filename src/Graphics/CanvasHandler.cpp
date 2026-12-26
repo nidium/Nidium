@@ -865,24 +865,7 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
 
     this->takeSize(nwidth, nheight);
 
-    int maxChildrenWidth  = p_Width.getCachedValue(),
-        maxChildrenHeight = p_Height.getCachedValue();
-
-    if (m_Box) {
-        maxChildrenWidth  = nidium_max(maxChildrenWidth,
-                                       static_cast<int>(m_Box->textRight()));
-        maxChildrenHeight = nidium_max(maxChildrenHeight,
-                                       static_cast<int>(m_Box->textBottom()));
-    }
-
-    /* What follows the children of a box of CSS, in what it scrolls : its padding and its border */
-    int edgeRight = 0, edgeBottom = 0;
-
-    if (m_ContentHasEdges) {
-        edgeRight  = lroundf(YGNodeLayoutGetPadding(m_YogaRef, YGEdgeRight) + YGNodeLayoutGetBorder(m_YogaRef, YGEdgeRight));
-        edgeBottom = lroundf(YGNodeLayoutGetPadding(m_YogaRef, YGEdgeBottom) + YGNodeLayoutGetBorder(m_YogaRef, YGEdgeBottom));
-    }
-
+    ContentExtent content(this, p_Width.getCachedValue(), p_Height.getCachedValue());
 
     /* Where its children are placed from, for the ones the walk doesn't go to (place()) */
     m_Placed             = m_NidiumContext->getPlacement();
@@ -1168,8 +1151,8 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
 
             m_RowsFrom = cur;
             /* The others are as they were */
-            maxChildrenWidth  = nidium_max(maxChildrenWidth, m_Content._width);
-            maxChildrenHeight = nidium_max(maxChildrenHeight, m_Content._height);
+            content.right  = nidium_max(content.right, m_Content._width);
+            content.bottom = nidium_max(content.bottom, m_Content._height);
             ink[0]            = -m_InkLeft;
             ink[1]            = -m_InkTop;
             ink[2]            = YGNodeLayoutGetWidth(m_YogaRef) + m_InkRight;
@@ -1218,25 +1201,8 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                 Incrementaly check the bottom/right most children
                 in order to compute the contentHeight/Width
             */
-            if (cur->m_CoordPosition != COORD_ABSOLUTE
-                && cur->m_CoordPosition != COORD_FIXED
-                && cur->m_Visibility == CANVAS_VISIBILITY_VISIBLE) {
-
-                int actualChildrenHeightPlusTop
-                    = cur->getComputedTop() + (cur->m_Overflow
-                                                       ? cur->m_Content._height
-                                                       : cur->getComputedHeight());
-                int actualChildrenWidthPlusLeft
-                    = cur->getComputedLeft() + (cur->m_Overflow
-                                                        ? cur->m_Content._width
-                                                        : cur->getComputedWidth());
-
-                if (actualChildrenHeightPlusTop + edgeBottom > maxChildrenHeight) {
-                    maxChildrenHeight = actualChildrenHeightPlusTop + edgeBottom;
-                }
-                if (actualChildrenWidthPlusLeft + edgeRight > maxChildrenWidth) {
-                    maxChildrenWidth = actualChildrenWidthPlusLeft + edgeRight;
-                }
+            if (ContentExtent::Counts(cur)) {
+                content.add(cur);
             }
             /* restore the old clip (layerize could have altered it) */
             if (layerContext.m_Clip != NULL) {
@@ -1254,16 +1220,7 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
     m_InkRight  = ink[2] - YGNodeLayoutGetWidth(m_YogaRef);
     m_InkBottom = ink[3] - YGNodeLayoutGetHeight(m_YogaRef);
 
-    if (m_Content._height != maxChildrenHeight) {
-        m_Content._height = maxChildrenHeight;
-
-        this->propertyChanged(kContentHeight_Changed);
-    }
-    if (m_Content._width != maxChildrenWidth) {
-        m_Content._width = maxChildrenWidth;
-
-        this->propertyChanged(kContentWidth_Changed);
-    }
+    this->setContentExtent(content);
 
     if (layerContext.m_Layer == this) {
         m_MousePosition.consumed = true;
@@ -1727,28 +1684,65 @@ void CanvasHandler::placeText(float width, float height)
     }
 }
 
+CanvasHandler::ContentExtent::ContentExtent(const CanvasHandler *canvas, int width, int height)
+    : right(width), bottom(height)
+{
+    if (canvas->m_Box) {
+        right  = nidium_max(right, static_cast<int>(canvas->m_Box->textRight()));
+        bottom = nidium_max(bottom, static_cast<int>(canvas->m_Box->textBottom()));
+    }
+
+    if (canvas->m_ContentHasEdges) {
+        const YGNodeRef node = canvas->m_YogaRef;
+
+        m_EdgeRight  = lroundf(YGNodeLayoutGetPadding(node, YGEdgeRight) + YGNodeLayoutGetBorder(node, YGEdgeRight));
+        m_EdgeBottom = lroundf(YGNodeLayoutGetPadding(node, YGEdgeBottom) + YGNodeLayoutGetBorder(node, YGEdgeBottom));
+    }
+}
+
+bool CanvasHandler::ContentExtent::Counts(const CanvasHandler *child)
+{
+    return child->m_CoordPosition != COORD_ABSOLUTE && child->m_CoordPosition != COORD_FIXED
+           && child->m_Visibility == CANVAS_VISIBILITY_VISIBLE;
+}
+
+void CanvasHandler::ContentExtent::add(CanvasHandler *child)
+{
+    const int childBottom
+        = child->getComputedTop() + (child->m_Overflow ? child->m_Content._height : child->getComputedHeight());
+    const int childRight
+        = child->getComputedLeft() + (child->m_Overflow ? child->m_Content._width : child->getComputedWidth());
+
+    bottom = nidium_max(bottom, childBottom + m_EdgeBottom);
+    right  = nidium_max(right, childRight + m_EdgeRight);
+}
+
+void CanvasHandler::setContentExtent(const ContentExtent &content)
+{
+    if (m_Content._height != content.bottom) {
+        m_Content._height = content.bottom;
+        this->propertyChanged(kContentHeight_Changed);
+    }
+
+    if (m_Content._width != content.right) {
+        m_Content._width = content.right;
+        this->propertyChanged(kContentWidth_Changed);
+    }
+}
+
 /* As layerize() does */
 void CanvasHandler::measureContent()
 {
     const float width = this->getComputedWidth(), height = this->getComputedHeight();
-    int right = std::isnan(width) ? 0 : width, bottom = std::isnan(height) ? 0 : height;
 
     if (m_Box && !std::isnan(width) && !std::isnan(height)) {
         this->placeText(width, height);
-        right  = nidium_max(right, static_cast<int>(m_Box->textRight()));
-        bottom = nidium_max(bottom, static_cast<int>(m_Box->textBottom()));
     }
 
-    int edgeRight = 0, edgeBottom = 0;
-
-    if (m_ContentHasEdges) {
-        edgeRight  = lroundf(YGNodeLayoutGetPadding(m_YogaRef, YGEdgeRight) + YGNodeLayoutGetBorder(m_YogaRef, YGEdgeRight));
-        edgeBottom = lroundf(YGNodeLayoutGetPadding(m_YogaRef, YGEdgeBottom) + YGNodeLayoutGetBorder(m_YogaRef, YGEdgeBottom));
-    }
+    ContentExtent content(this, std::isnan(width) ? 0 : width, std::isnan(height) ? 0 : height);
 
     for (CanvasHandler *cur = m_Children; cur != NULL; cur = cur->m_Next) {
-        if (cur->m_CoordPosition == COORD_ABSOLUTE || cur->m_CoordPosition == COORD_FIXED
-            || cur->m_Visibility != CANVAS_VISIBILITY_VISIBLE) {
+        if (!ContentExtent::Counts(cur)) {
             continue;
         }
 
@@ -1756,22 +1750,10 @@ void CanvasHandler::measureContent()
             cur->measureContent();
         }
 
-        const int childBottom = cur->getComputedTop() + (cur->m_Overflow ? cur->m_Content._height : cur->getComputedHeight());
-        const int childRight  = cur->getComputedLeft() + (cur->m_Overflow ? cur->m_Content._width : cur->getComputedWidth());
-
-        bottom = nidium_max(bottom, childBottom + edgeBottom);
-        right  = nidium_max(right, childRight + edgeRight);
+        content.add(cur);
     }
 
-    if (m_Content._height != bottom) {
-        m_Content._height = bottom;
-        this->propertyChanged(kContentHeight_Changed);
-    }
-
-    if (m_Content._width != right) {
-        m_Content._width = right;
-        this->propertyChanged(kContentWidth_Changed);
-    }
+    this->setContentExtent(content);
 }
 
 void CanvasHandler::scroll(double relX, double relY)

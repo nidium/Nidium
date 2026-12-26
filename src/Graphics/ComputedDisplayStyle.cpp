@@ -191,7 +191,7 @@ YGAlign Align(const std::string &value, YGAlign fallback)
 // {{{ Layout
 /*
     The style of the Yoga node of a box that is a child of a block, an atom of a text or an item of a
-    flex container : layoutOf() of display.js, as canvas.setLayout() gives it to Yoga
+    flex container
 */
 YGNodeRef Layout(const Computed &style, int itemOf, bool replaced)
 {
@@ -572,7 +572,7 @@ std::vector<SkString> Families(const std::string &list)
     return families;
 }
 
-/* The style of its text, and what its paragraphs and its white space are : textStyleOf(), paragraphOf() of display.js */
+/* The style of its text, and what its paragraphs and its white space are */
 void Text(const Computed &style, DisplayStyle *out)
 {
     const float size         = Number(style[ComputedValues::kFontSize]);

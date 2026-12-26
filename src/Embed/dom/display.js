@@ -56,7 +56,6 @@ const { s_Picture, s_Formats, s_Surface } = html.symbols;
 const s_Box = Symbol("box");
 /* What the URLs of the styles are relative to : the document that is displayed */
 let baseURL = "about:blank";
-/* On a canvas that is a part of a box (its bar, the surface of a <canvas>) : this box */
 /* On the surface of a <canvas> : it was given its layout */
 const s_Fit = Symbol("fit");
 /*
@@ -71,7 +70,6 @@ const leaves = new Set(["input", "textarea", "select", "img", "br", "hr", "canva
                         "object", "embed", "svg", "math", "progress", "meter"]);
 
 /* {{{ Style to layout */
-/* The content size of what has no children to give it one */
 /* The text of an <input> that is a button, null for the others */
 function buttonLabel(node) {
     const type = (getAttr(node, "type") || "text").toLowerCase();
@@ -113,6 +111,7 @@ function textWidth(text, look) {
     return Math.ceil(ruler.maxWidth);
 }
 
+/* The content size of what has no children to give it one */
 function intrinsicSize(node, look) {
     switch (node[s_Local]) {
     case "input": {
@@ -400,7 +399,6 @@ class Display {
         this.width = -1;
         /* The element that has the focus is to be seen at the next frame (showFocus()) */
         this.revealFocus = false;
-        /* What scrollIntoView() asked : {element, block, inline, frames}, done at the next frame */
         /* The elements to bring into view (scrollIntoView()) : { block, inline, frames } of each */
         this.intoView = new Map();
         this.height = -1;
@@ -618,10 +616,9 @@ class Display {
     /* An <img> : nidium draws it. Its image, once it's loaded, and the size it has without a style */
     showImage(element) {
         const native = element[s_Display], picture = element[s_Picture];
-        const size = intrinsicSize(element, null);
 
         native.image = picture !== undefined && picture !== null && picture.state === images.READY ? picture.image : null;
-        native.setIntrinsicSize(size[0], size[1], true);
+        this.giveSize(element, null);
     }
 
     /*
@@ -826,15 +823,21 @@ class Display {
     }
 
     /* The style of a box that is drawn here, or what it is in its parent, changed */
-    refresh(box) {
-        const element = box.node, native = element[s_Display];
-        const size = intrinsicSize(element, this.lookOf(element));
+    /* (a third value : it keeps its proportions) */
+    giveSize(element, look) {
+        const size = intrinsicSize(element, look), native = element[s_Display];
 
         if (size === null) {
             native.setIntrinsicSize();
         } else {
             native.setIntrinsicSize(size[0], size[1], size.length === 3);
         }
+    }
+
+    refresh(box) {
+        const element = box.node;
+
+        this.giveSize(element, this.lookOf(element));
 
         if (element[s_Local] === "canvas") {
             this.fitSurface(box);
@@ -961,9 +964,7 @@ class Display {
         }
 
         if (svg !== null && svg[s_Local] === "svg" && svg[s_Display] !== undefined) {
-            const size = intrinsicSize(svg, null);
-
-            svg[s_Display].setIntrinsicSize(size[0], size[1], true);
+            this.giveSize(svg, null);
 
             if (this.vectors.size === 0) {
                 requestAnimationFrame(() => {});

@@ -6,6 +6,7 @@
 #ifndef graphics_displaytree_h__
 #define graphics_displaytree_h__
 
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -49,6 +50,12 @@ namespace Graphics {
 
 class CanvasHandler;
 class DisplayNode;
+/* What the layout gave : nothing, before the first one */
+inline float Laid(float value)
+{
+    return std::isnan(value) ? 0 : value;
+}
+
 class DisplayTree;
 struct BoxStyle;
 class SkiaContext;

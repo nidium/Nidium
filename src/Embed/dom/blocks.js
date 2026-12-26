@@ -62,19 +62,25 @@ class Move {
         this.from = from;
         this.easing = easing;
         this.timing = timing;
+        /* Where it goes, null when the style of the element says it */
+        this.to = null;
         this.over = null;
         this.animation = null;
     }
 
-    play(to) {
-        const { delay, loops, reverse, speed } = this.timing;
+    keyframes() {
         const from = { offset: 0, ...Object.fromEntries(this.from) };
 
-        this.animation = playSmooth(this.element, to === null ? [from] : [from, { offset: 1, ...to }], {
+        return this.to === null ? [from] : [from, { offset: 1, ...this.to }];
+    }
+
+    play(to) {
+        const { delay, loops, reverse, speed } = this.timing;
+        this.to = to;
+        this.animation = playSmooth(this.element, this.keyframes(), {
             delay, duration: this.easing.duration, easing: this.easing.css, fill: "backwards",
             iterations: (loops < 0 ? Infinity : loops) * (reverse ? 2 : 1), direction: reverse ? "alternate" : "normal"
         }, speed, (finished) => this.end(finished));
-        this.to = to;
 
         let moves = movesOf.get(this.element);
 
@@ -117,13 +123,11 @@ class Move {
             return;
         }
 
-        const from = { offset: 0, ...Object.fromEntries(this.from) };
-
         if (this.to !== null) {
             delete this.to[name];
         }
 
-        this.animation.effect.setKeyframes(this.to === null ? [from] : [from, { offset: 1, ...this.to }]);
+        this.animation.effect.setKeyframes(this.keyframes());
     }
 
     /* From 0 to 1, |time| milliseconds after its start */
