@@ -30,7 +30,7 @@ they would pass for headers), and has the limits (64 KB of headers, 512 of them,
 - Server: the requests of a connection are handled one at a time. What a client sends while its response isn't
   ended waits in `m_Backlog` (1 MB at most) and is read from a timer of 0 ms once it is (`Drain`). It also
   waits while the client has more than 1 MB of responses to read (`outputBlocked()`, what the socket still has
-  to send: libapenetwork queues what can't be written without any limit, and never calls `on_drain`, so the
+  to send: libapenetwork queues what can't be written without any limit, and `on_drain` isn't used, so the
   timer asks again every 20 ms). A `CONNECT` is answered 405 and closed: llhttp ends it at its headers. A connection
   is never deleted while one of its functions runs (`m_Busy`, `m_Destroyed`): JS called from there can stop the
   server. `HTTPResponse` is detached from its connection when either goes: `write()` and `end()` then do

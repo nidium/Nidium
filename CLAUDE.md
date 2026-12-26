@@ -73,10 +73,10 @@ tests/dom/run.sh wpt|interact|display|styles|targets|reload|dev    # the DOM (se
 tests/webgl/run.sh [--version 2]                        # WebGL conformance (see tests/webgl/README.md)
 ```
 
-Expected on macOS: the 239 server tests, and 584 of the 586 frontend ones (`Canvas.fillRect` and `Canvas.left`
-need `skdiff`, which isn't built). On Linux: 239, and 549 of 560. On Windows: 579 of 582. On an iPhone the
-frontend: 431 of 433 (`notes/tests.md` says how). C++ tests (`-DNIDIUM_UNIT_TESTS=ON`): 140
-and 82 (141 and 82 on Windows: `cmake --preset windows`, `notes/build.md`). The other counts are in `notes/tests.md` and in the note of each area.
+Expected on macOS: the 247 server tests, and 592 of the 594 frontend ones (`Canvas.fillRect` and `Canvas.left`
+need `skdiff`, which isn't built). On Linux: 247, and 557 of 568. On Windows: 586 of 589. On an iPhone the
+frontend: 431 of 433 (`notes/tests.md` says how). C++ tests (`-DNIDIUM_UNIT_TESTS=ON`): 139
+and 91 (90 on Linux; 140 and 85 on Windows: `cmake --preset windows`, `notes/build.md`). The other counts are in `notes/tests.md` and in the note of each area.
 
 What to run after a change, beyond the suites of what changed:
 

@@ -46,13 +46,13 @@ same module linked into the frontend instead (`cmake --preset release -DNIDIUM_M
 then `-DNIDIUM_MODULES=` to go back): by its name, and with `nativeModule()`.
 
 C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `-DNIDIUM_UNIT_TESTS=ON`:
-`libnidiumcore-unittests` (140 tests, 141 on Windows) and `network-unittests` (82 tests) in the directory of the executables, all pass on macOS, Linux and Windows.
+`libnidiumcore-unittests` (139 tests, 140 on Windows) and `network-unittests` (91 tests; 90 on Linux and 85 on Windows, which lack what some need) in the directory of the executables, all pass on macOS, Linux and Windows.
 Two runs of the suites at once (server and frontend) listen on the same ports: tests of sockets and servers then fail.
 
 ## On Windows (2026-12-25)
 
 The frontend needs the session of somebody who is logged in, even with a hidden window (`notes/skia.md`): over ssh, a scheduled task
-with `-LogonType Interactive` runs it. 579 of 582. Failing: the two of `skdiff`, and one for the 4 samples
+with `-LogonType Interactive` runs it. 586 of 589. Failing: the two of `skdiff`, and one for the 4 samples
 per pixel ("The edges of a path are smoothed"). DOM: styles 71112 and interact 118, all pass; react-todo and vue-sfc
 8 of 8; display 692 of 696 (2026-12-26): the size of the fonts, and a ratio of 1. The network tests need `--tests-server <address of the machine that has it>`.
 

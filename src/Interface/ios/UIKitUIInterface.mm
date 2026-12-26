@@ -69,6 +69,29 @@ static void LoopTimer(CFRunLoopTimerRef timer, void *info)
 namespace Nidium {
 namespace Interface {
 
+/* What UIKit calls : a turn, then the timers it made, which stepLoop() didn't see */
+class UIKitTurn
+{
+public:
+    UIKitTurn(UIKitUIInterface *ui, ape_global *ape) : m_After{ ui }, m_Turn(ape)
+    {
+    }
+
+private:
+    struct After
+    {
+        UIKitUIInterface *ui;
+        ~After()
+        {
+            ui->armLoopTimer();
+        }
+    };
+
+    /* In this order : the end of the turn makes timers too (V8) */
+    After m_After;
+    LoopTurn m_Turn;
+};
+
 UIKitUIInterface::UIKitUIInterface() : UIInterface()
 {
     /* What a finger throws goes on as the system makes it go on (NidiumView) */
@@ -94,7 +117,7 @@ void UIKitUIInterface::stopSystemMomentum()
 */
 void UIKitUIInterface::displayRefreshed(uint64_t time)
 {
-    LoopTurn turn(m_Gnet);
+    UIKitTurn turn(this, m_Gnet);
 
     if (m_Busy) {
         return;
@@ -137,7 +160,7 @@ UIKitUIInterface::~UIKitUIInterface()
 
 void UIKitUIInterface::setView(void *view)
 {
-    LoopTurn turn(m_Gnet);
+    UIKitTurn turn(this, m_Gnet);
 
     NidiumView *old = static_cast<NidiumView *>(m_View);
 
@@ -333,6 +356,21 @@ void UIKitUIInterface::stepLoop()
     }
 }
 
+void UIKitUIInterface::armLoopTimer()
+{
+    /* stepLoop() sets it when it ends */
+    if (!m_LoopTimer || m_Busy) {
+        return;
+    }
+
+    CFRunLoopTimerRef timer = static_cast<CFRunLoopTimerRef>(m_LoopTimer);
+    CFAbsoluteTime next     = CFAbsoluteTimeGetCurrent() + static_cast<double>(ape_timers_next_ns(m_Gnet)) / 1e9;
+
+    if (next < CFRunLoopTimerGetNextFireDate(timer)) {
+        CFRunLoopTimerSetNextFireDate(timer, next);
+    }
+}
+
 void UIKitUIInterface::startDisplayLink()
 {
     if (m_DisplayLink || m_Suspended || getenv("NIDIUM_NO_DISPLAY_LINK") != nullptr) {
@@ -377,7 +415,7 @@ void UIKitUIInterface::stopDisplayLink()
 
 void UIKitUIInterface::setActive(bool active)
 {
-    LoopTurn turn(m_Gnet);
+    UIKitTurn turn(this, m_Gnet);
 
     if (m_Suspended == !active) {
         return;
@@ -571,7 +609,7 @@ bool UIKitUIInterface::hapticPattern(const std::vector<HapticEvent> &events)
 
 void UIKitUIInterface::memoryWarning()
 {
-    LoopTurn turn(m_Gnet);
+    UIKitTurn turn(this, m_Gnet);
 
     if (m_NidiumCtx && m_NidiumCtx->getNJS()) {
         m_NidiumCtx->getNJS()->gc();
@@ -626,7 +664,7 @@ bool UIKitUIInterface::pollEvents()
 
 void UIKitUIInterface::viewResized(int width, int height)
 {
-    LoopTurn turn(m_Gnet);
+    UIKitTurn turn(this, m_Gnet);
 
     if (!m_Initialized) {
         return;

@@ -87,7 +87,9 @@ one view, `NidiumView` (`src/Interface/ios`, `src/Frontend/app/ios/main.mm`), wh
 
 - **The loop.** UIKit owns the main thread, so `APE_loop_run()` isn't called: `UIKitUIInterface::runLoop()` makes
   the kqueue of libapenetwork a source of the run loop of the main thread (a `CFFileDescriptor`, enabled again
-  after each turn) and its next timer a `CFRunLoopTimer`, both calling `APE_loop_step(ape, 0)`, and returns. A
+  after each turn) and its next timer a `CFRunLoopTimer`, both calling `APE_loop_step(ape, 0)`, and returns. What UIKit calls
+  outside of that step (a frame, the keyboard) is a `UIKitTurn`, which brings the timer forward when it made one that is due
+  sooner: a `setTimeout()` of 5 ms made in a frame was 14 to 16 ms late, 0.5 ms since (2026-12-26, in the simulator). A
   `CADisplayLink` on the same run loop runs the frame itself (`UIInterface::displayRefresh()`: no wake up of the
   loop, which the display link of macOS needs from its own thread; `targetTimestamp` is the clock of
   `Utils::GetTick()`), up to 120 Hz (`CADisableMinimumFrameDurationOnPhone`). Neither runs inside the other (a run

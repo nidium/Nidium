@@ -98,6 +98,8 @@ public:
 
     /* One turn of the loop of nidium, from the run loop */
     void stepLoop();
+    /* Brings the timer of the run loop forward, for a timer made outside of stepLoop() */
+    void armLoopTimer();
 
     void stopSystemMomentum() override;
     /* The bars of the system : the controller of the window answers UIKit from them */

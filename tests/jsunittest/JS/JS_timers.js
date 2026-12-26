@@ -128,7 +128,8 @@ Tests.registerAsync("setImmediate - one made by another doesn't wait", function(
 }, 1000);
 
 // What V8 runs between two turns of the loop (the end of a compilation) : a timer made there was up to 1 s late
-Tests.registerAsync("setTimeout - after WebAssembly.compile()", async function(next) {
+// (there is no WebAssembly on iOS, without JIT)
+if (typeof WebAssembly != "undefined") Tests.registerAsync("setTimeout - after WebAssembly.compile()", async function(next) {
     const wasm = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);
     let latest = 0;
 
