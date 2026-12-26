@@ -619,7 +619,7 @@ sk_sp<SkSurface> MetalContext::MakeSharedSurface(SkiaGPU *gr, int width, int hei
         }
 
         id<MTLTexture> texture = [Device() newTextureWithDescriptor:descriptor iosurface:io plane:0];
-        WGPUTexture drawn      = texture ? ImportIOSurface(gr, io, kDrawnUsage) : nullptr;
+        WGPUTexture drawn      = texture ? ImportIOSurface(gr, io, DawnDevice::kDrawnUsage) : nullptr;
 
         /* The textures have it */
         CFRelease(io);
