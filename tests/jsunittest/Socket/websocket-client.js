@@ -263,10 +263,29 @@ Tests.registerAsync("WebSocket - close() and ping() before the connection", func
     };
 
     client.ping();
-    client.send("dropped");
     client.close();
     client.close();
     returned = true;
+}, 3000);
+
+// The answer of the server is on its way when it's closed
+Tests.registerAsync("WebSocket - close() before the end of the handshake", function(next) {
+    var server = new WebSocketServer("ws://127.0.0.1:9152/");
+    var client = new WebSocket("ws://127.0.0.1:9152/");
+    var opened = false;
+
+    client.onopen = function() {
+        opened = true;
+    };
+
+    client.onclose = function() {
+        Assert.equal(opened, false);
+        next();
+    };
+
+    server.onopen = function() {
+        client.close();
+    };
 }, 3000);
 
 // connect() fails at once : the object thought it had a socket

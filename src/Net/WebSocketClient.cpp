@@ -185,7 +185,13 @@ void WebSocketClient::close()
     if (!m_Socket) return;
 
     if (!m_HandShakeDone) {
-        /* Nothing to say to the server yet. onClose() comes later, not from here */
+        /*
+            Nothing to say to the server yet, and the end of its handshake can
+            come before the socket closes : the connection never opens.
+            onClose() comes later, not from here.
+        */
+        m_Socket->callbacks.on_connected = NULL;
+        m_Socket->callbacks.on_read      = NULL;
         APE_socket_shutdown_delay(m_Socket, 0);
         return;
     }
