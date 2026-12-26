@@ -158,21 +158,6 @@ static const struct
 #define PAINT_STROKE (&m_State->m_PaintStroke)
 #define FONT (&m_State->m_Font)
 
-static inline double calcHue(double temp1, double temp2, double hueVal)
-{
-    if (hueVal < 0.0)
-        hueVal++;
-    else if (hueVal > 1.0)
-        hueVal--;
-
-    if (hueVal * 6.0 < 1.0) return temp1 + (temp2 - temp1) * hueVal * 6.0;
-    if (hueVal * 2.0 < 1.0) return temp2;
-    if (hueVal * 3.0 < 2.0)
-        return temp1 + (temp2 - temp1) * (2.0 / 3.0 - hueVal) * 6.0;
-
-    return temp1;
-}
-
 /* Convert the blur of a shadow to the standard deviation expected by Skia */
 static inline SkScalar BlurToSigma(double blur)
 {
@@ -223,19 +208,6 @@ void SkiaContext::init()
 */
 #define NIDIUM_MAX_RECORD_APPENDS 4
 
-/*
-    A record is kept drawn in a texture when what it draws costs this much
-    (see willDraw() : a path or a shadow is enough) and when it was composed
-    this number of frames without any change.
-*/
-#define NIDIUM_RECORD_CACHE_COST 8
-#define NIDIUM_RECORD_CACHE_FRAMES 3
-/*
-    Its texture is given back when it wasn't composed for this number of
-    frames : a long list that scrolls keeps the textures of the rows in
-    sight, as the surfaces (CanvasSurface::canBeClaimed()).
-*/
-#define NIDIUM_RECORD_CACHE_KEEP_FRAMES 3
 #define NIDIUM_RECORD_COST_SHADOW 8
 
 SkiaContext *SkiaContext::CreateRecording(int width, int height, float ratio)
@@ -338,124 +310,6 @@ CanvasRecord SkiaContext::takeRecord()
     return record;
 }
 
-/*
-    The records drawn in a texture, by picture : a record is copied (a box
-    takes the one of its context), the texture goes with its picture. Never
-    destroyed : the process ends without running destructors, Skia first.
-*/
-struct RecordImage
-{
-    sk_sp<SkImage> image;
-    /* The last frame it was composed, see CanvasRecord::Sweep() */
-    uint64_t used;
-};
-
-static std::unordered_map<uint32_t, RecordImage> &RecordImages()
-{
-    static auto *images = new std::unordered_map<uint32_t, RecordImage>();
-
-    return *images;
-}
-
-static uint64_t g_RecordFrame = 0;
-/* The pixels a texture can have : two windows, as what moves as a whole (Context::canKeep()) */
-static float g_MostRecordPixels = 0;
-/* What every GPU can do, a side */
-static constexpr float kMostRecordSide = 8192;
-
-sk_sp<SkImage> CanvasRecord::image() const
-{
-    if (!picture) {
-        return nullptr;
-    }
-
-    auto found = RecordImages().find(picture->uniqueID());
-
-    if (found == RecordImages().end()) {
-        return nullptr;
-    }
-
-    found->second.used = g_RecordFrame;
-
-    return found->second.image;
-}
-
-void CanvasRecord::changed(const SkPicture *before)
-{
-    if (before && before != picture.get()) {
-        RecordImages().erase(before->uniqueID());
-    }
-
-    frames = 0;
-}
-
-void CanvasRecord::Sweep(int width, int height)
-{
-    auto &images = RecordImages();
-
-    g_RecordFrame++;
-    g_MostRecordPixels = 2.f * width * height;
-
-    for (auto it = images.begin(); it != images.end();) {
-        if (it->second.used + NIDIUM_RECORD_CACHE_KEEP_FRAMES < g_RecordFrame) {
-            /* Back to Skia, for the next texture of that size */
-            it = images.erase(it);
-        } else {
-            ++it;
-        }
-    }
-}
-
-sk_sp<SkImage> CanvasRecord::cache(bool translucent)
-{
-    if (!picture) {
-        return nullptr;
-    }
-
-    if (sk_sp<SkImage> kept = this->image()) {
-        return kept;
-    }
-
-    /* Still for a few frames (and it stays so when its texture was given back) */
-    if (frames < NIDIUM_RECORD_CACHE_FRAMES) {
-        frames++;
-
-        return nullptr;
-    }
-
-    /* Translucent, it's drawn in a layer at each frame unless it's one shape */
-    if (cost < NIDIUM_RECORD_CACHE_COST && !(translucent && this->needsLayer())) {
-        return nullptr;
-    }
-
-    SkiaGPU *gr = SkiaContext::GetGrContext();
-    /* The size of the surface the canvas would have */
-    const SkRect bounds = picture->cullRect();
-
-    /* Most of a very large one is out of the window : drawing it costs what shows of it */
-    if (!gr || bounds.width() * bounds.height() > g_MostRecordPixels || bounds.width() > kMostRecordSide
-        || bounds.height() > kMostRecordSide) {
-        return nullptr;
-    }
-
-    /* The image keeps the texture, which goes back to Skia with it */
-    sk_sp<SkSurface> surface = MakeGPUSurface(
-        gr, SkImageInfo::MakeN32Premul(static_cast<int>(bounds.width()), static_cast<int>(bounds.height())), true, false);
-
-    if (!surface) {
-        return nullptr;
-    }
-
-    surface->getCanvas()->clear(0x00000000);
-    surface->getCanvas()->drawPicture(picture);
-
-    sk_sp<SkImage> image = ImageOfSurface(surface.get());
-
-    RecordImages()[picture->uniqueID()] = RecordImage{ image, g_RecordFrame };
-
-    return image;
-}
-
 bool SkiaContext::useSurface()
 {
     if (!m_Recorder) {
@@ -528,179 +382,6 @@ void SkiaContext::clear(uint32_t color)
     getCanvas()->clear(color);
 }
 // }}}
-
-SkColor
-makeRGBAFromHSLA(double hue, double saturation, double lightness, double alpha)
-{
-    const double scaleFactor = nextafter(256.0, 0.0);
-
-    if (!saturation) {
-        int greyValue = static_cast<int>(lightness * scaleFactor);
-        return SkColorSetARGB(static_cast<int>(alpha * scaleFactor), greyValue,
-                              greyValue, greyValue);
-    }
-
-    double temp2 = lightness < 0.5
-                       ? lightness * (1.0 + saturation)
-                       : lightness + saturation - lightness * saturation;
-    double temp1 = 2.0 * lightness - temp2;
-
-    return SkColorSetARGB(
-        static_cast<int>(alpha * scaleFactor),
-        static_cast<int>(calcHue(temp1, temp2, hue + 1.0 / 3.0) * scaleFactor),
-        static_cast<int>(calcHue(temp1, temp2, hue) * scaleFactor),
-        static_cast<int>(calcHue(temp1, temp2, hue - 1.0 / 3.0) * scaleFactor));
-}
-
-/*
-    The arguments of a color function of CSS : up to 4 numbers, separated
-    by commas, spaces or a slash, each one a percentage or not (a unit is
-    skipped : hues are degrees). 0 when it can't be read.
-*/
-static int ParseColorArgs(const char *str, double values[4], bool percent[4])
-{
-    const char *p = strchr(str, '(');
-    int count     = 0;
-
-    if (!p) {
-        return 0;
-    }
-
-    for (p++; *p && *p != ')';) {
-        if (*p == ' ' || *p == '\t' || *p == ',' || *p == '/') {
-            p++;
-            continue;
-        }
-
-        char *end;
-        double value = strtod(p, &end);
-
-        if (end == p || count == 4 || !std::isfinite(value)) {
-            return 0;
-        }
-
-        p              = end;
-        percent[count] = (*p == '%');
-
-        if (*p == '%') {
-            p++;
-        } else {
-            while (isalpha(static_cast<unsigned char>(*p))) {
-                p++;
-            }
-        }
-
-        values[count++] = value;
-    }
-
-    return count;
-}
-
-static double ColorAlpha(int count, const double values[4], const bool percent[4])
-{
-    if (count < 4) {
-        return 1.;
-    }
-
-    /* (The macro takes a value, not an expression) */
-    double alpha = percent[3] ? values[3] / 100. : values[3];
-
-    return nidium_clamp(alpha, 0., 1.);
-}
-
-static int HexDigit(char c)
-{
-    if (c >= '0' && c <= '9') return c - '0';
-    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-
-    return -1;
-}
-
-/*
-    A color of CSS : #rgb, #rgba, #rrggbb, #rrggbbaa, rgb() and hsl() (with
-    commas or spaces, an alpha that is a number or a percentage ; the
-    saturation and the lightness are percentages, with the sign or
-    without), the names, "transparent". Black when it can't be read, and
-    transparent black for a function that can't.
-*/
-uint32_t SkiaContext::ParseColor(const char *str)
-{
-    SkColor color = SK_ColorBLACK;
-    double values[4];
-    bool percent[4];
-
-    while (*str == ' ' || *str == '\t') {
-        str++;
-    }
-
-    if (str[0] == '#') {
-        int digits[8];
-        int count = 0;
-
-        for (const char *p = str + 1; *p && *p != ' '; p++, count++) {
-            if (count == 8 || (digits[count] = HexDigit(*p)) < 0) {
-                return color;
-            }
-        }
-
-        switch (count) {
-            case 3:
-            case 4:
-                return SkColorSetARGB(count == 4 ? digits[3] * 17 : 255, digits[0] * 17,
-                                      digits[1] * 17, digits[2] * 17);
-            case 6:
-            case 8:
-                return SkColorSetARGB(count == 8 ? digits[6] * 16 + digits[7] : 255,
-                                      digits[0] * 16 + digits[1], digits[2] * 16 + digits[3],
-                                      digits[4] * 16 + digits[5]);
-            default:
-                return color;
-        }
-    }
-
-    if (strncasecmp(str, "rgb", 3) == 0) {
-        int count = ParseColorArgs(str, values, percent);
-
-        if (count < 3) {
-            return 0;
-        }
-
-        auto channel = [&](int i) {
-            double value = percent[i] ? values[i] * 2.55 : values[i];
-
-            return static_cast<int>(lround(nidium_clamp(value, 0., 255.)));
-        };
-
-        return SkColorSetARGB(static_cast<int>(lround(ColorAlpha(count, values, percent) * 255.)),
-                              channel(0), channel(1), channel(2));
-    }
-
-    if (strncasecmp(str, "hsl", 3) == 0) {
-        int count = ParseColorArgs(str, values, percent);
-
-        if (count < 3) {
-            ndm_log(NDM_LOG_WARN, "Canvas", "Couldn't parse color");
-            return 0;
-        }
-
-        double hue        = fmod(values[0], 360.);
-        double saturation = values[1] / 100., lightness = values[2] / 100.;
-
-        return makeRGBAFromHSLA((hue < 0 ? hue + 360. : hue) / 360.,
-                                nidium_clamp(saturation, 0., 1.),
-                                nidium_clamp(lightness, 0., 1.),
-                                ColorAlpha(count, values, percent));
-    }
-
-    if (strncasecmp(str, "transparent", 11) == 0) {
-        return 0;
-    }
-
-    SkParse::FindColor(str, &color);
-
-    return color;
-}
 
 SkFontMgr *SkiaContext::GetFontMgr()
 {
@@ -953,7 +634,7 @@ SkiaGPU *SkiaContext::ReplaceGrContext(Frontend::Context *fctx)
     Frontend::LocalContext *lc = Frontend::LocalContext::Get();
 
     g_DeviceGeneration++;
-    RecordImages().clear();
+    CanvasRecord::ForgetImages();
 
     if (SkiaGPU *lost = lc->getGrContext()) {
         /* Its reference stays, see abandon() */
@@ -2673,9 +2354,7 @@ size_t SkiaContext::GetCacheUsage()
 
 #ifdef NIDIUM_GRAPHITE
     /* It only counts what it made for itself */
-    for (const auto &one : RecordImages()) {
-        bytes += one.second.image ? static_cast<size_t>(one.second.image->width()) * one.second.image->height() * 4 : 0;
-    }
+    bytes += CanvasRecord::ImageBytes();
 #endif
 
     /* The pictures decoded ahead, before they are drawn, too */

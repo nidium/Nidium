@@ -7,13 +7,15 @@ and what is native never knows the DOM (`ROADMAP.md`).
 
 `tools/stylo-host` (Rust, a C interface: `capi.rs`) hosts it, and `Binding/StyloLibrary.{h,cpp}` is what
 calls the host (`NIDIUM_STYLO_FUNCTIONS` is the list of its functions: one added to `capi.rs` is added there).
+`lib.rs` has the tree and the document, `animations.rs` what moves, `tests.rs` the tests.
 
 What the host does that Stylo doesn't for such a tree: each child of the root is a root (`roots()`, each a
 `:root`); names keep their case and have no namespace unless they are given one (the DOM gives the one of
 HTML); `known()` renames the properties nidium has under another name, in declarations only; the colors
 given to what paints are sRGB (`displayed_colors()`: `oklch()`, `color()`... converted, `getComputedStyle()`
 keeps the computed value); `style_changes()` tells which structs of a style differ from the one before
-(`struct_bit()`: a property that isn't in its list is read again at each restyle), the color of the text
+(`struct_bit()`: a property that isn't in its list is read again at each restyle, one in the wrong struct would change without being
+displayed, which a test looks for with the list of `ComputedDisplayStyle.cpp`), the color of the text
 included, which `currentcolor` follows; a value that doesn't fit the buffer of the caller gives its length,
 and C++ asks again (`Styler::read()`). It reads no file: a sheet is given as its text, with its
 URL and its media queries, and gets a number (`add_sheet()`, which puts it after the others or before

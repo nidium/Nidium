@@ -1,0 +1,1439 @@
+//! What nidium relies on, asked to a document
+
+use super::*;
+
+/// A document from a small markup : "main#a.b[lang=fr] > p.c" is a path, each call adds one and gives its last element
+fn doc(css: &str) -> Box<Doc> {
+    let mut doc = Doc::new(800.0, 600.0, 1.0);
+
+    doc.add_sheet("html, body, div, p { display: block }", true, "", "", 0);
+    doc.add_sheet(css, false, "", "", 0);
+
+    doc
+}
+
+/// An element without a namespace
+fn named(doc: &mut Doc, name: &str, classes: &str) -> u32 {
+    let index = doc.create(name);
+
+    doc.set_classes(index, classes);
+
+    index
+}
+
+/// An element of HTML
+fn add(doc: &mut Doc, parent: u32, name: &str, classes: &str) -> u32 {
+    let index = named(doc, name, classes);
+
+    doc.set_namespace(index, "http://www.w3.org/1999/xhtml");
+
+    if parent != NONE {
+        doc.insert(parent, index, NONE);
+    }
+
+    index
+}
+
+const RED: &str = "rgb(255, 0, 0)";
+const BLACK: &str = "rgb(0, 0, 0)";
+
+fn color(doc: &mut Doc, index: u32) -> String {
+    doc.flush();
+    doc.computed(index, "color")
+}
+
+#[test]
+fn the_color_scheme_is_the_system_s() {
+    let mut doc = Doc::new(800.0, 600.0, 2.0);
+
+    assert!(!doc.media_matches("(prefers-color-scheme: dark)"));
+    doc.set_color_scheme(true);
+    assert!(doc.media_matches("(prefers-color-scheme: dark)"));
+    doc.set_viewport(400.0, 300.0, 2.0);
+    assert!(doc.media_matches("(prefers-color-scheme: dark)"), "kept when the window changes");
+    doc.set_color_scheme(false);
+    assert!(doc.media_matches("(prefers-color-scheme: light)"));
+}
+
+#[test]
+fn the_font_faces_are_told_when_they_change() {
+    let mut doc = Doc::new(800.0, 600.0, 1.0);
+    let faces = |doc: &mut Doc| {
+        doc.flush();
+        doc.font_faces().map(|text| text.replace('\x1F', "|").replace('\x1E', "\n"))
+    };
+
+    add(&mut doc, 0, "html", "");
+    doc.add_sheet(
+        "@font-face { font-family: 'Inter Variable'; font-weight: 100 900; src: url(a.eot) format('embedded-opentype'), \
+         url(./files/a.woff2) format('woff2-variations'); unicode-range: U+20, U+4?? }
+         @font-face { font-family: B; font-style: oblique 0deg 10deg; font-stretch: 75%; src: local('B C'), url(/b.ttf) }
+         @font-face { font-family: C; src: url(c.svg) format(svg) }
+         @font-face { font-family: D }
+         @media (max-width: 500px) { @font-face { font-family: E; font-style: italic; font-weight: bold; src: url(e.ttf) } }",
+        false, "http://host/css/main.css", "", 0,
+    );
+
+    let all = "Inter Variable|100|900|normal|0|0|||32-32 1024-1279|url http://host/css/files/a.woff2|\n\
+               B|||oblique|0|10|75|75||local B C|url http://host/b.ttf|\n";
+
+    assert_eq!(faces(&mut doc).as_deref(), Some(all));
+    assert_eq!(faces(&mut doc), None, "nothing changed");
+    doc.set_viewport(400.0, 600.0, 1.0);
+    assert_eq!(faces(&mut doc), Some(format!("{all}E|700|700|italic|0|0||||url http://host/css/e.ttf|\n")));
+    doc.clear_author_sheets();
+    assert_eq!(faces(&mut doc).as_deref(), Some(""));
+}
+
+#[test]
+fn rem_is_the_font_of_the_root_on_any_device() {
+    let mut doc = doc("html { font-size: 10px; line-height: 20px } .rem { width: 10rem; height: 2rlh } .big { font-size: 30px }");
+    let root = add(&mut doc, 0, "html", "");
+    let old = add(&mut doc, root, "div", "rem");
+
+    doc.flush();
+    assert_eq!(doc.computed(old, "width"), "100px");
+
+    for step in 0..3 {
+        match step {
+            0 => doc.set_viewport(400.0, 300.0, 2.0),
+            1 => doc.set_color_scheme(true),
+            _ => doc.set_safe_area(10.0, 0.0, 0.0, 0.0),
+        }
+
+        let new = add(&mut doc, root, "div", "rem");
+
+        doc.flush();
+
+        for index in [old, new] {
+            assert_eq!(doc.computed(index, "width"), "100px", "step {step}");
+            assert_eq!(doc.computed(index, "height"), "40px", "step {step}");
+        }
+    }
+
+    /* A window resized before the root has another font : what is in rem still follows it */
+    doc.set_viewport(500.0, 300.0, 2.0);
+    doc.set_classes(root, "big");
+    doc.flush();
+    assert_eq!(doc.computed(old, "width"), "300px");
+}
+
+#[test]
+    fn safe_area_is_what_the_embedder_says() {
+    let mut doc = doc("div { padding-top: env(safe-area-inset-top, 7px); padding-left: env(safe-area-inset-left) }");
+    let root = add(&mut doc, 0, "div", "");
+
+    doc.flush();
+    assert_eq!(doc.computed(root, "padding-top"), "0px");
+
+    doc.set_safe_area(59.0, 0.0, 34.0, 12.0);
+    doc.flush();
+    assert_eq!(doc.computed(root, "padding-top"), "59px");
+    assert_eq!(doc.computed(root, "padding-left"), "12px");
+
+    /* A resize keeps it */
+    doc.set_viewport(400.0, 800.0, 3.0);
+    doc.flush();
+    assert_eq!(doc.computed(root, "padding-top"), "59px");
+
+    doc.set_safe_area(0.0, 0.0, 0.0, 0.0);
+    doc.flush();
+    assert_eq!(doc.computed(root, "padding-top"), "0px");
+}
+
+#[test]
+fn titlebar_area_is_what_the_embedder_says() {
+    let mut doc = doc("div { padding-left: env(titlebar-area-x, 7px); width: calc(env(titlebar-area-width, 100px) - 10px) }");
+    let root = add(&mut doc, 0, "div", "");
+
+    doc.flush();
+    assert_eq!(doc.computed(root, "padding-left"), "7px");
+    assert_eq!(doc.computed(root, "width"), "90px");
+
+    for width in [462.0, 300.0] {
+        doc.set_titlebar_area(Some([0.0, 0.0, width, 32.0]));
+        doc.flush();
+        assert_eq!(doc.computed(root, "padding-left"), "0px");
+        assert_eq!(doc.computed(root, "width"), format!("{}px", width - 10.0));
+    }
+
+    doc.set_titlebar_area(None);
+    doc.flush();
+    assert_eq!(doc.computed(root, "width"), "90px");
+}
+
+#[test]
+fn has_with_where() {
+    let mut doc = doc("div.foo:has(div:where(.bar)) div:where(.baz) { color: red }");
+    let root = add(&mut doc, 0, "div", "");
+    let foo = add(&mut doc, root, "div", "foo");
+    let one = add(&mut doc, foo, "div", "");
+    add(&mut doc, one, "div", "bar");
+    let two = add(&mut doc, foo, "div", "");
+    let baz = add(&mut doc, two, "div", "baz");
+
+    assert_eq!(color(&mut doc, baz), RED);
+}
+
+#[test]
+fn has_with_where_in_a_sheet_that_comes_later() {
+    let mut doc = doc("");
+    let root = add(&mut doc, 0, "div", "");
+    let foo = add(&mut doc, root, "div", "foo");
+    let one = add(&mut doc, foo, "div", "");
+    add(&mut doc, one, "div", "bar");
+    let two = add(&mut doc, foo, "div", "");
+    let baz = add(&mut doc, two, "div", "baz");
+
+    assert_eq!(color(&mut doc, baz), BLACK);
+    doc.add_sheet("div.foo:has(div:where(.bar)) div:where(.baz) { color: red }", false, "", "", 0);
+    assert_eq!(color(&mut doc, baz), RED);
+}
+
+#[test]
+fn has_follows_what_is_inside() {
+    let mut doc = doc(":has(.a) { color: red } .b:has(.c) .d { color: red } .e:has(+ .f) { color: red }");
+    let root = add(&mut doc, 0, "div", "");
+    let holder = add(&mut doc, root, "div", "");
+    let child = add(&mut doc, holder, "div", "");
+
+    assert_eq!(color(&mut doc, root), BLACK);
+    doc.set_classes(child, "a");
+    assert_eq!(color(&mut doc, root), RED);
+    doc.set_classes(child, "");
+    assert_eq!(color(&mut doc, root), BLACK);
+
+    let b = add(&mut doc, root, "div", "b");
+    let c = add(&mut doc, b, "div", "");
+    let d = add(&mut doc, b, "div", "d");
+
+    assert_eq!(color(&mut doc, d), BLACK);
+    doc.set_classes(c, "c");
+    assert_eq!(color(&mut doc, d), RED);
+    doc.remove(c);
+    assert_eq!(color(&mut doc, d), BLACK);
+    doc.insert(b, c, d);
+    assert_eq!(color(&mut doc, d), RED);
+
+    let e = add(&mut doc, root, "div", "e");
+    let f = add(&mut doc, root, "div", "");
+
+    assert_eq!(color(&mut doc, e), BLACK);
+    doc.set_classes(f, "f");
+    assert_eq!(color(&mut doc, e), RED);
+    doc.remove(f);
+    assert_eq!(color(&mut doc, e), BLACK);
+}
+
+#[test]
+fn empty_in_has_follows_the_texts() {
+    let mut doc = doc(".a:has(:not(:empty)) { color: red }");
+    let root = add(&mut doc, 0, "div", "");
+    let a = add(&mut doc, root, "div", "a");
+    let child = add(&mut doc, a, "div", "");
+
+    assert_eq!(color(&mut doc, a), BLACK);
+    doc.set_has_text(child, true);
+    assert_eq!(color(&mut doc, a), RED);
+    doc.set_has_text(child, false);
+    assert_eq!(color(&mut doc, a), BLACK);
+    add(&mut doc, child, "div", "");
+    assert_eq!(color(&mut doc, a), RED);
+}
+
+#[test]
+fn the_style_attribute_is_one() {
+    let mut doc = doc("[style*=top] { color: red } [style] + div { color: red }");
+    let root = add(&mut doc, 0, "div", "");
+    let a = add(&mut doc, root, "div", "");
+    let b = add(&mut doc, root, "div", "");
+
+    assert_eq!(color(&mut doc, a), BLACK);
+    doc.set_attribute(a, "style", Some("left: 1px"));
+    assert_eq!(color(&mut doc, a), BLACK);
+    assert_eq!(color(&mut doc, b), RED);
+    doc.set_attribute(a, "style", Some("top: 1px"));
+    assert_eq!(color(&mut doc, a), RED);
+    assert_eq!(doc.matches(a, "[style='top: 1px']"), Some(true));
+    doc.set_attribute(a, "style", None);
+    assert_eq!(color(&mut doc, a), BLACK);
+    assert_eq!(color(&mut doc, b), BLACK);
+}
+
+#[test]
+fn a_holder_is_no_element() {
+    let mut doc = doc("");
+    let fragment = add(&mut doc, 0, "#fragment", "");
+    doc.remove(fragment);
+    doc.set_holder(fragment, false);
+    let child = add(&mut doc, fragment, "div", "a");
+    let inside = add(&mut doc, child, "p", "");
+
+    assert_eq!(doc.matches(child, ":root"), Some(false));
+    assert_eq!(doc.matches(child, "* > div"), Some(false));
+    assert_eq!(doc.closest(inside, "#fragment, .a"), Some(child));
+    assert!(doc.query(fragment, "div, p", true));
+    assert_eq!(doc.found, vec![child, inside]);
+    doc.set_holder(fragment, true);
+    assert_eq!(doc.matches(child, ":root"), Some(true));
+    assert_eq!(doc.matches(inside, ":root"), Some(false));
+}
+
+#[test]
+fn lang_is_inherited() {
+    let mut doc = doc(":lang(fr) { color: red } :not(:lang(fr)) { color: black }");
+    let root = add(&mut doc, 0, "div", "");
+    let child = add(&mut doc, root, "div", "");
+
+    assert_eq!(color(&mut doc, child), BLACK);
+    doc.set_attribute(root, "lang", Some("fr-CA"));
+    assert_eq!(color(&mut doc, child), RED);
+    doc.set_attribute(child, "lang", Some("en"));
+    assert_eq!(color(&mut doc, child), BLACK);
+    doc.set_attribute(child, "lang", None);
+    assert_eq!(color(&mut doc, child), RED);
+    doc.set_attribute(root, "lang", Some("frr"));
+    assert_eq!(color(&mut doc, child), BLACK);
+}
+
+#[test]
+fn states_are_matched() {
+    for name in ["hover", "required", "optional", "read-write", "placeholder-shown", "indeterminate", "default",
+                 "valid", "checked", "disabled"] {
+        let mut doc = doc(&format!("div:{name} {{ color: red }} div:has(:{name}) {{ color: red }}"));
+        let root = add(&mut doc, 0, "div", "");
+        let child = add(&mut doc, root, "div", "");
+        let bit = unsafe { capi::nstylo_state_bit(name.as_ptr(), name.len()) };
+
+        assert_ne!(bit, 0, ":{name} isn't a state");
+        assert_eq!(color(&mut doc, child), BLACK, ":{name}");
+        doc.set_state(child, bit);
+        assert_eq!(color(&mut doc, child), RED, ":{name}");
+        assert_eq!(color(&mut doc, root), RED, ":has(:{name})");
+        doc.set_state(child, 0);
+        assert_eq!(color(&mut doc, root), BLACK, ":has(:{name})");
+    }
+}
+
+#[test]
+fn what_cant_be_written_in_is_read_only() {
+    let mut doc = doc("p:read-only { color: red } p:defined { opacity: 0.5 }");
+    let root = add(&mut doc, 0, "div", "");
+    let p = add(&mut doc, root, "p", "");
+
+    assert_eq!(color(&mut doc, p), RED);
+    assert_eq!(doc.computed(p, "opacity"), "0.5");
+    doc.set_state(p, ElementState::READWRITE.bits());
+    assert_eq!(color(&mut doc, p), BLACK);
+    doc.set_state(p, 0);
+    assert_eq!(color(&mut doc, p), RED);
+}
+
+#[test]
+fn has_and_what_follows() {
+    let mut doc = doc(".a:has(.b) + .c { color: red } .d:has(~ .e .f) { color: red }");
+    let root = add(&mut doc, 0, "div", "");
+    let a = add(&mut doc, root, "div", "a");
+    let b = add(&mut doc, a, "div", "");
+    let c = add(&mut doc, root, "div", "c");
+    let d = add(&mut doc, root, "div", "d");
+    add(&mut doc, root, "div", "");
+    let e = add(&mut doc, root, "div", "e");
+
+    assert_eq!(color(&mut doc, c), BLACK);
+    doc.set_classes(b, "b");
+    assert_eq!(color(&mut doc, c), RED);
+    doc.set_classes(b, "x");
+    assert_eq!(color(&mut doc, c), BLACK);
+
+    assert_eq!(color(&mut doc, d), BLACK);
+    let f = add(&mut doc, e, "div", "f");
+    assert_eq!(color(&mut doc, d), RED);
+    doc.remove(f);
+    assert_eq!(color(&mut doc, d), BLACK);
+}
+
+#[test]
+fn has_of_an_attribute_and_an_id() {
+    let mut doc = doc(".a:has([open]) { color: red } .b:has(#here) { color: red } .c:has([class~=x]) { color: red }");
+    let root = add(&mut doc, 0, "div", "");
+    let (a, b, c) = (add(&mut doc, root, "div", "a"), add(&mut doc, root, "div", "b"), add(&mut doc, root, "div", "c"));
+    let (in_a, in_b, in_c) = (add(&mut doc, a, "div", ""), add(&mut doc, b, "div", ""), add(&mut doc, c, "div", ""));
+
+    doc.flush();
+    doc.set_attribute(in_a, "open", Some(""));
+    doc.set_id(in_b, "here");
+    doc.set_classes(in_c, "x");
+    assert_eq!([color(&mut doc, a), color(&mut doc, b), color(&mut doc, c)], [RED, RED, RED]);
+    doc.set_attribute(in_a, "open", None);
+    doc.set_id(in_b, "");
+    doc.set_classes(in_c, "y");
+    assert_eq!([color(&mut doc, a), color(&mut doc, b), color(&mut doc, c)], [BLACK, BLACK, BLACK]);
+}
+
+/// A change no ":has()" is about styles nothing more than the element
+#[test]
+fn has_ignores_what_it_isnt_about() {
+    let mut doc = doc(".a:has(.b) p { color: red } p:hover { opacity: 0.5 }");
+    let root = add(&mut doc, 0, "div", "a");
+    let mut last = 0;
+
+    for _ in 0..100 {
+        last = add(&mut doc, root, "p", "");
+    }
+
+    doc.flush();
+    doc.set_state(last, ElementState::HOVER.bits());
+    assert!(doc.flush() <= 2);
+    doc.set_classes(last, "c");
+    assert!(doc.flush() <= 2);
+    doc.set_classes(last, "b");
+    assert!(doc.flush() >= 100);
+}
+
+#[test]
+fn nth_child_of() {
+    let mut doc = doc("p:nth-child(2 of .a) { color: red }");
+    let root = add(&mut doc, 0, "div", "");
+    add(&mut doc, root, "p", "a");
+    add(&mut doc, root, "p", "");
+    let third = add(&mut doc, root, "p", "a");
+
+    assert_eq!(color(&mut doc, third), RED);
+}
+
+#[test]
+fn scope_is_from_its_root_to_its_limit() {
+    let mut doc = doc("@scope (.card) to (.hole) { p { color: red } } \
+                       @scope (.far) { b { color: blue } } @scope (.near) { b { color: red } } @scope (.far) { b { color: blue } }");
+    let outside = add(&mut doc, 0, "p", "");
+    let card = add(&mut doc, 0, "div", "card");
+    let inside = add(&mut doc, card, "p", "");
+    let hole = add(&mut doc, card, "div", "hole");
+    let deep = add(&mut doc, hole, "p", "");
+    let far = add(&mut doc, 0, "div", "far");
+    let near = add(&mut doc, far, "div", "near");
+    let bold = add(&mut doc, near, "b", "");
+
+    assert_eq!([color(&mut doc, outside), color(&mut doc, inside), color(&mut doc, deep)], [BLACK, RED, BLACK]);
+    assert_eq!(color(&mut doc, bold), RED, "the closest root, before the order of the rules");
+    doc.set_classes(hole, "");
+    assert_eq!(color(&mut doc, deep), RED);
+    doc.set_classes(hole, "hole");
+    assert_eq!(color(&mut doc, deep), BLACK);
+    doc.set_classes(card, "");
+    assert_eq!(color(&mut doc, inside), BLACK);
+    doc.set_classes(card, "card");
+    assert_eq!(color(&mut doc, inside), RED);
+}
+
+/// What docs/guide/dom/css.md gives to keep the styles of an application out of a part of it
+#[test]
+fn an_island_has_none_of_the_styles_around() {
+    let mut doc = doc("@scope (:root) to (.island > *) { :scope { color: red } p { color: red } .in p { color: red } } \
+                       .island { all: initial; display: block }");
+    let html = add(&mut doc, 0, "html", "");
+    let outside = add(&mut doc, html, "p", "");
+    let island = add(&mut doc, html, "div", "island in");
+    let text = add(&mut doc, island, "p", "");
+    let deep = add(&mut doc, text, "p", "");
+
+    assert_eq!([color(&mut doc, outside), color(&mut doc, island), color(&mut doc, text), color(&mut doc, deep)],
+               [RED, BLACK, BLACK, BLACK]);
+    assert_eq!(doc.computed(island, "display"), "block");
+    doc.set_classes(island, "in");
+    assert_eq!([color(&mut doc, text), color(&mut doc, deep)], [RED, RED]);
+}
+
+#[test]
+fn attributes_that_are_kept_apart() {
+    let mut doc = doc("[class*=icon-] { color: red } [id^=row] { color: red } [class='a b'] { color: red }");
+    let root = add(&mut doc, 0, "div", "");
+    let (a, b, c) = (add(&mut doc, root, "div", "x icon-home"), add(&mut doc, root, "div", ""), add(&mut doc, root, "div", "a b"));
+
+    assert_eq!([color(&mut doc, a), color(&mut doc, b), color(&mut doc, c)], [RED, BLACK, RED]);
+    doc.set_id(b, "row-3");
+    doc.set_classes(a, "x");
+    doc.set_classes(c, "a");
+    assert_eq!([color(&mut doc, a), color(&mut doc, b), color(&mut doc, c)], [BLACK, RED, BLACK]);
+}
+
+#[test]
+fn attributes_that_are_empty() {
+    let mut doc = doc("[class] { color: red } p[id] { color: red }");
+    let root = add(&mut doc, 0, "div", "");
+    let (a, b) = (add(&mut doc, root, "div", ""), add(&mut doc, root, "p", ""));
+
+    assert_eq!([color(&mut doc, a), color(&mut doc, b)], [BLACK, BLACK]);
+    doc.set_attribute(a, "class", Some(""));
+    doc.set_attribute(b, "id", Some(""));
+    assert_eq!([color(&mut doc, a), color(&mut doc, b)], [RED, RED]);
+    doc.set_attribute(a, "class", None);
+    doc.set_attribute(b, "id", None);
+    assert_eq!([color(&mut doc, a), color(&mut doc, b)], [BLACK, BLACK]);
+}
+
+/// An element without namespace : its name is the one it was given
+fn plain(doc: &mut Doc, parent: u32, name: &str) -> u32 {
+    let index = doc.create(name);
+
+    doc.insert(parent, index, NONE);
+
+    index
+}
+
+#[test]
+fn names_keep_their_case_out_of_html() {
+    let mut doc = doc("Card { color: red } panel { color: red }");
+    let card = plain(&mut doc, 0, "Card");
+    let lower = plain(&mut doc, 0, "card");
+    let panel = plain(&mut doc, 0, "Panel");
+    let html = add(&mut doc, 0, "card", "");
+
+    assert_eq!(color(&mut doc, card), RED);
+    assert_eq!(color(&mut doc, lower), BLACK, "another name");
+    assert_eq!(color(&mut doc, panel), BLACK, "another name");
+    /* An element of HTML is matched whatever the case of the selector */
+    assert_eq!(color(&mut doc, html), RED);
+}
+
+#[test]
+fn every_top_element_is_styled() {
+    let mut doc = doc(".a { color: red } :root.b { color: red }");
+    let first = plain(&mut doc, 0, "first");
+    let second = plain(&mut doc, 0, "second");
+    let inner = plain(&mut doc, second, "inner");
+
+    doc.set_classes(second, "a");
+    assert_eq!(color(&mut doc, first), BLACK);
+    assert_eq!(color(&mut doc, second), RED);
+    assert_eq!(color(&mut doc, inner), RED);
+
+    let third = plain(&mut doc, 0, "third");
+
+    doc.set_classes(third, "b");
+    assert_eq!(color(&mut doc, third), RED, "one that comes later, a root too");
+    doc.set_classes(second, "");
+    assert_eq!(color(&mut doc, inner), BLACK, "a change in one that isn't the first");
+}
+
+#[test]
+fn colors_are_displayed_as_srgb() {
+    let shown = |text: &str| displayed_colors(text.to_string());
+
+    assert_eq!(shown("rgb(1, 2, 3)"), "rgb(1, 2, 3)");
+    assert_eq!(shown("color(srgb 0.5 0 0.5)"), "rgb(128, 0, 128)");
+    assert_eq!(shown("color(srgb 1 0 0 / 0.5)"), "rgba(255, 0, 0, 0.5)");
+    assert_eq!(shown("oklch(0.627955 0.257683 29.2339)"), "rgb(255, 0, 0)");
+    assert_eq!(shown("oklab(1 0 0) 0px 2px 4px 0px, lab(0 0 0) 1px 1px"), "rgb(255, 255, 255) 0px 2px 4px 0px, rgb(0, 0, 0) 1px 1px");
+    assert_eq!(shown("linear-gradient(oklch(none 0 0), color(display-p3 1 1 1))"), "linear-gradient(rgb(0, 0, 0), rgb(255, 255, 255))");
+    /* What isn't a color, or isn't written as one is */
+    assert_eq!(shown("url(color(1).png)"), "url(color(1).png)");
+    assert_eq!(shown("mycolor(srgb 1 1 1)"), "mycolor(srgb 1 1 1)");
+}
+
+#[test]
+fn what_only_places_a_box_is_told_from_what_is_drawn_in_it() {
+    let mut doc = doc(".moved { left: 3px; width: 9px; margin-top: 2px } .fit { object-fit: cover } .at { object-position: 0 0 }");
+    let image = add(&mut doc, 0, "img", "");
+
+    doc.flush();
+
+    let key = doc.retain_style(image);
+    let mut changes = |class: &str| {
+        doc.set_classes(image, class);
+        doc.flush();
+        doc.style_changes(key, image)
+    };
+
+    assert_eq!(changes("moved"), 1 << 13 | 1 << 16);
+    assert_eq!(changes("fit"), 1 << 16 | OBJECT_BIT);
+    assert_eq!(changes("at"), 1 << 16 | OBJECT_BIT);
+}
+
+/// A property that is said to be in another struct than its own (struct_bit()) changes without being displayed
+#[test]
+fn the_properties_are_in_the_struct_that_is_told() {
+    /* The ones the display reads : what asks for them is the source of truth */
+    let source = include_str!("../../../src/Graphics/ComputedDisplayStyle.cpp");
+    let names: Vec<&str> = source
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("{ \"")?.split_once("\", ComputedValues::k").map(|(name, _)| name))
+        .filter(|name| !name.starts_with("--"))
+        .collect();
+    /* One of them is another value than the first one */
+    let tried = ["1px", "7px", "50%", "3", "2", "0.5", "red", "none", "hidden", "scroll", "flex", "absolute", "border-box", "column",
+                 "wrap", "center", "end", "solid", "underline", "dotted", "contain", "cover", "bold", "italic", "monospace", "nowrap",
+                 "preserve", "anywhere", "break-all", "uppercase", "rtl", "ellipsis", "sub", "middle", "no-repeat", "content-box",
+                 "padding-box", "blur(2px)", "1px 1px red", "url(a.png)", "translateX(3px)", "1 / 2", "super", "pre"];
+
+    assert!(names.len() > 70, "{} properties found", names.len());
+
+    for name in names {
+        let mut doc = doc("div { border-style: solid; outline-style: solid; position: relative }");
+        let div = add(&mut doc, 0, "div", "");
+        let bit = doc.set_properties(name)[0];
+
+        if bit == 0 {
+            /* (a shorthand here : it has no value) */
+            continue;
+        }
+
+        doc.flush();
+
+        let key = doc.retain_style(div);
+        let before = doc.computed(div, name);
+        let mut other = false;
+
+        for value in tried {
+            doc.set_attribute(div, "style", Some(&format!("{name}: {value}")));
+            doc.flush();
+
+            if doc.computed(div, name) != before {
+                assert_ne!(doc.style_changes(key, div) & bit, 0, "{name}: {value}");
+                other = true;
+            }
+        }
+
+        assert!(other, "no other value for {name}");
+    }
+}
+
+#[test]
+fn what_follows_the_color_of_the_text_changes_with_it() {
+    let mut doc = doc("div { color: blue; border: 2px solid; box-shadow: 0 0 2px } .r { color: red }");
+    let div = add(&mut doc, 0, "div", "");
+
+    doc.flush();
+
+    let key = doc.retain_style(div);
+
+    doc.set_classes(div, "r");
+    doc.flush();
+
+    let changes = doc.style_changes(key, div);
+    let mut values = String::new();
+
+    assert_ne!(changes & 1 << 1, 0, "the borders are to be read again");
+    doc.set_properties("border-top-color\nbox-shadow\nbackground-color\nwidth");
+    doc.computed_list(div, u32::MAX, key, &mut values);
+    assert_eq!(values, "rgb(255, 0, 0)\u{1f}rgb(255, 0, 0) 0px 0px 2px 0px\u{1f}rgba(0, 0, 0, 0)\u{1f}\u{1e}\u{1f}");
+}
+
+#[test]
+fn selectors_are_asked() {
+    let mut doc = doc("");
+    let list = add(&mut doc, 0, "ul", "list");
+    let first = add(&mut doc, list, "li", "item");
+    let second = add(&mut doc, list, "li", "item on");
+    let link = add(&mut doc, second, "a", "");
+    let alone = add(&mut doc, NONE, "li", "item");
+
+    assert_eq!(doc.matches(second, "ul > .item.on:last-child"), Some(true));
+    assert_eq!(doc.matches(first, ".on"), Some(false));
+    assert_eq!(doc.matches(first, "li:has(+ .on)"), Some(true));
+    assert_eq!(doc.matches(first, "li >"), None, "not a selector");
+    assert_eq!(doc.closest(link, ".item"), Some(second));
+    assert_eq!(doc.closest(link, "ul"), Some(list));
+    assert_eq!(doc.closest(link, "table"), Some(NONE));
+    assert!(doc.query(0, ".item", true));
+    assert_eq!(doc.found, [first, second], "in the order of the tree, and only what is in it");
+    assert!(doc.query(list, "li a, .on", true));
+    assert_eq!(doc.found, [second, link]);
+    assert!(doc.query(list, ":scope > .on", false));
+    assert_eq!(doc.found, [second]);
+    assert!(doc.query(second, "li", true));
+    assert_eq!(doc.found, [], "under the element, not the element");
+    assert!(!doc.query(0, "li:nope(", true));
+    /* An element that is nowhere is asked too */
+    assert_eq!(doc.matches(alone, "li.item:only-child"), Some(true));
+    assert_eq!(doc.matches(alone, "ul li"), Some(false));
+}
+
+#[test]
+fn names_that_arent_properties_are_left() {
+    assert_eq!(known(".app-region { app-region: drag }"), ".app-region { --nidium-app-region: drag }");
+    assert_eq!(known("#app-region:hover { -webkit-app-region : no-drag }"), "#app-region:hover { --nidium-app-region : no-drag }");
+    assert_eq!(known("app-region:hover { color: red }"), "app-region:hover { color: red }");
+    assert_eq!(known("ul { content-visibility: visible }"), "ul { --nidium-content-visibility: visible }");
+    assert_eq!(known("ul { overflow-anchor: none }"), "ul { --nidium-overflow-anchor: none }");
+    assert_eq!(known("a { background: url(-webkit-opacity.png); -webkit-opacity: 0.5 }"),
+               "a { background: url(-webkit-opacity.png); opacity: 0.5 }");
+    assert_eq!(known("a{transition:-webkit-opacity 1s}"), "a{transition:-webkit-opacity 1s}");
+}
+
+
+unsafe extern "C" fn read_import(_context: *mut std::ffi::c_void, url: *const u8, length: usize, out: *mut usize) -> *const u8 {
+    static PART: &str = "@import url(deeper.css); .imported { color: rgb(1, 2, 3) }";
+    static DEEPER: &str = ".deeper { color: rgb(4, 5, 6) }";
+    let url = unsafe { std::str::from_utf8(std::slice::from_raw_parts(url, length)).unwrap() };
+    let text = match url {
+        "file:///app/css/part.css" => PART,
+        "file:///app/css/deeper.css" => DEEPER,
+        _ => return std::ptr::null(),
+    };
+
+    unsafe { *out = text.len() };
+    text.as_ptr()
+}
+
+/// The sheets a sheet imports are read by who was given, relative to where the sheet is, in the layer
+/// and under the conditions the rule says
+#[test]
+fn imports() {
+    let mut doc = Doc::new(800.0, 600.0, 1.0);
+    let root = doc.create("html");
+    let a = named(&mut doc, "div", "imported");
+    let b = named(&mut doc, "div", "deeper");
+    let c = named(&mut doc, "div", "missing");
+
+    doc.insert(0, root, NONE);
+    doc.insert(root, a, NONE);
+    doc.insert(root, b, NONE);
+    doc.insert(root, c, NONE);
+    doc.set_importer(Some(read_import), std::ptr::null_mut());
+    doc.add_sheet(
+        "@import 'part.css'; @import 'nothing.css'; @import 'part.css' (max-width: 100px); .missing { color: rgb(7, 8, 9) }",
+        false,
+        "file:///app/css/main.css",
+        "",
+        0,
+    );
+    doc.flush();
+
+    assert_eq!(doc.computed(a, "color"), "rgb(1, 2, 3)");
+    assert_eq!(doc.computed(b, "color"), "rgb(4, 5, 6)");
+    assert_eq!(doc.computed(c, "color"), "rgb(7, 8, 9)");
+}
+
+/// A sheet is removed, or put before another, by its number : the others stay
+#[test]
+fn sheets_by_number() {
+    let mut doc = Doc::new(800.0, 600.0, 1.0);
+    let root = doc.create("html");
+    let a = named(&mut doc, "div", "a");
+
+    doc.insert(0, root, NONE);
+    doc.insert(root, a, NONE);
+
+    let first = doc.add_sheet(".a { color: rgb(1, 1, 1); width: 10px }", false, "", "", 0);
+    let second = doc.add_sheet(".a { color: rgb(2, 2, 2) }", false, "", "", 0);
+
+    doc.flush();
+    assert_eq!(doc.computed(a, "color"), "rgb(2, 2, 2)");
+
+    /* Before the second one : it loses to it */
+    let third = doc.add_sheet(".a { color: rgb(3, 3, 3); height: 30px }", false, "", "", second);
+
+    doc.flush();
+    assert_eq!(doc.computed(a, "color"), "rgb(2, 2, 2)");
+    assert_eq!(doc.computed(a, "height"), "30px");
+
+    doc.remove_sheet(second);
+    doc.flush();
+    assert_eq!(doc.computed(a, "color"), "rgb(3, 3, 3)");
+
+    doc.remove_sheet(third);
+    doc.flush();
+    assert_eq!(doc.computed(a, "color"), "rgb(1, 1, 1)");
+    assert_eq!(doc.computed(a, "height"), "auto");
+
+    /* A sheet for other media isn't applied */
+    doc.add_sheet(".a { color: rgb(9, 9, 9) }", false, "", "(max-width: 100px)", 0);
+    doc.flush();
+    assert_eq!(doc.computed(a, "color"), "rgb(1, 1, 1)");
+
+    /* Until the window is one of them, and the same for what a sheet imports for some media */
+    doc.set_viewport(90.0, 600.0, 1.0);
+    doc.flush();
+    assert_eq!(doc.computed(a, "color"), "rgb(9, 9, 9)");
+    doc.set_viewport(800.0, 600.0, 1.0);
+    doc.flush();
+    assert_eq!(doc.computed(a, "color"), "rgb(1, 1, 1)");
+
+    doc.remove_sheet(first);
+    doc.flush();
+    assert_eq!(doc.computed(a, "width"), "auto");
+}
+
+#[test]
+fn media_supports_and_declarations() {
+    let doc = Doc::new(800.0, 600.0, 2.0);
+
+    assert!(doc.media_matches("(min-width: 600px)"));
+    assert!(!doc.media_matches("(min-width: 900px)"));
+    assert!(doc.media_matches("screen and (min-resolution: 2dppx), print"));
+    assert!(!doc.media_matches("print"));
+    assert!(doc.media_matches(""));
+    assert!(!doc.media_matches("(nothing: 1)"));
+
+    assert!(Doc::supports("(display: flex)"));
+    assert!(Doc::supports("display: flex"));
+    assert!(!Doc::supports("(display: nothing)"));
+    assert!(Doc::supports("(display: nothing) or (color: red)"));
+    assert!(Doc::supports("not (display: nothing)"));
+    assert!(Doc::supports("selector(a > b)"));
+    assert!(!Doc::supports("nothing"));
+
+    assert_eq!(Doc::declared("margin: 1px 2px", "margin-top"), "1px");
+    assert_eq!(Doc::declared("margin: 1px 2px", "margin-left"), "2px");
+    assert_eq!(Doc::declared("margin-top: 1px; margin-right: 1px; margin-bottom: 1px; margin-left: 1px", "margin"), "1px");
+    assert_eq!(Doc::declared("margin-top: 1px", "margin"), "");
+    assert_eq!(Doc::declared("font: italic bold 12px/20px Arial, sans-serif", "font-size"), "12px");
+    assert_eq!(Doc::declared("font: italic bold 12px/20px Arial, sans-serif", "font-family"), "Arial, sans-serif");
+    assert_eq!(Doc::declared("font: nothing", "font-size"), "");
+    assert_eq!(Doc::declared("--a: 1; color: red", "--a"), "1");
+    assert_eq!(Doc::declared("color: red", "nothing"), "");
+
+    let longhands = Doc::longhands();
+
+    assert!(longhands.lines().any(|name| name == "margin-top"));
+    assert!(!longhands.lines().any(|name| name == "margin"));
+}
+
+/// The transforms : what the display reads of them, and only them when one changes
+#[test]
+fn transforms() {
+    let mut doc = doc("p { transform: translate(calc(50% - 10px), 1em) rotate(0.5turn); transform-origin: left 10px; font-size: 20px }");
+    let root = add(&mut doc, 0, "div", "");
+    let p = add(&mut doc, root, "p", "");
+
+    color(&mut doc, p);
+    assert_eq!(doc.computed(p, "transform"), "translate(calc(50% - 10px), 20px) rotate(180deg)");
+    assert_eq!(doc.computed(p, "transform-origin"), "0% 10px 0px");
+    assert_eq!(doc.computed(p, "scale"), "none");
+
+    let drawn = doc.drawn(p).unwrap();
+
+    assert_eq!(&drawn[..7], &[1., -1., 0., 0., -1., -10., 20.]);
+    assert_eq!(&drawn[7..], &[0.5, 0., 0., 0., 0., 10., 0., 0., 1.]);
+
+    /* In the middle of an animation, and each time from the style attribute */
+    let mut with = |style: &str| {
+        doc.set_attribute(p, "style", Some(style));
+        color(&mut doc, p);
+        doc.drawn(p).unwrap().map(|value| (value * 1000.).round() / 1000.)
+    };
+
+    assert_eq!(with("transform: rotate(90deg)")[..7], [1., 0., 1., -1., 0., 0., 0.]);
+    assert_eq!(with("transform: rotate(90deg) translate(10px, 20%)")[..11], [1., 0., 1., -1., 0., 0., 10., 0., 0., -0.2, 0.]);
+    assert_eq!(with("transform: perspective(100px) translateZ(50px) rotateY(60deg)")[..7], [1., 0.5, 0., 0., 1., 0., 0.]);
+    assert_eq!(with("transform: none; translate: 1px 2px; rotate: 90deg; scale: 2 3; opacity: 0.5")[..7], [1., 0., 2., -3., 0., 1., 2.]);
+    assert_eq!(with("transform: none; opacity: 0.25")[0], 0.);
+    assert_eq!(with("transform: none; opacity: 0.25")[15], 0.25);
+}
+
+/// The transitions, from the change of a value to their events
+#[test]
+fn transitions() {
+    let mut doc = doc("p { opacity: 1; color: rgb(0, 0, 0); transition: opacity 1s linear, color 1s linear 1s } p.a { opacity: 0 } p.b { color: rgb(100, 0, 0) }");
+    let root = add(&mut doc, 0, "div", "");
+    let p = add(&mut doc, root, "p", "");
+    let span = add(&mut doc, p, "span", "");
+    let steps = |doc: &mut Doc| -> Vec<String> {
+        doc.transition_events.drain(..).map(|one| format!("{:?} {} {:.2}", one.step, one.property, one.elapsed)).collect()
+    };
+    let at = |doc: &mut Doc, time: f64| {
+        let more = doc.set_time(time);
+
+        doc.flush();
+        more
+    };
+
+    /* The first style isn't a change */
+    at(&mut doc, 10.);
+    assert_eq!(doc.computed(p, "opacity"), "1");
+    assert!(steps(&mut doc).is_empty() && !doc.has_transitions());
+
+    doc.set_attribute(p, "class", Some("a"));
+    doc.flush();
+    assert_eq!(doc.computed(p, "opacity"), "1");
+    assert_eq!(steps(&mut doc), ["Run opacity 0.00"]);
+    assert!(at(&mut doc, 10.25));
+    assert_eq!(doc.computed(p, "opacity"), "0.75");
+    assert_eq!(steps(&mut doc), ["Start opacity 0.00"]);
+
+    /* Something else changes while it runs */
+    doc.set_attribute(p, "style", Some("left: 3px"));
+    doc.flush();
+    assert_eq!(doc.computed(p, "opacity"), "0.75");
+    assert!(steps(&mut doc).is_empty());
+
+    /* Back from where it is, in the time it took */
+    doc.set_attribute(p, "class", None);
+    doc.flush();
+    assert_eq!(doc.computed(p, "opacity"), "0.75");
+    assert_eq!(steps(&mut doc), ["Cancel opacity 0.25", "Run opacity 0.00"]);
+    at(&mut doc, 10.375);
+    assert_eq!(doc.computed(p, "opacity"), "0.875");
+    assert!(!at(&mut doc, 10.51));
+    assert_eq!(doc.computed(p, "opacity"), "1");
+    assert_eq!(steps(&mut doc), ["Start opacity 0.00", "End opacity 0.25"]);
+
+    /* Once over, the same again */
+    doc.set_attribute(p, "class", Some("a"));
+    doc.flush();
+    at(&mut doc, 10.75);
+    assert_eq!(doc.computed(p, "opacity"), "0.76");
+    at(&mut doc, 11.6);
+    assert_eq!(doc.computed(p, "opacity"), "0");
+    doc.set_attribute(p, "class", None);
+    doc.flush();
+    at(&mut doc, 12.7);
+    assert_eq!(doc.computed(p, "opacity"), "1");
+    steps(&mut doc);
+    doc.now = 10.51;
+
+    /* A delay, and what inherits */
+    doc.set_attribute(p, "class", Some("b"));
+    doc.flush();
+    assert!(at(&mut doc, 11.4));
+    assert_eq!(doc.computed(span, "color"), "rgb(0, 0, 0)");
+    assert!(at(&mut doc, 12.01));
+    assert_eq!(doc.computed(p, "color"), "rgb(50, 0, 0)");
+    assert_eq!(doc.computed(span, "color"), "rgb(50, 0, 0)");
+    assert!(!at(&mut doc, 13.));
+    assert_eq!(doc.computed(span, "color"), "rgb(100, 0, 0)");
+    assert_eq!(steps(&mut doc), ["Run color 0.00", "Start color 0.00", "End color 1.00"]);
+
+    /* Not displayed, then taken out, while it runs */
+    doc.set_attribute(p, "class", Some("a b"));
+    doc.flush();
+    at(&mut doc, 13.5);
+    doc.set_attribute(p, "style", Some("display: none"));
+    doc.flush();
+    assert!(!doc.has_transitions());
+    assert_eq!(steps(&mut doc), ["Run opacity 0.00", "Start opacity 0.00", "Cancel opacity 0.50"]);
+    doc.set_attribute(p, "style", None);
+    doc.flush();
+    assert!(!doc.has_transitions());
+    doc.set_attribute(p, "class", Some("b"));
+    doc.flush();
+    assert!(doc.has_transitions());
+    doc.remove(p);
+    assert!(!doc.has_transitions());
+    assert_eq!(steps(&mut doc), ["Run opacity 0.00", "Cancel opacity 0.00"]);
+
+    /* Put back, with another class */
+    doc.set_attribute(p, "class", Some("a"));
+    doc.insert(root, p, NONE);
+    doc.flush();
+    assert_eq!(doc.computed(p, "opacity"), "0");
+    assert!(!doc.has_transitions() && steps(&mut doc).is_empty());
+}
+
+fn steps(doc: &mut Doc) -> Vec<String> {
+    doc.transition_events.drain(..).map(|one| format!("{:?} {} {:.2}", one.step, one.property, one.elapsed)).collect()
+}
+
+fn at(doc: &mut Doc, time: f64) -> bool {
+    let more = doc.set_time(time);
+
+    doc.flush();
+    more
+}
+
+/// The @keyframes, from the class that names them to their events
+#[test]
+fn animations() {
+    let mut doc = doc(
+        "@keyframes wide { from { width: 0px } 50% { width: 80px } to { width: 100px } }
+         @keyframes tall { to { height: 100px } }
+         p { width: 10px; height: 0px }
+         .a { animation: wide 1s linear }
+         .twice { animation: wide 1s linear 0.5s 2 alternate both }
+         .both { animation: wide 1s linear, tall 1s linear }
+         .kept { animation: tall 1s linear forwards }
+         .now { animation: tall 0s forwards }
+         .paused { animation: wide 1s linear paused }
+         .hidden { display: none }",
+    );
+    let root = add(&mut doc, 0, "div", "");
+    let p = add(&mut doc, root, "p", "a");
+
+    /* From its first style */
+    at(&mut doc, 10.);
+    assert_eq!(doc.computed(p, "width"), "0px");
+    assert_eq!(doc.next_transition(), 10.);
+    assert!(at(&mut doc, 10.25));
+    assert_eq!(doc.computed(p, "width"), "40px");
+    assert_eq!(steps(&mut doc), ["AnimationStart wide 0.00"]);
+
+    /* Something else changes : it goes on */
+    doc.set_attribute(p, "style", Some("left: 3px"));
+    doc.flush();
+    assert!(at(&mut doc, 10.75));
+    assert_eq!(doc.computed(p, "width"), "90px");
+    assert!(steps(&mut doc).is_empty());
+    assert!(!at(&mut doc, 11.1));
+    assert_eq!(doc.computed(p, "width"), "10px");
+    assert_eq!(steps(&mut doc), ["AnimationEnd wide 1.00"]);
+    assert_eq!(doc.next_transition(), f64::INFINITY);
+
+    /* A second one : the first isn't played again, nor by a new sheet */
+    doc.set_attribute(p, "class", Some("both"));
+    doc.flush();
+    at(&mut doc, 11.6);
+    assert_eq!((doc.computed(p, "width"), doc.computed(p, "height")), ("10px".into(), "50px".into()));
+    assert_eq!(steps(&mut doc), ["AnimationStart tall 0.00"]);
+
+    /* Canceled : its values go at once */
+    doc.set_attribute(p, "class", None);
+    doc.flush();
+    assert_eq!(doc.computed(p, "height"), "0px");
+    assert_eq!(steps(&mut doc), ["AnimationCancel tall 0.50"]);
+    assert!(!doc.has_transitions());
+
+    /* Its delay, its iterations (one is missed), its direction, what it leaves */
+    doc.set_attribute(p, "class", Some("twice"));
+    doc.now = 20.;
+    doc.flush();
+    assert_eq!((doc.computed(p, "width"), doc.next_transition()), ("0px".into(), 20.5));
+    at(&mut doc, 21.);
+    assert_eq!(doc.computed(p, "width"), "80px");
+    at(&mut doc, 21.75);
+    assert_eq!(doc.computed(p, "width"), "90px");
+    assert_eq!(steps(&mut doc), ["AnimationStart wide 0.00", "AnimationIteration wide 1.00"]);
+    assert!(!at(&mut doc, 23.));
+    assert_eq!(doc.computed(p, "width"), "0px");
+    assert_eq!(steps(&mut doc), ["AnimationEnd wide 2.00"]);
+
+    /* The end stays, whatever is styled after */
+    doc.set_attribute(p, "class", Some("kept"));
+    doc.flush();
+    at(&mut doc, 23.5);
+    assert_eq!(doc.computed(p, "height"), "50px");
+    at(&mut doc, 24.);
+    doc.set_attribute(p, "style", Some("left: 4px"));
+    doc.flush();
+    assert_eq!((doc.computed(p, "height"), doc.has_transitions()), ("100px".into(), false));
+    steps(&mut doc);
+
+    /* Without a duration, the end is there at once */
+    doc.set_attribute(p, "class", None);
+    doc.flush();
+    doc.set_attribute(p, "class", Some("now"));
+    doc.flush();
+    assert_eq!(doc.computed(p, "height"), "100px");
+    at(&mut doc, 24.1);
+    assert_eq!((doc.computed(p, "height"), doc.has_transitions()), ("100px".into(), false));
+    assert_eq!(steps(&mut doc), ["AnimationStart tall 0.00", "AnimationEnd tall 0.00"]);
+
+    /* Paused, then not */
+    doc.set_attribute(p, "class", Some("a"));
+    doc.flush();
+    at(&mut doc, 24.35);
+    doc.set_attribute(p, "class", Some("paused"));
+    doc.flush();
+    assert!(!at(&mut doc, 30.));
+    assert_eq!(doc.computed(p, "width"), "40px");
+    doc.set_attribute(p, "class", Some("a"));
+    doc.flush();
+    at(&mut doc, 30.25);
+    assert_eq!(doc.computed(p, "width"), "80px");
+    assert_eq!(steps(&mut doc), ["AnimationStart wide 0.00"]);
+
+    /* Not displayed, then again : from the start. The same when it's taken out and put back. */
+    doc.set_attribute(root, "class", Some("hidden"));
+    doc.flush();
+    assert!(!doc.has_transitions());
+    assert_eq!(steps(&mut doc), ["AnimationCancel wide 0.50"]);
+    doc.set_attribute(root, "class", None);
+    doc.flush();
+    at(&mut doc, 30.5);
+    assert_eq!((doc.computed(p, "width"), steps(&mut doc)), ("40px".into(), vec!["AnimationStart wide 0.00".to_string()]));
+    doc.remove(p);
+    assert!(!doc.has_transitions());
+    assert_eq!(steps(&mut doc), ["AnimationCancel wide 0.25"]);
+    doc.insert(root, p, NONE);
+    doc.flush();
+    assert_eq!(doc.computed(p, "width"), "0px");
+}
+
+/// The ones that only move or fade a box, and what is above them
+#[test]
+fn animations_without_styles() {
+    let mut doc = doc(
+        "@keyframes go { from { transform: translateX(0px); opacity: 1 } to { transform: translateX(100px); opacity: 0 } }
+         @keyframes in { from { opacity: 0 } }
+         .go { animation: go 1s linear infinite }
+         .important { opacity: 0.8 !important }
+         .in { animation: in 1s linear }
+         .half { opacity: 0.5 }",
+    );
+    let root = add(&mut doc, 0, "div", "");
+    let p = add(&mut doc, root, "p", "go");
+    let at = |doc: &mut Doc, time: f64| {
+        doc.set_time(time);
+        let styled = doc.flush();
+        doc.moves();
+        (styled, doc.moved.iter().map(|one| (one.node == p, one.values[5].round(), (one.values[15] * 100.).round())).collect::<Vec<_>>())
+    };
+
+    at(&mut doc, 10.);
+    assert_eq!(at(&mut doc, 10.25), (0, vec![(true, 25., 75.)]));
+    assert_eq!((doc.computed(p, "opacity"), doc.computed(p, "transform")), ("0.75".into(), "translateX(25px)".into()));
+    /* A minute later, in the same place */
+    assert_eq!(at(&mut doc, 70.5), (0, vec![(true, 50., 50.)]));
+    assert_eq!(steps(&mut doc), ["AnimationStart go 0.00", "AnimationIteration go 60.00"]);
+
+    /* An !important value is above */
+    doc.set_attribute(p, "class", Some("go important"));
+    at(&mut doc, 70.6);
+    let (styled, moved) = at(&mut doc, 70.7);
+    assert!(styled > 0 && moved.is_empty());
+    assert_eq!((doc.computed(p, "opacity"), doc.computed(p, "transform")), ("0.8".into(), "translateX(70px)".into()));
+
+    /* To the value it has */
+    doc.set_attribute(p, "class", Some("in half"));
+    at(&mut doc, 80.);
+    assert_eq!(at(&mut doc, 80.5), (0, vec![(true, 0., 25.)]));
+    let (styled, moved) = at(&mut doc, 81.);
+    assert!(styled > 0 && moved.is_empty());
+    assert_eq!(doc.computed(p, "opacity"), "0.5");
+}
+
+/// Which ones can be left alone when they aren't seen, and until when
+#[test]
+fn animations_out_of_view() {
+    let mut doc = doc(
+        "@keyframes spin { to { transform: rotate(360deg) } }
+         @keyframes slide { from { transform: translateX(-300px) } }
+         @keyframes grow { to { width: 100px } }
+         @keyframes glow { to { background-color: red; opacity: 0.5 } }
+         .spin { animation: spin 1s linear infinite } .slide { animation: slide 2s linear }
+         .grow { animation: grow 1s infinite } .glow { animation: glow 1s 1.5 } .both { animation: spin 1s infinite, slide 3s }
+         .later { animation: glow 1s 5s } .fade { opacity: 0.2; transition: opacity 1s }",
+    );
+    let root = add(&mut doc, 0, "div", "");
+    let all: Vec<u32> = ["spin", "slide", "grow", "glow", "both", "later", ""].iter().map(|class| add(&mut doc, root, "p", class)).collect();
+
+    at(&mut doc, 10.);
+    doc.set_attribute(all[6], "class", Some("fade"));
+    at(&mut doc, 10.1);
+    at(&mut doc, 10.2);
+    assert_eq!(all.iter().map(|one| doc.animated(*one)).collect::<Vec<_>>(), [3, 3, 1, 2, 1, 0, 2]);
+    doc.running();
+    assert_eq!(doc.found.len(), 6);
+    assert_eq!(doc.next_step(), 11.);
+
+    doc.way(all[1]);
+    assert_eq!((doc.moved.len(), doc.moved[0].values[5], doc.moved[16].values[5]), (33, -300., -150.));
+    assert!(doc.moved[32].values[5].abs() < 0.01);
+    doc.way(all[0]);
+    assert!((doc.moved[8].values[2] - 1.).abs() < 0.001);
+
+    /* It's kept, until its animation or its style is another one */
+    assert_eq!(doc.ways.len(), 2);
+    doc.way(all[0]);
+    assert!(doc.moved.len() == 33 && (doc.moved[8].values[2] - 1.).abs() < 0.001);
+    doc.set_attribute(all[0], "class", Some("slide"));
+    at(&mut doc, 10.3);
+    doc.way(all[0]);
+    assert_eq!(doc.moved[0].values[5], -300.);
+    doc.remove(all[1]);
+    doc.add_sheet("@keyframes slide { from { transform: translateX(-90px) } }", false, "about:blank", "", 0);
+    at(&mut doc, 10.4);
+    doc.way(all[0]);
+    assert_eq!(doc.moved[0].values[5], -90.);
+}
+
+/// The timing functions of what is played backwards are too
+#[test]
+fn animations_in_reverse() {
+    let mut doc = doc(
+        "@keyframes go { from { width: 0px } to { width: 100px } } p { animation: go 1s cubic-bezier(0.42, 0, 1, 1) both }
+         .back { animation-direction: reverse }",
+    );
+    let root = add(&mut doc, 0, "div", "");
+    let (p, back) = (add(&mut doc, root, "p", ""), add(&mut doc, root, "p", "back"));
+    let width = |doc: &Doc, node: u32| doc.computed(node, "width").trim_end_matches("px").parse::<f64>().unwrap();
+
+    at(&mut doc, 10.);
+    assert_eq!((width(&doc, p), width(&doc, back)), (0., 100.));
+    at(&mut doc, 10.25);
+    let early = width(&doc, p);
+    at(&mut doc, 10.75);
+    assert!(early < 20. && (width(&doc, back) - early).abs() < 0.5);
+    at(&mut doc, 11.);
+    assert_eq!((width(&doc, p), width(&doc, back)), (100., 0.));
+}
+
+/// Its duration goes while it's played, and two keyframes at one place with an easing that goes past them
+#[test]
+fn animations_without_length() {
+    let mut doc = doc("@keyframes go { from { width: 0px } to { width: 100px } } p { width: 7px } .a { animation: go 1s linear }");
+    let p = add(&mut doc, 0, "p", "a");
+
+    at(&mut doc, 10.);
+    at(&mut doc, 10.5);
+    assert_eq!(doc.computed(p, "width"), "50px");
+    doc.set_attribute(p, "style", Some("animation-duration: 0s"));
+    doc.flush();
+    assert_eq!((doc.computed(p, "width"), doc.has_transitions()), ("7px".into(), false));
+    assert_eq!(steps(&mut doc), ["AnimationStart go 0.00", "AnimationCancel go 0.50"]);
+
+    let timing = Timing { started_at: 0., duration: 1., iterations: 1., paused: 0.1, direction: 0, fill: 3 };
+    let css = "from { width: 20px } 0.0% { width: 30px } to { width: 40px }";
+
+    assert!(doc.animate(p, 1, css, "cubic-bezier(0.5, -2, 0.5, 1)", &timing));
+    doc.flush();
+
+    let width = doc.computed(p, "width");
+
+    assert!(width.trim_end_matches("px").parse::<f64>().is_ok_and(|width| width.is_finite()), "{width}");
+}
+
+/// What Element.animate() asks for
+#[test]
+fn animations_of_blocks() {
+    let mut doc = doc("p { width: auto; height: 10px; top: 5px }");
+    let p = add(&mut doc, 0, "p", "");
+    let timing = |fill: u32| Timing { started_at: 0., duration: 1., iterations: 1., paused: 0.25, direction: 0, fill };
+    let css = "from { width: 100px; height: 50px; top: 25% }";
+
+    at(&mut doc, 10.);
+    assert!(doc.animate(p, 1, css, "linear", &timing(3)));
+    doc.flush();
+    assert_eq!((doc.computed(p, "width"), doc.computed(p, "height")), ("100px".into(), "40px".into()));
+    doc.time_animation(p, 1, None);
+
+    /* As a transition does : nothing is between a width and "auto" */
+    assert!(doc.animate(p, 2, css, "linear", &timing(3 | 4)));
+    doc.flush();
+    assert_eq!((doc.computed(p, "width"), doc.computed(p, "height")), ("auto".into(), "40px".into()));
+    assert!(doc.computed(p, "top").starts_with("calc("));
+
+    let mut names: Vec<_> = Doc::longhands_set_by("margin").lines().map(String::from).collect();
+
+    names.sort();
+    assert_eq!(names, ["margin-bottom", "margin-left", "margin-right", "margin-top"]);
+    assert_eq!((Doc::longhands_set_by("left"), Doc::longhands_set_by("--a")), ("left".into(), "".into()));
+}
+
+#[test]
+fn animations_of_scripts() {
+    let mut doc = doc(
+        "p { width: 40px; transition: width 1s linear } .css { animation: other 1s linear infinite } @keyframes other { to { width: 1000px } }
+         .hidden { display: none }",
+    );
+    let root = add(&mut doc, 0, "div", "");
+    let p = add(&mut doc, root, "p", "css");
+    let timing = |started_at: f64, paused: f64, fill: u32| Timing { started_at, duration: 1., iterations: 1., paused, direction: 0, fill };
+    const RUNS: f64 = f64::NAN;
+
+    at(&mut doc, 10.);
+    assert!(!doc.animate(p, 1, "to { nothing: 3 }", "linear", &timing(10., RUNS, 0)));
+    /* Above the one of the style, from the value of the element, with an easing for the whole of it */
+    assert!(doc.animate(p, 1, "50% { width: 100px } to { width: 240px }", "steps(4, end)", &timing(10., RUNS, 3)));
+    doc.flush();
+    assert_eq!(doc.computed(p, "width"), "40px");
+    at(&mut doc, 10.3);
+    assert_eq!(doc.computed(p, "width"), "70px");
+    at(&mut doc, 10.8);
+    assert_eq!(doc.computed(p, "width"), "170px");
+    at(&mut doc, 11.5);
+    assert_eq!(doc.computed(p, "width"), "240px");
+
+    /* Another one above it, paused, then moved, then both are taken away : no transition comes of it */
+    doc.set_attribute(p, "class", None);
+    assert!(doc.animate(p, 2, "from { width: 0px } to { width: 10px }", "linear", &timing(0., 0.5, 0)));
+    doc.flush();
+    assert_eq!(doc.computed(p, "width"), "5px");
+    doc.time_animation(p, 2, Some(&timing(0., 0.9, 0)));
+    assert!(!at(&mut doc, 12.));
+    assert_eq!(doc.computed(p, "width"), "9px");
+    doc.time_animation(p, 2, None);
+    doc.flush();
+    assert_eq!(doc.computed(p, "width"), "240px");
+    doc.time_animation(p, 1, None);
+    doc.flush();
+    assert_eq!((doc.computed(p, "width"), doc.has_transitions()), ("40px".into(), false));
+
+    /* It goes on while its element isn't displayed, or is out of the document, and runs nothing */
+    assert!(doc.animate(p, 3, "from { width: 0px } to { width: 100px }", "linear", &timing(12., RUNS, 1)));
+    at(&mut doc, 12.1);
+    doc.set_attribute(root, "class", Some("hidden"));
+    at(&mut doc, 12.2);
+    assert_eq!((doc.next_transition(), doc.next_step()), (f64::INFINITY, f64::INFINITY));
+    doc.set_attribute(root, "class", None);
+    at(&mut doc, 12.4);
+    assert_eq!(doc.computed(p, "width"), "40px");
+    doc.remove(p);
+    assert_eq!(doc.next_transition(), f64::INFINITY);
+    at(&mut doc, 12.5);
+    doc.insert(root, p, NONE);
+    at(&mut doc, 12.6);
+    assert_eq!(doc.computed(p, "width"), "60px");
+    at(&mut doc, 13.5);
+    assert_eq!(doc.computed(p, "width"), "100px");
+    doc.transition_events.clear();
+
+    /* An animation of the style isn't a change either, a change of the element during it is one */
+    assert!(doc.time_animation(p, 3, None) && !doc.time_animation(p, 7, None));
+    doc.flush();
+
+    /* The order is the one they were made in, and they are above a transition */
+    assert!(doc.animate(p, 9, "from { width: 9px } to { width: 9px }", "linear", &timing(13.5, RUNS, 0)));
+    doc.flush();
+    assert!(doc.animate(p, 8, "from { width: 8px } to { width: 8px }", "linear", &timing(13.5, RUNS, 0)));
+    doc.flush();
+    assert_eq!(doc.computed(p, "width"), "9px");
+    doc.set_attribute(p, "style", Some("width: 90px"));
+    at(&mut doc, 13.52);
+    assert_eq!((doc.computed(p, "width"), doc.has_transitions()), ("9px".into(), true));
+    doc.time_animation(p, 8, None);
+    doc.time_animation(p, 9, None);
+    doc.set_attribute(p, "style", Some("transition: none"));
+    doc.flush();
+    doc.set_attribute(p, "style", None);
+    doc.flush();
+    doc.transition_events.clear();
+    doc.set_attribute(p, "class", Some("css"));
+    doc.flush();
+    at(&mut doc, 13.6);
+    assert!(doc.transition_events.iter().all(|one| one.property == "other"));
+    doc.set_attribute(p, "style", Some("width: 80px"));
+    doc.flush();
+    assert!(doc.transition_events.iter().any(|one| one.property == "width"));
+    assert!(timing_function("ease-out").is_some() && timing_function("nope").is_none());
+}
+
+/// The ones that only move or fade a box, without another style
+#[test]
+fn transitions_without_styles() {
+    let mut doc = doc("p { opacity: 1; left: 0; transition: opacity 1s linear, transform 1s linear, left 1s linear 1s } p.a { opacity: 0; transform: translateX(100px) } p.b { left: 100px } .i { opacity: inherit }");
+    let root = add(&mut doc, 0, "div", "");
+    let p = add(&mut doc, root, "p", "");
+    let span = add(&mut doc, p, "span", "");
+    /* (how many were styled, how the box is drawn) */
+    let at = |doc: &mut Doc, time: f64| {
+        doc.set_time(time);
+        let styled = doc.flush();
+        doc.moves();
+        (styled, doc.moved.iter().map(|one| (one.node == p, one.values[5].round(), (one.values[15] * 100.).round())).collect::<Vec<_>>())
+    };
+
+    at(&mut doc, 10.);
+    doc.set_attribute(p, "class", Some("a"));
+    doc.flush();
+    assert_eq!(at(&mut doc, 10.25), (0, vec![(true, 25., 75.)]));
+    assert_eq!(at(&mut doc, 10.5), (0, vec![(true, 50., 50.)]));
+    assert_eq!((doc.computed(p, "opacity"), doc.computed(p, "transform")), ("0.5".into(), "translateX(50px)".into()));
+    assert_eq!(doc.computed(span, "opacity"), "1");
+
+    /* Another style meanwhile, then another property that needs one, then alone again */
+    doc.set_attribute(p, "style", Some("top: 1px"));
+    assert_eq!(at(&mut doc, 10.6).1, vec![(true, 60., 40.)]);
+    assert_eq!(at(&mut doc, 10.7), (0, vec![(true, 70., 30.)]));
+
+    /* A child that inherits it */
+    doc.set_attribute(span, "class", Some("i"));
+    at(&mut doc, 10.75);
+    let (styled, moved) = at(&mut doc, 10.8);
+    assert!(styled > 0 && moved.is_empty());
+    assert_eq!((doc.computed(p, "opacity"), doc.computed(span, "opacity")), ("0.2".into(), "0.2".into()));
+    doc.set_attribute(span, "class", None);
+    at(&mut doc, 10.85);
+    assert_eq!(at(&mut doc, 10.9), (0, vec![(true, 90., 10.)]));
+
+    /* The end is in its style */
+    let (styled, moved) = at(&mut doc, 11.);
+    assert!(styled > 0 && moved.is_empty());
+    assert_eq!((doc.computed(p, "opacity"), doc.drawn(p).unwrap()[5]), ("0".into(), 100.));
+    assert_eq!(at(&mut doc, 11.1), (0, vec![]));
+
+    /* With one that is laid out */
+    doc.set_attribute(p, "class", Some("b"));
+    doc.flush();
+    assert_eq!(at(&mut doc, 11.6).1.len(), 1);
+    assert_eq!(at(&mut doc, 12.2).1.len(), 0);
+    assert_eq!(doc.computed(p, "left"), "10px");
+
+    doc.move_by_style(p);
+    doc.set_attribute(p, "class", Some("a b"));
+    doc.flush();
+    let (styled, moved) = at(&mut doc, 12.5);
+    assert!(styled > 0 && moved.is_empty());
+}
+
+/// A style attribute made of the one before is the one that is parsed, whatever changed
+#[test]
+fn a_style_is_patched_as_it_would_be_parsed() {
+    const DECLARATIONS: [&str; 56] = [
+        "left: 1px", "left: 2px", "left: 3em", "left: calc(1px + 2%)", "left: nothing", "LEFT: 4px", "left: var(--a)",
+        "left: 5px !important", "left:6px", "left: inherit", "left: ", "inset: 0", "inset: 1px 2px", "inset-inline-start: 9px",
+        "margin: 1px", "margin-left: 1px", "margin-left: 2px", "margin-inline-start: 3px", "margin-inline-start: 4px",
+        "transform: translateX(1px)", "transform: translateX(2px) rotate(3deg)", "transform: none", "-webkit-transform: scale(2)",
+        "transform: rotate(", "opacity: 0.5", "opacity: 1", "-webkit-opacity: 0.2", "-webkit-line-clamp: 2", "line-clamp: 3",
+        "background: red", "background: url(a;b.png) blue", "background-color: green", "background-color: rgb(1, 2, 3)",
+        "background: url(\"a;b\")", "font: bold 12px/2 a, b", "font: 13px a", "font-size: 14px", "background: var(--b)", "margin: 2px 3px",
+        "border: 1px solid", "border: none", "border-left: 2px solid red", "border-width: 3px", "border-left-color: blue", "flex: 1", "flex: 2 1 0", "color: red", "color: currentcolor", "all: unset", "--a: 1px", "--a: 2px", "app-region: drag",
+        "left: 1px /* a; b */", "nothing", "content: 'left: 1px;'", "color: r\\65 d",
+    ];
+    let url = blank();
+    let write = |block: &PropertyDeclarationBlock| {
+        block.declaration_importance_iter().map(|(own, importance)| format!("{own:?} {}", importance.important())).collect::<Vec<_>>()
+    };
+    let mut seed = 1u64;
+    let mut random = |most: usize| {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (seed >> 33) as usize % most
+    };
+    let (mut count, mut again) = (0, 0);
+
+    for _ in 0..200_000 {
+        let mut list: Vec<&str> = (0..1 + random(5)).map(|_| DECLARATIONS[random(DECLARATIONS.len())]).collect();
+        let separator = ["; ", ";", " ;\n"][random(3)];
+        let end = ["", ";"][random(2)];
+        let old = list.join(separator) + end;
+        let changed: Vec<usize> = (0..1 + random(3)).map(|_| random(list.len())).collect();
+
+        for &at in &changed {
+            /* (most often the same property) */
+            let name = list[at].split(':').next().unwrap();
+            let same: Vec<&str> = DECLARATIONS.iter().copied().filter(|one| one.split(':').next() == Some(name)).collect();
+
+            list[at] = if random(4) == 0 { DECLARATIONS[random(DECLARATIONS.len())] } else { same[random(same.len())] };
+        }
+
+        let new = list.join(separator) + end;
+        let before = parse_declarations(&known(&old), &url);
+
+        if let Some(one) = Changing::new(&old, &new) && let Some(block) = one.patched(&old, &new, &before, &url) {
+            assert_eq!(write(&block), write(&parse_declarations(&known(&new), &url)), "{old} -> {new}");
+            count += 1;
+
+            /* And the next one, as it's remembered */
+            let list: Vec<String> = list.iter().enumerate().map(|(i, own)| {
+                if changed.contains(&i) {
+                    let value = ["3px", "none", "bad", "0.3 !important", "1px; color: red", "blue", "", "0.7", "scale(3)"][random(9)];
+
+                    format!("{}: {value}", own.split(':').next().unwrap())
+                } else {
+                    own.to_string()
+                }
+            }).collect();
+            let last = list.join(separator) + end;
+
+            if let Some(next) = one.patched(&new, &last, &block, &url) {
+                assert_eq!(write(&next), write(&parse_declarations(&known(&last), &url)), "{new} -> {last}");
+                again += 1;
+            }
+        }
+    }
+
+    /* (it's used) */
+    assert!(count > 3_000 && again > 500, "{count} {again}");
+
+    let used = |old: &str, new: &str| Changing::new(old, new).is_some_and(|one| one.patched(old, new, &parse_declarations(&known(old), &url), &url).is_some());
+
+    assert!(used("position: absolute; background: red; transform: scale(1);", "position: absolute; background: red; transform: scale(2);"));
+    assert!(used("background: red; left: 1px", "background: url(a.png) 1px 2px blue; left: 1px"));
+    assert!(used("margin: 1px; font: 12px a", "margin: 1px 2px; font: bold 13px b"));
+    assert!(!used("background: red; background-color: blue", "background: green; background-color: blue"));
+    assert!(!used("left: 1px; inset: 0", "left: 2px; inset: 0"));
+    assert!(used("left: 1px; top: 1px", "left: 22px; top: 2px"));
+    assert!(!used("left: 1px; top: 1px", "left: 1px; bottom: 1px"));
+    assert!(!used("left: 1px", "left: 1px; top: 1px"));
+}

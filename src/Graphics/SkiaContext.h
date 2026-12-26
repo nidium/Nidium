@@ -157,6 +157,10 @@ struct CanvasRecord
         |width|, |height| : the window, in pixels. No texture is much larger.
     */
     static void Sweep(int width, int height);
+    /* The textures are the ones of a GPU that is gone */
+    static void ForgetImages();
+    /* The memory they have */
+    static size_t ImageBytes();
 };
 
 class SkiaContext

@@ -1,0 +1,167 @@
+/*
+   Copyright 2026 Nidium Inc. All rights reserved.
+   Use of this source code is governed by a MIT license
+   that can be found in the LICENSE file.
+*/
+#include "Graphics/SkiaContext.h"
+
+#include <unordered_map>
+
+#include "include/core/SkCanvas.h"
+#include "include/core/SkImage.h"
+#include "include/core/SkPicture.h"
+#include "include/core/SkSurface.h"
+
+namespace Nidium {
+namespace Graphics {
+
+/*
+    A record is kept drawn in a texture when what it draws costs this much
+    (see willDraw() : a path or a shadow is enough) and when it was composed
+    this number of frames without any change.
+*/
+#define NIDIUM_RECORD_CACHE_COST 8
+#define NIDIUM_RECORD_CACHE_FRAMES 3
+/*
+    Its texture is given back when it wasn't composed for this number of
+    frames : a long list that scrolls keeps the textures of the rows in
+    sight, as the surfaces (CanvasSurface::canBeClaimed()).
+*/
+#define NIDIUM_RECORD_CACHE_KEEP_FRAMES 3
+
+/*
+    The records drawn in a texture, by picture : a record is copied (a box
+    takes the one of its context), the texture goes with its picture. Never
+    destroyed : the process ends without running destructors, Skia first.
+*/
+struct RecordImage
+{
+    sk_sp<SkImage> image;
+    /* The last frame it was composed, see CanvasRecord::Sweep() */
+    uint64_t used;
+};
+
+static std::unordered_map<uint32_t, RecordImage> &RecordImages()
+{
+    static auto *images = new std::unordered_map<uint32_t, RecordImage>();
+
+    return *images;
+}
+
+static uint64_t g_RecordFrame = 0;
+/* The pixels a texture can have : two windows, as what moves as a whole (Context::canKeep()) */
+static float g_MostRecordPixels = 0;
+/* What every GPU can do, a side */
+static constexpr float kMostRecordSide = 8192;
+
+sk_sp<SkImage> CanvasRecord::image() const
+{
+    if (!picture) {
+        return nullptr;
+    }
+
+    auto found = RecordImages().find(picture->uniqueID());
+
+    if (found == RecordImages().end()) {
+        return nullptr;
+    }
+
+    found->second.used = g_RecordFrame;
+
+    return found->second.image;
+}
+
+void CanvasRecord::changed(const SkPicture *before)
+{
+    if (before && before != picture.get()) {
+        RecordImages().erase(before->uniqueID());
+    }
+
+    frames = 0;
+}
+
+void CanvasRecord::Sweep(int width, int height)
+{
+    auto &images = RecordImages();
+
+    g_RecordFrame++;
+    g_MostRecordPixels = 2.f * width * height;
+
+    for (auto it = images.begin(); it != images.end();) {
+        if (it->second.used + NIDIUM_RECORD_CACHE_KEEP_FRAMES < g_RecordFrame) {
+            /* Back to Skia, for the next texture of that size */
+            it = images.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+sk_sp<SkImage> CanvasRecord::cache(bool translucent)
+{
+    if (!picture) {
+        return nullptr;
+    }
+
+    if (sk_sp<SkImage> kept = this->image()) {
+        return kept;
+    }
+
+    /* Still for a few frames (and it stays so when its texture was given back) */
+    if (frames < NIDIUM_RECORD_CACHE_FRAMES) {
+        frames++;
+
+        return nullptr;
+    }
+
+    /* Translucent, it's drawn in a layer at each frame unless it's one shape */
+    if (cost < NIDIUM_RECORD_CACHE_COST && !(translucent && this->needsLayer())) {
+        return nullptr;
+    }
+
+    SkiaGPU *gr = SkiaContext::GetGrContext();
+    /* The size of the surface the canvas would have */
+    const SkRect bounds = picture->cullRect();
+
+    /* Most of a very large one is out of the window : drawing it costs what shows of it */
+    if (!gr || bounds.width() * bounds.height() > g_MostRecordPixels || bounds.width() > kMostRecordSide
+        || bounds.height() > kMostRecordSide) {
+        return nullptr;
+    }
+
+    /* The image keeps the texture, which goes back to Skia with it */
+    sk_sp<SkSurface> surface = MakeGPUSurface(
+        gr, SkImageInfo::MakeN32Premul(static_cast<int>(bounds.width()), static_cast<int>(bounds.height())), true, false);
+
+    if (!surface) {
+        return nullptr;
+    }
+
+    surface->getCanvas()->clear(0x00000000);
+    surface->getCanvas()->drawPicture(picture);
+
+    sk_sp<SkImage> image = ImageOfSurface(surface.get());
+
+    RecordImages()[picture->uniqueID()] = RecordImage{ image, g_RecordFrame };
+
+    return image;
+}
+
+void CanvasRecord::ForgetImages()
+{
+    RecordImages().clear();
+}
+
+size_t CanvasRecord::ImageBytes()
+{
+    size_t bytes = 0;
+
+    for (const auto &one : RecordImages()) {
+        bytes += one.second.image ? static_cast<size_t>(one.second.image->width()) * one.second.image->height() * 4 : 0;
+    }
+
+    return bytes;
+}
+
+} // namespace Graphics
+} // namespace Nidium

@@ -310,7 +310,9 @@ add_library(nidiumfrontend STATIC EXCLUDE_FROM_ALL
     Graphics/Canvas3DContext.cpp
     Graphics/CanvasContext.cpp
     Graphics/Capture.cpp
+    Graphics/CanvasEvents.cpp
     Graphics/CanvasHandler.cpp
+    Graphics/CanvasRecord.cpp
     Graphics/ScrollBounce.cpp
     Graphics/CanvasSurface.cpp
     $<IF:$<BOOL:${NIDIUM_GRAPHITE}>,Graphics/GraphiteContext.cpp,Graphics/SkiaGPU.cpp>
@@ -319,6 +321,7 @@ add_library(nidiumfrontend STATIC EXCLUDE_FROM_ALL
     Graphics/Gradient.cpp
     Graphics/Image.cpp
     Graphics/Paragraph.cpp
+    Graphics/ParseColor.cpp
     Graphics/SkiaContext.cpp
     Graphics/SurfaceCache.cpp
 
