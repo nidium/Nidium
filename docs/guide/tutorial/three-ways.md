@@ -37,6 +37,7 @@ checkout:
 ./bin/nidium.app/Contents/MacOS/nidium examples/tutorial/canvas/1-card/index.nml        # macOS
 ./bin/nidium.app/Contents/MacOS/nidium examples/tutorial/display-tree/3-list/index.nml
 ./bin/nidium examples/tutorial/dom/2-layout/index.nml                                  # Linux
+bin\nidium.exe examples\tutorial\dom\2-layout\index.nml                               # Windows
 ```
 
 With canvases and with the display tree, the NML file is the same for every step: it opens a window and loads

@@ -5,7 +5,7 @@ title: WebGPU
 # WebGPU
 
 This page explains how to use WebGPU in nidium. The API follows the W3C specification and is implemented by Dawn
-(Chrome's WebGPU) on Metal; shaders are written in WGSL. Browser documentation about WebGPU applies, so only what is
+(Chrome's WebGPU) on Metal, or Direct3D 12 on Windows; shaders are written in WGSL. Browser documentation about WebGPU applies, so only what is
 specific to nidium is covered here.
 
 - [Where it is](#where-it-is)
@@ -257,10 +257,10 @@ Install it with npm: see [npm packages](../system/modules.md#npm-packages).
 
 ## Performance
 
-- A configured canvas shows its texture without any copy (the texture is an IOSurface composed by Skia on
-  Metal). A frame where you didn't draw in the canvas costs nothing: the window isn't drawn again for it.
-- Showing a frame waits until Metal has scheduled the commands submitted for the canvas (500 ms at most); it
-  doesn't wait for the GPU to finish them.
+- A configured canvas shows its texture without any copy (the texture is an IOSurface on macOS, and a
+  texture that Direct3D 11 and 12 share on Windows). A frame where you didn't draw in the canvas costs nothing: the window isn't drawn again for it.
+- On macOS, showing a frame waits until Metal has scheduled the commands submitted for the canvas (500 ms at most); it
+  doesn't wait for the GPU to finish them. On Windows, only the GPU waits.
 - In OpenGL builds on macOS (not the default), `bgra8unorm` canvases are still shown without a copy, but
   `rgba8unorm` and `rgba16float` canvases are read by the CPU each time the window is drawn: use `bgra8unorm`
   (the preferred format) unless you need the others.

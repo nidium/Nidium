@@ -259,7 +259,9 @@ momentum (events keep coming after the fingers leave the trackpad). In practice:
   meanwhile, and no `scroll` event tells about the return. `overscrollBehavior = "none"` turns it off, and `"contain"`
   makes a canvas bounce at its ends instead of scrolling the one around it. A mouse wheel doesn't bounce.
 
-On Linux, the distance is the number of notches SDL counts, 64 points each, without gestures or momentum.
+On Windows, a notch of the wheel is 100 points, or more or less if the user changed how many lines it scrolls in the settings
+of Windows. On Linux, it's 64 points. On both, a trackpad scrolls as a wheel does: without the gestures described above, and
+without the bounce.
 
 - `scrollTop`, `scrollLeft`: can be read and set. The wheel stops at the size of the content (`innerHeight`,
   `innerWidth`) unless `allowNegativeScroll = true`. A value set by a script can go past the end of the
@@ -322,8 +324,8 @@ Other costs to know:
   opacity or its transform changes, they are [kept in a texture](../concepts/performance.md#moving-a-large-panel) if they
   don't change themselves. When a child has a background effect that reads the window, or with a shader or WebGL on
   OpenGL (Linux), each canvas gets the opacity separately, and the parent shows through.
-- **Big paths.** With Metal (macOS, iOS), the GPU draws the paths, whatever their size: about 0.03 ms for a curve as
-  large as the window. With OpenGL (Linux), a path is drawn by the CPU (about 0.2 ms each for a big one) unless the
+- **Big paths.** On macOS, iOS and Windows, the GPU draws the paths, whatever their size: about 0.03 ms for a curve as
+  large as the window with Metal. With OpenGL (Linux), a path is drawn by the CPU (about 0.2 ms each for a big one) unless the
   surface is multisampled. A surface that draws 10 paths of more than 256×256 pixels in one frame becomes
   multisampled (8 samples, about 40 bytes per pixel) for good.
 - **Surfaces are reused.** The surface of a destroyed canvas is reused by the next canvas of the same size,
@@ -363,7 +365,7 @@ memory of the rows in sight, plus about 18 KB per row painted for the records.
 
 [How nidium is designed](../concepts/architecture.md) and [Performance](../concepts/performance.md) explain how
 a frame uses all this (frames run only when something changed, frames that draw nothing new are skipped, redraw is
-partial on macOS). In short, a canvas that didn't change costs its share of the layout, and nothing on the GPU,
+partial on macOS and Windows). In short, a canvas that didn't change costs its share of the layout, and nothing on the GPU,
 as long as nothing over or under it changed.
 
 ## Boxes: `setBox()`
@@ -545,7 +547,7 @@ properties below, or all at once with `ctx.font` and a CSS font (`"bold 14px Men
 | Property | |
 |---|---|
 | `fontSize` | Size in points (12 by default). |
-| `fontFamily` | A font loaded with `document.loadFont()`, or a system font (`"Menlo"`, `"Helvetica Neue"`); an unknown name selects the default font (on macOS, Menlo if the name contains `mono`, `consol` or `code`). Lookups are cached. |
+| `fontFamily` | A font loaded with `document.loadFont()`, or a system font (`"Menlo"`, `"Helvetica Neue"`); an unknown name selects the default font (if the name contains `mono`, `consol` or `code`: Menlo on macOS, Consolas on Windows). Lookups are cached. |
 | `fontStyle` | A string containing `"bold"` and/or `"italic"`: synthetic bold and slant, not the bold face of the family. |
 | `fontSkew` | The slant used for `"italic"`. |
 | `fontFile` | A path to a font file used directly (throws if it can't be read). |
@@ -626,9 +628,9 @@ uniforms.amount = 0.5;           // sets the uniform
 - `detachFragmentShader()` does nothing: a canvas keeps its shader. Use another canvas.
 - `ctx.setVertexOffset(index, x, y)` moves a vertex of the 4×4 grid the canvas is drawn with (index =
   row × 4 + column, from the top left one). The offset is in window coordinates: 1 is half of
-  the window, and y goes up. On macOS vertices can move out of the canvas.
+  the window, and y goes up. On macOS and Windows, vertices can move out of the canvas.
 
-Cost: a canvas with a shader or moved vertices always has a surface. On macOS (Metal) the program runs in
+Cost: a canvas with a shader or moved vertices always has a surface. On macOS and Windows the program runs in
 ANGLE into an image of its own, and only again when the canvas was drawn or a uniform changed. With
 OpenGL (Linux) such a canvas is drawn directly, and the window is drawn again at every frame while it's
 displayed (no frame skipping).

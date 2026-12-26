@@ -172,7 +172,7 @@ import DB from "DB";
 const db = new DB("private://cache");
 ```
 
-A shared library made with `NIDIUM_JS_REGISTER_MODULE()` (a `.dylib` on macOS, a `.so` on Linux) is imported by its
+A shared library made with `NIDIUM_JS_REGISTER_MODULE()` (a `.dylib` on macOS, a `.so` on Linux; not on Windows yet) is imported by its
 path: `import { hello } from "./libhello.dylib"`, or `await import(...)`. The object it registers is the default
 export, and the properties of that object are named exports. It must be built against this version of nidium and
 its JavaScript engine.

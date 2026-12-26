@@ -45,6 +45,7 @@ export default defineConfig({
 npx vite build
 /path/to/nidium/bin/nidium.app/Contents/MacOS/nidium dist/index.nml     # macOS
 /path/to/nidium/bin/nidium dist/index.nml                                # Linux
+nidium dist\index.nml                                                    # Windows, once installed
 ```
 
 ## Develop with hot reload
@@ -60,7 +61,7 @@ plugins: [vue(), nidium({ width: 1024, height: 768, run: true })]
 NIDIUM=/path/to/nidium/bin/nidium.app npx vite
 ```
 
-The executable is the `nidium` option, `$NIDIUM`, or `nidium` in the `PATH`. Without `run`, Vite prints a URL that you
+The executable is the `nidium` option, `$NIDIUM`, or `nidium` in the `PATH` (where the Windows installer puts it). Without `run`, Vite prints a URL that you
 can open yourself: `nidium http://127.0.0.1:5173/index.nml`.
 
 - A change to a stylesheet or to the template of a Vue component keeps the state of the application. A change to the

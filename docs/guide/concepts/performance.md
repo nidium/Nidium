@@ -133,7 +133,7 @@ with the display tree and canvases, and keep the DOM for the parts that rarely c
 ## Frames: what triggers them, what they cost
 
 A frame runs only when JS ran, a message arrived, a window event came, or a `requestAnimationFrame()` callback
-waits. It only draws when the composition changed, and with Metal it redraws only the damaged parts.
+waits. It only draws when the composition changed, and on macOS and Windows it redraws only the damaged parts.
 
 | Situation | Cost |
 |---|---|
@@ -228,7 +228,7 @@ See [Text](../graphics/text.md).
 | Audio output latency (block of 1024 frames + device) | about 0.11 s with the speakers of a display |
 
 - Video frames never leave the GPU on macOS (VideoToolbox → IOSurface → Metal texture), HDR is tone-mapped on the
-  GPU. On Linux they are decoded by the CPU on several threads and uploaded.
+  GPU. They stay on the GPU on Windows too (Direct3D 11). On Linux they are decoded by the CPU on several threads and uploaded.
 - The audio graph runs on its own thread; a slow JS frame doesn't glitch the sound. A custom audio node runs its JS
   on the audio thread: keep it short, it has one block period to finish.
 - `AudioContext.underruns` and `video.getVideoPlaybackQuality()` (DOM) / `Video.droppedFrames` (native) show

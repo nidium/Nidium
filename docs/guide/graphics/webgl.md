@@ -142,8 +142,9 @@ of 0.75 until it fits (a canvas of 20000x100 pixels gets a 15000x75 buffer): rea
 You don't present anything yourself. Draw (usually from a `requestAnimationFrame()` callback), and the next frame
 shows the buffer.
 
-- On macOS the buffer is an IOSurface that the compositor (Skia, on Metal) draws as an image, in the order of
-  the canvases, with the canvas's opacity and clip. Nothing is copied.
+- The buffer (an IOSurface on macOS, a Direct3D texture on Windows) is an image that the compositor (Skia) draws, in the order of
+  the canvases, with the canvas's opacity and clip. Nothing is copied. On Windows, a buffer
+  with `antialias` is resolved into that image first.
 - The window is only drawn again when something visible changed. With `preserveDrawingBuffer: true`, **any**
   call on the context since the last frame counts as a change, even `gl.getError()` or `gl.getParameter()`.
   With `false`, only calls that draw into the drawing buffer count (`clear()`, `clearBuffer*()`, `draw*()`,

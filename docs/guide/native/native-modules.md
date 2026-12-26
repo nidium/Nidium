@@ -8,12 +8,13 @@ A native module is C++ code that provides functions and classes to JavaScript, l
 `DB`). It's compiled with nidium, for the same platform, **linked into the application**, and imported by name. On
 a phone, this is how you ship native code with your application. iOS lets an application run only the code it was
 signed with, so there is no `ctypes` there, and no library can be loaded. The same module can also be built as a
-shared library on the desktop.
+shared library on macOS and Linux.
 
 Modules are linked when nidium is built, so you have to build nidium from its sources (see its `README.md`). A
 downloaded nidium only loads modules [as shared libraries](#as-a-shared-library). Native modules were tried on
 macOS and iOS (a C++ module, and one that wraps a Rust library). A C++ module should work on Linux; a Rust one
-doesn't yet.
+doesn't yet. On Windows, a module can't be loaded as a shared library yet, and linking one into the application hasn't been
+tried: use [`ctypes`](write-native-code.md) there.
 
 - [A module](#a-module)
 - [Building it into the application](#building-it-into-the-application)
@@ -223,7 +224,7 @@ Always pass the length of the array to the library, and never more: C writes pas
 
 ## As a shared library
 
-On the desktop, the same source built as a shared library (without `nidium_module()`, so without
+On macOS and Linux (not on Windows yet), the same source built as a shared library (without `nidium_module()`, so without
 `NIDIUM_LINKED_MODULE`) is imported by its path, without rebuilding nidium:
 
 ```js

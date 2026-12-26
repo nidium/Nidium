@@ -91,7 +91,7 @@ When a frame runs, it goes through these steps, in order:
 5. the composition: nidium lists the content of each canvas with its position, clip and opacity, and compares this
    list with that of the last frame drawn. **If nothing visible changed, nothing is drawn and the window isn't
    presented.**
-6. otherwise the parts of the window that changed are drawn (Metal) or the whole window (OpenGL), and presented.
+6. otherwise the parts of the window that changed are drawn (Metal, Direct3D) or the whole window (OpenGL), and presented.
 
 `document.getFrameStats()` returns the number of frames run and drawn (useful in tests).
 
@@ -137,7 +137,7 @@ surface (a `<canvas>`) only for content that draws pixel by pixel or draws a lot
 
 The window is composed by Skia: each run of 2D canvases is drawn as one batch of images. Canvases that have their
 own GPU program (WebGL, WebGPU, a 2D canvas with a shader, a video) are drawn without being copied: their texture
-(an IOSurface on macOS) is composed directly.
+(an IOSurface on macOS, a shared Direct3D texture on Windows) is composed directly.
 
 With Metal (the default on macOS) and on Windows a frame only redraws the parts of the window that changed: the difference
 between two compositions gives the damaged rectangles, and only the canvases that touch them are drawn.
@@ -161,7 +161,7 @@ The main thread runs JS, layout and composition. Other work runs elsewhere and c
 | Decoding a video | one decode thread per video, hardware decoding with VideoToolbox on macOS and Direct3D 11 on Windows |
 | Asynchronous file reads and writes, other native tasks | a pool of up to 8 worker threads, created when needed (`DB` is synchronous) |
 | Your own JS in parallel | `Thread` objects: each has its own JS context, the function is compiled again from its source (no closure), arguments and results are copied |
-| The GPU | Metal command queues; WebGL through ANGLE has its own queue |
+| The GPU | Metal command queues, where WebGL through ANGLE has its own. On Windows, a Direct3D 11 device that WebGL shares, and a Direct3D 12 one for WebGPU |
 
 Media never waits for the main thread: a slow frame of JS doesn't make the sound stutter (the audio graph runs on
 its own thread), and video frames follow the clock of the sound.

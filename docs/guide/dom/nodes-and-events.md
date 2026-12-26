@@ -121,7 +121,7 @@ See [`MouseEvent`](../../api/dom/mouseevent.md).
 
 ## Fingers
 
-On a touch screen (a phone, a touch display on Linux) each finger is a separate pointer. It fires `pointerdown`,
+On a touch screen (a phone, a touch display on Windows or Linux) each finger is a separate pointer. It fires `pointerdown`,
 `pointermove` and `pointerup` with `pointerType: "touch"`, its own `pointerId`, and `isPrimary` set for the first
 finger. A finger's pointer events go to the element it came down on, wherever it moves. The web's touch events fire
 too (`touchstart`, `touchmove`, `touchend`, `touchcancel`, with `touches` and `changedTouches`), and the first finger

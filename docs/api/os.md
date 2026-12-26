@@ -33,6 +33,7 @@ The platform nidium is running on.
 
 Possible values are:
 * mac
+* windows
 * linux
 * ios
 

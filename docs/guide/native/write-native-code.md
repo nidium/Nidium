@@ -167,19 +167,27 @@ const getpid = libc.declare("getpid", ctypes.default_abi, ctypes.int);
 console.log(getpid());
 ```
 
+On Windows, the functions of the system are in `kernel32.dll`, `user32.dll`... Those that take text exist in two versions:
+declare the one whose name ends in `A`, which takes a `char *`.
+
+```js
+const kernel32 = ctypes.open("kernel32.dll");
+const getpid = kernel32.declare("GetCurrentProcessId", ctypes.default_abi, ctypes.uint32_t);
+```
+
 ## Where to put the library
 
 Put it next to the NML file, and open it with its full path, built from `process.cwd()`. **A relative path isn't
 enough**: it's relative to the directory nidium was started from, which is a different one when the user opens the
 application.
 
-With a name alone (`"libsqlite3.dylib"`), the library is looked up in the system.
+With a name alone (`"libsqlite3.dylib"`), the library is looked up in the system (on Windows, next to `nidium.exe` too).
 
 A library is made for one system and one processor. To support several of them, ship several files:
 
 ```js
-const file = OS.platform == "mac" ? "libhello.dylib" : "libhello.so";
-const lib = ctypes.open(process.cwd() + file);
+const files = { mac: "libhello.dylib", windows: "hello.dll", linux: "libhello.so" };
+const lib = ctypes.open(process.cwd() + files[OS.platform]);
 ```
 
 On macOS, `cc -arch arm64 -arch x86_64` puts both processors in the same file.
@@ -192,7 +200,7 @@ to the NML file it writes.
 | What you see | Why |
 |---|---|
 | `ctypes: couldn't open library …` | The file isn't there, or is for another processor. The message contains the system's error |
-| `ctypes: … has no function named …` | The function has another name in the library. In C++ `extern "C"` is missing, in Rust `#[no_mangle]`. `nm -gU lib.dylib` lists the names |
+| `ctypes: … has no function named …` | The function has another name in the library. In C++ `extern "C"` is missing, in Rust `#[no_mangle]`, on Windows `__declspec(dllexport)`. `nm -gU lib.dylib` lists the names (`dumpbin /exports hello.dll` on Windows) |
 | `ctypes: the argument 1 of f() is not a pointer` | For a pointer, pass a typed array, an `ArrayBuffer`, a `DataView`, `null`, or a pointer returned by a function. A string only works for a `char *` |
 | `ctypes: f() takes 2 arguments` | Pass all of them, and no more |
 | `ctypes: libffi isn't there` | On Linux: install your distribution's libffi package |

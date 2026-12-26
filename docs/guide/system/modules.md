@@ -45,7 +45,7 @@ An inline script is the text of an XML element, so write `&lt;` for `<`, or put 
 | `"OS"`, `"DB"`, `"VM"` | a nidium module, see below |
 | `"name"`, `"name/sub/path"`, `"@scope/name"` | a package, see below |
 | `"./data.json"` | a JSON module: its content is the default export. `with { type: "json" }` does the same for any file |
-| `"./libfoo.dylib"`, `"./libfoo.so"` | a shared library, see below |
+| `"./libfoo.dylib"`, `"./libfoo.so"` | a shared library (macOS and Linux), see below |
 
 If a file doesn't exist, nidium also tries the `.js`, `.mjs` and `.json` extensions. A directory is imported
 through its `package.json` or its `index.js`. `import` isn't confined to the application directory.
@@ -78,7 +78,7 @@ console.log(platform == OS.platform);
 
 A [native module](../native/native-modules.md) linked into the application is imported by its name
 (`import greeter from "greeter"`). If you build it as a shared library instead, import it by its path: a `.dylib`
-on macOS, a `.so` on Linux. The object it registers is the default export, and the properties of that object are
+on macOS, a `.so` on Linux (Windows can't load them yet). The object it registers is the default export, and the properties of that object are
 named exports.
 
 ```javascript

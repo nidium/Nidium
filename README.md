@@ -61,7 +61,7 @@ nidium's features still change, and it isn't ready for production yet. macOS on 
 nidium has its own composition and layout engine, and uses [Yoga](https://www.yogalayout.dev), the flexbox engine of React Native, to compute flexboxes.
 
 * **Layout**: Yoga gives each element its position and its size. nidium adds what flexbox doesn't do: text and the elements inside it, scrolling, and long lists, where only the rows near the screen are laid out.
-* **Composition**: elements form a tree that nidium keeps from one frame to the next (retained mode), as a browser does. nidium handles their order, clipping, opacity, transforms and animations. A frame is only drawn when something changed and, with Metal and Vulkan, only where it changed.
+* **Composition**: elements form a tree that nidium keeps from one frame to the next (retained mode), as a browser does. nidium handles their order, clipping, opacity, transforms and animations. A frame is only drawn when something changed and, on macOS and Windows, only where it changed.
 
 ## Network and event loop
 
@@ -94,6 +94,7 @@ The log of each dependency is in `build/deps/.log`. `cmake --build` then builds 
 | `server` | `nidium-server` alone, without the graphical dependencies | `bin/` |
 | `sanitize` | `nidium-server` and the unit tests with the address and undefined behavior sanitizers (`-DNIDIUM_SANITIZE=thread` for the thread sanitizer) | `build/sanitize/bin/` |
 | `sanitize-frontend` | `nidium.app` with the address and undefined behavior sanitizers | `bin-sanitize/` |
+| `windows` | The frontend and the unit tests on Windows, which has no other preset | `bin/` |
 | `ios-sim`, `ios` | The frontend for the simulator of iOS and for iOS devices (arm64), with their own dependencies (`notes/build.md`) | `bin-ios-sim/`, `bin-ios/` |
 
 Options (`cmake --preset release -DNIDIUM_EMBED=ON`):
@@ -102,9 +103,9 @@ Options (`cmake --preset release -DNIDIUM_EMBED=ON`):
 |---|---|---|
 | `NIDIUM_FRONTEND`, `NIDIUM_SERVER` | `ON` | The products to build |
 | `NIDIUM_AUDIO`, `NIDIUM_WEBGL`, `NIDIUM_UI_CONSOLE` | `ON` | Features of the frontend |
-| `NIDIUM_METAL` | `ON` on macOS | Draw with Metal. `OFF`: with OpenGL, the only choice on the other systems |
-| `NIDIUM_WEBGL_ANGLE` | `ON` on macOS | WebGL through ANGLE, on Metal. `OFF`: on the OpenGL of the system (`NIDIUM_METAL` is then `OFF` by default) |
-| `NIDIUM_WEBGPU` | `ON` on macOS | WebGPU, through Dawn (macOS only) |
+| `NIDIUM_METAL` | `ON` on macOS | Draw with Metal. `OFF`: with OpenGL, as on Linux. Windows always draws with Direct3D |
+| `NIDIUM_WEBGL_ANGLE` | `ON` on macOS and Windows | WebGL through ANGLE, on Metal or Direct3D. `OFF` (not on Windows): on the OpenGL of the system (`NIDIUM_METAL` is then `OFF` by default) |
+| `NIDIUM_WEBGPU` | `ON` on macOS and Windows | WebGPU, through Dawn (macOS, iOS and Windows) |
 | `NIDIUM_VULKAN` | `OFF` | Draw with Vulkan instead of OpenGL (Linux only; WebGL then needs `NIDIUM_WEBGL_ANGLE`) |
 | `NIDIUM_EMBED` | `OFF` (`ON` on iOS) | Package the framework (`src/Embed`) in the executable. It is read from the sources otherwise |
 | `NIDIUM_GL_DEBUG` | `ON` in debug | Check the errors of OpenGL after each call |
@@ -116,7 +117,7 @@ Options (`cmake --preset release -DNIDIUM_EMBED=ON`):
 `tools/package.py frontend` (or `server`) builds a package in `build/package`.
 
 Linux is built with clang, and was checked on Ubuntu 22.04 and 26.04 (arm64 and x86_64): the
-[building guide](docs/guide/misc/building.md) has the packages it needs.
+[building guide](docs/guide/misc/building.md) has the packages it needs. It also explains how to build on Windows 11.
 
 ## Documentation
 

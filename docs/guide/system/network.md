@@ -274,7 +274,7 @@ server.onrequest = (req, res) => {
 
 | Option | Meaning |
 |---|---|
-| `reusePort` | sets `SO_REUSEPORT`, so that several processes can listen on the same port. On Linux the kernel spreads the connections over them; on macOS one process gets them all |
+| `reusePort` | sets `SO_REUSEPORT`, so that several processes can listen on the same port. On Linux the kernel spreads the connections over them; on macOS one process gets them all. Windows doesn't have it: the option is ignored |
 | `binary` | `true`: `req.data` is an `ArrayBuffer` instead of a string |
 | `maxBodySize` | the maximum size of a request body, in bytes: 64 MB by default. Larger bodies are answered with 413 |
 | `timeout` | milliseconds a client can stay silent (between two requests, or in the middle of one) before its connection is closed: 10000 by default, 0 for no limit |

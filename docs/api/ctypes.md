@@ -15,12 +15,14 @@ const add = lib.declare("add", ctypes.default_abi, ctypes.int, ctypes.int, ctype
 add(2, 3);      // 5
 ```
 
+The library is a `.dylib` on macOS, a `.dll` on Windows and a `.so` on Linux.
+
 [Write native code](../guide/native/write-native-code.md) explains how to use it. It's a global of the main context
 and of the audio thread. It isn't available in a [`Thread`](thread.md), or on iOS (an application can't load a
 library there: link a [native module](../guide/native/native-modules.md) into the application instead).
 
 It's a part of js-ctypes, with the same names: functions whose arguments and result are numbers and pointers.
-Structures, callbacks, functions with a variable number of arguments and the Windows ABIs aren't supported: use a
+Structures, callbacks, functions with a variable number of arguments and the ABIs of 32-bit Windows (`stdcall_abi`, `winapi_abi`) aren't supported: use a
 native module instead.
 
 ## Libraries

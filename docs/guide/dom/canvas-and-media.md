@@ -84,7 +84,8 @@ It's nidium's 2D context (Skia), and `ctx.canvas` returns the element. Its featu
 standard application it also gets:
 
 - `font`: a CSS font (`"bold 14px system-ui"`). Its size, first family, bold and italic are used. The CSS generic
-  names are mapped to macOS fonts (`system-ui` and `sans-serif` are Helvetica Neue, `monospace` Menlo). On Linux,
+  names are mapped to macOS fonts (`system-ui` and `sans-serif` are Helvetica Neue, `monospace` Menlo). On
+  Windows, `system-ui` and `sans-serif` are Segoe UI, `serif` Times New Roman and `monospace` Consolas. On Linux,
   fontconfig picks an installed font for them.
 - `resetTransform()`, `ellipse()`.
 - `drawImage()` and `createPattern()` take an `<img>`, a `<canvas>` or a `<video>`.
@@ -159,7 +160,7 @@ ding.play();
 - `<video>` is displayed like an `<img>`. It has the size of the video (before that, the size of its poster, or
   300x150 without one), `object-fit` (`contain` by default) and `object-position` place it, and round corners clip it.
   The poster shows until the video is played or sought. Frames are decoded and drawn on the GPU (VideoToolbox on
-  macOS, including HDR videos tone mapped for the display).
+  macOS, Direct3D 11 on Windows), including HDR videos, tone mapped for the display.
 - `<audio>` is never displayed. `new Audio(url)` creates one.
 - The sound of every element goes to nidium's output through its own gain (`volume`, `muted`).
 

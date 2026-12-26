@@ -39,7 +39,7 @@ its `<title>`. The user can only resize it with `<resizable>true</resizable>` (s
 | `title` | Title of the window. Can be read and set. |
 | `devicePixelRatio` | Pixels per point of the display: 2 on a Retina display, 1 on Linux, the scale of the display on Windows (1.25, 1.5...), where it changes when the window goes to a display with another scale. With the DOM, `resize` and the `change` of `matchMedia()` tell it. |
 | `cacheBudget` | The maximum size of nidium's drawing caches (textures, decoded images), in bytes: 256 MB by default, 96 MB on a phone. Over it, the least recently used entries are dropped. At least 8 MB; 0 or less throws. `cacheUsage` is the size used now. See [Performance](../concepts/performance.md#memory). |
-| `__nidium__` | `{ version, build, revision }`, and `gpu` (the WebGPU object, on macOS and iOS). |
+| `__nidium__` | `{ version, build, revision }`, and `gpu` (the WebGPU object, on macOS, iOS and Windows). |
 
 | Method | |
 |---|---|
@@ -61,12 +61,12 @@ Ctrl+R reloads the application; the key never reaches the scripts.
 
 `requestAnimationFrame(callback)` returns an id; `cancelAnimationFrame(id)` cancels it. The callbacks run
 at the start of the next frame, in the order they were registered. They receive one argument, a time on the
-same clock as `performance.now()` (on macOS, the time the frame will be displayed: the display paces the
-frames). A callback registered during a frame runs at the next one.
+same clock as `performance.now()` (on macOS and Windows, the time the frame will be displayed: the display
+paces the frames). A callback registered during a frame runs at the next one.
 
 A frame runs these steps in order: the `requestAnimationFrame()` callbacks, the layout, then for each
 displayed canvas its `resize` and `paint` events, the composition of the window (skipped when nothing visible
-would change, partial on macOS), then the mouse events of the canvases. See
+would change, partial on macOS and Windows), then the mouse events of the canvases. See
 [How nidium is designed](../concepts/architecture.md).
 
 A frame only runs when something may have changed: some JS ran (a timer, a callback, an event), a message
@@ -158,7 +158,7 @@ positive away from the user; `e.x`, `e.y`). `window.scrollWheel()` simulates a s
 | `openDirDialog(callback)` | Lets the user pick a directory (macOS and Windows; on Linux it's the file dialog). |
 | `alert(message)` | A modal alert box: the loop is blocked until it's closed. |
 | `notify(title, body, sound)` | Shows a system notification; `sound` is a boolean. Does nothing on Windows yet. |
-| `openURL(url)` | Opens a URL in the system browser. Does nothing on Linux. |
+| `openURL(url)` | Opens a URL in the system browser (on Windows, only `http:`, `https:` and `mailto:` ones). Does nothing on Linux. |
 | `exec(command)` | Runs a shell command (`/bin/sh -c`, `cmd /c` on Windows) and returns its standard output. Blocks the loop until it ends. |
 | `setSystemTray({ icon, menu })` | Shows an icon in the menu bar (macOS only; does nothing on Windows and Linux): `icon` an `Image`, `menu` an array of `{ title, id }`. A click calls `window._onsystemtrayclick({ id })`. |
 
@@ -168,7 +168,8 @@ once), `alert()` only writes to the log, and `exec()` doesn't exist.
 
 ## Files dropped on the window
 
-When files are dragged from the Finder onto the window (macOS), nidium calls these functions if they exist:
+When files are dragged from the Finder onto the window, nidium calls these functions if they exist (macOS only; Windows and
+Linux don't support it yet):
 
 | Callback | |
 |---|---|
@@ -228,10 +229,10 @@ img.src = "images/logo.png";
 - `width`, `height`: 0 until loaded. They are the pixels of the image: `drawImage(img, x, y)`
   draws it over `width` × `height` points.
 - `src` reads `""` before loading, the full path after, and `undefined` for an image made from bytes.
-- Formats: on macOS, those CoreGraphics decodes (PNG, JPEG, GIF, WebP, HEIC, TIFF, BMP...); on Linux PNG,
+- Formats: on macOS, those CoreGraphics decodes (PNG, JPEG, GIF, WebP, HEIC, TIFF, BMP...); on Windows and Linux PNG,
   JPEG and WebP (no GIF).
 - Cost: an image is read and decoded in the background, before `load` is fired. The first draw sends it to the
-  GPU. Two kinds are still decoded on the main thread, when they are first drawn: JPEGs on Linux, and images too
+  GPU. Two kinds are still decoded on the main thread, when they are first drawn: JPEGs on Windows and Linux, and images too
   big for the cache of decoded images (`window.cacheBudget`).
 
 ## Measuring frames
@@ -242,7 +243,7 @@ img.src = "images/logo.png";
 |---|---|
 | `frames` | Frames run (callbacks, layout, events). |
 | `drawn` | Frames that drew the window. A frame where nothing visible changed draws nothing. |
-| `partial` | Frames that drew only a part of the window (macOS). |
+| `partial` | Frames that drew only a part of the window (macOS, Windows). |
 | `pixels` | Total number of pixels drawn. |
 | `backdrops` | Number of times the content under a canvas was filtered for its [background effect](canvas.md#background-effects-blur-filters-shaders). |
 | `moving` | Number of times a moving element or canvas was [drawn in a texture](../concepts/performance.md#moving-a-large-panel) with everything in it. |
@@ -264,15 +265,15 @@ its value (`NIDIUM_NO_FRAME_SKIP=0` turns it on).
 | `NIDIUM_TRACE_MEMORY=1` | Prints, at most once a second and only while frames run, the memory the system attributes to the process and the part of their budget the caches use (macOS and iOS). |
 | `NIDIUM_VERIFY_REDRAW` | Each partially drawn frame is compared with a full redraw; a difference prints `[redraw] MISMATCH` and counts in `getFrameStats().mismatches`. Slow; for checking. |
 | `NIDIUM_NO_MOVING_TEXTURE` | Draws the content of a moving panel at each frame instead of keeping it in a texture. |
-| `NIDIUM_NO_PARTIAL_REDRAW` | Draws the whole window at each frame drawn (macOS). |
+| `NIDIUM_NO_PARTIAL_REDRAW` | Draws the whole window at each frame drawn (macOS, Windows). |
 | `NIDIUM_NO_FRAME_SKIP` | Draws every frame that runs, even when nothing visible changed. |
 | `NIDIUM_CONTINUOUS_FRAMES` | Runs and draws a frame at every refresh of the display. |
 | `NIDIUM_NO_DISPLAY_LINK` | Paces frames with a timer instead of the display (macOS). |
 | `NIDIUM_NO_REST` | Keeps asking the system for events at each refresh, even when nothing is drawn. |
 | `NIDIUM_NO_INCREMENTAL_GC` | Every garbage collection runs in one go. |
-| `NIDIUM_NO_HW_DECODING` | Videos are decoded by the CPU instead of VideoToolbox ([Video](../media/video.md)). |
+| `NIDIUM_NO_HW_DECODING` | Videos are decoded by the CPU instead of the hardware ([Video](../media/video.md)). |
 | `NIDIUM_WEBGL_DEBUG` | Prints each WebGL error when it happens ([WebGL](webgl.md)). |
-| `NIDIUM_MODULE_PATH` | Directories (separated by `:`) where `import` also looks for packages ([Globals and threads](../system/system.md#modules)). |
+| `NIDIUM_MODULE_PATH` | Directories (separated by `:`, `;` on Windows) where `import` also looks for packages ([Globals and threads](../system/system.md#modules)). |
 | `NIDIUM_VERBOSITY` | Log level of the network library (a number). |
 
 ## Pitfalls

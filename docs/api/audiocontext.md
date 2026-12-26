@@ -37,7 +37,7 @@ source.play();
 readonly backend: string
 ```
 
-The library that plays the sound, chosen when nidium was built: `"portaudio"` or `"cubeb"`. The latter is followed by the backend it picked on this machine (`"cubeb/audiounit-rust"` on macOS, `"cubeb/pulse"`, `"cubeb/alsa"`...).
+The library that plays the sound, chosen when nidium was built: `"portaudio"` or `"cubeb"`. The latter is followed by the backend it picked on this machine (`"cubeb/audiounit-rust"` on macOS, `"cubeb/wasapi"` on Windows, `"cubeb/pulse"`, `"cubeb/alsa"`...).
 
 See also: [`Audio`](audio.md)
 

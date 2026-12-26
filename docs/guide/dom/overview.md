@@ -38,6 +38,7 @@ You run it like any other NML file (see [Your first application](../getting-star
 ```sh
 ./bin/nidium.app/Contents/MacOS/nidium path/to/index.nml       # macOS
 ./bin/nidium path/to/index.nml                                 # Linux
+bin\nidium.exe path\to\index.nml                               # Windows
 ```
 
 The current directory is the directory of the NML file, and `document.URL` is that directory as a `file://` URL:

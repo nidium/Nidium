@@ -173,7 +173,7 @@ The sound of a video never makes the graph wait: if it has nothing ready, the ot
 - On macOS, the hardware decodes the formats VideoToolbox supports (H.264 of 8 bits, HEVC of 8 and 10 bits, and
   more depending on the Mac), and FFmpeg falls back to the CPU by itself for the rest. `NIDIUM_NO_HW_DECODING=1`
   decodes everything with the CPU (on several threads).
-- Frames never leave the GPU: the planes of a hardware frame (an IOSurface) are Metal textures (or OpenGL textures
+- On macOS, frames never leave the GPU: the planes of a hardware frame (an IOSurface) are Metal textures (or OpenGL textures
   in the OpenGL build), and the GPU converts YUV to RGB when the frame is drawn, with the matrix (BT.601, 709,
   2020) and the range (limited or full) of the file. Frames decoded by the CPU are uploaded as planes, without
   conversion by the CPU.
@@ -205,7 +205,7 @@ These numbers were measured on an Apple Silicon Mac with VideoToolbox (December 
 | 4K, 60 frames per second | 12% of a core | 632 MB |
 | 4K HEVC 10 bits (HDR film), 24 frames per second | 7% of a core, none dropped | |
 
-- Decoding with the CPU (`NIDIUM_NO_HW_DECODING=1`, codecs VideoToolbox doesn't have, Linux) costs much more.
+- Decoding with the CPU (`NIDIUM_NO_HW_DECODING=1`, codecs the hardware doesn't have, Linux) costs much more.
 - A seek decodes from the keyframe before the time you asked for, so files with sparse keyframes seek slowly.
 - The `frame` event fires on the main thread for each frame: heavy work there delays the loop and can drop frames.
 - Frames are shown by a millisecond timer, not at each display refresh: 24 frames per second on a 60 or 120 Hz

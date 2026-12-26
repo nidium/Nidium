@@ -430,7 +430,7 @@ window.openFileDialog(["png", "jpg"], (files) => {
 openURL(url: string): void
 ```
 
-Opens a URL in the user's browser. Does nothing on Linux.
+Opens a URL in the user's browser. On Windows, only `http:`, `https:` and `mailto:` URLs are opened. Does nothing on Linux.
 
 ### quit()
 
@@ -453,7 +453,7 @@ Calls a function at the start of the next frame.
 Frames follow the refresh rate of the display. An application with nothing to draw doesn't get any. A callback that always requests the next frame keeps the application drawing. The callbacks of a frame are called in the order they were registered.
 
 - `fn`: The function
-  - `timestamp`: The time of the frame in milliseconds (with decimals), on the same clock as `performance.now()`. On macOS, it's the time at which the frame will be displayed
+  - `timestamp`: The time of the frame in milliseconds (with decimals), on the same clock as `performance.now()`. On macOS and Windows, it's the time at which the frame will be displayed
 - Returns: an identifier for `cancelAnimationFrame()`
 
 ```js

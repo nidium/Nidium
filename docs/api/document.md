@@ -86,7 +86,7 @@ Returns the frame counts since the application started.
 
 A frame runs when something may have changed (some JavaScript ran, an event arrived, a `requestAnimationFrame()` callback is waiting), but the window is only drawn if its content changed. `drawn` stays the same as long as the JavaScript that runs changes nothing visible.
 
-When the platform supports it (macOS), a frame only draws the parts of the window that changed. `partial` counts these frames, and `pixels` is the total drawn by all the frames, in device pixels.
+On macOS and Windows, a frame only draws the parts of the window that changed. `partial` counts these frames, and `pixels` is the total drawn by all the frames, in device pixels.
 
 ### getPasteBuffer()
 
@@ -151,7 +151,7 @@ Parses an NML string into a tree, the way nidium reads the `<layout>` of an appl
 reload(): void
 ```
 
-Loads the application again, as Cmd+R (Ctrl+R on Linux) does. In a document of the DOM, `location.reload()` does the same.
+Loads the application again, as Cmd+R (Ctrl+R on Windows and Linux) does. In a document of the DOM, `location.reload()` does the same.
 
 ### run()
 

@@ -33,6 +33,7 @@ export default defineConfig({
 npx vite build
 /path/to/nidium/bin/nidium.app/Contents/MacOS/nidium dist/index.nml     # macOS
 /path/to/nidium/bin-linux/nidium dist/index.nml                          # Linux
+nidium dist\index.nml                                                    # Windows, once installed
 ```
 
 With `run: true` nidium is started with the dev server, and what changes is replaced while it runs (hot module
@@ -55,8 +56,8 @@ NIDIUM=/path/to/nidium/bin/nidium.app npx vite
 | `nativeModules` | `[]` | the names of the native modules linked into the application: they stay imports for nidium (see the guide of native modules) |
 | `orientation` | | `"landscape"` or `"portrait"`: where the screen turns (a phone), the only way the window does |
 | `statusBar` | | `"dark"` or `"light"` (the color of its text) or `"hidden"`: the status bar of a phone from the start (`window.statusBarText` changes it) |
-| `titleBar` | | `"hidden"`: no title bar, the page fills the window and the buttons of the system stay over it (macOS). The window is moved from what has `app-region: drag` in CSS |
-| `windowButtons` | | with `titleBar: "hidden"`, `[x, y]`: the left of the first button and their top, in points |
+| `titleBar` | | `"hidden"`: no title bar, the page fills the window and the buttons of the system stay over it (macOS, Windows). The window is moved from what has `app-region: drag` in CSS |
+| `windowButtons` | | with `titleBar: "hidden"`, `[x, y]`: the left of the first button and their top, in points (macOS) |
 | `title` | the `<title>` of the page | title of the window |
 | `identifier` | | `<identifier>` of the NML file |
 | `keepHtml` | `false` | keep `index.html` next to `index.nml` |

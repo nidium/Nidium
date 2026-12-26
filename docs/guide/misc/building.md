@@ -56,6 +56,8 @@ nidium is built on Windows 11, x64, with clang. It needs:
 Build in the "x64 Native Tools Command Prompt" of Visual Studio, with its clang first in the `PATH`:
 
 ```bat
+git clone --recursive https://github.com/nidium/Nidium.git
+cd Nidium
 set PATH=%VCINSTALLDIR%Tools\Llvm\x64\bin;%PATH%
 cmake --preset windows
 cmake --build --preset windows
@@ -65,6 +67,8 @@ bin\nidium.exe
 nidium-server isn't available on Windows.
 
 ## Building
+
+On macOS and Linux (the commands for Windows are above):
 
 ```bash
 $ git clone --recursive https://github.com/nidium/Nidium.git

@@ -1,7 +1,7 @@
 # Building applications with nidium
 
 nidium runs JavaScript applications without a browser. It has its own GPU rendering engine: V8
-for JS, Skia on Metal or OpenGL for 2D, ANGLE for WebGL, Dawn for WebGPU, Yoga for layout, FFmpeg for media. On top
+for JS, Skia on Metal, Direct3D or OpenGL for 2D, ANGLE for WebGL, Dawn for WebGPU, Yoga for layout, FFmpeg for media. On top
 of the native objects, an embedded library provides a standard DOM with CSS, complete enough to run React, Vue
 and similar frameworks as published on npm.
 
@@ -61,7 +61,7 @@ The framework of 2016 (elements that were canvases, NSS styles, `.nc` components
 - WebGL 1 and 2 through ANGLE (903 of 940 WebGL 1 conformance pages pass every check, 1932 of 2072 for WebGL 2)
   ([WebGL](guide/graphics/webgl.md)).
 - WebGPU through Dawn, with three.js's WebGPU renderer working unmodified ([WebGPU](guide/graphics/webgpu.md)).
-- Frames drawn only when something changed, partial redraw of the window (Metal), display-paced
+- Frames drawn only when something changed, partial redraw of the window (macOS, Windows), display-paced
   `requestAnimationFrame()`.
 
 **The standard DOM** ([The standard DOM](guide/dom/overview.md))

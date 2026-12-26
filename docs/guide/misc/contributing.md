@@ -119,7 +119,7 @@ You can pass options to the build (`cmake --preset debug -DNIDIUM_ASAN=ON`). The
     </tr>
     <tr>
           <td><code>src/Graphics/</code></td>
-         <td>Drawing code: canvases (2D, WebGL, WebGPU), images, text, the display tree, Skia on Metal (macOS) or OpenGL</td>
+         <td>Drawing code: canvases (2D, WebGL, WebGPU), images, text, the display tree, Skia on Metal (macOS), Direct3D (Windows) or OpenGL</td>
     </tr>
      <tr>
           <td><code>src/IO/</code></td>

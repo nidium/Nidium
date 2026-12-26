@@ -30,11 +30,11 @@ application directory: see [Globals and threads](system.md#modules)).
 | `/abs/path`, `file:///abs/path` | an absolute path, only inside the directory of the NML file (see below) |
 | `embed://x.js` | nidium's own files (`src/Embed/`: the DOM), read-only |
 | `private://x` | the application's directory in the user's cache (below), created when first used |
-| `user://x` | the user's home directory (`~/x`) |
-| `system://etc/hosts` | the root of the disk (`/etc/hosts`) |
+| `user://x` | the user's home directory (`~/x`, `C:\Users\name\x` on Windows) |
+| `system://etc/hosts` | the root of the disk (`/etc/hosts`). On Windows, the root of the drive nidium was started from, without its letter: `system://Windows/win.ini` |
 | `http://...`, `https://...` | read only, asynchronously (`File.read()`, `Stream`, images, `import`) |
 
-`private://` is `~/Library/Caches/nidium/<identifier>/` on macOS and `$XDG_CACHE_HOME/nidium/<identifier>/`
+`private://` is `~/Library/Caches/nidium/<identifier>/` on macOS, `$XDG_CACHE_HOME/nidium/<identifier>/`
 (`~/.cache/nidium/<identifier>/` by default) on Linux, and `%LOCALAPPDATA%\nidium\<identifier>\` on Windows, where `<identifier>` is the `<identifier>` in the `<meta>`
 of the NML file with its dots turned into slashes: for `com.example.notes`, it's
 `~/Library/Caches/nidium/com/example/notes/`. A macOS application made with `nidium build` uses
@@ -60,6 +60,8 @@ the whole disk. It only keeps an application's paths relative to it.
 
 If an application is loaded over `http://` (an NML URL), that URL is its root: relative paths are fetched from the
 server, and `file://` locations are refused.
+
+On Windows, the paths nidium gives use slashes (`C:/Users/name/app/`), and it accepts both slashes and backslashes.
 
 `__dirname` (with a trailing `/`) and `__filename` contain the location of the running script.
 

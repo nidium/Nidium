@@ -5,7 +5,7 @@ title: Forms and focus
 # Forms and focus
 
 This page covers keyboard focus, text input and forms: `focus()` and the Tab key, `<input>` and `<textarea>` that the
-user edits (caret, selection, macOS keys, clipboard, undo, input methods), `textFormats` to build a rich text editor
+user edits (caret, selection, the editing keys of the system, clipboard, undo, input methods), `textFormats` to build a rich text editor
 on a field, buttons, checkboxes, radio buttons and the `submit` event. The user can't open a `<select>`, and
 validation isn't supported. For keyboard events in general, see [Nodes and events](nodes-and-events.md#the-keyboard).
 

@@ -56,7 +56,7 @@ share it. Every option is optional:
 
 | Option | Meaning |
 |---|---|
-| `family` | A font name, or an array of names tried in order. Fonts loaded with `document.loadFont()` are found by their name (any case), then the system fonts. Characters missing from all of them come from a font the system chooses. Default: "Helvetica Neue" on macOS, fontconfig's default font on Linux. |
+| `family` | A font name, or an array of names tried in order. Fonts loaded with `document.loadFont()` are found by their name (any case), then the system fonts. Characters missing from all of them come from a font the system chooses. Default: "Helvetica Neue" on macOS, "Segoe UI" on Windows, fontconfig's default font on Linux. |
 | `size` | Font size in points. Default 16. |
 | `weight` | 1 to 1000, 400 by default, 700 is bold. Picks the face of the family with that weight. |
 | `italic` | `true` for the italic face. |
@@ -213,7 +213,7 @@ new TextStyle({ family: "Inter", weight: 700 });   // the bold file
 You can use the name of any installed family: `"Menlo"`, `"Hiragino Sans"`, `"Arial"`. On macOS the system font
 (San Francisco) isn't a listed family: use the name `".AppleSystemUIFont"` (the DOM maps `system-ui` to it;
 `TextStyle` doesn't recognize `"system-ui"` or `"sans-serif"` and uses the default font for them). An unknown name
-also selects the default font, without an error. On Linux the fonts come from fontconfig, and the boundaries of
+also selects the default font, without an error. On Windows, the system font is `"Segoe UI"`. On Linux the fonts come from fontconfig, and the boundaries of
 lines and words from the system's ICU (`libicuuc`, loaded when the first paragraph is made).
 
 ## Text in the 2D context
@@ -262,5 +262,5 @@ Use `fillText()` for short labels in one font (numbers on a chart), a `Paragraph
   character: use `cluster()` and `offsetAt()`.
 - `lines()` returns 7 numbers per line, `rects()` and `placeholders()` 4 per box, as flat arrays of numbers.
 - `document.loadFont()` paths are relative to the application and can't leave its directory.
-- `"system-ui"` and `"sans-serif"` aren't font names for `TextStyle`; on macOS use `".AppleSystemUIFont"`
-  for the system font.
+- `"system-ui"` and `"sans-serif"` aren't font names for `TextStyle`; for the system font, use
+  `".AppleSystemUIFont"` on macOS and `"Segoe UI"` on Windows.

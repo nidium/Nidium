@@ -25,8 +25,10 @@ From the root of a built checkout (see [building nidium](../misc/building.md)):
 ```sh
 ./bin/nidium.app/Contents/MacOS/nidium path/to/index.nml [arguments]    # macOS
 ./bin/nidium path/to/index.nml [arguments]                              # Linux
-bin\nidium.exe path\to\index.nml [arguments]                          # Windows
+bin\nidium.exe path\to\index.nml [arguments]                            # Windows
 ```
+
+With an [installed](installing.md) nidium, the command is `nidium path/to/index.nml`.
 
 Without a file, nidium opens `src/Embed/default.nml`. The arguments after the file are in `process.argv`
 (`[executable, file, ...arguments]`). Arguments starting with `-` aren't taken as files to open.
@@ -35,7 +37,8 @@ nidium reads its JavaScript framework (the DOM, the polyfills) from `src/Embed/`
 must stay in a directory at the root of the checkout (`bin/`), unless it was built with `NIDIUM_EMBED`, which packs
 `src/Embed` into it.
 
-Useful environment variables while developing:
+Useful environment variables while developing (this guide writes them as macOS and Linux shells do; in PowerShell, run
+`$env:NIDIUM_MUTE = 1` first, and in `cmd`, `set NIDIUM_MUTE=1`):
 
 | Variable | Effect |
 |---|---|

@@ -317,7 +317,7 @@ In these functions:
   source.assignProcessor(function (frames) {
       if (this.read) this.read(frames.data[0], frames.data[1], frames.size);
   });
-  source.set("library", "/path/to/libplayer.dylib");
+  source.set("library", "/path/to/libplayer.dylib");      // a .dll on Windows, a .so on Linux
   ```
 - **The functions are copied by their source text**, not shared: a closure loses its variables (reading one throws
   `ReferenceError`), and bound functions aren't accepted. Pass data with `set()`, or write the function in its own
@@ -421,7 +421,7 @@ range), `test:echo` (the output of the `AudioContext`, 40 ms later and at 0.3, a
 
 - Each `source` node with an open file has its own decode thread, which fills a ring buffer and sleeps when it is
   full. `close()` stops it. The video's thread decodes its sound.
-- The graph is one thread (high priority on macOS) running one block per round: the cost of a node is per block,
+- The graph is one thread (high priority on macOS and Windows) running one block per round: the cost of a node is per block,
   whatever the number of samples.
 - A JS node costs a call into JavaScript per block, plus a copy of each channel in and out. Keep the processor
   tight: no allocations in the loop, no `send()` per block (the showcase demo sends 8 times per second).

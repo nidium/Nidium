@@ -42,7 +42,7 @@ cd my-app
 npm install
 npm install --save-dev /path/to/nidium/tools/vite-plugin-nidium
 npx vite build
-/path/to/nidium/bin/nidium.app/Contents/MacOS/nidium dist/index.nml
+/path/to/nidium/bin/nidium.app/Contents/MacOS/nidium dist/index.nml     # nidium dist/index.nml with an installed nidium
 ```
 
 - Your application's `index.html` becomes `dist/index.nml`: its `<title>` becomes the window title, its scripts go in

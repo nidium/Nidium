@@ -175,8 +175,8 @@ store.get("prefs").theme;                       // "dark"
 ```
 
 `private://` is a directory per application, named after the `<identifier>` of the NML file: always set one.
-`com.example.notes` becomes `~/Library/Caches/nidium/com/example/notes/` on macOS and
-`~/.cache/nidium/com/example/notes/` on Linux. A macOS application made with `nidium build` uses
+`com.example.notes` becomes `~/Library/Caches/nidium/com/example/notes/` on macOS,
+`%LOCALAPPDATA%\nidium\com\example\notes\` on Windows and `~/.cache/nidium/com/example/notes/` on Linux. A macOS application made with `nidium build` uses
 `~/Library/Application Support/com.example.notes/`. See [Files and storage](../system/files.md).
 
 ## Workers become threads
