@@ -202,11 +202,14 @@ new TextStyle({ family: "Inter", weight: 700 });   // the bold file
 - `file`: a path relative to the application (TTF, OTF...). Paths can't leave the directory of the
   application: an absolute path elsewhere, or a `file://` URL, returns `false`. See [Files and storage](../system/files.md).
   The file is read synchronously.
-- `name`: the family name, case-insensitive (stored in lower case). nidium looks up loaded fonts before system
+- `name`: the family name, case-insensitive. nidium looks up loaded fonts before system
   fonts, so a loaded font replaces a system font of the same name.
+- A variable font has all its weights: `new TextStyle({ family: "Inter", weight: 450 })`.
 - Several files can be loaded under one name. Paragraphs pick the face from `weight` and `italic`. The 2D
   context (`fontFamily`) uses the last file loaded under that name.
 - Returns `false` when the file can't be read or isn't a font.
+- The fonts of `@font-face` in the stylesheets of a document have their name here too. One that is on a server isn't there at
+  once: draw again later. See [Fonts](../dom/layout-and-text.md#fonts).
 
 ### Fonts of the system
 

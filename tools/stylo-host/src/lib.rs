@@ -1113,6 +1113,10 @@ pub struct Doc {
     has: Has,
     /// A stylesheet came or went since the last flush
     sheets_changed: bool,
+    /// The sheets, or what their media queries are asked about, aren't the ones font_faces() last answered for
+    fonts_changed: bool,
+    /// What C was given of them last
+    given_faces: String,
     /// The selectors that were asked (matches(), query()...), parsed once : none for one that isn't a selector
     asked: HashMap<String, Option<SelectorList<SelectorImpl>>>,
     /// What the last query() found
@@ -1875,6 +1879,8 @@ impl Doc {
             properties: Vec::new(),
             has: Has::default(),
             sheets_changed: false,
+            fonts_changed: false,
+            given_faces: String::new(),
             asked: HashMap::new(),
             found: Vec::new(),
             ways: Default::default(),
@@ -1925,6 +1931,7 @@ impl Doc {
         }
 
         self.sheets_changed = true;
+        self.fonts_changed = true;
         self.ways.clear();
 
         number
@@ -1938,8 +1945,103 @@ impl Doc {
 
             self.stylist.remove_stylesheet(sheet, &self.guard.read());
             self.sheets_changed = true;
+            self.fonts_changed = true;
         self.ways.clear();
         }
+    }
+
+    /// The @font-face rules that apply, after a flush, when they may be others than the last time : none otherwise.
+    /// One record per face, in the order of the cascade, each value followed by 0x1F and each record by 0x1E : its
+    /// family, the weights it's for (two numbers), its style ("normal", "italic" or "oblique"), the angles of an oblique
+    /// one (two numbers of degrees), its widths (two percentages), its characters ("start-end" in decimal, separated by spaces, nothing for
+    /// all of them), then its sources in their order, "url " or "local " before each. A weight or a width that isn't
+    /// told is empty.
+    pub fn font_faces(&mut self) -> Option<String> {
+        use style::font_face::{FontFaceSourceFormat, FontFaceSourceFormatKeyword, FontFaceSourceTechFlags, FontStyleRange, Source};
+
+        if !std::mem::take(&mut self.fonts_changed) {
+            return None;
+        }
+
+        let guard = self.guard.read();
+        let mut out = String::new();
+
+        for (data, _) in self.stylist.iter_extra_data_origins() {
+            for (rule, _) in data.font_faces.iter() {
+                let face = &rule.read_with(&guard).descriptors;
+                let (Some(family), Some(sources)) = (&face.font_family, &face.src) else {
+                    continue;
+                };
+                let mut values = vec![family.name.to_string()];
+
+                match face.font_weight.as_ref().and_then(|weight| weight.compute()) {
+                    Some(weight) => values.extend([weight.0.value().to_string(), weight.1.value().to_string()]),
+                    None => values.extend([String::new(), String::new()]),
+                }
+
+                match &face.font_style {
+                    Some(FontStyleRange::Italic) => values.extend(["italic".into(), "0".into(), "0".into()]),
+                    Some(FontStyleRange::Oblique(first, second)) => {
+                        let (first, second) = (first.degrees().unwrap_or(0.0), second.degrees().unwrap_or(0.0));
+                        let style = if first == 0.0 && second == 0.0 { "normal" } else { "oblique" };
+
+                        values.extend([style.into(), first.min(second).to_string(), first.max(second).to_string()]);
+                    },
+                    None => values.extend(["normal".into(), "0".into(), "0".into()]),
+                }
+
+                match face.font_width.as_ref().and_then(|width| width.compute()) {
+                    Some(width) => {
+                        values.extend([(width.0.to_percentage().0 * 100.0).to_string(), (width.1.to_percentage().0 * 100.0).to_string()])
+                    },
+                    None => values.extend([String::new(), String::new()]),
+                }
+
+                values.push(face.unicode_range.as_ref().map_or_else(String::new, |ranges| {
+                    ranges.iter().map(|range| format!("{}-{}", range.start, range.end)).collect::<Vec<_>>().join(" ")
+                }));
+
+                let before = values.len();
+
+                for source in &sources.0 {
+                    match source {
+                        Source::Local(name) => values.push(format!("local {}", name.name)),
+                        Source::Url(source) => {
+                            /* What no system reads isn't downloaded. "woff2-variations" and the like are strings */
+                            let read = match &source.format_hint {
+                                None => true,
+                                Some(FontFaceSourceFormat::Keyword(format)) => {
+                                    !matches!(format, FontFaceSourceFormatKeyword::EmbeddedOpentype | FontFaceSourceFormatKeyword::Svg)
+                                },
+                                Some(FontFaceSourceFormat::String(format)) => {
+                                    ["woff2", "woff", "truetype", "opentype", "collection"]
+                                        .contains(&format.to_ascii_lowercase().trim_end_matches("-variations"))
+                                },
+                            } && !source.tech_flags.intersects(
+                                FontFaceSourceTechFlags::INCREMENTAL | FontFaceSourceTechFlags::FEATURES_GRAPHITE,
+                            );
+
+                            if let (true, Some(url)) = (read, source.url.url()) {
+                                values.push(format!("url {}", url.as_str()));
+                            }
+                        },
+                    }
+                }
+
+                if values.len() == before {
+                    continue;
+                }
+
+                for value in values {
+                    out.push_str(&value);
+                    out.push('\x1F');
+                }
+
+                out.push('\x1E');
+            }
+        }
+
+        Some(out)
     }
 
     /// Who is asked for the text of the sheets the next ones import
@@ -2049,6 +2151,8 @@ impl Doc {
     /// Another device (the window, the system) : the media queries are asked again. It has the font of the root
     /// element, which Stylo only tells a device when it changes : what is in rem counts from it.
     fn set_device(&mut self, device: Device) {
+        self.fonts_changed = true;
+
         let old = self.stylist.device();
 
         if let Some(root) = self.roots().last() {
@@ -2192,6 +2296,7 @@ impl Doc {
         }
 
         self.sheets_changed = true;
+        self.fonts_changed = true;
         self.ways.clear();
     }
 
@@ -3881,6 +3986,36 @@ mod tests {
         assert!(doc.media_matches("(prefers-color-scheme: dark)"), "kept when the window changes");
         doc.set_color_scheme(false);
         assert!(doc.media_matches("(prefers-color-scheme: light)"));
+    }
+
+    #[test]
+    fn the_font_faces_are_told_when_they_change() {
+        let mut doc = Doc::new(800.0, 600.0, 1.0);
+        let faces = |doc: &mut Doc| {
+            doc.flush();
+            doc.font_faces().map(|text| text.replace('\x1F', "|").replace('\x1E', "\n"))
+        };
+
+        add(&mut doc, 0, "html", "");
+        doc.add_sheet(
+            "@font-face { font-family: 'Inter Variable'; font-weight: 100 900; src: url(a.eot) format('embedded-opentype'), \
+             url(./files/a.woff2) format('woff2-variations'); unicode-range: U+20, U+4?? }
+             @font-face { font-family: B; font-style: oblique 0deg 10deg; font-stretch: 75%; src: local('B C'), url(/b.ttf) }
+             @font-face { font-family: C; src: url(c.svg) format(svg) }
+             @font-face { font-family: D }
+             @media (max-width: 500px) { @font-face { font-family: E; font-style: italic; font-weight: bold; src: url(e.ttf) } }",
+            false, "http://host/css/main.css", "", 0,
+        );
+
+        let all = "Inter Variable|100|900|normal|0|0|||32-32 1024-1279|url http://host/css/files/a.woff2|\n\
+                   B|||oblique|0|10|75|75||local B C|url http://host/b.ttf|\n";
+
+        assert_eq!(faces(&mut doc).as_deref(), Some(all));
+        assert_eq!(faces(&mut doc), None, "nothing changed");
+        doc.set_viewport(400.0, 600.0, 1.0);
+        assert_eq!(faces(&mut doc), Some(format!("{all}E|700|700|italic|0|0||||url http://host/css/e.ttf|\n")));
+        doc.clear_author_sheets();
+        assert_eq!(faces(&mut doc).as_deref(), Some(""));
     }
 
     #[test]

@@ -314,6 +314,7 @@ add_library(nidiumfrontend STATIC EXCLUDE_FROM_ALL
     Graphics/CanvasSurface.cpp
     $<IF:$<BOOL:${NIDIUM_GRAPHITE}>,Graphics/GraphiteContext.cpp,Graphics/SkiaGPU.cpp>
     $<$<BOOL:${NIDIUM_GRAPHITE}>:Graphics/GraphitePipelines.cpp>
+    Graphics/FontFaces.cpp
     Graphics/Gradient.cpp
     Graphics/Image.cpp
     Graphics/Paragraph.cpp

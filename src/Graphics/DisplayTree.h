@@ -768,8 +768,8 @@ public:
 
     void requestFrame();
 
-    /* A font was loaded : the texts whose style names it are made again with it */
-    void fontsChanged();
+    /* These families (in lower case) have other fonts : the texts whose style names one are made again */
+    void fontsChanged(const std::vector<std::string> &families);
 
     /* The paragraphs made since the tree exists, for tests : a text that didn't change isn't made again */
     uint64_t paragraphsBuilt() const

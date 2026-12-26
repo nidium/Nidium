@@ -123,7 +123,7 @@ nothing waits for it.
 | Events | capture/bubble, `once`/`passive`/`signal`, mouse, pointer, wheel, keyboard, focus, input, composition, clipboard, `submit` | drag and drop |
 | CSS | stylesheets, cascade, layers, `@media`, `@supports`, nesting, `var()`, `calc()`, colors up to `oklch()`/`color-mix()`, transforms, transitions, `@keyframes` animations | 3D, `z-index`, grid, float, table layout, `::before`/`::after` content, rule objects (`cssRules`, `insertRule()`) |
 | Layout | flexbox (Yoga) with the CSS names, blocks as columns, `relative`/`absolute`, scrolling boxes, `getBoundingClientRect()`, `offsetWidth`... | `ResizeObserver`, `IntersectionObserver`, `position: sticky` |
-| Text | paragraphs with spans and inline blocks, the main text properties, system fonts, `document.loadFont()` | `@font-face`, `text-indent`, hyphens, selecting page text |
+| Text | paragraphs with spans and inline blocks, the main text properties, system fonts, `@font-face` (variable fonts, `unicode-range`) | `document.fonts`, `text-indent`, hyphens, selecting page text |
 | Forms | focus, Tab, text fields (editing, undo, clipboard, input methods), checkboxes, radios, buttons, labels, `submit` events | `<select>` (only shows its value), validation, `contenteditable`, range/date/color pickers |
 | Graphics | `<img>`, backgrounds, gradients, shadows, borders, round corners, outlines, `<canvas>` (2D, WebGL 1 and 2, WebGPU), `<svg>` (drawn from its markup) | styling the content of an `<svg>` with CSS, `filter`, `mask`, `clip-path`, `conic-gradient()` |
 | Media | `<video>`, `<audio>`, `new Audio()`, the HTML API and events | `controls`, `playbackRate`, `<source>`, `<track>` |

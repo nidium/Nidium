@@ -1,0 +1,140 @@
+--- a/modules/skparagraph/include/FontCollection.h	2026-12-26 13:15:06
++++ b/modules/skparagraph/include/FontCollection.h	2026-12-26 13:15:06
+@@ -17,6 +17,19 @@
+ 
+ class Paragraph;
+ class TextStyle;
++
++// nidium: the fonts of an application (CSS: @font-face), asked before the font managers. A family has several
++// faces for a style when each only has a part of the characters (unicode-range).
++class FontFaceSource : public SkRefCnt {
++public:
++    // The faces of the family, in the order they are tried. False when it has no family of this name ; one it has
++    // may have no face yet.
++    virtual bool match(const SkString& family, SkFontStyle style, std::vector<sk_sp<SkTypeface>>* faces) = 0;
++    // Whether the face is only for some characters, which are then asked to covers()
++    virtual bool isPartial(const SkTypeface& face) const = 0;
++    virtual bool covers(const SkTypeface& face, SkUnichar character) const = 0;
++};
++
+ class FontCollection : public SkRefCnt {
+ public:
+     FontCollection();
+@@ -31,6 +44,12 @@
+     void setDefaultFontManager(sk_sp<SkFontMgr> fontManager, const char defaultFamilyName[]);
+     void setDefaultFontManager(sk_sp<SkFontMgr> fontManager, const std::vector<SkString>& defaultFamilyNames);
+ 
++    void setFontFaceSource(sk_sp<FontFaceSource> source) {
++        fFontFaceSource = std::move(source);
++        this->clearCaches();
++    }
++    const FontFaceSource* fontFaceSource() const { return fFontFaceSource.get(); }
++
+     sk_sp<SkFontMgr> getFallbackManager() const { return fDefaultFontManager; }
+ 
+     std::vector<sk_sp<SkTypeface>> findTypefaces(const std::vector<SkString>& familyNames, SkFontStyle fontStyle);
+@@ -71,6 +90,7 @@
+     sk_sp<SkFontMgr> fDynamicFontManager;
+     sk_sp<SkFontMgr> fTestFontManager;
+ 
++    sk_sp<FontFaceSource> fFontFaceSource;
+     std::vector<SkString> fDefaultFamilyNames;
+     ParagraphCache fParagraphCache;
+ };
+--- a/modules/skparagraph/src/FontCollection.cpp	2026-12-26 13:15:06
++++ b/modules/skparagraph/src/FontCollection.cpp	2026-12-26 13:15:06
+@@ -253,8 +253,19 @@
+     }
+ 
+     std::vector<sk_sp<SkTypeface>> typefaces;
++    // nidium: a font that has everything (as far as is known) was found
++    bool complete = false;
+     for (const SkString& familyName : familyNames) {
++        std::vector<sk_sp<SkTypeface>> faces;
++        if (fFontFaceSource && fFontFaceSource->match(familyName, fontStyle, &faces)) {
++            for (sk_sp<SkTypeface>& face : faces) {
++                complete = complete || !fFontFaceSource->isPartial(*face);
++                typefaces.emplace_back(fontArgs ? cloneTypeface(face, fontArgs.value()) : std::move(face));
++            }
++            continue;
++        }
+         sk_sp<SkTypeface> match = matchTypeface(familyName, fontStyle);
++        complete = complete || match;
+         if (match && fontArgs) {
+             match = cloneTypeface(match, fontArgs.value());
+         }
+@@ -263,7 +274,8 @@
+         }
+     }
+ 
+-    if (typefaces.empty()) {
++    // nidium: what partial faces don't have is in the default font too, not in one found for each character
++    if (typefaces.empty() || !complete) {
+         sk_sp<SkTypeface> match;
+         for (const SkString& familyName : fDefaultFamilyNames) {
+             match = matchTypeface(familyName, fontStyle);
+--- a/modules/skparagraph/src/OneLineShaper.cpp	2026-12-26 13:15:06
++++ b/modules/skparagraph/src/OneLineShaper.cpp	2026-12-26 13:15:06
+@@ -327,10 +327,35 @@
+     fUnresolvedBlocks.emplace_back(unresolved);
+ }
+ 
++// nidium: whether the face is for all the characters of a text, or for one of them
++static bool coversText(const FontFaceSource& source, const SkTypeface& face, SkSpan<const char> text, bool all) {
++    const char* ch = text.data();
++    const char* chEnd = ch + text.size();
++    while (ch < chEnd) {
++        const SkUnichar character = SkUTF::NextUTF8WithReplacement(&ch, chEnd);
++        // What is drawn with the character before (the joiners, the variation selectors), and controls
++        if (character < 0x20 || (character >= 0x200C && character <= 0x200F) ||
++            (character >= 0xFE00 && character <= 0xFE0F)) {
++            continue;
++        }
++        if (source.covers(face, character) != all) {
++            return !all;
++        }
++    }
++    return all;
++}
++
+ // Glue whitespaces to the next/prev unresolved blocks
+ // (so we don't have chinese text with english whitespaces broken into millions of tiny runs)
+ void OneLineShaper::sortOutGlyphs(std::function<void(GlyphRange)>&& sortOutUnresolvedBLock) {
+ 
++    // nidium: a face that is only for some characters has no glyph for the others
++    const SkTypeface* face = fCurrentRun->font().getTypeface();
++    const FontFaceSource* source = fParagraph->fFontCollection->fontFaceSource();
++    if (source && !(face && source->isPartial(*face))) {
++        source = nullptr;
++    }
++
+     GlyphRange block = EMPTY_RANGE;
+     bool graphemeResolved = false;
+     TextIndex graphemeStart = EMPTY_INDEX;
+@@ -358,6 +383,9 @@
+                 }
+             }
+             glyphResolved = isControl8;
++        } else if (source) {
++            TextRange textRange = normalizeTextRange(GlyphRange(i, i + 1));
++            glyphResolved = coversText(*source, *face, fParagraph->text(textRange), true);
+         }
+ 
+         GraphemeIndex gi = fParagraph->findPreviousGraphemeBoundary(ci);
+@@ -458,7 +486,16 @@
+                                        const TypefaceVisitor& visitor) {
+     std::vector<sk_sp<SkTypeface>> typefaces = fParagraph->fFontCollection->findTypefaces(textStyle.getFontFamilies(), textStyle.getFontStyle(), textStyle.getFontArguments());
+ 
++    const FontFaceSource* source = fParagraph->fFontCollection->fontFaceSource();
+     for (const auto& typeface : typefaces) {
++        // nidium: a font in many parts (one for each hundred ideographs) isn't tried part by part
++        if (source && typeface && source->isPartial(*typeface) &&
++            std::none_of(fUnresolvedBlocks.begin(), fUnresolvedBlocks.end(), [&](const RunBlock& block) {
++                return block.fText != EMPTY_TEXT &&
++                       coversText(*source, *typeface, fParagraph->text(block.fText), false);
++            })) {
++            continue;
++        }
+         if (visitor(typeface) == Resolved::Everything) {
+             // Resolved everything
+             return;

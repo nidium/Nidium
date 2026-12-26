@@ -15,6 +15,7 @@
 #include "Binding/StyloLibrary.h"
 #include "Frontend/Context.h"
 #include "Graphics/CanvasHandler.h"
+#include "Graphics/FontFaces.h"
 #include "Graphics/Image.h"
 #include "Graphics/NodeMemory.h"
 
@@ -1821,6 +1822,60 @@ bool JSDisplayTree::JS_setPicture(v8::Isolate *cx, JSCallArgs &args)
     return true;
 }
 
+/* takeFonts() : what texts need of the @font-face rules since the last call, two values for each : a number, for fontLoaded(), and an URL */
+bool JSDisplayTree::JS_takeFonts(v8::Isolate *cx, JSCallArgs &args)
+{
+    std::vector<v8::Local<v8::Value>> values;
+
+    for (const Graphics::FontFaces::Wanted &one : Graphics::FontFaces::Get()->takeWanted(m_Tree.get())) {
+        v8::Local<v8::String> url = JSUtils::NewStringWithEncoding(cx, one.url.data(), one.url.size(), "utf8");
+
+        if (url.IsEmpty()) {
+            return false;
+        }
+
+        values.push_back(v8::Number::New(cx, one.face));
+        values.push_back(url);
+    }
+
+    args.rval().set(JSUtils::NewArray(cx, values));
+
+    return true;
+}
+
+/*
+    fontLoaded(number, buffer) : what was at an URL of takeFonts(), an ArrayBuffer, or null when it can't be read. The texts are
+    made again with it (true) ; when it's not a font, takeFonts() gives the next source of the rule.
+*/
+bool JSDisplayTree::JS_fontLoaded(v8::Isolate *cx, JSCallArgs &args)
+{
+    uint32_t number;
+    const void *data = nullptr;
+    size_t length    = 0;
+    std::string family;
+
+    if (!JSUtils::ToUint32(cx, args.get(0), &number)) {
+        return false;
+    }
+
+    if (args.get(1)->IsArrayBuffer()) {
+        v8::Local<v8::ArrayBuffer> buffer = args[1].As<v8::ArrayBuffer>();
+
+        data   = buffer->Data();
+        length = buffer->ByteLength();
+    }
+
+    const bool changed = Graphics::FontFaces::Get()->loaded(number, data, length, &family);
+
+    if (changed) {
+        Frontend::Context::GetObject<Frontend::Context>(cx)->fontsChanged(family);
+    }
+
+    args.rval().setBoolean(changed);
+
+    return true;
+}
+
 /* takeScrolled() : the nodes that were scrolled since the last call, by the wheel, their bar or a script */
 bool JSDisplayTree::JS_takeScrolled(v8::Isolate *cx, JSCallArgs &args)
 {
@@ -1908,6 +1963,8 @@ JSFunctionSpec *JSDisplayTree::ListMethods()
         CLASSMAPPER_FN(JSDisplayTree, takeTransitions, 0),
         CLASSMAPPER_FN(JSDisplayTree, now, 0),
         CLASSMAPPER_FN(JSDisplayTree, setPicture, 2),
+        CLASSMAPPER_FN(JSDisplayTree, takeFonts, 0),
+        CLASSMAPPER_FN(JSDisplayTree, fontLoaded, 2),
         CLASSMAPPER_FN(JSDisplayTree, takeScrolled, 0),
         CLASSMAPPER_FN(JSDisplayTree, scrollBarEvent, 1),
         CLASSMAPPER_FN(JSDisplayTree, scrollBarOf, 1),

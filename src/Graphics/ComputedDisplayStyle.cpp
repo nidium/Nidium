@@ -561,19 +561,12 @@ std::vector<SkString> Families(const std::string &list)
 
         for (const auto &generic : generics) {
             if (lower == generic.generic) {
-                name  = generic.family;
-                lower = name;
-
-                for (char &c : lower) {
-                    c = tolower(static_cast<unsigned char>(c));
-                }
-
+                name = generic.family;
                 break;
             }
         }
 
-        /* The fonts the application loaded are named in lower case */
-        families.emplace_back(Paragraph::HasTypeface(lower) ? lower.c_str() : name.c_str());
+        families.emplace_back(name.c_str());
     }
 
     return families;

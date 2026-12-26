@@ -8,13 +8,11 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <unordered_set>
 
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
 #include "include/core/SkFontMetrics.h"
 #include "include/core/SkFontMgr.h"
-#include "modules/skparagraph/include/TypefaceFontProvider.h"
 #include "modules/skunicode/include/SkUnicode.h"
 #ifdef __APPLE__
 #include "modules/skunicode/include/SkUnicode_apple.h"
@@ -25,6 +23,7 @@
 #include <stdio.h>
 
 #include "Core/Utils.h"
+#include "Graphics/FontFaces.h"
 #include "Graphics/SkiaContext.h"
 
 using namespace skia::textlayout;
@@ -33,21 +32,14 @@ namespace Nidium {
 namespace Graphics {
 
 // {{{ Fonts
-static sk_sp<TypefaceFontProvider> &LoadedFonts()
-{
-    static sk_sp<TypefaceFontProvider> provider = sk_make_sp<TypefaceFontProvider>();
-
-    return provider;
-}
-
 sk_sp<FontCollection> Paragraph::Fonts()
 {
     static sk_sp<FontCollection> fonts;
 
     if (!fonts) {
         fonts = sk_make_sp<FontCollection>();
-        /* Asked first : a font loaded by the application replaces one of the system with its name */
-        fonts->setAssetFontManager(LoadedFonts());
+        /* Asked first : a font of the application replaces one of the system with its name */
+        fonts->setFontFaceSource(sk_ref_sp(FontFaces::Get()));
 #ifdef __APPLE__
         /*
             CoreText knows no "sans-serif", the family of a style that names
@@ -65,38 +57,6 @@ sk_sp<FontCollection> Paragraph::Fonts()
     }
 
     return fonts;
-}
-
-static std::unordered_set<std::string> &LoadedFamilies()
-{
-    static std::unordered_set<std::string> families;
-
-    return families;
-}
-
-bool Paragraph::HasTypeface(const std::string &family)
-{
-    return LoadedFamilies().count(family) != 0;
-}
-
-void Paragraph::RegisterTypeface(sk_sp<SkTypeface> typeface, const char *family)
-{
-    LoadedFonts()->registerTypeface(std::move(typeface), SkString(family));
-    LoadedFamilies().insert(family);
-    /* What was found (or not) for this name isn't true anymore */
-    Fonts()->clearCaches();
-}
-
-void Paragraph::ForgetTypefaces()
-{
-    if (LoadedFamilies().empty()) {
-        return;
-    }
-
-    LoadedFamilies().clear();
-    LoadedFonts() = sk_make_sp<TypefaceFontProvider>();
-    Fonts()->setAssetFontManager(LoadedFonts());
-    Fonts()->clearCaches();
 }
 
 static sk_sp<SkUnicode> Unicode()
@@ -178,6 +138,12 @@ void Paragraph::pop()
 void Paragraph::addText(const char16_t *text, size_t length)
 {
     if (m_Builder && length > 0) {
+        if (FontFaces *faces = FontFaces::Get(); faces->waiting()) {
+            const TextStyle style = m_Builder->peekStyle();
+
+            faces->need(style.getFontFamilies(), style.getFontStyle(), text, length);
+        }
+
         m_Builder->addText(std::u16string(text, length));
         m_Length += length;
         m_EndsWithBreak = text[length - 1] == u'\n';

@@ -348,9 +348,8 @@ The 2D context keeps its own text functions (`fillText()`, `measureText()`: one 
   V8 has a whole ICU of its own): the SDK has no ICU headers. The patch: Skia created a
   `CFStringTokenizer` for each paragraph, which loads these rules each time (20 us, three quarters of the layout
   of a short text); each thread now keeps one per kind of boundary.
-- The fonts are one `FontCollection` for all the paragraphs (`Paragraph::Fonts()`): the ones loaded with
-  `document.loadFont()` first, by their name, then the ones of the system, which also give the characters a font
-  doesn't have. A style that names no family gets "Helvetica Neue" on macOS: CoreText knows no "sans-serif", and
+- The fonts are one `FontCollection` for all the paragraphs (`Paragraph::Fonts()`): the ones of the application first
+  (`FontFaces`, below), by their name, then the ones of the system, which also give the characters a font doesn't have. A style that names no family gets "Helvetica Neue" on macOS: CoreText knows no "sans-serif", and
   without a default each character would get the font the system finds for it alone.
 - `patch/skia_emoji.patch`: on macOS and iOS (no ICU) Skia took whole blocks for emoji (U+2600 to U+27BF...), and only
   asked Apple Color Emoji for what the font lacks among them: ★ ☆ ✓ were boxes. The two tables are now the ones of
@@ -362,6 +361,32 @@ The 2D context keeps its own text functions (`fillText()`, `measureText()`: one 
 - On Linux they come from the ICU of the system (`SkUnicodes::ICU`), which `cmake/skia/SkUnicode_icu_runtime_linux.cpp`
   loads when the first paragraph is made (`libicuuc.so`, or the library of a version, and the symbols with
   their suffix). The headers are the ones that come with V8, for the types only. Nothing is linked to the system's, so the two never mix.
+
+### The fonts of the application (`Graphics::FontFaces`, 2026-12-26)
+
+The fonts of `document.loadFont()` and the `@font-face` rules of the stylesheets. Stylo parses the rules
+(`Doc::font_faces()` in the host, told again only when the sheets or the device changed), `DisplayTree::styleFlush()` gives
+them to `FontFaces::declare()`, before the texts are made. A rule that is still there keeps its font.
+
+- **Nothing is loaded before a text needs it.** `Paragraph::addText()` gives its text to `need()`, while a face was
+  never asked for: for each character, the first family that has it, in the order of the list. A file of the application is
+  read there, before the paragraph is built: no text is laid out without it, even one that is measured at once. The others are
+  taken by `loadFonts()` of `dom/display.js` after the layout (`tree.takeFonts()`, like the pictures): a `data:` URL is decoded and the
+  same frame is laid out again, what is on a server is fetched. `tree.fontLoaded()` gives the bytes: the
+  paragraphs that name the family are made again. A source that isn't a font is followed by the next one of `src`.
+- **Parts.** The faces with the same weights, style and width are one font in parts (`partsOf()`, the last declared
+  first, the matching of CSS in `distance()`). Skia takes one typeface per family: `patch/skia_font_faces.patch` adds
+  `FontFaceSource`, asked before the font managers, which gives several. A glyph out of the `unicode-range` of its face is
+  one the font doesn't have (`sortOutGlyphs()`), and a part that has nothing of the text isn't shaped with (a CJK font
+  is a hundred of them). When all there is are parts, the default font is tried before a font for each character.
+- **Variable fonts.** `instance()` clones the typeface at the weight that is asked, within its rule, kept by weight (not the
+  `FontArguments` of a `TextStyle`: the range is the one of the face). Also `slnt` for an oblique face and `ital`. A font of the
+  system between two of its named weights (450) is cloned too (`SystemWeight()`). `opsz` is left at its default.
+- A 2D context has one font: the part that has the "A" (`find()`), at the weight 400.
+- WOFF2: read by CoreText, and by FreeType when it was built with brotli. DirectWrite doesn't (`ROADMAP.md`).
+- Measured (M5 Max, 2,000 new texts of 9 words, made and laid out): 31 ms with Inter in 7 parts of which one is loaded, 24 with
+  Helvetica Neue, 21 with a font without `unicode-range`.
+- The tests: `tests/dom/display/display.js`, with fonts whose widths tell the weight and the face (`fonts/make.py`).
 
 A name the system doesn't have gives the default font of CoreText, Helvetica. For a monospaced one of another system
 (`IsMonospaceName()`: Consolas, DejaVu Sans Mono, Fira Code) `setFontType()` takes Menlo, so that columns stay

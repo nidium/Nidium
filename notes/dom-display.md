@@ -81,7 +81,7 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
   - `system-ui`, `-apple-system`, `ui-sans-serif` are the font of macOS (San Francisco, `.AppleSystemUIFont`
     for CoreText: it has no family that is listed) and `ui-monospace` its monospaced one; `sans-serif` stays
     Helvetica Neue. The form controls use `system-ui` by default.
-  - The text properties that are applied: `font-family` (the whole list), `font-size`, `font-weight`,
+  - The text properties that are applied: `font-family` (the whole list; `@font-face`: "The fonts of the application" in [skia.md](skia.md)), `font-size`, `font-weight`,
     `font-style`, `color`, `line-height`, `letter-spacing`, `word-spacing`, `text-align` (`justify` too),
     `direction`, `white-space`, `text-transform`, `text-decoration-*` (but the thickness), `text-shadow`,
     `vertical-align` (`sub`, `super` and lengths on spans; `middle`, `top`, `bottom` on atoms),

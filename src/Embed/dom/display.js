@@ -89,6 +89,15 @@ function buttonLabel(node) {
     }
 }
 
+/* A font that is in its URL. Null when it can't be read. */
+function readFont(url) {
+    try {
+        return /^data:/i.test(url) ? images.dataBytes(url).buffer : null;
+    } catch (e) {
+        return null;
+    }
+}
+
 let ruler = null;
 
 /* The width of a text on one line */
@@ -464,6 +473,9 @@ class Display {
            writes the attribute again. It's told once, before nidium styles. */
         this.restyled = new Set();
 
+        /* The fonts that are downloaded : url => promise of the file */
+        this.fonts = new Map();
+
         /* What nidium styles and displays : a node for each node of the document */
         this.tree = new DisplayTree(canvas);
         /* The fonts of what says nothing are the ones the DOM has by default */
@@ -668,6 +680,68 @@ class Display {
 
             if (picture.state !== images.LOADING) {
                 show(picture);
+            }
+        }
+    }
+
+    /*
+        The fonts of @font-face that texts need and nidium doesn't read itself (the files of the application). One in a data:
+        URL is there at once : the texts of this frame are laid out again with it. The others are downloaded, and
+        replace the font that is shown meanwhile. True when a font came.
+    */
+    loadFonts() {
+        let came = false;
+
+        /* One that can't be read has another source, which is asked for */
+        for (let wanted = this.tree.takeFonts(); wanted.length > 0; wanted = this.tree.takeFonts()) {
+            for (let i = 0; i < wanted.length; i += 2) {
+                const number = wanted[i], url = wanted[i + 1];
+
+                if (/^https?:/i.test(url)) {
+                    this.fetchFont(url).then((data) => {
+                        if (this.tree.fontLoaded(number, data)) {
+                            this.fontsCame();
+                        }
+                    });
+                } else {
+                    came = this.tree.fontLoaded(number, readFont(url)) || came;
+                }
+            }
+        }
+
+        if (came) {
+            this.fontsCame();
+        }
+
+        return came;
+    }
+
+    /* The file at |url|, null when it isn't there. Several faces can have the same one (a variable font) */
+    fetchFont(url) {
+        let asked = this.fonts.get(url);
+
+        if (asked === undefined) {
+            asked = fetch(url).then((response) => (response.ok ? response.arrayBuffer() : null)).catch(() => null);
+            this.fonts.set(url, asked);
+            asked.then(() => this.fonts.delete(url));
+        }
+
+        return asked;
+    }
+
+    /* Nidium makes its texts again : what is left is the text that is drawn here */
+    fontsCame() {
+        for (const tag of ["input", "textarea", "select"]) {
+            for (const element of this.doc.getElementsByTagName(tag)) {
+                const box = element[s_Box];
+
+                if (box !== undefined) {
+                    if (box.field) {
+                        box.field.look = null;
+                    }
+
+                    this.refresh(box);
+                }
             }
         }
     }
@@ -1140,7 +1214,7 @@ class Display {
         came or changed : nidium looks at its tree and lays out again.
     */
     place() {
-        const again = this.takeChanged();
+        const again = [this.takeChanged(), this.loadFonts()].includes(true);
 
         for (const url of this.tree.takePictures()) {
             this.loadPicture(url);

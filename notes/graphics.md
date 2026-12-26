@@ -153,8 +153,8 @@ knows the last run it's in, so a run that takes a node of another one tells it (
 the same for a run whose box goes to another tree (`m_AtomicIn`). `attached()` queues again what is dirty, not only what
 has children to look at. A span has no canvas: its `opacity` is in the colors of its text (`textStyle()`), and an atom
 in it doesn't have it. The text styles a style gives are the last 16 (`kMostVariants`): a color that is animated makes
-one at each frame. `nodeAt()` finds what is transparent, not what is `visibility: hidden`. `document.loadFont()` makes
-every paragraph again (`fontsChanged()`). To look for a use after free here: `DYLD_INSERT_LIBRARIES=/usr/lib/libgmalloc.dylib`.
+one at each frame. `nodeAt()` finds what is transparent, not what is `visibility: hidden`. A font that comes makes
+the paragraphs that name its family again (`fontsChanged()`). To look for a use after free here: `DYLD_INSERT_LIBRARIES=/usr/lib/libgmalloc.dylib`.
 
 After a change of the tree or of `display.js`: `tests/dom/run.sh interact` (118 checks through what an
 application can ask), `run.sh display` (390; 372 of 377 on Linux), `run.sh styles` (random documents,

@@ -168,6 +168,8 @@ protected:
     NIDIUM_DECL_JSCALL(takeTransitions);
     NIDIUM_DECL_JSCALL(now);
     NIDIUM_DECL_JSCALL(setPicture);
+    NIDIUM_DECL_JSCALL(takeFonts);
+    NIDIUM_DECL_JSCALL(fontLoaded);
     NIDIUM_DECL_JSCALL(takeScrolled);
     NIDIUM_DECL_JSCALL(scrollBarEvent);
     NIDIUM_DECL_JSCALL(scrollBarOf);

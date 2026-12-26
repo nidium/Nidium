@@ -388,7 +388,7 @@ public:
     }
 
     /* A font was loaded (document.loadFont()) : the texts that name it have it */
-    void fontsChanged();
+    void fontsChanged(const std::string &family);
     void removeDisplayTree(Graphics::DisplayTree *tree);
 
     YGConfigRef m_YogaConfig;

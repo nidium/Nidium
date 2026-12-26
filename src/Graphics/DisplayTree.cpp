@@ -16,6 +16,7 @@
 #include "Graphics/BoxContext.h"
 #include "Graphics/CanvasHandler.h"
 #include "Graphics/ComputedDisplayStyle.h"
+#include "Graphics/FontFaces.h"
 #include "Graphics/NodeMemory.h"
 #include "Interface/SystemInterface.h"
 #include "Interface/UIInterface.h"
@@ -1533,6 +1534,16 @@ bool DisplayTree::styleFlush()
         NIDIUM_PROFILE_SCOPE("display trees: the styles (Stylo)");
 
         const uint32_t styled = Stylo::flush(styler.document);
+        size_t length         = 0;
+
+        /* The @font-face rules, before the texts are made */
+        if (const char *faces = Stylo::fontFaces(styler.document, &length)) {
+            const std::vector<std::string> changed = FontFaces::Get()->declare(this, std::string(faces, length));
+
+            if (!changed.empty()) {
+                this->fontsChanged(changed);
+            }
+        }
 
         this->followTransitions();
 
@@ -1694,9 +1705,17 @@ void DisplayTree::move()
 // }}}
 
 // {{{ Fonts
-void DisplayTree::fontsChanged()
+static bool Names(const TextStyle &style, const std::vector<std::string> &families)
 {
-    /* The same names can be other fonts : every paragraph is made again */
+    return std::ranges::any_of(style.getFontFamilies(), [&](const SkString &name) {
+        return std::ranges::any_of(families, [&](const std::string &family) {
+            return strcasecmp(name.c_str(), family.c_str()) == 0;
+        });
+    });
+}
+
+void DisplayTree::fontsChanged(const std::vector<std::string> &families)
+{
     std::vector<DisplayNode *> nodes;
 
     if (m_Root) {
@@ -1705,14 +1724,21 @@ void DisplayTree::fontsChanged()
 
     while (!nodes.empty()) {
         DisplayNode *node = nodes.back();
+        bool named        = false;
 
         nodes.pop_back();
 
         for (auto &run : node->m_Runs) {
-            run->m_HasOps = false;
+            if (run->m_HasOps
+                && (Names(*run->m_Base, families) || std::ranges::any_of(run->m_Ops, [&](const DisplayOp &op) {
+                        return op.kind == DisplayOp::kPush && Names(*op.style, families);
+                    }))) {
+                run->m_HasOps = false;
+                named         = true;
+            }
         }
 
-        if (!node->m_Runs.empty()) {
+        if (named) {
             Restructure(node);
         }
 
@@ -1722,29 +1748,6 @@ void DisplayTree::fontsChanged()
     }
 
     m_Context->requestFrame();
-
-    if (!m_Styler) {
-        return;
-    }
-
-    /* A style knows the fonts of the system and the ones that were loaded when it was made (Families()) */
-    for (auto &entry : m_Styler->styles) {
-        std::shared_ptr<const DisplayStyle> &style = entry.second.style;
-
-        if (style && entry.second.values) {
-            std::shared_ptr<const DisplayStyle> before = style;
-
-            style = DisplayStyleFromComputed(entry.second.values, before.get(), ComputedValues::kTextPart);
-        }
-    }
-
-    for (DisplayNode *node : m_Styler->nodes) {
-        auto entry = node && node->m_StyleKey ? m_Styler->styles.find(node->m_StyleKey) : m_Styler->styles.end();
-
-        if (entry != m_Styler->styles.end() && node->m_Style != entry->second.style) {
-            node->setStyle(entry->second.style);
-        }
-    }
 }
 // }}}
 
@@ -1920,6 +1923,7 @@ DisplayTree::~DisplayTree()
         m_Root->m_Tree = nullptr;
     }
 
+    FontFaces::Get()->forget(this);
     m_Context->removeDisplayTree(this);
 }
 

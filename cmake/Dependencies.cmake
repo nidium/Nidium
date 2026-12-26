@@ -561,7 +561,7 @@ nidium_dependency(skia VERSION m159
     SHA256 ${skia_sha256}
     PATCHES ${patches}/skia_tokenizer.patch ${patches}/skia_emoji.patch ${patches}/skia_word_breaking.patch
             ${patches}/skia_graphite_dependencies.patch ${patches}/skia_lost_device.patch
-            ${patches}/skia_snapshot_warning.patch
+            ${patches}/skia_snapshot_warning.patch ${patches}/skia_font_faces.patch
     ${skia_variant}
     BUILD_DIR ${skia_out}
     BUILD "${cmake_configure}${skia_flags} -DSKIA_SRC='${NIDIUM_DEPS_DIR}/skia'${skia_text} '${CMAKE_SOURCE_DIR}/cmake/skia'"

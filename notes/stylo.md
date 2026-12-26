@@ -20,7 +20,8 @@ URL and its media queries, and gets a number (`add_sheet()`, which puts it after
 the one `before` names; `remove_sheet()`): one that comes or goes only invalidates what its rules can be
 about. What a sheet imports is asked, while it's parsed, to who gives it (`Importer`, a
 `StylesheetLoader` of Stylo over a callback: the `importer` of `tree.addSheet()`), 8 levels deep at most;
-what can't be read is an empty sheet. It also tells what CSS says without a tree: whether media queries
+what can't be read is an empty sheet. It tells the `@font-face` rules that apply
+(`font_faces()`, see [skia.md](skia.md)). It also tells what CSS says without a tree: whether media queries
 match the window (`media_matches()`), a condition of `@supports` (`supports()`), what declarations give
 a property (`declared()`: a longhand of a shorthand, a shorthand of its longhands), the longhands
 (`longhands()`). These are `tree.matchMedia()`, `DisplayTree.supports()`, `declared()` and `longhands()`

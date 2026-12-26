@@ -57,6 +57,22 @@ pub unsafe extern "C" fn nstylo_set_importer(pointer: *mut c_void, read: Option<
     unsafe { doc(pointer).set_importer(read, context) };
 }
 
+/// The @font-face rules, when they may have changed since the last call, see Doc::font_faces() : null otherwise.
+/// Valid until the next call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_font_faces(pointer: *mut c_void, length: *mut usize) -> *const u8 {
+    let doc = unsafe { doc(pointer) };
+
+    match doc.font_faces() {
+        Some(faces) => {
+            doc.given_faces = faces;
+            unsafe { *length = doc.given_faces.len() };
+            doc.given_faces.as_ptr()
+        },
+        None => std::ptr::null(),
+    }
+}
+
 /// Whether media queries are true of the window now
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nstylo_media_matches(pointer: *mut c_void, query: *const u8, length: usize) -> i32 {

@@ -142,4 +142,4 @@ function dataBytes(url) {
 
 const available = NativeImage !== null;
 
-export { get, available, LOADING, READY, FAILED };
+export { get, dataBytes, available, LOADING, READY, FAILED };

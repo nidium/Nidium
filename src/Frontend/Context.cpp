@@ -35,6 +35,7 @@
 #include "Binding/JSNML.h"
 
 #include "Graphics/CanvasHandler.h"
+#include "Graphics/FontFaces.h"
 #include "Graphics/NodeMemory.h"
 #include "Graphics/SkiaContext.h"
 #include "Graphics/GLHeader.h"
@@ -541,10 +542,10 @@ void Context::removeDisplayTree(Graphics::DisplayTree *tree)
     m_DisplayTrees.erase(std::remove(m_DisplayTrees.begin(), m_DisplayTrees.end(), tree), m_DisplayTrees.end());
 }
 
-void Context::fontsChanged()
+void Context::fontsChanged(const std::string &family)
 {
     for (Graphics::DisplayTree *tree : m_DisplayTrees) {
-        tree->fontsChanged();
+        tree->fontsChanged({ family });
     }
 }
 
@@ -2924,7 +2925,7 @@ Context::~Context()
     destroyJS();
 
     /* The next application has its own */
-    Paragraph::ForgetTypefaces();
+    FontFaces::Get()->clear();
 
 #ifndef NIDIUM_NO_OPENGL
     /* Without OpenGL there is none */

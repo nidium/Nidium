@@ -3828,6 +3828,138 @@ window.addEventListener("load", async () => {
             holder.remove();
         }
         /* }}} */
+
+        /*
+            {{{ @font-face. The fonts of fonts/ are boxes (make.py) : the ones of "weights" are 0.2em wide at the weight 100
+            and 1em at 900, the ones of "half" 0.5em at any
+        */
+        {
+            /* Two runs at the same time each have their own */
+            const PORT = 20000 + Math.floor(Math.random() * 20000);
+            const holder = document.createElement("div"), sheet = document.createElement("style");
+            const asked = [];
+            const waiting = [];
+            const server = new HTTPServer("127.0.0.1", PORT);
+
+            /* Answers when it's told to */
+            server.onrequest = (request, response) => {
+                asked.push(request.url);
+                waiting.push(() => {
+                    if (request.url === "/missing.ttf") {
+                        response.writeHead(404);
+                        response.end("no");
+                    } else {
+                        response.end(File.readSync(`fonts${request.url}`));
+                    }
+                });
+            };
+
+            const until = async (condition) => {
+                for (let i = 0; i < 200 && !condition(); i++) {
+                    await new Promise((done) => setTimeout(done, 10));
+                }
+
+                await frames(3);
+            };
+            const show = async (style, text, count = 3) => {
+                const span = document.createElement("span");
+
+                span.style.cssText = `display: inline-block; white-space: nowrap; font-size: 20px; ${style}`;
+                span.textContent = text;
+                holder.appendChild(span);
+                await frames(count);
+
+                return span;
+            };
+            const width = async (style, text) => (await show(style, text)).offsetWidth;
+
+            sheet.textContent = `
+                @font-face { font-family: "Box Weights"; font-weight: 100 900; src: url(fonts/nothing.svg) format("svg"), url(fonts/weights.ttf); }
+                @font-face { font-family: Packed; font-weight: 100 900; src: url(fonts/weights.woff2) format("woff2-variations"); }
+                @font-face { font-family: Limited; font-weight: 300 500; src: url(fonts/weights.ttf); }
+                @font-face { font-family: Styles; font-weight: 300; src: url(fonts/weights.ttf); }
+                @font-face { font-family: Styles; font-weight: 600; src: url(fonts/weights.ttf); }
+                @font-face { font-family: Styles; font-weight: 300; font-style: italic; src: url(fonts/half.ttf); }
+                @font-face { font-family: Parts; font-weight: 100 900; src: url(fonts/weights.ttf); unicode-range: U+0-60; }
+                @font-face { font-family: Parts; font-weight: 100 900; src: url(fonts/half.ttf); unicode-range: U+61-63; }
+                @font-face { font-family: Net; font-weight: 900; src: url(http://127.0.0.1:${PORT}/weights.ttf); }
+                @font-face { font-family: Net; font-weight: 900; src: url(http://127.0.0.1:${PORT}/half.ttf); unicode-range: U+430-44F; }
+                @font-face { font-family: Moved; src: url(http://127.0.0.1:${PORT}/missing.ttf), url(fonts/half.ttf); }`;
+            document.head.appendChild(sheet);
+            /* In the window : a field is only drawn when it shows */
+            holder.style.cssText = "position: absolute; left: 0; top: 0; width: 400px; background: white";
+            document.body.appendChild(holder);
+
+            check("@font-face: its file is there for the first frame", (await show("font-family: 'box weights'", "AAAA", 1)).offsetWidth, 40);
+
+            const weights = [];
+
+            for (const weight of [100, 350, 400, 450, 700, 900]) {
+                weights.push(await width(`font-family: Box Weights; font-weight: ${weight}`, "AAAAA"));
+            }
+
+            check("a variable font has every weight", weights.join(), "20,45,50,55,80,100");
+            check("the ones its rule gives", [await width("font-family: Limited; font-weight: 100", "AAAAA"),
+                                              await width("font-family: Limited; font-weight: 450", "AAAAA"),
+                                              await width("font-family: Limited; font-weight: 900", "AAAAA")].join(), "40,55,60");
+            check("the closest face", [await width("font-family: Styles", "AAAAA"), await width("font-family: Styles; font-weight: 500", "AAAAA"),
+                                       await width("font-family: Styles; font-weight: 700", "AAAAA")].join(), "40,40,70");
+            check("and the one of its style", await width("font-family: Styles; font-style: italic; font-size: 40px", "AAAAA"), 100);
+
+            if (!navigator.platform.startsWith("Win")) {
+                check("a WOFF2 file", await width("font-family: Packed; font-weight: 900", "AAAAA"), 100);
+            }
+
+            check("unicode-range: each face has its characters", [await width("font-family: Parts; font-weight: 900", "AAAA"),
+                                                                 await width("font-family: Parts; font-weight: 900", "aaaa"),
+                                                                 await width("font-family: Parts; font-weight: 900", "AabA")].join(), "80,40,60");
+            check("and not the others, even when its file does", await width("font-family: Parts, Box Weights; font-weight: 900", "dddd"), 80);
+            check("a font that has no face for a character", await width("font-family: Parts", "dddd"), await width("font-family: sans-serif", "dddd"));
+
+            /* From a server */
+            const plain = await width("font-family: sans-serif", "Aii");
+            const text = await show("font-family: Net", "Aii"), after = await show("", "x");
+            const field = document.createElement("input");
+
+            field.style.cssText = "font: 20px Net; width: 200px; padding: 0; border: 0";
+            field.value = "iiii";
+            holder.appendChild(field);
+            await until(() => waiting.length > 0);
+            check("a font that isn't there yet: the text is shown with another", text.offsetWidth, plain);
+            check("only what the texts need is downloaded, once", asked.join(), "/weights.ttf");
+
+            const from = after.getBoundingClientRect().left;
+
+            waiting.pop()();
+            await until(() => text.offsetWidth !== plain);
+            check("then with it", `${text.offsetWidth} ${Math.round(after.getBoundingClientRect().left - from)}`, `60 ${60 - plain}`);
+            check("a field too", boxOf(field).field.paragraph.maxWidth.toFixed(1), "80.0");
+
+            text.textContent = "Aж";
+            await until(() => waiting.length > 0);
+            check("the next characters ask for their part", asked.join(), "/weights.ttf,/half.ttf");
+            waiting.pop()();
+            await until(() => text.offsetWidth === 30);
+            check("which draws them", text.offsetWidth, 30);
+
+            const moved = await show("font-family: Moved", "ii");
+
+            await until(() => waiting.length > 0);
+            waiting.pop()();
+            await until(() => moved.offsetWidth === 20);
+            check("a file that isn't there: the next source", moved.offsetWidth, 20);
+
+            /* A rule that goes */
+            const kept = await show("font-family: Box Weights", "iiii");
+
+            sheet.remove();
+            await frames(3);
+            check("a sheet that goes takes its fonts", kept.offsetWidth, await width("font-family: sans-serif", "iiii"));
+
+            server.stop();
+            holder.remove();
+        }
+        /* }}} */
     } catch (e) {
         console.log(`  FAIL ${e} ${e.stack}`);
     }

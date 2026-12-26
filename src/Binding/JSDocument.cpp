@@ -17,8 +17,8 @@
 
 #include "Frontend/NML.h"
 #include "Graphics/CanvasHandler.h"
+#include "Graphics/FontFaces.h"
 #include "Graphics/Image.h"
-#include "Graphics/Paragraph.h"
 #include "Graphics/SkiaContext.h"
 #include "Binding/JSCanvas.h"
 #include "Binding/JSCanvas2DContext.h"
@@ -402,8 +402,8 @@ bool JSDocument::loadFont(const char *path,
 
     m_Fonts.set(name, newfont);
     /* Also one of the fonts of the paragraphs */
-    Graphics::Paragraph::RegisterTypeface(tf, name);
-    Context::GetObject<Frontend::Context>()->fontsChanged();
+    Graphics::FontFaces::Get()->add(tf, name);
+    Context::GetObject<Frontend::Context>()->fontsChanged(name);
 
     return true;
 }
@@ -472,7 +472,8 @@ sk_sp<SkTypeface> JSDocument::getFont(const char *name)
         return font->m_Typeface;
     }
 
-    return sk_sp<SkTypeface>(nullptr);
+    /* One a stylesheet declares : asked for, and null until it's there */
+    return Graphics::FontFaces::Get()->find(name);
 }
 // }}}
 

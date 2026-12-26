@@ -158,14 +158,33 @@ Not supported: `text-indent`, `hyphens`, tabs (`tab-size`), floats around text, 
 - You can name any font installed on the system (`"Menlo"`, `"Hiragino Sans"`).
 - The default font is 16px `system-ui`; form controls use 13.33px `system-ui`, and `<textarea>` 13.33px
   `monospace`.
-- `@font-face` isn't supported. Load a font file with `document.loadFont()`, then name it:
+- Your own fonts are declared with `@font-face`, as on the web. The CSS of [Fontsource](https://fontsource.org) packages
+  works as it is:
+
+```css
+@font-face {
+    font-family: Inter;
+    font-weight: 100 900;                 /* a variable font: every weight between the two */
+    src: url(fonts/inter-latin.woff2) format("woff2");
+    unicode-range: U+0-FF, U+2000-206F;   /* the characters this file is for */
+}
+
+body { font-family: Inter, system-ui; }
+```
+
+- A font is only loaded when a text has a character it is for (`unicode-range`), with a style it's the closest to.
+  A file of the application is there for the first frame. One on a server (`http:`, `https:`) is downloaded in the
+  background: the text shows with the next font of the list, then again with the right one (`font-display` is ignored,
+  it's always `swap`).
+- `src` is a list of `url()` and `local()`: the first one that can be read is used. TTF, OTF and WOFF2 files work (on
+  Windows, use TTF or OTF).
+- A variable font is drawn at the exact `font-weight` that is asked (`450`), within the weights of its rule. Of its other
+  axes, only the slant of an `oblique` face is set: there is no `font-variation-settings`.
+- Not there: `document.fonts` and the `FontFace` class, `size-adjust` and the `*-override` descriptors.
+- `document.loadFont()` loads a font file from a script, at once:
 
 ```js
 document.loadFont({ file: "fonts/Inter-Regular.ttf", name: "Inter" });   // true when it loaded
-```
-
-```css
-body { font-family: Inter, system-ui; }
 ```
 
 ## Paint

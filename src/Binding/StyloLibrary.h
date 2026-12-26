@@ -33,6 +33,8 @@
                      first unless asked for all : null for what isn't a selector. Valid until the next call.
     styleChanges     the style structs that differ between a retained style (its key) and the one an
                      element has : every bit when it can't tell
+    fontFaces        the @font-face rules when they may have changed since the last call (null otherwise), as
+                     Doc::font_faces() writes them. Valid until the next call.
     setViewport      the size of the window and the pixels of a unit, when they change : media queries,
                      vw and vh
     setSafeArea      what the system covers at the edges of the window (top, right, bottom, left, in
@@ -48,6 +50,7 @@
     X(removeSheet, nstylo_remove_sheet, void, (void *, uint32_t))                                          \
     X(setImporter, nstylo_set_importer, void,                                                              \
       (void *, const char *(*)(void *, const char *, size_t, size_t *), void *))                           \
+    X(fontFaces, nstylo_font_faces, const char *, (void *, size_t *))                                      \
     X(mediaMatches, nstylo_media_matches, int32_t, (void *, const char *, size_t))                         \
     X(supports, nstylo_supports, int32_t, (const char *, size_t))                                          \
     X(declared, nstylo_declared, size_t, (const char *, size_t, const char *, size_t, char *, size_t))     \

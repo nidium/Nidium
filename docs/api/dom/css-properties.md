@@ -92,7 +92,7 @@ The element receives the [events of its animations](event.md#animationevent). Se
 | Property | Values |
 |---|---|
 | `color` | a color |
-| `font-family` | a list: fonts loaded with `document.loadFont()`, system fonts, `system-ui`, `monospace`... |
+| `font-family` | a list: fonts of `@font-face` or `document.loadFont()`, system fonts, `system-ui`, `monospace`... |
 | `font-size` | lengths, `smaller`, `larger`, `medium`... |
 | `font-weight` | numbers, `bold`. `bolder` is 700, `lighter` is 300 |
 | `font-style`, `font` | as in CSS |

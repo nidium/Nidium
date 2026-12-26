@@ -48,14 +48,8 @@ public:
         kUnbounded
     };
 
-    /* The fonts of the system, then the ones loaded by the application */
+    /* The fonts of the application (FontFaces), then the ones of the system */
     static sk_sp<skia::textlayout::FontCollection> Fonts();
-    /* A font loaded by the application, found by its family name before the ones of the system */
-    static void RegisterTypeface(sk_sp<SkTypeface> typeface, const char *family);
-    /* The application that loaded them ended */
-    static void ForgetTypefaces();
-    /* A font was loaded with this name (in lower case, as loaded fonts are named) */
-    static bool HasTypeface(const std::string &family);
     /* A style that renders glyphs as the 2D context does */
     static skia::textlayout::TextStyle DefaultStyle();
 

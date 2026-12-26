@@ -36,14 +36,7 @@ static void AddFamily(v8::Isolate *cx, v8::Local<v8::Value> value, std::vector<S
         return;
     }
 
-    /* The fonts the application loaded are named in lower case */
-    std::string lower(text.ptr());
-
-    for (char &c : lower) {
-        c = tolower(c);
-    }
-
-    families->emplace_back(Graphics::Paragraph::HasTypeface(lower) ? lower.c_str() : text.ptr());
+    families->emplace_back(text.ptr());
 }
 
 JSTextStyle *JSTextStyle::Constructor(v8::Isolate *cx, JSCallArgs &args, v8::Local<v8::Object> obj)
