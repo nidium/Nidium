@@ -436,20 +436,13 @@ jobs:
           ../../bin/network-unittests.exe
 
       - name: Tests server
-        shell: pwsh
         working-directory: tests/tests-server
         run: |
-          python -m venv "$env:RUNNER_TEMP\tests-server"
-          & "$env:RUNNER_TEMP\tests-server\Scripts\pip" install -q -r requirements.txt
-          Start-Process "$env:RUNNER_TEMP\tests-server\Scripts\python" -ArgumentList 'server.py', '--ssl' -WindowStyle Hidden `
-              -RedirectStandardOutput "$env:RUNNER_TEMP\tests-server.log" -RedirectStandardError "$env:RUNNER_TEMP\tests-server.err"
-          foreach ($try in 1..60) {
-              if (Test-NetConnection 127.0.0.1 -Port 8888 -InformationLevel Quiet -WarningAction SilentlyContinue) { exit 0 }
-              Start-Sleep 1
-          }
-          Get-Content "$env:RUNNER_TEMP\tests-server.log", "$env:RUNNER_TEMP\tests-server.err"
-          echo "::error::The tests server doesn't listen"
-          exit 1
+          python -m venv "$RUNNER_TEMP/tests-server"
+          "$RUNNER_TEMP/tests-server/Scripts/pip" install -q -r requirements.txt
+          nohup "$RUNNER_TEMP/tests-server/Scripts/python" server.py --ssl > "$RUNNER_TEMP/tests-server.log" 2>&1 < /dev/null &
+          curl -sS --retry 60 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8888/http/module-main.js || {
+              cat "$RUNNER_TEMP/tests-server.log"; echo "::error::The tests server doesn't answer"; exit 1; }
 
       # The suites that decide, as for the others (without the native module, which isn't built there)
       - name: Tests
@@ -461,12 +454,18 @@ jobs:
                        Layout.js ImageFormats.js \
                        HTTP/HTTPClient.js HTTP/HTTPServer.js HTTP/HTTPStream.js HTTP/HTTPCache.js HTTP/Fetch.js \
                        Socket/basic.js Socket/websocket-client.js Socket/websocket-server.js; do
-              ../../bin/nidium.exe unittests.nml --frontend --file=$suite
+              ../../bin/nidium.exe unittests.nml --frontend --file=$suite || failed="$failed $suite"
           done
+          [ -z "$failed" ] && exit 0
+          echo "::error title=Tests of Windows x86_64::$failed"
+          curl -sS -m 5 -o /dev/null http://127.0.0.1:8888/http/module-main.js || true
+          tail -n 40 "$RUNNER_TEMP/tests-server.log"
+          exit 1
 
       - name: Every test of the frontend
         working-directory: tests/jsunittest
         timeout-minutes: 30
+        if: success() || failure()
         continue-on-error: true
         run: |
           set +e
