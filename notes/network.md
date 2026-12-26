@@ -118,6 +118,13 @@ redirections) and `redirected`. Each request of an `HTTP` starts from its own op
 - `APE_socket_connect()` returns -1 once the socket is destroyed (its memory goes at the next turn): who made it forgets it.
 - A cork does nothing for UDP: a datagram is what was given to one write.
 - The descriptors are closed in the programs nidium runs (`SOCK_CLOEXEC`).
+- Writing: with kqueue, that a socket can be written is asked once at the start, then only by who finds it full
+  (`ape_socket_full()`, `events_want_write()`): it was told after each write, a turn of the loop for nothing. A write that
+  finds `EAGAIN` has to go through it, or it never ends.
+- Reading: `on_read` gets pieces of about 256 KB, and after 1 MB a socket goes on at the next turn (`read_timer`): what a fast
+  peer sent was gathered whole first (23 MB at once for 400 MB received; the process now takes 9 MB, instead of 34).
+- `sendfile()` is given all of the file, not 4096 bytes at a time: 200 MB from JS to JS in 30 ms on an M5 Max (2026-12-26;
+  the calls alone took 166 ms). A WebSocket frame is copied by runs: 32 MB in 5 ms, 17 with a mask (64 before).
 - `"tcp-lz4"` was removed on 2026-12-26 (its receiver corrupted what came in small pieces, and nothing used it), with the lz4
   library and about 1000 lines of libapenetwork that nidium didn't call (`ape_array`, gzip in `ape_buffer`, statistics...).
   A protocol that `connect()` doesn't know throws: it spoke in clear.
