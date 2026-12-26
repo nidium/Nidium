@@ -38,10 +38,6 @@ on:
         options: [all, windows, others]
         default: all
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
@@ -85,6 +81,10 @@ jobs:
               sh "$GITHUB_WORKSPACE/tools/ci/stack-on-crash.sh" "$GITHUB_WORKSPACE/bin/nidium"
               unittests.nml --frontend
     name: ${{ matrix.name }}
+    # A push replaces the build of the one before
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-${{ matrix.name }}
+      cancel-in-progress: true
     runs-on: ${{ matrix.runner }}
     # Nothing for macOS : no container
     container: ${{ matrix.container }}
@@ -344,6 +344,11 @@ jobs:
   windows:
     name: Windows x86_64
     if: inputs.system != 'others'
+    # Not here : building the dependencies takes more than two hours, and they're only kept for the next runs
+    # once they're built. A push waits for the build that runs, and only the last one that waits is built
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-windows
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: windows-2025-vs2026
     timeout-minutes: 350
     defaults:

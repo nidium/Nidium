@@ -129,6 +129,8 @@ build again what changed. The commands of the dependencies have the number of pr
 a cache is only good for runners of the same size. The version of Rust is
 given in `tools/ci/linux-env.sh`: with the last one, the release of 1.101 (2026-12-24) made Linux build everything again, for
 more than an hour. Changing it there costs that once. macOS has the one of the runner's image. A dependency that fails leaves its logs as an artifact.
+A push to a branch cancels the build of the one before on macOS and Linux, but waits for it on Windows (2026-12-26): its
+dependencies take more than two hours and are only kept at the end, which two pushes in a row prevented.
 
 ## Applications built with nidium (macOS, 2026-12-20)
 
