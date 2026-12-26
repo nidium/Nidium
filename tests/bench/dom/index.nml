@@ -1,0 +1,17 @@
+<application>
+    <meta>
+        <title>dom costs</title>
+        <viewport>1000x800</viewport>
+        <identifier>org.nidium.bench.dom</identifier>
+    </meta>
+    <assets><script type="module" src="main.js"></script></assets>
+    <layout>
+        <style>
+            body { margin: 0; font: 12px Helvetica; }
+            #root { position: absolute; left: 0; top: 0; width: 1000px; height: 800px; }
+            .row { height: 20px; }
+            .on { color: rgb(200, 0, 0); }
+        </style>
+        <div id="root"></div>
+    </layout>
+</application>
