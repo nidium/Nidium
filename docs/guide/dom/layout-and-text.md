@@ -132,7 +132,7 @@ scripts, font fallback):
 - In a flex container, a run of text is an item.
 
 These properties are applied: `font-family` (the whole list, then the system fonts for missing characters),
-`font-size`, `font-weight`, `font-style`, `color`, `line-height` (`normal` is the font's own), `letter-spacing`,
+`font-size`, `font-weight`, `font-style`, `color`, `line-height` (`normal` is the font's own, as in a browser), `letter-spacing`,
 `word-spacing`, `text-align` (`justify` too), `direction`, `white-space`, `text-transform`, `text-decoration` (lines,
 style, color; not the thickness), `text-shadow`, `vertical-align` (`sub`, `super`, lengths on spans; `middle`, `top`,
 `bottom` on atoms), `text-overflow: ellipsis` (with `white-space: nowrap` and `overflow: hidden`), `line-clamp`,

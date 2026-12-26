@@ -92,13 +92,14 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
     shadow. After each layout the canvas asks its paragraph how far (`CanvasHandler::placeText()`,
     `Paragraph::spill()`) and takes it as its `coating`, the same on the four sides; what goes out on the right and under
     also counts in what there is to scroll. How high the letters are comes from the metrics of the font, not from the glyphs
-    (`Paragraph::Around()`). With a `line-height` of `normal` the line has the height of its fonts, but Skia rounds its baseline and its
-    height to whole points: at 14px `system-ui` goes from 13.5 to 14 and from 16.5 to 16, and the end of a "g" is out of the box (at 16px,
-    the top of an "Å"). Nearly no size loses nothing, so such a text always has a point around it (2026-12-26; until then its edges were
-    cut by a row of pixels at common sizes). Measured with 9,000 texts: at most 4% of the processor time of a frame, no texture. A glyph
-    higher than its font says by more than that is still cut. A box that hides its overflow clips its text at its borders
-    (`BoxContext::paint()`), these pixels included: a browser rounds the ascent and the descent separately, so its line is 17 points
-    there, not 16, and has room for the "g".
+    (`Paragraph::Around()`). With a `line-height` of `normal` the ascent, the
+    descent and the gap of the font are each rounded to a whole number, as in a browser (`patch/skia_line_height.patch`, 2026-12-26: Skia
+    rounded their sum, 16 points instead of 17 for `system-ui` at 14px, which cut the end of a "g"). Compared with Chrome 11 fonts
+    at 16 sizes: the same heights, but for Helvetica (browsers have 15% more on macOS for it, Times and Courier) and for a line with
+    characters of another font (emoji, Chinese in a Latin font): it's as high as that font here, and not in Chrome. What is rounded down can
+    be out of the line (at 16px the top of an "Å"), so such a text always has a point around it. Measured with 9,000 texts: at most 4%
+    of the processor time of a frame, no texture. A box that hides its overflow clips its text at its borders (`BoxContext::paint()`),
+    that point included, as a browser does.
   - In a row, an item that only has text gets the longest word as its minimal width (`DisplayTree::keepWords()`: the
     `min-width: auto` of CSS), or two words would be drawn one over the other. An item that has boxes doesn't: it would
     need a layout of what it has, for each item, before the one of the row.

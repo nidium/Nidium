@@ -317,9 +317,9 @@ float Paragraph::Around(const TextStyle &style)
         }
     } else if (!style.getHeightOverride()) {
         /*
-            The line is as high as the font (and the ones of the characters it doesn't have), but for what Skia rounds,
-            less than a point : with system-ui at 14px, the baseline at 13.5 goes to 14 and the height of 16.5 to 16,
-            and the end of a "g" is out. Nearly no size is without it, which isn't worth asking the font
+            The line is as high as the font (and the ones of the characters it doesn't have), but its ascent and its descent
+            are whole numbers (patch/skia_line_height.patch), as in a browser : what is rounded down, less than a point, is
+            out of the line. With system-ui at 16px the ascent of 15.5 is 15, and the top of an "Å" is out
         */
         around = 1;
     }

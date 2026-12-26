@@ -1,0 +1,77 @@
+diff --color -ru a/modules/skparagraph/src/ParagraphImpl.cpp b/modules/skparagraph/src/ParagraphImpl.cpp
+--- a/modules/skparagraph/src/ParagraphImpl.cpp	2026-12-26 13:29:11
++++ b/modules/skparagraph/src/ParagraphImpl.cpp	2026-12-26 13:29:11
+@@ -1173,6 +1173,13 @@
+                 fEmptyMetrics.descent() * multiplier,
+                 fEmptyMetrics.leading() * multiplier);
+         }
++    } else if (!paragraphStyle().getStrutStyle().getForceStrutHeight()) {
++        // nidium: see RoundLineMetrics()
++        SkFontMetrics metrics;
++        SkScalar ascent, descent;
++        font.getMetrics(&metrics);
++        RoundLineMetrics(metrics, &ascent, &descent);
++        fEmptyMetrics.update(ascent, descent, 0);
+     }
+ 
+     if (emptyParagraph) {
+diff --color -ru a/modules/skparagraph/src/Run.cpp b/modules/skparagraph/src/Run.cpp
+--- a/modules/skparagraph/src/Run.cpp	2026-12-26 13:28:58
++++ b/modules/skparagraph/src/Run.cpp	2026-12-26 13:28:58
+@@ -115,6 +115,8 @@
+     fCorrectDescent = fFontMetrics.fDescent + fFontMetrics.fLeading * 0.5;
+     fCorrectLeading = 0;
+     if (SkScalarNearlyZero(fHeightMultiplier)) {
++        // nidium: see RoundLineMetrics()
++        RoundLineMetrics(fFontMetrics, &fCorrectAscent, &fCorrectDescent);
+         return;
+     }
+     const auto runHeight = fHeightMultiplier * fFont.getSize();
+diff --color -ru a/modules/skparagraph/src/Run.h b/modules/skparagraph/src/Run.h
+--- a/modules/skparagraph/src/Run.h	2026-12-26 13:28:58
++++ b/modules/skparagraph/src/Run.h	2026-12-26 13:29:11
+@@ -32,6 +32,15 @@
+ class InternalLineMetrics;
+ class ParagraphImpl;
+ 
++// nidium: the ascent (negative) and the descent of a line with nothing but this font, as browsers have them: the
++// ascent, the descent and the gap of the font are each a whole number, and the gap is shared between both sides
++inline void RoundLineMetrics(const SkFontMetrics& metrics, SkScalar* ascent, SkScalar* descent) {
++    const SkScalar gap = SkScalarRoundToScalar(metrics.fLeading);
++    const SkScalar over = SkScalarFloorToScalar(gap / 2);
++    *ascent = -(SkScalarRoundToScalar(-metrics.fAscent) + over);
++    *descent = SkScalarRoundToScalar(metrics.fDescent) + gap - over;
++}
++
+ typedef size_t RunIndex;
+ const size_t EMPTY_RUN = EMPTY_INDEX;
+ 
+diff --color -ru a/modules/skparagraph/src/TextStyle.cpp b/modules/skparagraph/src/TextStyle.cpp
+--- a/modules/skparagraph/src/TextStyle.cpp	2026-12-26 13:28:58
++++ b/modules/skparagraph/src/TextStyle.cpp	2026-12-26 13:29:11
+@@ -2,6 +2,7 @@
+ #include "include/core/SkColor.h"
+ #include "include/core/SkFontStyle.h"
+ #include "modules/skparagraph/include/TextStyle.h"
++#include "modules/skparagraph/src/Run.h"
+ 
+ namespace skia {
+ namespace textlayout {
+@@ -176,6 +177,7 @@
+     font.setSubpixel(fSubpixel);
+     font.setHinting(fHinting);
+     font.getMetrics(metrics);
++    const SkFontMetrics fontMetrics = *metrics;
+     metrics->fAscent -= metrics->fLeading / 2;
+     metrics->fDescent += metrics->fLeading / 2;
+     // Must stay in sync with Run::calculateMetrics() so callers see the metrics layout uses
+@@ -192,6 +194,9 @@
+             metrics->fAscent *= multiplier;
+             metrics->fDescent *= multiplier;
+         }
++    } else {
++        // nidium: see RoundLineMetrics()
++        RoundLineMetrics(fontMetrics, &metrics->fAscent, &metrics->fDescent);
+     }
+     // If we shift the baseline we need to make sure the shifted text fits the line
+     metrics->fAscent += fBaselineShift;

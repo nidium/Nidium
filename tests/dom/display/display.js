@@ -111,7 +111,7 @@ window.addEventListener("load", async () => {
         check("background", pixel(30, 80), "0,160,0");
         check("absolute box", pixel(380, 640), "128,0,128");
         check("background of the body", pixel(395, 150), "240,240,240");
-        check("block with margin, border and padding", rect(card), "20,70 360x48");
+        check("block with margin, border and padding", rect(card), "20,70 360x47");
         check("inline-block keeps the width of its content", place(button).width < 100, true);
 
         /* Text : a box that only has text is the canvas of its paragraph */
@@ -157,7 +157,7 @@ window.addEventListener("load", async () => {
         check("inserted first", pixel(5, 5), "1,2,3");
         check("class removed", pixel(200, 45), "255,255,255");
         check("style attribute", pixel(30, 100), "0,0,255");
-        check("display: none removed", rect(card), "20,90 360x67");
+        check("display: none removed", rect(card), "20,90 360x65");
         extra.remove();
         await draw();
         check("removed", pixel(5, 5), "30,60,200");
@@ -3855,6 +3855,19 @@ window.addEventListener("load", async () => {
 
                 return `${found.length} ${found[0] / ratio}`;
             };
+
+            /* The ones of Chrome, with the font of macOS */
+            if (navigator.platform === "MacIntel") {
+                const heights = [];
+
+                for (const size of [12, 13, 14, 16, 17, 20]) {
+                    heights.push((await show(`font: ${size}px system-ui`, "gypq")).offsetHeight);
+                }
+
+                check("the height of a line, as in a browser", heights.join(" "), "15 16 17 18 20 23");
+                box = await show("font: 14px system-ui; overflow: hidden", "gypq");
+                check("which has room for its letters", ink(100, 116, 160, 117), true);
+            }
 
             for (const size of [12, 13, 14, 16, 17]) {
                 const font = `font: ${size}px system-ui; white-space: nowrap`;

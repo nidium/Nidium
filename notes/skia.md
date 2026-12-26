@@ -354,6 +354,8 @@ The 2D context keeps its own text functions (`fillText()`, `measureText()`: one 
 - `patch/skia_emoji.patch`: on macOS and iOS (no ICU) Skia took whole blocks for emoji (U+2600 to U+27BF...), and only
   asked Apple Color Emoji for what the font lacks among them: ★ ☆ ✓ were boxes. The two tables are now the ones of
   Unicode 17 (`\p{Emoji}`, `\p{Emoji_Component}`, printed by a script of a few lines for node), as with ICU on Linux.
+- `patch/skia_line_height.patch`: without a `line-height`, the ascent, the descent and the gap of each font are rounded, as in a browser
+  ([dom-display.md](dom-display.md)). `TextStyle::getFontMetrics()` gives the same ones.
 - `patch/skia_word_breaking.patch`: what is done with a word longer than its line, `ParagraphStyle::setWordBreaking()`.
   Skia fills the line and breaks it anywhere (`kFill`, which a line that may end with an ellipsis still does);
   the display tree asks for what CSS says (`kOverflow`, `kBreakWord`, `kBreakAll`), a `Paragraph` of JS has
