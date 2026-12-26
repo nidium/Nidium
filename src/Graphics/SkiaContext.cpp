@@ -358,6 +358,10 @@ static std::unordered_map<uint32_t, RecordImage> &RecordImages()
 }
 
 static uint64_t g_RecordFrame = 0;
+/* The pixels a texture can have : two windows, as what moves as a whole (Context::canKeep()) */
+static float g_MostRecordPixels = 0;
+/* What every GPU can do, a side */
+static constexpr float kMostRecordSide = 8192;
 
 sk_sp<SkImage> CanvasRecord::image() const
 {
@@ -385,11 +389,12 @@ void CanvasRecord::changed(const SkPicture *before)
     frames = 0;
 }
 
-void CanvasRecord::Sweep()
+void CanvasRecord::Sweep(int width, int height)
 {
     auto &images = RecordImages();
 
     g_RecordFrame++;
+    g_MostRecordPixels = 2.f * width * height;
 
     for (auto it = images.begin(); it != images.end();) {
         if (it->second.used + NIDIUM_RECORD_CACHE_KEEP_FRAMES < g_RecordFrame) {
@@ -424,13 +429,14 @@ sk_sp<SkImage> CanvasRecord::cache(bool translucent)
     }
 
     SkiaGPU *gr = SkiaContext::GetGrContext();
+    /* The size of the surface the canvas would have */
+    const SkRect bounds = picture->cullRect();
 
-    if (!gr) {
+    /* Most of a very large one is out of the window : drawing it costs what shows of it */
+    if (!gr || bounds.width() * bounds.height() > g_MostRecordPixels || bounds.width() > kMostRecordSide
+        || bounds.height() > kMostRecordSide) {
         return nullptr;
     }
-
-    /* The size of the surface the canvas would have */
-    SkRect bounds = picture->cullRect();
 
     /* The image keeps the texture, which goes back to Skia with it */
     sk_sp<SkSurface> surface = MakeGPUSurface(
@@ -2665,6 +2671,13 @@ size_t SkiaContext::GetCacheUsage()
         gr->getResourceCacheUsage(nullptr, &bytes);
     }
 
+#ifdef NIDIUM_GRAPHITE
+    /* It only counts what it made for itself */
+    for (const auto &one : RecordImages()) {
+        bytes += one.second.image ? static_cast<size_t>(one.second.image->width()) * one.second.image->height() * 4 : 0;
+    }
+#endif
+
     /* The pictures decoded ahead, before they are drawn, too */
     return bytes + SkGraphics::GetResourceCacheTotalBytesUsed()
            + Image::DecodedAheadBytes();
@@ -2692,7 +2705,10 @@ SkiaContext::~SkiaContext()
     if (m_CSurface != nullptr) {
         /* The surface stays in the cache, but not with that much memory */
         m_CSurface->setMultisampling(false);
+#ifndef NIDIUM_GRAPHITE
+        /* (Graphite would send all that waits to the GPU, for each canvas that goes) */
         this->flush();
+#endif
         m_CSurface.get()->dettachSkiaContext(this);
     }
 

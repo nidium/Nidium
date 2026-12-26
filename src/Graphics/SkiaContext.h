@@ -154,8 +154,9 @@ struct CanvasRecord
         that weren't composed for a few frames are given back (a canvas
         scrolled out, hidden, destroyed, or a record that changed), to be
         drawn again from the picture, without JS, if it shows again.
+        |width|, |height| : the window, in pixels. No texture is much larger.
     */
-    static void Sweep();
+    static void Sweep(int width, int height);
 };
 
 class SkiaContext

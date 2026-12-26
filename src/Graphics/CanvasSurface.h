@@ -50,7 +50,7 @@ public:
     /* A surface |by| times bigger, with what was drawn scaled. The state of its canvas isn't kept */
     bool rescale(float by);
     void replaceSurface(sk_sp<SkSurface> newSurface, int width,
-        int height, bool addToCache = false);
+        int height);
 
     /*
         Draw in |newSurface| from now on : nothing is copied, only the matrix

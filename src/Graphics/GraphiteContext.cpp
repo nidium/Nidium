@@ -424,7 +424,9 @@ sk_sp<SkImage> ImageFromYUVA(SkiaGPU *gpu, const SkYUVAInfo &info, const SkiaTex
 
 void SubmitToGPU(SkiaGPU *gpu, SkSurface *)
 {
-    gpu->submit();
+    if (gpu) {
+        gpu->submit();
+    }
 }
 
 /* Graphite only reads later, and gives the pixels to a callback : the GPU is waited for here */

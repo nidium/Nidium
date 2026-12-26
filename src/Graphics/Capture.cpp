@@ -123,6 +123,11 @@ void CanvasHandler::drawTo(SkCanvas *canvas, SkSurface *surface, float scale, fl
     this->takeSize(width, height);
     this->paintIfNeeded();
 
+    /* A listener can have taken it away */
+    if (!itself && !m_Parent) {
+        return;
+    }
+
     SkAutoCanvasRestore restore(canvas, true);
 
     if (!itself) {
@@ -187,7 +192,17 @@ void CanvasHandler::drawTo(SkCanvas *canvas, SkSurface *surface, float scale, fl
     }
 
     if (!m_Overflow) {
-        canvas->clipRect(SkRect::MakeWH(width, height), true);
+        const SkRect box     = SkRect::MakeWH(width, height);
+        const SkMatrix pixels = canvas->getLocalToDeviceAs3x3();
+
+        if (pixels.isScaleTranslate() && pixels.getScaleX() == scale && pixels.getScaleY() == scale) {
+            /* Whole pixels when nothing around has a transform, as in the window */
+            canvas->resetMatrix();
+            canvas->clipRect(SkRect::Make(pixels.mapRect(box).round()));
+            canvas->setMatrix(pixels);
+        } else {
+            canvas->clipRect(box, true);
+        }
     }
 
     const float scrolledLeft = this->shownScroll(false), scrolledTop = this->shownScroll(true);

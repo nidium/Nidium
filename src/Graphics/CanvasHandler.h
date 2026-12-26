@@ -66,7 +66,6 @@ struct ComposeContext
     float left;
     float top;
     double opacity;
-    double zoom;
     bool   needClip;
     Rect   clip;
     /* What it's drawn in, null when neither it nor its parents have a transform */
@@ -86,7 +85,6 @@ struct LayerizeContext
     float m_pTop;
     /* The translucent canvas around, see ComposeContext::group */
     int m_Group;
-    double m_aZoom;
     Rect *m_Clip;
     /* A press here drags the window : what the closest parent that says so says */
     bool m_Drag;
@@ -105,7 +103,6 @@ struct LayerizeContext
         m_pLeft      = 0.;
         m_pTop       = 0.;
         m_Group      = -1;
-        m_aZoom      = 1.0;
         m_Clip       = NULL;
         m_Drag       = false;
         m_Scope      = nullptr;

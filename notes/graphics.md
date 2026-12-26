@@ -19,7 +19,8 @@ texture. A record that costs to draw again (a path, a shadow: `willDraw(cost)`) 
 drawn once in a texture (`CanvasRecord::cache()`), dropped when the canvas is drawn again, and given back when it
 wasn't composed for 3 frames (`CanvasRecord::Sweep()`, at the start of each frame: a row scrolled out, a canvas
 hidden or destroyed). The textures are kept by picture (`RecordImages()`, a box copies the record of its context),
-and a record that shows again is drawn in a texture at once (its `frames` stay counted), without JS. Measured
+and a record that shows again is drawn in a texture at once (its `frames` stay counted), without JS. One larger than two windows, or than
+8192 pixels a side, never has a texture: most of it is out of the window. Measured
 2026-12-20 with `tests/bench/list` (3000 rows of an application, a shadow, paths, gradients, scrolled at 120 rows a
 second, M5 Max): the process stays at 314-336 MB (it went to 1228 MB in 15 s when the textures were kept; the
 pictures themselves weigh about 18 KB a row), a frame 1.3-1.4 ms against 0.9-1.0 ms with surfaces (which repaint
@@ -174,7 +175,7 @@ the boxes 1.7 ms, the layout and the window 2.7 ms. `ROADMAP.md` has the detail 
 What is behind a canvas can be drawn by nidium (`canvas.backgroundEffect`, `BoxStyle`'s `effect`, `backdrop-filter`):
 `Graphics/BackgroundEffect.{h,cpp}` filters what the window has there (blur, colors) and runs a shader (SkSL), `Context::frame()`
 says when. The canvas keeps the filtered image (`CanvasHandler::backdrop()`) with a number made of everything that was composed
-under it (`Composed::under`): the same number, the same image, so what moves over it costs no blur. An effect is a part of the key
+under it (`Composed::under`, made once what moves has its textures: they are less sharp): the same number, the same image, so what moves over it costs no blur. An effect is a part of the key
 of its canvas, with its own pixels (`Composition::effect`, `effectBounds`). An image that has to be made again reads pixels this
 frame draws: the parts of a partial redraw are joined until one has all of what it reads (around a part the window has an older
 frame, with what was over the effect). `NIDIUM_VERIFY_REDRAW=1` makes the effects again for the full redraw: without that join

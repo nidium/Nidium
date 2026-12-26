@@ -129,8 +129,8 @@ bool CanvasSurface::setMultisampling(bool enabled)
 }
 
 void CanvasSurface::replaceSurface(sk_sp<SkSurface> newSurface, int width,
-    int height, bool addToCache) {
-
+    int height)
+{
     m_Width  = width;
     m_Height = height;
 
@@ -145,10 +145,6 @@ void CanvasSurface::replaceSurface(sk_sp<SkSurface> newSurface, int width,
     newSurface->getCanvas()->setMatrix(m_SkiaSurface->getCanvas()->getLocalToDevice());
 
     m_SkiaSurface = newSurface;
-
-    if (addToCache) {
-        Frontend::Context *nctx = Frontend::Context::GetObject<Frontend::Context>();
-    }
 }
 
 void CanvasSurface::setSurface(sk_sp<SkSurface> newSurface)

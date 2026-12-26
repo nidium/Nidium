@@ -452,8 +452,6 @@ void Context::initStats()
 
 Context::Context(ape_global *net)
     : Core::Context(net), m_RootHandler(NULL), m_DebugHandler(NULL),
-#if DEBUG
-#endif
       m_UI(NULL), m_NML(NULL), m_GLState(NULL),
       m_JSWindow(NULL), m_SizeDirty(false)
 {
@@ -565,10 +563,6 @@ void Context::loadNativeObjects(int width, int height)
 #endif
 
     JSProcess::RegisterObject(cx, m_UI->m_Argv, m_UI->m_Argc, 0);
-
-
-#if DEBUG
-#endif
 }
 
 void Context::setWindowSize(int w, int h)
@@ -1045,6 +1039,91 @@ static void TraceMemory()
     fputc('\n', stderr);
 }
 
+/*
+    What each canvas displays, asked before anything is drawn on the
+    window : a record (a canvas without surface), an image (its texture,
+    not a copy), or nothing for the ones with their own OpenGL program
+    (a shader, WebGL), which are drawn directly.
+*/
+struct Context::Composed
+{
+    sk_sp<SkPicture> picture;
+    sk_sp<SkImage> image;
+    /* An image : the part of it that is drawn, and where (pixels of the window) */
+    SkRect src = SkRect::MakeEmpty(), dst = SkRect::MakeEmpty();
+    /* Its clip, if it has one */
+    SkRect clip = SkRect::MakeEmpty();
+    /* In a transform : what of its clip, and of the ones around, cuts something of it. A turned clip costs a lot */
+    bool clipped = false, clippedAround = false;
+    /* A record whose drawing is all in its canvas : not clipped to it either */
+    bool inside = false;
+    /* The pixels of the window it can change */
+    SkIRect bounds = SkIRect::MakeEmpty();
+    /* Nothing of it is in its clip */
+    bool hidden = false;
+    /* A record that draws nothing over itself */
+    bool flat = false;
+    /* A context that has nothing to show yet */
+    bool empty = false;
+    /* What is drawn behind it and around its box (pixels of the window), which can be out of its clip */
+    const BackgroundEffect *effect = nullptr;
+    SkRect box = SkRect::MakeEmpty();
+    /* The pixels under it that the effect reads, empty when it reads none, and what they are made of (0 : unknown) */
+    SkIRect backdrop = SkIRect::MakeEmpty();
+    uint64_t under = 0;
+};
+
+/*
+    What frame() fills, kept from one to the next : hundreds of KB for a window that has a thousand boxes. It's taken out
+    while it's used : a frame can come in another (a dialog that a listener opens).
+*/
+struct Context::FrameLists
+{
+    std::vector<ComposeContext> canvases;
+    std::vector<Composed> composed;
+    std::vector<Composition> composition;
+    std::vector<SkCanvas::ImageSetEntry> images;
+};
+
+class Context::TakenLists
+{
+public:
+    explicit TakenLists(std::unique_ptr<FrameLists> &from)
+        : m_From(from), m_Lists(from ? std::move(from) : std::make_unique<FrameLists>())
+    {
+    }
+
+    ~TakenLists()
+    {
+        m_Lists->canvases.clear();
+        m_Lists->composed.clear();
+        m_Lists->composition.clear();
+        m_Lists->images.clear();
+        m_From = std::move(m_Lists);
+    }
+
+    FrameLists *operator->() const
+    {
+        return m_Lists.get();
+    }
+
+private:
+    std::unique_ptr<FrameLists> &m_From;
+    std::unique_ptr<FrameLists> m_Lists;
+};
+
+/* The opacity of what is in |group|, up to the one it has to be drawn in (or to |stop|) : the ones without a layer */
+float Context::OpacityIn(const std::vector<Group> &groups, int group, int stop)
+{
+    float opacity = 1;
+
+    for (; group != stop && group >= 0 && !groups[group].live; group = groups[group].outer) {
+        opacity *= groups[group].opacity;
+    }
+
+    return opacity;
+}
+
 /* The layers of the translucent canvases that are open on a canvas, from |stop| (not a layer, the one it starts in) */
 class Context::Layers
 {
@@ -1082,7 +1161,7 @@ public:
         for (auto next = missing.rbegin(); next != missing.rend(); ++next) {
             const Group &one = m_Groups[*next];
 
-            m_Canvas->saveLayerAlphaf(inWindow ? &one.bounds : nullptr, one.opacity * this->outside(one.outer));
+            m_Canvas->saveLayerAlphaf(inWindow ? &one.bounds : nullptr, one.opacity * OpacityIn(m_Groups, one.outer, m_Stop));
             m_Open.push_back(*next);
         }
     }
@@ -1103,18 +1182,6 @@ private:
         }
 
         return group;
-    }
-
-    /* The opacity of the ones without a layer around it */
-    float outside(int group) const
-    {
-        float opacity = 1;
-
-        for (; group != m_Stop && group >= 0 && !m_Groups[group].live; group = m_Groups[group].outer) {
-            opacity *= m_Groups[group].opacity;
-        }
-
-        return opacity;
     }
 
     SkCanvas *m_Canvas;
@@ -1140,7 +1207,8 @@ bool Context::frame(bool draw)
 
     LayerizeContext ctx;
     Canvas2DContext *rootctx;
-    std::vector<ComposeContext> compList;
+    TakenLists lists(m_FrameLists);
+    std::vector<ComposeContext> &compList = lists->canvases;
 
     ctx.reset();
 
@@ -1154,7 +1222,7 @@ bool Context::frame(bool draw)
     NodeMemory::Report(v8::Isolate::GetCurrent());
 
     /* The textures of the records that left the window go back to Skia */
-    CanvasRecord::Sweep();
+    CanvasRecord::Sweep(m_DrawnWidth, m_DrawnHeight);
 
     /* Before the callbacks: they see what was scrolled, and so does the layout */
     this->scrollLatched();
@@ -1233,64 +1301,20 @@ bool Context::frame(bool draw)
         }
     }
 
-    /*
-        What each canvas displays, asked before anything is drawn on the
-        window : a record (a canvas without surface), an image (its texture,
-        not a copy), or nothing for the ones with their own OpenGL program
-        (a shader, WebGL), which are drawn directly.
-    */
-    struct Composed
-    {
-        sk_sp<SkPicture> picture;
-        sk_sp<SkImage> image;
-        /* An image : the part of it that is drawn, and where (pixels of the window) */
-        SkRect src = SkRect::MakeEmpty(), dst = SkRect::MakeEmpty();
-        /* Its clip, if it has one */
-        SkRect clip = SkRect::MakeEmpty();
-        /* In a transform : what of its clip, and of the ones around, cuts something of it. A turned clip costs a lot */
-        bool clipped = false, clippedAround = false;
-        /* A record whose drawing is all in its canvas : not clipped to it either */
-        bool inside = false;
-        /* The pixels of the window it can change */
-        SkIRect bounds = SkIRect::MakeEmpty();
-        /* Nothing of it is in its clip */
-        bool hidden = false;
-        /* A record that draws nothing over itself */
-        bool flat = false;
-        /* A context that has nothing to show yet */
-        bool empty = false;
-        /* What is drawn behind it and around its box (pixels of the window), which can be out of its clip */
-        const BackgroundEffect *effect = nullptr;
-        SkRect box = SkRect::MakeEmpty();
-        /* The pixels under it that the effect reads, empty when it reads none, and what they are made of (0 : unknown) */
-        SkIRect backdrop = SkIRect::MakeEmpty();
-        uint64_t under = 0;
-    };
-
     const auto mix      = Mix;
     const auto mixFloat = MixFloat;
 
     float ratio = Interface::SystemInterface::GetInstance()->backingStorePixelRatio();
 
-    std::vector<Composed> composed(compList.size());
-    std::vector<Composition> composition;
+    std::vector<Composed> &composed       = lists->composed;
+    std::vector<Composition> &composition = lists->composition;
     /* Every canvas tells whether its pixels changed */
     bool known = true;
 
+    composed.resize(compList.size());
     composition.reserve(compList.size());
 
     const SkISize windowSize = rootctx->getSkiaContext()->getCanvas()->getBaseLayerSize();
-
-    /* The opacity of what is in |group|, up to the one it has to be drawn in (or to |stop|) : the ones without a layer */
-    auto opacityIn = [this](int group, int stop) {
-        float opacity = 1;
-
-        for (; group != stop && group >= 0 && !m_Groups[group].live; group = m_Groups[group].outer) {
-            opacity *= m_Groups[group].opacity;
-        }
-
-        return opacity;
-    };
 
     for (Group &group : m_Groups) {
         /* Alone, it's drawn with its opacity. A few that don't touch each other too : it's known once they are placed */
@@ -1489,61 +1513,8 @@ bool Context::frame(bool draw)
                 key.effectBounds[3] = around.bottom();
 
                 if (effect->readsBackdrop()) {
-                    /*
-                        What it reads : everything that was drawn there before it. The same canvases with the same pixels
-                        at the same place give the same backdrop, that its canvas kept (and what is drawn over it, or next
-                        to it, doesn't matter).
-                    */
                     item.backdrop = (com.scope ? toWindow.mapRect(whole) : whole).roundOut();
                     (void)item.backdrop.intersect(SkIRect::MakeSize(windowSize));
-                    item.under = mix(effect->filterId(), 2);
-                    item.under = mix(item.under, static_cast<uint64_t>(item.backdrop.left()) << 32 | static_cast<uint32_t>(item.backdrop.top()));
-                    item.under = mix(item.under, static_cast<uint64_t>(item.backdrop.right()) << 32 | static_cast<uint32_t>(item.backdrop.bottom()));
-
-                    bool sure = true;
-
-                    for (const Composition &before : composition) {
-                        if (before.content == 0) {
-                            sure = false;
-                            break;
-                        }
-
-                        auto reads = [&item](const int32_t *bounds) {
-                            return SkIRect::Intersects(item.backdrop, SkIRect::MakeLTRB(bounds[0], bounds[1], bounds[2], bounds[3]));
-                        };
-
-                        if (before.effect != 0 && reads(before.effectBounds)) {
-                            item.under = mix(item.under, before.effect);
-                            item.under = mix(item.under, before.transform);
-                            item.under = mixFloat(item.under, before.opacity);
-
-                            /* What of it shows */
-                            for (float value : before.clip) {
-                                item.under = mixFloat(item.under, value);
-                            }
-                        }
-
-                        if (!reads(before.bounds)) {
-                            continue;
-                        }
-
-                        item.under = mix(item.under, reinterpret_cast<uintptr_t>(before.context));
-                        item.under = mix(item.under, before.content);
-                        item.under = mix(item.under, before.transform);
-                        item.under = mix(item.under, before.group);
-                        item.under = mix(item.under, static_cast<uint64_t>(before.x) << 32 | static_cast<uint32_t>(before.y));
-
-                        for (float value : { before.left, before.top, before.opacity, before.clip[0], before.clip[1], before.clip[2],
-                                             before.clip[3], before.stretchWidth, before.stretchHeight }) {
-                            item.under = mixFloat(item.under, value);
-                        }
-                    }
-
-                    key.effect = mix(key.effect, item.under);
-
-                    if (!sure) {
-                        item.under = 0;
-                    }
                 }
             }
         }
@@ -1740,7 +1711,7 @@ bool Context::frame(bool draw)
             const Unit *unit = next < m_Units.size() && m_Units[next].first <= i ? &m_Units[next] : nullptr;
 
             /* What is in a texture doesn't have what the texture is drawn with */
-            com.opacity *= opacityIn(com.group, unit ? (unit->group >= 0 ? unit->group : unit->outer) : -1);
+            com.opacity *= OpacityIn(m_Groups, com.group, unit ? (unit->group >= 0 ? unit->group : unit->outer) : -1);
 
             for (int g = com.group; g >= 0; g = m_Groups[g].outer) {
                 key.group = mix(key.group, m_Groups[g].live);
@@ -1753,12 +1724,75 @@ bool Context::frame(bool draw)
     }
 
     for (Unit &unit : m_Units) {
-        unit.opacity = unit.group >= 0 ? m_Groups[unit.group].opacity * opacityIn(m_Groups[unit.group].outer, -1)
-                                       : opacityIn(unit.outer, -1);
+        unit.opacity = unit.group >= 0 ? m_Groups[unit.group].opacity * OpacityIn(m_Groups, m_Groups[unit.group].outer, -1)
+                                       : OpacityIn(m_Groups, unit.outer, -1);
 
         for (size_t i = unit.first; i < unit.end; i++) {
             composition[i].moving = mixFloat(unit.content, unit.moving->scale);
         }
+    }
+
+    /*
+        What the effects read : everything that was drawn there before them. The same canvases with the same pixels at the
+        same place give the same backdrop, that its canvas kept (and what is drawn over it, or next to it, doesn't matter).
+    */
+    for (size_t i = 0; i < composed.size(); i++) {
+        Composed &item = composed[i];
+
+        if (!item.effect || !item.effect->readsBackdrop()) {
+            continue;
+        }
+
+        const SkIRect &read = item.backdrop;
+        uint64_t under      = mix(item.effect->filterId(), 2);
+        bool sure           = true;
+
+        under = mix(under, static_cast<uint64_t>(read.left()) << 32 | static_cast<uint32_t>(read.top()));
+        under = mix(under, static_cast<uint64_t>(read.right()) << 32 | static_cast<uint32_t>(read.bottom()));
+
+        auto reads = [&read](const int32_t *bounds) {
+            return SkIRect::Intersects(read, SkIRect::MakeLTRB(bounds[0], bounds[1], bounds[2], bounds[3]));
+        };
+
+        for (size_t j = 0; j < i; j++) {
+            const Composition &before = composition[j];
+
+            if (before.content == 0) {
+                sure = false;
+                break;
+            }
+
+            if (before.effect != 0 && reads(before.effectBounds)) {
+                under = mix(under, before.effect);
+                under = mix(under, before.transform);
+                under = mixFloat(under, before.opacity);
+
+                /* What of it shows */
+                for (float value : before.clip) {
+                    under = mixFloat(under, value);
+                }
+            }
+
+            if (!reads(before.bounds)) {
+                continue;
+            }
+
+            under = mix(under, reinterpret_cast<uintptr_t>(before.context));
+            under = mix(under, before.content);
+            under = mix(under, before.transform);
+            under = mix(under, before.group);
+            /* (the texture of what moves is less sharp) */
+            under = mix(under, before.moving);
+            under = mix(under, static_cast<uint64_t>(before.x) << 32 | static_cast<uint32_t>(before.y));
+
+            for (float value : { before.left, before.top, before.opacity, before.clip[0], before.clip[1], before.clip[2],
+                                 before.clip[3], before.stretchWidth, before.stretchHeight }) {
+                under = mixFloat(under, value);
+            }
+        }
+
+        composition[i].effect = mix(composition[i].effect, under);
+        item.under            = sure ? under : 0;
     }
 
     /*
@@ -1902,15 +1936,15 @@ bool Context::frame(bool draw)
 
         if (!whole && damage.isEmpty()) {
             /* What changed has no pixel in the window (out of its clip, no size) */
-            m_Drawn = std::move(composition);
-            drawn   = false;
+            m_Drawn.swap(composition);
+            drawn = false;
         }
     }
 #endif
 
     if (drawn) {
         m_DrawnTimes = same ? m_DrawnTimes + 1 : 1;
-        m_Drawn      = std::move(composition);
+        m_Drawn.swap(composition);
         m_ForceDraw  = false;
         m_DrawnFrameCount++;
 
@@ -2151,8 +2185,7 @@ bool Context::frame(bool draw)
             after.
         */
         auto compose = [&](SkCanvas *canvas, const SkIRect *area, bool fresh = false) {
-            std::vector<SkCanvas::ImageSetEntry> images;
-            images.reserve(compList.size());
+            std::vector<SkCanvas::ImageSetEntry> &images = lists->images;
             /* Made when a translucent record is drawn, see below */
             std::unique_ptr<OpacityCanvas> translucent;
 

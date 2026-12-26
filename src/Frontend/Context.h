@@ -140,8 +140,6 @@ public:
     void callFrame();
     void createDebugCanvas();
     void paintWindowButtons();
-#if DEBUG
-#endif
     void postDraw();
     /*
         Runs a frame : the callbacks of requestAnimationFrame(), the layout,
@@ -401,8 +399,6 @@ private:
     bool m_ApplicationReady = false;
     Graphics::CanvasHandler *m_RootHandler;
     Graphics::CanvasHandler *m_DebugHandler;
-#ifdef DEBUG
-#endif
     Interface::UIInterface *m_UI;
     NML *m_NML;
     InputHandler m_InputHandler;
@@ -463,6 +459,12 @@ private:
 
     std::vector<Composition> m_Drawn;
 
+    /* What a frame makes for each canvas (see frame()) */
+    struct Composed;
+    struct FrameLists;
+    class TakenLists;
+    std::unique_ptr<FrameLists> m_FrameLists;
+
     /* What moves as a whole, see movesAsOne() */
     struct Moving
     {
@@ -515,6 +517,7 @@ private:
 
     class Layers;
 
+    static float OpacityIn(const std::vector<Group> &groups, int group, int stop);
     std::vector<Group> m_Groups;
     std::vector<Graphics::CanvasHandler *> m_Bouncing;
     std::vector<Unit> m_Units;

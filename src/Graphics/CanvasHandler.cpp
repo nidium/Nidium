@@ -429,13 +429,13 @@ void CanvasHandler::setPropCoating(float coating)
         return;
     }
 
-    int tmppadding = p_Coating;
+    const float before = p_Coating;
 
     p_Coating = nidium_max(coating, 0);
     this->spilled();
 
     if (m_Context && !this->hasSurfaceSize()) {
-        m_Context->translate(-tmppadding, -tmppadding);
+        m_Context->translate(-before, -before);
 
         /* The size the layout gave : a canvas whose style has no size has no other */
         this->fitContext();
@@ -853,8 +853,6 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
         return;
     }
 
-    // double pzoom = this->zoom * azoom;
-
     float tmpLeft, tmpTop;
     float nwidth, nheight;
 
@@ -975,7 +973,6 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                 .left     = p_Left.getCachedValue() - p_Coating,
                 .top      = p_Top.getCachedValue() - p_Coating,
                 .opacity  = whole.group() >= 0 ? 1. : p_Opacity,
-                .zoom     = m_Zoom,
                 .needClip = (m_CoordPosition != COORD_ABSOLUTE && layerContext.m_Clip),
                 .clip     = layerContext.m_Clip ? *layerContext.m_Clip : Rect(),
                 .scope    = layerContext.m_Scope,
@@ -1204,7 +1201,6 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                    .m_pLeft      = tmpLeft + layerContext.m_pLeft + offsetLeft,
                    .m_pTop       = tmpTop  + layerContext.m_pTop  + offsetTop,
                    .m_Group      = layerContext.m_Group,
-                   .m_aZoom      = m_Zoom,
                    .m_Clip       = layerContext.m_Clip,
                    .m_Drag       = drag,
                    .m_Scope      = layerContext.m_Scope,

@@ -54,7 +54,9 @@ sk_sp<SkImage> ImageFromYUVA(SkiaGPU *gpu, const SkYUVAInfo &info, const SkiaTex
 
 void SubmitToGPU(SkiaGPU *, SkSurface *surface)
 {
-    skgpu::ganesh::FlushAndSubmit(surface);
+    if (surface) {
+        skgpu::ganesh::FlushAndSubmit(surface);
+    }
 }
 
 bool ReadGPUPixels(SkiaGPU *, SkSurface *surface, const SkImageInfo &info, void *pixels, size_t rowBytes, int x, int y)
