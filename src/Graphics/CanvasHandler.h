@@ -919,6 +919,8 @@ public:
     class Whole;
     void layerize(LayerizeContext &layerContext,
         std::vector<ComposeContext> &compList, bool draw, uint64_t frame);
+    /* It and what it has, out of the window (Capture). |itself| : it's what is captured, wherever it's placed */
+    void drawTo(SkCanvas *canvas, SkSurface *surface, float scale, bool itself);
 
     CanvasHandler *m_Parent;
     CanvasHandler *m_Children;

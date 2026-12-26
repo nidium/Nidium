@@ -461,6 +461,24 @@ the texture, Chrome 1.6); that fades: 0.93 (3.5, 0.8); with one that spins while
 `NIDIUM_NO_MOVING_TEXTURE=1` to compare, `getFrameStats().moving` counts the textures drawn. Tests: the last
 section of `tests/dom/display`; with that variable only the ones that count textures fail (the picture is the same).
 
+## An element as an image (`Graphics/Capture.*`, 2026-12-26)
+
+`node.toImage()` (and `element.toImage()`, `dom/geometry.js`) draws a canvas and all it has on a surface of its own, at any
+scale, and encodes it. `CanvasHandler::drawTo()` is a second, simpler walk: `layerize()` depends on the window everywhere (the
+clip, the places, the mouse, the groups and what moves as a whole), and only paints what is seen. **What changes how a canvas is
+drawn has to be done in both.** It draws the records (`composePicture()` with `larger`, never the image that is kept of one), so
+nothing is stretched but the surfaces (a `<canvas>`, WebGL).
+
+- What the walk never went to has no size nor record: `drawTo()` does what the walk would (`deviceSetSize()`, `placeText()`,
+  `paint()`), and leaves the flag of Yoga (`YGNodeGetHasNewLayout()`) to it.
+- The rows of a long list are made first, for good (`DisplayNode::makeRows()`): out of the window none would be.
+- Left out: what is placed in the window (`position: "absolute"` of the canvases), and what a program of OpenGL draws
+  (`preComposeOn()`). A background effect in a translucent parent doesn't see what this parent has under it (a layer).
+- CoreGraphics encodes the JPEG on macOS and iOS (that Skia has no libjpeg). No WebP: CoreGraphics doesn't write it.
+
+A frame of 360x420 with a field, a blur and 200 rows, at 2x: 6 ms, PNG included (95 the first time: the rows, the pipelines).
+Tests: `toImage()` in `tests/dom/display`.
+
 ## Partial redraw
 
 A frame that is drawn only draws the parts of the window that changed (Metal only): the difference between the

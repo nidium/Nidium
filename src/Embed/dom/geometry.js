@@ -184,6 +184,21 @@ function install(doc, display) {
             },
             writable: true, enumerable: true, configurable: true
         },
+        /* Not on the web : the element and all it has as an encoded image, at any scale (DisplayNode.toImage()) */
+        toImage: {
+            value: function toImage(options) {
+                const native = display.node(this);
+
+                if (native === undefined || !this.isConnected) {
+                    return null;
+                }
+
+                display.settle();
+
+                return native.toImage(options);
+            },
+            writable: true, enumerable: true, configurable: true
+        },
         clientLeft: getter(function() { return border(this, "left"); }),
         clientTop: getter(function() { return border(this, "top"); })
     });

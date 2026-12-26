@@ -5,6 +5,7 @@
 */
 #include "Binding/JSDisplay.h"
 
+#include <algorithm>
 
 #include "Binding/JSBoxStyle.h"
 #include "Binding/JSCanvas.h"
@@ -15,9 +16,11 @@
 #include "Binding/StyloLibrary.h"
 #include "Frontend/Context.h"
 #include "Graphics/CanvasHandler.h"
+#include "Graphics/Capture.h"
 #include "Graphics/FontFaces.h"
 #include "Graphics/Image.h"
 #include "Graphics/NodeMemory.h"
+#include "Interface/SystemInterface.h"
 
 using Nidium::Graphics::DisplayNode;
 using Nidium::Graphics::DisplayStyle;
@@ -435,6 +438,89 @@ bool JSDisplayNode::JS_fromWindow(v8::Isolate *cx, JSCallArgs &args)
 bool JSDisplayNode::JS_toWindow(v8::Isolate *cx, JSCallArgs &args)
 {
     return MovePoint(cx, args, m_Node, true);
+}
+
+/*
+    toImage({ scale, type, quality, background }) : { width, height, type, data }, the box and all it has as an encoded
+    image (Graphics::Capture), with what changed since the last frame. Null for what has no box.
+*/
+bool JSDisplayNode::JS_toImage(v8::Isolate *cx, JSCallArgs &args)
+{
+    Graphics::Capture capture;
+    const char *type = "image/png", *error = nullptr;
+
+    capture.scale = Interface::SystemInterface::GetInstance()->backingStorePixelRatio();
+
+    if (args.get(0)->IsObject()) {
+        v8::Local<v8::Object> options = args[0].As<v8::Object>();
+
+        if (std::optional<double> scale = NumberOption(cx, options, "scale")) {
+            if (*scale <= 0) {
+                JSUtils::ReportError(cx, "toImage(): scale has to be more than 0");
+                return false;
+            }
+
+            capture.scale = static_cast<float>(*scale);
+        }
+
+        if (std::optional<std::string> asked = StringOption(cx, options, "type")) {
+            if (*asked == "image/jpeg") {
+                capture.type       = Graphics::Capture::kJPEG;
+                capture.background = 0xFFFFFFFF;
+                type               = "image/jpeg";
+            } else if (*asked != "image/png") {
+                JSUtils::ReportError(cx, "toImage(): \"image/png\" or \"image/jpeg\" is expected");
+                return false;
+            }
+        }
+
+        if (std::optional<double> quality = NumberOption(cx, options, "quality")) {
+            capture.quality = static_cast<float>(std::clamp(*quality, 0., 1.));
+        }
+
+        if (std::optional<uint32_t> background = ColorOption(cx, options, "background")) {
+            capture.background = *background;
+        }
+    }
+
+    args.rval().setNull();
+
+    if (Frontend::Context *context = Frontend::Context::GetObject<Frontend::Context>(cx); context->isWalking()) {
+        JSUtils::ReportError(cx, "toImage(): can't be called while a frame is drawn (a \"paint\" event)");
+        return false;
+    }
+
+    m_Node.placeNow();
+    m_Node.makeRows();
+
+    Graphics::CanvasHandler *canvas = m_Node.canvas();
+    float width, height;
+
+    if (!canvas || !canvas->getDimensions(&width, &height) || width <= 0 || height <= 0) {
+        return true;
+    }
+
+    sk_sp<SkData> data = capture.make(canvas, &error);
+
+    if (!data) {
+        JSUtils::ReportError(cx, "toImage(): %s", error);
+        return false;
+    }
+
+    v8::Local<v8::Object> out         = JSUtils::NewObject(cx);
+    v8::Local<v8::ArrayBuffer> buffer = v8::ArrayBuffer::New(cx, data->size());
+
+    memcpy(buffer->Data(), data->data(), data->size());
+
+    v8::Local<v8::Value> bytes = buffer;
+
+    NIDIUM_JSOBJ_SET_PROP_INT(out, "width", capture.width);
+    NIDIUM_JSOBJ_SET_PROP_INT(out, "height", capture.height);
+    NIDIUM_JSOBJ_SET_PROP_CSTR(out, "type", type);
+    NIDIUM_JSOBJ_SET_PROP(out, "data", bytes);
+    args.rval().setObject(out);
+
+    return true;
 }
 
 /* The texts of a box as they were laid out : see DisplayNode::runs() */
@@ -1277,6 +1363,7 @@ JSFunctionSpec *JSDisplayNode::ListMethods()
         CLASSMAPPER_FN(JSDisplayNode, fromWindow, 2),
         CLASSMAPPER_FN(JSDisplayNode, toWindow, 2),
         CLASSMAPPER_FN(JSDisplayNode, getRuns, 0),
+        CLASSMAPPER_FN(JSDisplayNode, toImage, 0),
         CLASSMAPPER_FN(JSDisplayNode, setAttribute, 2),
         CLASSMAPPER_FN(JSDisplayNode, setState, 2),
         CLASSMAPPER_FN(JSDisplayNode, computed, 1),

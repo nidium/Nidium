@@ -92,6 +92,7 @@ protected:
     NIDIUM_DECL_JSCALL(fromWindow);
     NIDIUM_DECL_JSCALL(toWindow);
     NIDIUM_DECL_JSCALL(getRuns);
+    NIDIUM_DECL_JSCALL(toImage);
     /* An element its tree styles (tree.createElement()) : what the selectors read, and what was computed */
     NIDIUM_DECL_JSCALL(setAttribute);
     NIDIUM_DECL_JSCALL(setState);

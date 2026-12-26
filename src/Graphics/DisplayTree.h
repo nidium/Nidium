@@ -490,6 +490,8 @@ public:
         Before a script reads the place or the size of something in a row that isn't made : it's made and laid out now
     */
     void makeNow(bool itself = false);
+    /* All the rows of the long lists it has, for good : before it's captured, wherever it is */
+    void makeRows();
     /*
         Before a script reads how much it scrolls, or where it is (|position|) : what changed since the last frame
         is laid out, a few times per frame at most

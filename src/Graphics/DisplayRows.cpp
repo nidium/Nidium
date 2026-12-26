@@ -319,6 +319,37 @@ void DisplayNode::makeNow(bool itself)
     }
 }
 
+void DisplayNode::makeRows()
+{
+    DisplayTree *tree = this->tree();
+
+    if (!tree || !tree->m_Host || tree->m_Context->isWalking()) {
+        return;
+    }
+
+    /* Making the rows of a list can find other lists in them */
+    for (;;) {
+        DisplayNode *list = nullptr;
+
+        for (const DisplayTree::LongList &known : tree->m_Longs) {
+            for (DisplayNode *up = known.box; up && !list; up = up->m_Parent) {
+                if (up == this) {
+                    list = known.box;
+                }
+            }
+        }
+
+        if (!list) {
+            return;
+        }
+
+        list->m_NoWait = true;
+        tree->wakeAll(list);
+        tree->flush();
+        tree->layOutAll();
+    }
+}
+
 /* Once the nodes were looked at (flush()) */
 void DisplayTree::layOutAll()
 {

@@ -323,6 +323,39 @@ Returns the area where the node is displayed, as of the last frame. With `getBou
 - `now`: True to include what changed since the last frame. False by default
 - Returns: the area in the window, or null if the node isn't displayed
 
+### toImage()
+
+```ts
+toImage(options?: {
+  /** Pixels per point. Default: the pixel ratio of the display */
+  scale?: number
+  /** Default: "image/png" */
+  type?: "image/png" | "image/jpeg"
+  /** Quality of a JPEG, from 0 to 1. Default: 0.9 */
+  quality?: number
+  /** Color under the node. Default: transparent for a PNG, white for a JPEG */
+  background?: string
+}): {
+  /** Width in pixels */
+  width: number
+  /** Height in pixels */
+  height: number
+  /** Type of the image */
+  type: string
+  /** The encoded image */
+  data: ArrayBuffer
+} | null
+```
+
+Draws the node with everything in it, and returns it as an encoded image. What changed since the last frame is styled and laid out first.
+
+The node is drawn again at the scale you ask for, so text and shapes stay sharp. It doesn't have to be visible in the window: its own transform, what clips it and what covers it don't matter. Content outside its box is cut.
+
+- Returns: the image, or null if the node has no box
+- Throws if the image would be larger than 16384 pixels on a side, or than 64 million pixels, or in a `paint` event
+
+On Linux, a canvas with a shader or WebGL isn't drawn.
+
 ### getOffset()
 
 ```ts

@@ -304,6 +304,49 @@ menu.style.top = `${rect.bottom + 4}px`;
 
 - Returns: a [`DOMRect`](domrect.md)
 
+### toImage()
+
+```ts
+toImage(options?: {
+  /** Pixels per point. Default: the pixel ratio of the display */
+  scale?: number
+  /** Default: "image/png" */
+  type?: "image/png" | "image/jpeg"
+  /** Quality of a JPEG, from 0 to 1. Default: 0.9 */
+  quality?: number
+  /** Color under the element. Default: transparent for a PNG, white for a JPEG */
+  background?: string
+}): {
+  /** Width in pixels */
+  width: number
+  /** Height in pixels */
+  height: number
+  /** Type of the image */
+  type: string
+  /** The encoded image */
+  data: ArrayBuffer
+} | null
+```
+
+Draws the element with everything in it, and returns it as an encoded image. Not on the web.
+
+The element is drawn again at the scale you ask for, so text and shapes stay sharp. It doesn't have to be visible in the window: its own transform, what clips it and what covers it don't matter. Content outside its box is cut, shadows included.
+
+```js
+const { data } = document.querySelector(".card").toImage({ scale: 3 });
+const file = new File("user://card.png");
+
+file.openSync("w");
+file.writeSync(data);
+file.closeSync();
+```
+
+- Returns: the image, or null if the element has no box: it isn't in the document, isn't displayed, or is inline text (a `<span>`)
+- Throws if the image would be larger than 16384 pixels on a side, or than 64 million pixels
+
+What you just changed is included, except images that haven't loaded yet, and form controls you just added: wait for the next frame.
+The call waits for the GPU (a few milliseconds): don't call it at each frame.
+
 ### clientWidth
 
 ```ts

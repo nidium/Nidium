@@ -1243,6 +1243,60 @@ window.addEventListener("load", async () => {
         check("toDataURL() and an <img> of a data: URL", `${reloaded.naturalWidth}x${reloaded.naturalHeight} ${alpha(pasted, 1, 1)} ${alpha(pasted, 6, 1)}`,
               "8x4 0,128,255,255 0,0,0,0");
 
+        /* An element as an image, that nothing of the window changes : out of it, scaled, in a long list far from what is seen */
+        {
+            const picture = async (options, element) => {
+                const image = element.toImage(options), shown = document.createElement("img"), at = document.createElement("canvas");
+
+                await new Promise((resolve) => {
+                    shown.onload = shown.onerror = resolve;
+                    shown.src = `data:${image.type};base64,${btoa(Array.from(new Uint8Array(image.data), (byte) => String.fromCharCode(byte)).join(""))}`;
+                });
+                at.width = image.width;
+                at.height = image.height;
+
+                const ctx = at.getContext("2d");
+
+                ctx.drawImage(shown, 0, 0);
+
+                return { size: `${image.width}x${image.height}`, at: (x, y) => alpha(ctx, x, y) };
+            };
+            const away = document.createElement("div");
+
+            away.style.cssText = "position: absolute; left: -5000px; top: 0; transform: scale(0.1)";
+            away.innerHTML = '<div style="width: 40px; height: 100px; overflow: hidden; position: relative">'
+                             + '<div style="width: 60px; height: 20px; background: rgb(255, 0, 0)"></div>'
+                             + '<div style="width: 20px; height: 20px; opacity: 0.5; background: rgb(0, 0, 255)"></div>'
+                             + '<div style="height: 60px; overflow: auto"></div></div>';
+
+            const shot = away.firstChild, rows = shot.lastChild;
+
+            for (let i = 0; i < 100; i++) {
+                const row = document.createElement("div");
+
+                row.style.cssText = `height: 10px; background: rgb(0, ${i == 5 ? 200 : 100}, 0)`;
+                rows.appendChild(row);
+            }
+
+            document.body.appendChild(away);
+
+            const once = await picture({ scale: 1 }, shot), larger = await picture({ scale: 3 }, shot);
+
+            check("toImage() : the size of the element, not of the window", `${once.size} ${larger.size}`, "40x100 120x300");
+            check("toImage() : what it has, at each scale", `${once.at(39, 10)} ${larger.at(117, 30)} ${once.at(5, 45)} ${once.at(5, 95)}`,
+                  "255,0,0,255 255,0,0,255 0,100,0,255 0,200,0,255");
+            check("toImage() : nothing under it, or a color", `${once.at(30, 30)} ${(await picture({ scale: 1, background: "rgb(1, 2, 3)" }, shot)).at(30, 30)}`,
+                  "0,0,0,0 1,2,3,255");
+            shot.firstChild.style.background = "rgb(255, 255, 0)";
+            check("toImage() : what changed since the last frame", (await picture({ scale: 1 }, shot)).at(5, 5), "255,255,0,255");
+
+            const jpeg = shot.toImage({ type: "image/jpeg", quality: 0.5, scale: 1 });
+
+            check("toImage() : a JPEG", `${jpeg.type} ${Array.from(new Uint8Array(jpeg.data, 0, 2)).join()}`, "image/jpeg 255,216");
+            away.remove();
+            check("toImage() : what isn't displayed", shot.toImage(), null);
+        }
+
         /* In a text (inline, as a <canvas> and an <img> are by default) : the sizes of CSS are the ones of its box */
         const line = document.createElement("p"), inText = document.createElement("canvas"), sized = document.createElement("canvas");
 
