@@ -4491,6 +4491,54 @@ mod tests {
         assert_eq!(changes("at"), 1 << 16 | OBJECT_BIT);
     }
 
+    /// A property that is said to be in another struct than its own (struct_bit()) changes without being displayed
+    #[test]
+    fn the_properties_are_in_the_struct_that_is_told() {
+        /* The ones the display reads : what asks for them is the source of truth */
+        let source = include_str!("../../../src/Graphics/ComputedDisplayStyle.cpp");
+        let names: Vec<&str> = source
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("{ \"")?.split_once("\", ComputedValues::k").map(|(name, _)| name))
+            .filter(|name| !name.starts_with("--"))
+            .collect();
+        /* One of them is another value than the first one */
+        let tried = ["1px", "7px", "50%", "3", "2", "0.5", "red", "none", "hidden", "scroll", "flex", "absolute", "border-box", "column",
+                     "wrap", "center", "end", "solid", "underline", "dotted", "contain", "cover", "bold", "italic", "monospace", "nowrap",
+                     "preserve", "anywhere", "break-all", "uppercase", "rtl", "ellipsis", "sub", "middle", "no-repeat", "content-box",
+                     "padding-box", "blur(2px)", "1px 1px red", "url(a.png)", "translateX(3px)", "1 / 2", "super", "pre"];
+
+        assert!(names.len() > 70, "{} properties found", names.len());
+
+        for name in names {
+            let mut doc = doc("div { border-style: solid; outline-style: solid; position: relative }");
+            let div = add(&mut doc, 0, "div", "");
+            let bit = doc.set_properties(name)[0];
+
+            if bit == 0 {
+                /* (a shorthand here : it has no value) */
+                continue;
+            }
+
+            doc.flush();
+
+            let key = doc.retain_style(div);
+            let before = doc.computed(div, name);
+            let mut other = false;
+
+            for value in tried {
+                doc.set_attribute(div, "style", Some(&format!("{name}: {value}")));
+                doc.flush();
+
+                if doc.computed(div, name) != before {
+                    assert_ne!(doc.style_changes(key, div) & bit, 0, "{name}: {value}");
+                    other = true;
+                }
+            }
+
+            assert!(other, "no other value for {name}");
+        }
+    }
+
     #[test]
     fn what_follows_the_color_of_the_text_changes_with_it() {
         let mut doc = doc("div { color: blue; border: 2px solid; box-shadow: 0 0 2px } .r { color: red }");

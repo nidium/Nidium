@@ -197,7 +197,7 @@ skip css/css-variables/variable-reference-refresh.html
 7/7 css/css-variables/variable-substitution-filters.html
 skip css/css-variables/variable-substitution-replaced-size.html
 3/3 css/css-variables/variable-substitution-shadow-properties.html
-50/51 css/css-variables/variable-substitution-shorthands.html
+51/51 css/css-variables/variable-substitution-shorthands.html
 16/31 css/css-variables/variable-substitution-variable-declaration.html
 0/4 css/css-variables/variable-transitions-transition-property-all-before-value.html
 0/4 css/css-variables/variable-transitions-value-before-transition-property-all.html
@@ -837,7 +837,7 @@ skip dom/events/Event-dispatch-order.html
 1/1 dom/events/Event-dispatch-propagation-stopped.html
 skip dom/events/Event-dispatch-redispatch.html
 1/1 dom/events/Event-dispatch-reenter.html
-0/0 dom/events/Event-dispatch-single-activation-behavior.html
+11/132 dom/events/Event-dispatch-single-activation-behavior.html
 1/1 dom/events/Event-dispatch-target-moved.html
 1/1 dom/events/Event-dispatch-target-removed.html
 skip dom/events/Event-dispatch-throwing-multiple-globals.html
@@ -1039,7 +1039,7 @@ skip dom/nodes/Document-createElementNS.html
 7/7 dom/nodes/Document-importNode.html
 skip dom/nodes/Document-URL.html
 2/2 dom/nodes/DocumentFragment-constructor.html
-4/6 dom/nodes/DocumentFragment-getElementById.html
+5/6 dom/nodes/DocumentFragment-getElementById.html
 1/1 dom/nodes/DocumentFragment-querySelectorAll-after-modification.html
 0/1 dom/nodes/DocumentType-literal.html
 4/4 dom/nodes/DocumentType-remove.html
@@ -1254,7 +1254,7 @@ skip dom/nodes/remove-from-shadow-host-and-adopt-into-iframe.html
 0/0 dom/nodes/replaceWith-document-element-crash.html
 4/5 dom/nodes/rootNode.html
 7/7 dom/nodes/SameObject-collections.window.js
-0/3 dom/nodes/svg-template-querySelector.html
+3/3 dom/nodes/svg-template-querySelector.html
 15/16 dom/nodes/Text-constructor.html
 6/6 dom/nodes/Text-splitText.html
 1/1 dom/nodes/Text-wholeText.html
