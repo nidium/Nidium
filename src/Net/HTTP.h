@@ -301,12 +301,14 @@ public:
     }
 
     /*
-        The body is compressed, and decoded as it comes : what the delegate
-        gets isn't getContentLength() long
+        The most the delegate can get of a compressed body, whose size isn't
+        known. UINT64_MAX when there is no telling
     */
-    bool isDecoded() const
+    uint64_t getMaxDecodedLength() const
     {
-        return m_Decoder != nullptr;
+        return m_Decoder && this->hasContentLength()
+                   ? m_Decoder->maxSize(this->getContentLength())
+                   : UINT64_MAX;
     }
 
     uint64_t getFileSize() const

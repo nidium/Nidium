@@ -776,6 +776,7 @@ TEST(HTTPRequest, AcceptEncoding)
     HTTPRequest req("http://example.com/");
 
     EXPECT_TRUE(Has(HeadersOf(req), "\r\nAccept-Encoding: gzip, deflate\r\n"));
+    EXPECT_TRUE(Has(HeadersOf(HTTPRequest("https://example.com/")), "\r\nAccept-Encoding: gzip, deflate, br\r\n"));
 
     /* A part of what is compressed is of no use */
     req.setHeader("Range", "bytes=10-");
@@ -854,10 +855,10 @@ Decoded Decode(const char *encoding, const std::string &data, size_t cut, size_t
 
 TEST(HTTPDecoder, Encodings)
 {
-    for (const char *name : { "gzip", "GZIP", "x-gzip", "deflate" }) {
+    for (const char *name : { "gzip", "GZIP", "x-gzip", "deflate", "br" }) {
         EXPECT_TRUE(HTTPDecoder::Create(name) != nullptr) << name;
     }
-    for (const char *name : { "", "identity", "br", "gzip, br" }) {
+    for (const char *name : { "", "identity", "zstd", "gzip, br" }) {
         EXPECT_TRUE(HTTPDecoder::Create(name) == nullptr) << name;
     }
     EXPECT_TRUE(HTTPDecoder::Create(NULL) == nullptr);
@@ -905,7 +906,7 @@ TEST(HTTPDecoder, Large)
 
     for (const std::string &text : { mixed, zeros, std::string(32 * 1024, 'x'), std::string() }) {
         std::string data = Compress(text, kGzip, 9);
-        EXPECT_LE(text.size(), data.size() * HTTPDecoder::kMaxRatio);
+        EXPECT_LE(text.size(), HTTPDecoder::Create("gzip")->maxSize(data.size()));
 
         for (size_t step : { size_t(0), size_t(1000), size_t(65536) }) {
             Decoded got = Decode("gzip", data, 0, step);
@@ -944,5 +945,71 @@ TEST(HTTPDecoder, WhatFollows)
     }
 
     EXPECT_FALSE(Decode("gzip", one + two.substr(0, 5), 0).complete);
+}
+
+static std::string FromHex(const char *hex)
+{
+    std::string out;
+    for (; *hex; hex += 2) {
+        out += static_cast<char>(std::stoi(std::string(hex, 2), NULL, 16));
+    }
+
+    return out;
+}
+
+/* What the brotli command gave : there is only the decoder here */
+TEST(HTTPDecoder, Brotli)
+{
+    std::string lines, words;
+    for (int i = 0; i < 100; i++) {
+        lines += "line " + std::to_string(i * i) + "\n";
+    }
+    for (int i = 0; i < 3; i++) {
+        /* Its dictionary has these */
+        words += "the time of the people and their government, information about the available services. ";
+    }
+
+    const struct
+    {
+        std::string text;
+        std::string data;
+    } tests[] = {
+        /* -q 11, -q 1 */
+        { lines, FromHex("1fb903c0c41bfaefbb902cfcf375cf40b668f7d33df880a4f1a43f8d0781872c7c82206ba2d72f7cf0bcb8bc7a33dc5a3d66"
+                         "bb3bdec72fb1f5568e7dd2dd24eda5ddd7466ec20c5cf63eb76afb53b4cff4d5feb9332b709a3f21f7b9e286b4d498946d2b"
+                         "0a20473f766e9d8ca045865003336801017dd8a19599811627e49a988f02f8a2b36b3a46435ab3e1abc87e5881599878362a"
+                         "ff88d6ffa9ea04673219b0a12f77d7f9d890d63436f5ed2ace11a023c7e2769329b4c4302af0efc007") },
+        { lines, FromHex("8fdc010080aaaaaaeaff6e97931d8ec28bb0881c0f7e70000707abeef9eab633c01e0c3ec10f82e79cea718f901a55f6fbfb"
+                         "fe3f6f3d9f7f024fe3797821df2f369e9a4defac18cf65582846e414bdb690770b4734c94cec29eede3ed178295cd3ec6463"
+                         "79b19a583d9801668ab387f312970b8f1def1ea124104a15014211da2fd00e410e4f9b3e3b8733670849eb9cfc089b28e132"
+                         "26960b227ab8585ef751657f1f5d892cf61d62e6e7ec9efbfe3c4ed49d4bb84da21e923492ac1be5e5d2f823ad67d2e540ae"
+                         "6cc8f442568664e74a4ed6e4c91f5dc9d5d512358aa35697d4ae973a77a8677ede2ea5de53c849715e94be4d193d94d54853"
+                         "ba71bc5c237f7cd3e964cde44073d9e0fe0ed732435ae74a9bac69377fbc4eae634f74ee8eff2ee5e7f7fd7fdedbc233") },
+        { words, FromHex("1f04018015a1d22b4d0e1c72c09e5cf50b28412e044d52b9603c562570d6c2ebe602a0728ee200") },
+        { "", FromHex("3f") },
+    };
+
+    for (const auto &test : tests) {
+        for (size_t cut = 0; cut <= test.data.size(); cut++) {
+            Decoded got = Decode("br", test.data, cut);
+            ASSERT_TRUE(got.valid && got.complete && got.body == test.text) << cut;
+
+            if (cut > 0 && cut < test.data.size()) {
+                got = Decode("br", test.data.substr(0, cut), cut);
+                ASSERT_TRUE(got.valid && !got.complete) << cut;
+            }
+        }
+        EXPECT_EQ(Decode("br", test.data, 0, 1).body, test.text);
+        /* What follows is ignored */
+        EXPECT_EQ(Decode("br", test.data + "garbage", 0).body, test.text);
+    }
+
+    /* 5 MB of zeros : far more than what gzip can give for a byte */
+    std::string zeros = FromHex("9fffff4ff82700e2b14020f7fe09");
+    Decoded got       = Decode("br", zeros, 0);
+    EXPECT_TRUE(got.valid && got.complete && got.body == std::string(5 * 1024 * 1024, '\0'));
+    EXPECT_EQ(HTTPDecoder::Create("br")->maxSize(zeros.size()), UINT64_MAX);
+
+    EXPECT_FALSE(Decode("br", "this isn't compressed", 0).valid);
 }
 // }}}

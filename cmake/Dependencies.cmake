@@ -298,6 +298,14 @@ nidium_dependency(llhttp VERSION 9.5.0
     INCLUDES include
     FILES src/api.c src/http.c src/llhttp.c)
 
+# What HTTP responses are compressed with, besides gzip : only the decoder, also
+# compiled in libnidiumcore
+nidium_dependency(brotli VERSION 1.2.1
+    URL https://github.com/google/brotli/archive/db24a98aed38a16de78cc05ca15cdd8dc2a0d92d.tar.gz
+    SHA256 113b9685dfc14dd2f3360d077283266eec2fbdfb0fe3e5600f11be151da0d68e
+    INCLUDES c/include
+    FILES c/dec/decode.c)
+
 # The parser of URLs (the one of Node, https://github.com/ada-url/ada) : the
 # two files of its releases, also compiled in libnidiumcore
 nidium_dependency(ada VERSION 4.1.1

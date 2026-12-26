@@ -7,6 +7,7 @@
 #define net_httpdecoder_h__
 
 #include <stddef.h>
+#include <stdint.h>
 
 #include <memory>
 
@@ -16,19 +17,16 @@ namespace Net {
 // {{{ HTTPDecoder
 /*
     The content of a body that was compressed (Content-Encoding), as it
-    comes : gzip and deflate.
+    comes : gzip, deflate and brotli.
 */
 class HTTPDecoder
 {
 public:
-    /* What a request says it accepts */
-    static const char *const kAccepted;
-
     /*
-        The most a compressed byte can give (a match of 258 bytes takes two
-        bits)
+        What a request says it accepts. Brotli only with TLS, as browsers :
+        what is between the two ends of a plain connection can know gzip only
     */
-    static const unsigned int kMaxRatio = 1032;
+    static const char *Accepted(bool secure);
 
     /*
         The decoder of a Content-Encoding (can be NULL). None when there is
@@ -49,13 +47,21 @@ public:
     */
     bool decode(const char **data, size_t *len, const char **out, size_t *outLen);
 
+    /* The most |len| compressed bytes can give : UINT64_MAX when there is no telling */
+    uint64_t maxSize(uint64_t len) const;
+
     /* The body can end here : it did, or it has nothing at all */
     bool isComplete() const;
 
 private:
     struct State;
 
-    explicit HTTPDecoder(bool gzip);
+    enum Format { kFormat_Gzip, kFormat_Deflate, kFormat_Brotli };
+
+    explicit HTTPDecoder(Format format);
+
+    bool inflatePart(const char **data, size_t *len, size_t *outLen);
+    bool brotliPart(const char **data, size_t *len, size_t *outLen);
 
     std::unique_ptr<State> m_State;
 };

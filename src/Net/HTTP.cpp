@@ -1201,7 +1201,7 @@ buffer *HTTPRequest::getHeadersData() const
         /* A part of what is compressed can't be decoded */
         buffer_append_string_n(ret, CONST_STR_LEN("Accept-Encoding: "));
         buffer_append_string(ret, this->getHeader("Range") == NULL
-                                      ? HTTPDecoder::kAccepted
+                                      ? HTTPDecoder::Accepted(m_URL.secure)
                                       : "identity");
         buffer_append_string_n(ret, CONST_STR_LEN("\r\n"));
     }

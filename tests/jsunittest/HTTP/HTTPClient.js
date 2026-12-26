@@ -1233,6 +1233,7 @@ const GZIP_BODY = fromHex("1f8b08000000000002ffedc5210d00000800b02ac443b0918b1c1
                 "244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992244992" +
                 "24499224499224499224499224499224499224499224499224499224499224499224499224499224499224499224e973" +
                 "07282e9188e0220200");
+const BROTLI_BODY = fromHex("5fdf2282df48e9e64dd4686ca9c30ae42d6e8b044e6a08701a");
 const GZIP_TEXT = "h\u00e9llo ".repeat(20000);
 // {"a":[1,2,3]}, with and without the header of zlib
 const DEFLATE_BODIES = [fromHex("789cab564a54b28a36d431d2318ead0500181e037e"), fromHex("ab564a54b28a36d431d2318ead0500")];
@@ -1292,6 +1293,19 @@ Tests.registerAsync("HTTP gzip, byte by byte in chunks", function(next) {
     });
 }, 5000);
 
+// Only asked for with TLS, but decoded from anybody
+Tests.registerAsync("HTTP brotli", function(next) {
+    var server = fakeServer(function(req, client) {
+        replyBytes(client, "Content-Type: text/plain\r\nContent-Encoding: br", BROTLI_BODY);
+    });
+
+    new HTTP(server.url, {}, function(ev) {
+        Assert(ev.data === GZIP_TEXT, "Unexpected body");
+        server.disconnect();
+        next();
+    });
+}, 5000);
+
 Tests.registerAsync("HTTP deflate, with and without a header", function(next) {
     var server = fakeServer(function(req, client) {
         replyBytes(client, "Content-Type: application/json\r\nContent-Encoding: deflate",
@@ -1316,8 +1330,9 @@ Tests.registerAsync("HTTP compressed body : truncated, corrupt, empty, unknown",
         "/truncated": ["gzip", GZIP_BODY.slice(0, 200)],
         "/corrupt": ["gzip", corrupt],
         "/not": ["gzip", fromHex("61626364")],
+        "/brotli-truncated": ["br", BROTLI_BODY.slice(0, -3)],
         "/empty": ["gzip", new Uint8Array(0)],
-        "/unknown": ["br", fromHex("61626364")],
+        "/unknown": ["zstd", fromHex("61626364")],
         "/plain": ["identity", fromHex("61626364")],
     };
     var server = fakeServer(function(req, client) {
@@ -1327,7 +1342,7 @@ Tests.registerAsync("HTTP compressed body : truncated, corrupt, empty, unknown",
     var get = (path) => new Promise((done) => new HTTP(server.url + path, {}, done));
 
     (async function() {
-        for (let path of ["/truncated", "/corrupt", "/not"]) {
+        for (let path of ["/truncated", "/corrupt", "/not", "/brotli-truncated"]) {
             Assert.equal((await get(path)).errorCode, 2, path);
         }
         Assert.equal((await get("/empty")).error, undefined);

@@ -14,7 +14,7 @@ as URL of a GitHub archive, only a commit.
 | OpenSSL | 4.1.1 | TLS and `crypto.subtle`. Supported until 2027-11-23. The LTS is 3.5 (2030-04-08) and builds the same way. Without what TLS doesn't use (`no-quic`, `no-sm2`...) |
 | c-ares | 1.34.9 | Linux only: macOS, iOS and Windows resolve names with the system (`notes/network.md`) |
 | libffi | 3.8.3 | Windows only (x64), for `ctypes`: macOS and Linux have theirs. Built by `cmake/ffi`, not by its `configure` |
-| zlib | 1.4 | for libzip, libpng and ANGLE. V8 has its own copy |
+| zlib | 1.4 | for libzip, libpng, ANGLE and the HTTP client (gzip). V8 has its own copy |
 | Yoga | d2023f77 | its master branch of 2026-12-25: no release since 3.2.1 has what it corrected. Built by `cmake/yoga` (upstream uses `-Werror`), with a patch (see below) |
 | HarfBuzz | 13.1.0 | the commit Skia m159 uses. Only its `harfbuzz.cc`, compiled in `libskia.a` by `cmake/skia` |
 | SDL | 3.4.22 | not on iOS |
@@ -22,6 +22,7 @@ as URL of a GitHub archive, only a commit.
 | ANGLE | chromium/8154 | the branch of Chrome 159, like Skia (both from their GitHub mirrors, pinned to a commit). The translator (ESSL and GLSL outputs), and on macOS `libangle_metal.a`: GLES on Metal, for WebGL |
 | Dawn | chromium/8154 | WebGPU (`NIDIUM_WEBGPU`), the branch of Chrome 159 too. No release, no archive, and no such branch on its GitHub mirror: `tools/dawn/fetch.sh` gets a commit from googlesource with git, and what its `DEPS` file names (abseil, the headers of SPIR-V and WebGPU, jinja2 for its generators, the IDL of the specification). Built by its own CMake files, Metal only, as one `libwebgpu_dawn.a` |
 | llhttp | v9.5.0 | replaces http-parser, compiled in libnidiumcore |
+| brotli | 1.2.1 | the HTTP client. Only the decoder, compiled in libnidiumcore: 165 KB, 130 of them its dictionary |
 | ada | 4.1.1 | the URL parser of the `URL` class (the two files of its release), compiled in libnidiumcore |
 | leveldb, jsoncpp, libzip | 1.23, 1.9.8, 1.12.1 | leveldb and libzip are built with cmake |
 | Stylo | 1660a7f | the style engine of Servo, patched (`patch/stylo_*.patch`); built in `tools/stylo-host` by cargo, see [stylo.md](stylo.md) |

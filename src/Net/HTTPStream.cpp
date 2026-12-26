@@ -548,10 +548,8 @@ void HTTPStream::onHeader()
     m_Mapped.size = (m_SizeKnown ? m_Http->m_HTTP.m_ContentLength
                                  : SIZE_FOR_UNKNOWN_CONTENT_LENGTH);
 
-    if (m_Http->isDecoded() && m_Http->hasContentLength()) {
-        /* Not known, but it can't be more than this */
-        m_Mapped.size = std::min<uint64_t>(
-            m_Mapped.size, (m_Http->getContentLength() + 1) * HTTPDecoder::kMaxRatio);
+    if (!m_SizeKnown) {
+        m_Mapped.size = std::min<uint64_t>(m_Mapped.size, m_Http->getMaxDecodedLength());
     }
 
     m_Mapped.addr = Core::Pages::Reserve(m_Mapped.size);

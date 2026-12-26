@@ -126,6 +126,18 @@ set(core_sources
 
     # Dependencies that have no library
     ${NIDIUM_DEPS_DIR}/ada/ada.cpp
+    ${NIDIUM_DEPS_DIR}/brotli/c/common/constants.c
+    ${NIDIUM_DEPS_DIR}/brotli/c/common/context.c
+    ${NIDIUM_DEPS_DIR}/brotli/c/common/dictionary.c
+    ${NIDIUM_DEPS_DIR}/brotli/c/common/platform.c
+    ${NIDIUM_DEPS_DIR}/brotli/c/common/shared_dictionary.c
+    ${NIDIUM_DEPS_DIR}/brotli/c/common/transform.c
+    ${NIDIUM_DEPS_DIR}/brotli/c/dec/bit_reader.c
+    ${NIDIUM_DEPS_DIR}/brotli/c/dec/decode.c
+    ${NIDIUM_DEPS_DIR}/brotli/c/dec/huffman.c
+    ${NIDIUM_DEPS_DIR}/brotli/c/dec/prefix.c
+    ${NIDIUM_DEPS_DIR}/brotli/c/dec/state.c
+    ${NIDIUM_DEPS_DIR}/brotli/c/dec/static_init.c
     ${NIDIUM_DEPS_DIR}/jsoncpp/dist/jsoncpp.cpp
     ${NIDIUM_DEPS_DIR}/llhttp/src/api.c
     ${NIDIUM_DEPS_DIR}/llhttp/src/http.c
@@ -136,7 +148,7 @@ function(nidium_core target product)
     add_library(${target} STATIC EXCLUDE_FROM_ALL ${core_sources})
     target_include_directories(${target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(${target} PUBLIC
-        nidium-options apenetwork dep::v8 dep::leveldb dep::llhttp dep::jsoncpp dep::ada dep::zlib)
+        nidium-options apenetwork dep::v8 dep::leveldb dep::llhttp dep::jsoncpp dep::ada dep::zlib dep::brotli)
     # ctypes, on the libffi of the system. Not on iOS : nothing loads a library there, and the
     # system has no libffi
     if(NOT NIDIUM_IOS)

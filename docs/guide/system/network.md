@@ -215,7 +215,7 @@ skipped. The error codes are 1 timeout, 2 invalid response (not HTTP), 3 disconn
 closed before the end of the response), 4 socket error (the name can't be resolved...), 6 too many redirections, 7
 invalid certificate (the description contains the reason, e.g. "self-signed certificate").
 
-Compressed responses (gzip and deflate) are asked for and decoded: `data` and `read` are about the content, while
+Compressed responses are asked for and decoded (gzip and deflate, and brotli over `https`): `data` and `read` are about the content, while
 `headers` are the ones the server sent. A response cut in the middle, or corrupt, is the error 2. With a `Range`
 header the request asks for an uncompressed response, and a partial response (206) is never decoded.
 
@@ -431,5 +431,5 @@ unreachable server ends with an error after about 10 seconds.
 - Socket `encoding` must be `"utf8"` to decode UTF-8; the default decodes one byte per character. `write()` always
   sends a string as UTF-8: send binary data as an `ArrayBuffer` or a typed array.
 - Messages sent with `WebSocket.send()` before `onopen` are lost. The client has no `readyState` or `onerror`.
-- No HTTPS or WSS server, no IPv6, no HTTP/2, no cookie handling, no brotli nor zstd. `HTTPServer` doesn't
+- No HTTPS or WSS server, no IPv6, no HTTP/2, no cookie handling, no zstd. `HTTPServer` doesn't
   compress its responses, nor decompress requests.
