@@ -162,40 +162,6 @@ private:
 };
 // }}}
 
-// {{{ Hash<uint32_t
-template <>
-class Hash<uint32_t> : public NonCopyable
-{
-public:
-    Hash()
-    {
-        this->m_table = hashtbl_init(APE_HASH_STR);
-    }
-    ~Hash()
-    {
-        hashtbl_free(this->m_table);
-    }
-
-    void set(const char *key, uint32_t val)
-    {
-        hashtbl_append_val32(this->m_table, key, strlen(key), val);
-    }
-
-    uint32_t get(const char *key) const
-    {
-        return hashtbl_seek_val32(this->m_table, key, strlen(key));
-    }
-
-    void erase(const char *key)
-    {
-        hashtbl_erase(this->m_table, key, strlen(key));
-    }
-
-private:
-    struct _ape_htable *m_table;
-};
-// }}}
-
 } // namespace Core
 } // namespace Nidium
 

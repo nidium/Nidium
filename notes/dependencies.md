@@ -14,8 +14,7 @@ as URL of a GitHub archive, only a commit.
 | OpenSSL | 4.1.1 | TLS and `crypto.subtle`. Supported until 2027-11-23. The LTS is 3.5 (2030-04-08) and builds the same way. Without what TLS doesn't use (`no-quic`, `no-sm2`...) |
 | c-ares | 1.34.9 | Linux only: macOS, iOS and Windows resolve names with the system (`notes/network.md`) |
 | libffi | 3.8.3 | Windows only (x64), for `ctypes`: macOS and Linux have theirs. Built by `cmake/ffi`, not by its `configure` |
-| zlib | 1.4 | V8 has its own copy |
-| LZ4 | 1.10.0 | only for the `"tcp-lz4"` sockets (libapenetwork had a copy of 1.7.1) |
+| zlib | 1.4 | for libzip, libpng and ANGLE. V8 has its own copy |
 | Yoga | d2023f77 | its master branch of 2026-12-25: no release since 3.2.1 has what it corrected. Built by `cmake/yoga` (upstream uses `-Werror`), with a patch (see below) |
 | HarfBuzz | 13.1.0 | the commit Skia m159 uses. Only its `harfbuzz.cc`, compiled in `libskia.a` by `cmake/skia` |
 | SDL | 3.4.22 | not on iOS |

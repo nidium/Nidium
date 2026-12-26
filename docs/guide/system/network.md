@@ -69,11 +69,11 @@ sock.connect();                              // returns the socket
 
 | Argument | Meaning |
 |---|---|
-| `protocol` | `"tcp"` (the default), `"ssl"` (TLS, see [TLS](#tls)), `"udp"`, `"unix"` (the host is the path of the socket, the port isn't used; not on Windows), `"tcp-lz4"` (both ends must use it, see below) |
+| `protocol` | `"tcp"` (the default), `"ssl"` (TLS, see [TLS](#tls)), `"udp"`, `"unix"` (the host is the path of the socket, the port isn't used; not on Windows) |
 | `localPort` | the local port to bind, 0 for any |
 | `options` | the last argument when it's an object: `{ rejectUnauthorized: false }` disables certificate verification |
 
-It throws when the socket can't be created, the local port is taken, or the resolution fails at once. If the connection fails later (refused,
+It throws when the protocol isn't one of these, the socket can't be created, the local port is taken, or the resolution fails at once. If the connection fails later (refused,
 unreachable, name not found, certificate refused), `ondisconnect` is called without `onconnect`.
 
 ### Server
@@ -91,7 +91,7 @@ server.onread = (client, data) => {          // the client comes first
 server.ondisconnect = (client) => console.log("gone", client.ip);
 ```
 
-`listen([protocol])`: `"tcp"` (default), `"udp"` or `"tcp-lz4"`. It throws "Can't listen on socket" when the port
+`listen([protocol])`: `"tcp"` (default) or `"udp"`. It throws "Can't listen on socket" when the port
 is taken. There is no TLS server: `listen("ssl")` throws, like any other protocol.
 
 The `client` objects are `SocketClientConnection`s, with `ip`, `port`, `write(data)`, `disconnect()` and
@@ -136,12 +136,6 @@ peer.write("ping");
 ```
 
 A UDP "connected" socket sends with `write()` and receives in `onmessage`.
-
-### LZ4 sockets
-
-`listen("tcp-lz4")` and `connect("tcp-lz4")` compress everything in both directions with LZ4, in a stream format
-specific to libapenetwork. This is only useful between two nidium processes, for large text-like payloads over a
-slow link. `sendFile()` goes through the compression too.
 
 ## HTTP client
 

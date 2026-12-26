@@ -47,7 +47,7 @@ if(NIDIUM_SANITIZE)
 endif()
 
 add_library(apenetwork-deps INTERFACE)
-target_link_libraries(apenetwork-deps INTERFACE dep::zlib dep::openssl dep::lz4)
+target_link_libraries(apenetwork-deps INTERFACE dep::openssl)
 if(NOT APPLE AND NOT WIN32)
     target_link_libraries(apenetwork-deps INTERFACE dep::c-ares)
 endif()

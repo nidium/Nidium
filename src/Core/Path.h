@@ -22,7 +22,6 @@
 
 #include <string>
 
-#include <ape_array.h>
 
 #include "Core/Port.h"
 

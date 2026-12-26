@@ -138,7 +138,7 @@ The time a connection can stay silent before it's checked with TCP keep-alive, i
 ### connect()
 
 ```ts
-connect(protocol?: "tcp" | "ssl" | "udp" | "unix" | "tcp-lz4", localPort?: number, options?: { rejectUnauthorized?: boolean }): Socket
+connect(protocol?: "tcp" | "ssl" | "udp" | "unix", localPort?: number, options?: { rejectUnauthorized?: boolean }): Socket
 ```
 
 Connects to the host and port passed to the constructor, as a client.
@@ -171,7 +171,7 @@ See also: [`SocketClientConnection.write()`](socketclientconnection.md#write)
 ### listen()
 
 ```ts
-listen(protocol?: "tcp" | "udp" | "tcp-lz4"): Socket
+listen(protocol?: "tcp" | "udp"): Socket
 ```
 
 Listens on the host and port passed to the constructor, as a server.

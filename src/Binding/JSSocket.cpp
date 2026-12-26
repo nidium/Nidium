@@ -315,11 +315,6 @@ static void nidium_socket_wrapper_onaccept(ape_socket *socket_server,
 
     params[0] = jclient;
 
-    if (APE_SOCKET_IS_LZ4(socket_server, tx)) {
-        APE_socket_enable_lz4(socket_client,
-                              APE_LZ4_COMPRESS_TX | APE_LZ4_COMPRESS_RX);
-    }
-
     v8::Local<v8::Object> socketjs = nsocket->getJSObject();
 
     if (JSUtils::GetProperty(m_Cx, socketjs, "onaccept", &onaccept)
@@ -526,7 +521,6 @@ bool JSSocket::JS_listen(v8::Isolate *cx, JSCallArgs &args)
 {
     ape_socket *socket;
     ape_socket_proto protocol = APE_SOCKET_PT_TCP;
-    bool isLZ4                = false;
 
     ape_global *net = static_cast<ape_global *>(NidiumJS::GetContextPrivate(cx));
 
@@ -541,12 +535,10 @@ bool JSSocket::JS_listen(v8::Isolate *cx, JSCallArgs &args)
 
         if (strncasecmp("udp", cproto.ptr(), 3) == 0) {
             protocol = APE_SOCKET_PT_UDP;
-        } else if (strncasecmp("tcp-lz4", cproto.ptr(), 7) == 0) {
-            isLZ4 = true;
         } else if (strcasecmp("tcp", cproto.ptr()) != 0) {
             /* "ssl" above all : it would listen in clear */
             JSUtils::ReportError(
-                cx, "listen() : \"%s\" isn't supported (\"tcp\", \"udp\" or \"tcp-lz4\")",
+                cx, "listen() : \"%s\" isn't supported (\"tcp\" or \"udp\")",
                 cproto.ptr());
             return false;
         }
@@ -585,11 +577,6 @@ bool JSSocket::JS_listen(v8::Isolate *cx, JSCallArgs &args)
         APE_socket_shutdown_now(socket);
 
         return false;
-    }
-
-    if (isLZ4) {
-        APE_socket_enable_lz4(socket,
-                              APE_LZ4_COMPRESS_TX | APE_LZ4_COMPRESS_RX);
     }
 
     this->root();
@@ -809,7 +796,6 @@ bool JSSocket::JS_connect(v8::Isolate *cx, JSCallArgs &args)
     ape_socket *socket;
     ape_socket_proto protocol = APE_SOCKET_PT_TCP;
     uint16_t localport        = 0;
-    bool isLZ4                = false;
 
     ape_global *net = static_cast<ape_global *>(NidiumJS::GetContextPrivate(cx));
 
@@ -828,8 +814,12 @@ bool JSSocket::JS_connect(v8::Isolate *cx, JSCallArgs &args)
             protocol = APE_SOCKET_PT_SSL;
         } else if (strncasecmp("unix", cproto.ptr(), 4) == 0) {
             protocol = APE_SOCKET_PT_UNIX;
-        } else if (strncasecmp("tcp-lz4", cproto.ptr(), 7) == 0) {
-            isLZ4 = true;
+        } else if (strcasecmp("tcp", cproto.ptr()) != 0) {
+            /* It would speak in clear, or something else than what is asked */
+            JSUtils::ReportError(
+                cx, "connect() : \"%s\" isn't supported (\"tcp\", \"ssl\", \"udp\" or \"unix\")",
+                cproto.ptr());
+            return false;
         }
 
         localport = (args.length() > 1 && args[1]->IsNumber()
@@ -856,11 +846,6 @@ bool JSSocket::JS_connect(v8::Isolate *cx, JSCallArgs &args)
         if (!APE_socket_setTimeout(socket, m_TCPTimeout)) {
             JSUtils::ReportWarning(cx, "Couldn't set TCP timeout on socket\n");
         }
-    }
-
-    if (isLZ4) {
-        APE_socket_enable_lz4(socket,
-                              APE_LZ4_COMPRESS_TX | APE_LZ4_COMPRESS_RX);
     }
 
     // connect([protocol] [, localport] [, options])

@@ -165,23 +165,6 @@ nidium_dependency(zlib VERSION 1.4
     INCLUDES .
     LIBRARIES ${zlib_library})
 
-# Compression of the "tcp-lz4" sockets
-if(WIN32)
-    set(lz4_build BUILD_DIR out
-        BUILD "${cmake_configure} -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DLZ4_BUILD_CLI=OFF ../build/cmake"
-              "${cmake_build}")
-    set(lz4_library out/lz4.lib)
-else()
-    set(lz4_build BUILD "${make} -C lib liblz4.a")
-    set(lz4_library lib/liblz4.a)
-endif()
-nidium_dependency(lz4 VERSION 1.10.0
-    URL https://github.com/lz4/lz4/releases/download/v1.10.0/lz4-1.10.0.tar.gz
-    SHA256 537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b
-    ${lz4_build}
-    INCLUDES lib
-    LIBRARIES ${lz4_library})
-
 # DNS on Linux: elsewhere, the resolver of the system (ape_dns.c)
 if(NOT APPLE AND NOT WIN32)
     nidium_dependency(c-ares VERSION 1.34.9
@@ -737,7 +720,8 @@ nidium_dependency(libzip VERSION 1.12.1
     BUILD "${cmake_configure_cl} ${libzip_options} -DZLIB_INCLUDE_DIR='${zlib}' -DZLIB_LIBRARY='${zlib}/${zlib_library}' .."
           "${cmake_build} --target zip"
     INCLUDES lib out
-    LIBRARIES ${zip_library})
+    LIBRARIES ${zip_library}
+    LINK dep::zlib)
 
 # Window, events and OpenGL context only. Not on iOS, where the window is the one of UIKit (Interface/ios)
 if(NOT NIDIUM_IOS)

@@ -7,7 +7,6 @@
 #define binding_jshttp_h__
 
 #include <ape_netlib.h>
-#include <ape_array.h>
 
 #include "Binding/ClassMapperWithEvents.h"
 #include "Net/HTTP.h"

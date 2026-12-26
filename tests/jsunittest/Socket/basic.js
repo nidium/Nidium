@@ -98,56 +98,6 @@ Tests.registerAsync("Socket framing", function(next) {
 }, 3000);
 
 
-Tests.registerAsync("Socket lz4", function(next) {
-    var server = new Socket("127.0.0.1", 9029).listen("tcp-lz4");
-    var client = new Socket("127.0.0.1", 9029).connect("tcp-lz4");
-
-    client.encoding = "utf8";
-    server.encoding = "utf8";
-
-    client.readline = true;
-
-    const payload = "On sait depuis longtemps que travailler avec du texte lisible et contenant du sens est source de distractions, et empêche de se concentrer sur la mise en page elle-même. L'avantage du Lorem Ipsum sur un texte générique comme 'Du texte. Du texte. Du texte.' est qu'il possède une distribution de lettres plus ou moins normale, et en tout cas comparable avec celle du français standard. De nombreuses suites logicielles de mise en page ou éditeurs de sites Web ont fait du Lorem Ipsum leur faux texte par défaut, et une recherche pour 'Lorem Ipsum' vous conduira vers de nombreux sites qui n'en sont encore qu'à leur phase de construction. Plusieurs versions sont apparues avec le temps, parfois par accident, souvent intentionnellement (histoire d'y rajouter de petits clins d'oeil, voire des phrases embarassantes). On sait depuis longtemps que travailler avec du texte lisible et contenant du sens est source de distractions, et empêche de se concentrer sur la mise en page elle-même. L'avantage du Lorem Ipsum sur un texte générique comme 'Du texte. Du texte. Du texte.' est qu'il possède une distribution de lettres plus ou moins normale, et en tout cas comparable avec celle du français standard. De nombreuses suites logicielles de mise en page ou éditeurs de sites Web ont fait du Lorem Ipsum leur faux texte par défaut, et une recherche pour 'Lorem Ipsum' vous conduira vers de nombreux sites qui n'en sont encore qu'à leur phase de construction. Plusieurs versions sont apparues avec le temps, parfois par accident, souvent intentionnellement (histoire d'y rajouter de petits clins d'oeil, voire des phrases embarassantes).";
-
-    console.log(payload.length);
-
-    var done = 0;
-
-    server.onaccept = function(new_client) {
-        new_client.write(payload)
-        new_client.write("\n");
-    }
-
-    client.onread = function(data) {
-        console.log("Read", data.length);
-        Assert.equal(data, payload);
-
-        next();
-    }
-
-}, 500);
-
-Tests.registerAsync("Socket lz4 sendFile", function(next) {
-    var server = new Socket("127.0.0.1", 9031).listen("tcp-lz4");
-    var client = new Socket("127.0.0.1", 9031).connect("tcp-lz4");
-
-    client.encoding = "utf8";
-    client.readline = true;
-
-    server.onaccept = function(new_client) {
-        // The file has to go through the compression like any other data
-        new_client.sendFile(__dirname + "../File/doesexists/simplefile.txt");
-        new_client.write("\n");
-    }
-
-    client.onread = function(data) {
-        Assert.equal(data, "123456789");
-
-        next();
-    }
-
-}, 1000);
-
 Tests.registerAsync("Socket sendFile between two writes", function(next) {
     // 2 MB : more than a socket takes at once, the rest is read as it's sent
     var path = __dirname + "../AV/test.mp3";
@@ -414,4 +364,11 @@ Tests.register("Socket - a local port that is taken", function() {
     });
 
     server.disconnect();
+});
+
+// It spoke in clear, whatever was asked
+Tests.register("Socket - a protocol that doesn't exist", function() {
+    Assert.throws(function() {
+        new Socket("127.0.0.1", 9151).connect("tls");
+    });
 });

@@ -10,21 +10,6 @@
 
 #include <Core/Hash.h>
 
-TEST(Hash, Simple32)
-{
-    Nidium::Core::Hash<uint32_t> ht;
-    uint32_t value;
-
-    value = ht.get("none");
-    EXPECT_EQ(value, 0);
-    ht.set("none", 12);
-    value = ht.get("none");
-    EXPECT_EQ(value, 12);
-    ht.erase("none");
-    value = ht.get("none");
-    EXPECT_EQ(value, 0);
-}
-
 struct dummy{
     int i;
     };

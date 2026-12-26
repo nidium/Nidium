@@ -45,7 +45,7 @@ public:
     static bool m_ShowFPS;
     static v8::Local<v8::Object> RegisterObject(v8::Isolate *cx);
 
-    Core::Hash<NidiumFont *> m_Fonts{64000};
+    Core::Hash<NidiumFont *> m_Fonts;
 
     bool loadFont(const char *path,
                   const char *name,

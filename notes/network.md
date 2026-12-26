@@ -118,6 +118,9 @@ redirections) and `redirected`. Each request of an `HTTP` starts from its own op
 - `APE_socket_connect()` returns -1 once the socket is destroyed (its memory goes at the next turn): who made it forgets it.
 - A cork does nothing for UDP: a datagram is what was given to one write.
 - The descriptors are closed in the programs nidium runs (`SOCK_CLOEXEC`).
+- `"tcp-lz4"` was removed on 2026-12-26 (its receiver corrupted what came in small pieces, and nothing used it), with the lz4
+  library and about 1000 lines of libapenetwork that nidium didn't call (`ape_array`, gzip in `ape_buffer`, statistics...).
+  A protocol that `connect()` doesn't know throws: it spoke in clear.
 - WebSocket: before the handshake is done, `close()` destroys the connection without a frame, `send()` and `ping()` do nothing.
 
 ## Bugs fixed on 2026-12-20
