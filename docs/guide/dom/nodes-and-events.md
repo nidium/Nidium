@@ -210,7 +210,7 @@ window.addEventListener("unhandledrejection", (event) => {
 | Not supported | Use instead |
 |---|---|
 | `XMLHttpRequest` | [`fetch()`](../../api/globals.md#fetch), [`HTTP`](../../api/http.md) |
-| `localStorage`, `indexedDB` | [`DB`](../../api/db.md), [`File`](../../api/file.md) |
+| `indexedDB` | [`DB`](../../api/db.md), [`File`](../../api/file.md) |
 | `Worker` | [`Thread`](../../api/thread.md) |
 | `getClientRects()` | [`getBoundingClientRect()`](../../api/dom/element.md#getboundingclientrect) |
 | `ResizeObserver` | the window's `resize` event |

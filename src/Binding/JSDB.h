@@ -19,8 +19,8 @@ class JSDB : public ClassMapper<JSDB>, public Nidium::Core::DB
 {
 public:
     JSDB(const char *name);
-    bool set(v8::Isolate *cx, const char *key, v8::Local<v8::Value> val);
-    bool get(v8::Isolate *cx, const char *key, v8::Local<v8::Value> *val);
+    bool set(v8::Isolate *cx, const std::string &key, v8::Local<v8::Value> val);
+    bool get(v8::Isolate *cx, const std::string &key, v8::Local<v8::Value> *val);
     static void RegisterObject(v8::Isolate *cx);
 
     static JSDB *Constructor(v8::Isolate *cx, JSCallArgs &args,
@@ -32,6 +32,7 @@ protected:
     NIDIUM_DECL_JSCALL(get);
     NIDIUM_DECL_JSCALL(set);
     NIDIUM_DECL_JSCALL(delete);
+    NIDIUM_DECL_JSCALL(keys);
     NIDIUM_DECL_JSCALL(close);
     NIDIUM_DECL_JSCALL(drop);
 

@@ -8,7 +8,7 @@ This page is for people who build web applications. nidium runs JavaScript, HTML
 browser, as a native program. It has no sandbox, so an application reads and writes local files, opens raw TCP
 sockets and runs servers. It supports much of the web platform: a DOM made for frameworks like React and Vue, canvases, WebGL,
 WebGPU, media elements, and the whole Web Crypto API (`crypto.subtle`, with the same algorithms as browsers). It
-lacks other parts (`localStorage`, workers). This page lists the differences and what to use instead, with links to
+lacks other parts (workers, IndexedDB). This page lists the differences and what to use instead, with links to
 the reference.
 
 - [The security model](#the-security-model)
@@ -124,7 +124,7 @@ In a standard application:
 | `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder` (UTF-8 only), `atob`/`btoa` | `Blob`, `File` (the web's: nidium's `File` is another class), `FormData`, `FileReader` |
 | Web Crypto: `crypto.getRandomValues()`, `randomUUID()`, and [`crypto.subtle`](../../api/crypto.md) with the algorithms of browsers (AES-GCM, CBC, CTR and KW, RSA-OAEP, RSA-PSS and PKCS #1, ECDSA and ECDH on the NIST curves, Ed25519, X25519, HMAC, SHA, PBKDF2, HKDF), keys in every format (raw, SPKI, PKCS #8, JWK) | Ed448, X448 |
 | `fetch()`, `Headers`, `Request`, `Response` (without streams); `WebSocket` | `XMLHttpRequest`, `EventSource`, WebRTC |
-| | `localStorage`, `sessionStorage`, IndexedDB, cookies, Cache API |
+| `localStorage`, `sessionStorage` | IndexedDB, cookies, Cache API |
 | `SharedArrayBuffer`, but it can't be passed to a `Thread` | `Worker`, `SharedWorker`, service workers |
 | | `navigator.clipboard`, geolocation, notifications |
 
@@ -163,7 +163,7 @@ decompressed from gzip, deflate and brotli, not zstd. `HTTP` adds progress event
 
 | Browser | nidium |
 |---|---|
-| `localStorage`, `sessionStorage` | `DB` (`import DB from "DB"`) on `private://`: synchronous `get`/`set`/`delete` of any cloneable value |
+| `localStorage`, `sessionStorage` | [the same](../../api/storage.md), without the `storage` event. Or `DB` (`import DB from "DB"`) on `private://`: synchronous `get`/`set`/`delete` of any cloneable value |
 | IndexedDB | `DB` (LevelDB): a key-value store, without indexes or transactions |
 | Cache API, files the application downloads | `File` on `private://` |
 | Downloads, "Save as" | `File` on `user://Downloads/...` or any path |
@@ -209,9 +209,9 @@ can't receive any after it has started. It has no timers, no `require`/`import`,
 
 ## Pitfalls
 
-- `localStorage` and `Worker` don't exist: use `DB` and `Thread` (tables above). Libraries that need them (data-fetching hooks, persisted stores) need a small adapter.
+- IndexedDB and `Worker` don't exist: use `DB` and `Thread` (tables above). Libraries that need them need a small adapter.
 - Markup must be well-formed XML, in the layout and in `innerHTML`.
-- Without `<identifier>`, `private://` is shared with every other application without one.
+- Without `<identifier>`, `private://` (and `localStorage`, which is in it) is shared with every other application without one.
 - `history` goes nowhere: use your router's memory mode.
 - `console.log(object)` prints `[object Object]`: log `JSON.stringify(object)`.
 - `TextDecoder` and `encoding` options are UTF-8 only (`"utf8"` is the spelling nidium's own APIs accept).

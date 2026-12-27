@@ -112,10 +112,14 @@ if [ "$what" = all ] || [ "$what" = reload ]; then
     pictures $((before + 1))
     count=$(grep -a -c '^PICTURE' "$log")
     kinds=$(grep -a '^PICTURE' "$log" | sort -u | wc -l | tr -d ' ')
+    # Each one adds one to what the one before kept
+    stored=$(grep -a '^STORED' "$log" | awk 'NR > 1 && $2 != last + 1 { bad = 1 } { last = $2 } END { print bad ? "wrong" : NR }')
     if ! kill "$pid" 2>/dev/null; then
         echo "RELOAD 0/1 the application ended"; status=1
     elif [ "$count" -lt 7 ] || [ "$kinds" != 1 ]; then
         echo "RELOAD 0/1 $count pictures, $kinds different"; grep -a '^PICTURE' "$log" | sort | uniq -c; status=1
+    elif [ "$stored" = wrong ] || [ "$stored" -lt 7 ] || grep -a -q 'nothing will be kept' "$log"; then
+        echo "RELOAD 0/1 localStorage didn't keep what it had"; grep -a '^STORED\|will be kept' "$log" | uniq -c; status=1
     else
         echo "RELOAD 1/1"
     fi

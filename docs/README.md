@@ -17,7 +17,7 @@ what exists and what doesn't, how each part behaves and what it costs. It doesn'
    partial redraw, threads, GC, and what it means for your code.
 3. [Performance](guide/concepts/performance.md): the rules and the measured numbers.
 4. [Coming from the browser](guide/getting-started/from-the-browser.md): the differences from a browser (no
-   sandbox, raw sockets, an HTTP server, local files, no `localStorage`...).
+   sandbox, raw sockets, an HTTP server, local files, no workers...).
 
 ## Which way to build
 
@@ -115,8 +115,8 @@ The framework of 2016 (elements that were canvases, NSS styles, `.nc` components
 2. Classic `<script>`s share one global scope; prefer `<script type="module">`.
 3. A module script in `<assets>` is deferred: it runs once the layout is in the document. A classic script runs
    before the layout exists, so start its work on `window`'s `load`/`ready` event.
-4. There is no `XMLHttpRequest`, `localStorage`, `Worker` or Node `fs` module: use `fetch()` (without streams),
-   `File`, `DB`, `Thread` ([Coming from the browser](guide/getting-started/from-the-browser.md) has the equivalents).
+4. There is no `XMLHttpRequest`, `IndexedDB` or `Worker`: use `fetch()` (without streams), `DB`,
+   `Thread` ([Coming from the browser](guide/getting-started/from-the-browser.md) has the equivalents).
 5. React (CommonJS on npm), JSX, TypeScript and Vue single file components need a build: Vite with
    `vite-plugin-nidium` ([Building with Vite](guide/getting-started/vite.md)). Vue alone runs without a build, imported from `node_modules` (render
    functions, or its runtime template compiler).

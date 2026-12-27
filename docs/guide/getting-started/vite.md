@@ -117,7 +117,7 @@ can open yourself: `nidium http://127.0.0.1:5173/index.nml`.
 - nidium's DOM covers the needs of frameworks like React and Vue, not everything a browser does ([The standard
   DOM](../dom/overview.md)). There is no grid, no floats and no `z-index`. A
   UI kit that relies on them looks wrong.
-- `localStorage` and the other APIs listed in [Coming from the browser](from-the-browser.md) don't exist:
+- The APIs listed as missing in [Coming from the browser](from-the-browser.md) (`XMLHttpRequest`, IndexedDB...) don't exist:
   bundling doesn't add them.
 - Vite removes types without checking them: run `tsc --noEmit` (or `vue-tsc --noEmit`) yourself, as
   `tests/dom/run.sh targets` does.

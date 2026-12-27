@@ -18,7 +18,7 @@ fi
         '/html/webappapis/atob/' '/common/' '/LICENSE.md' \
         '/encoding/resources/' '/fetch/data-urls/resources/base64.json' \
         '/css/cssom/' '/css/css-cascade/' '/css/css-variables/' '/css/css-nesting/' '/css/css-conditional/' \
-        '/css/mediaqueries/' '/css/selectors/' '/css/support/'
+        '/css/mediaqueries/' '/css/selectors/' '/css/support/' '/webstorage/'
     git fetch --quiet --depth 1 origin "$WPT_COMMIT"
     git checkout --quiet "$WPT_COMMIT"
 )

@@ -10,6 +10,8 @@ cd "$(dirname "$0")/wpt" || exit 1
         \( -name '*.html' -o -name '*.any.js' -o -name '*.window.js' \)
     find url encoding hr-time html/webappapis/timers html/webappapis/microtask-queuing \
         html/webappapis/atob html/webappapis/structured-clone \( -name '*.any.js' -o -name '*.window.js' \)
+    # Without the ones of the storage event (another document's), of a quota (there is none), and of other windows
+    find webstorage -name '*.window.js' | grep -v -E '/event_|quota|origin|window_'
     # The directories of CSS are mostly pages to compare with a picture : only the ones with tests
     find css/cssom css/css-cascade css/css-variables css/css-nesting css/css-conditional css/mediaqueries \
         css/selectors -name '*.html' -not -path '*/container-queries/*' | xargs grep -l 'testharness\.js'

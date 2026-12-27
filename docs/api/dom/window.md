@@ -39,6 +39,15 @@ Keeps one state, for routers that manage their own entries (Vue Router's `create
 
 `pushState()` and `replaceState()` change `state`. `length` is always 1, and `back()`, `forward()` and `go()` do nothing.
 
+### localStorage
+
+```ts
+readonly localStorage: Storage
+readonly sessionStorage: Storage
+```
+
+Strings kept by name, after the application ends (`localStorage`) or not ([Storage](../storage.md)).
+
 ### window
 
 ```ts

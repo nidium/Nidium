@@ -340,8 +340,8 @@ aren't:
 - **Network**: `fetch()` is supported, without streams (`response.body` is `null`), but `XMLHttpRequest` isn't. axios
   uses `XMLHttpRequest` by default, so select its `fetch` adapter (`adapter: "fetch"`)
   ([Network](../system/network.md)).
-- **Storage**: there is no `localStorage`. Use `File`, `fs` or the `DB` module ([Files and
-  storage](../system/files.md)).
+- **Storage**: `localStorage` and `sessionStorage` work, so persisted stores do too. Set the `<identifier>` of your
+  application: its keys are kept under that name ([Storage](../../api/storage.md)). There is no IndexedDB.
 - **Markup**: `dangerouslySetInnerHTML` and `v-html` need XML (`<br/>`).
 - **Layout**: flexbox only, with no grid or `z-index`. UI kits that rely on them look wrong.
 - **Animations**: CSS transitions and `@keyframes` work, and so does Vue's `<Transition>` with either.

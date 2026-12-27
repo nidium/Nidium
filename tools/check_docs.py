@@ -35,6 +35,7 @@ GLOBALS = {
     # what the objects of the reference are the instances of
     "NidiumAudio": "Audio", "NidiumProcess": "process",
     "NidiumDocument": "document", "Console": "console", "Navigator": "navigator", "JSEvent": "Events",
+    "localStorage": "Storage", "sessionStorage": "Storage",
     "HTTPServerClientConnection": "HTTPRequest",
     # AudioNode has the members of all of them
     **{"AudioNode" + name: "AudioNode" for name in (

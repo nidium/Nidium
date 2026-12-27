@@ -62,6 +62,24 @@ Tests.register("DB.delete", function() {
     db.close();
 });
 
+Tests.register("DB.keys", function() {
+    var db = new DB("private://tests-keys");
+
+    Assert(db.keys().length == 0);
+
+    /* Sorted by their bytes, null characters included */
+    for (const key of ["b", "", "\u00e9", "a\0b", "a"]) {
+        db.set(key, key.length);
+    }
+
+    Assert(JSON.stringify(db.keys()) == JSON.stringify(["", "a", "a\0b", "b", "\u00e9"]), JSON.stringify(db.keys()));
+    Assert(db.get("a\0b") == 3 && db.get("a") == 1);
+    db.delete("a");
+    Assert(db.keys().length == 4);
+    db.drop();
+    Assert.throws(() => db.keys());
+});
+
 Tests.register("DB.drop", function() {
     var db = new DB("private://tests");
 

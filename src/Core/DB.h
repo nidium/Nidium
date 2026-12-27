@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <string>
+#include <vector>
 
 namespace leveldb {
 class DB;
@@ -32,11 +33,13 @@ public:
         return m_Status;
     }
 
-    bool set(const char *key, const uint8_t *data, size_t data_len);
-    bool set(const char *key, const char *string);
-    bool set(const char *key, const std::string &string);
-    bool get(const char *key, std::string &ret);
-    bool del(const char *key);
+    bool set(const std::string &key, const uint8_t *data, size_t data_len);
+    bool set(const std::string &key, const char *string);
+    bool set(const std::string &key, const std::string &string);
+    bool get(const std::string &key, std::string &ret);
+    bool del(const std::string &key);
+    /* All of them, sorted by their bytes */
+    bool keys(std::vector<std::string> *keys);
     bool close();
     bool drop();
 

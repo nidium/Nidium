@@ -53,7 +53,7 @@ bool JSDB::JS_set(v8::Isolate *cx, JSCallArgs &args)
     }
 
     JSAutoByteString key(cx, args[0].As<v8::String>());
-    if (!this->set(cx, key.ptr(), args[1])) {
+    if (!this->set(cx, std::string(key.ptr(), key.length()), args[1])) {
         JSUtils::ReportError(cx, "Failed to set data");
         return false;
     }
@@ -71,7 +71,7 @@ bool JSDB::JS_get(v8::Isolate *cx, JSCallArgs &args)
     JSAutoByteString key(cx, args[0].As<v8::String>());
     v8::Local<v8::Value> rval;
 
-    if (!this->get(cx, key.ptr(), &rval)) {
+    if (!this->get(cx, std::string(key.ptr(), key.length()), &rval)) {
         JSUtils::ReportError(cx, "Failed to retrieve data");
         return false;
     }
@@ -91,10 +91,38 @@ bool JSDB::JS_delete(v8::Isolate *cx, JSCallArgs &args)
     JSAutoByteString key(cx, args[0].As<v8::String>());
     v8::Local<v8::Value> rval;
 
-    if (!this->del(key.ptr())) {
+    if (!this->del(std::string(key.ptr(), key.length()))) {
         JSUtils::ReportError(cx, "Failed to delete data");
         return false;
     }
+
+    return true;
+}
+
+bool JSDB::JS_keys(v8::Isolate *cx, JSCallArgs &args)
+{
+    std::vector<std::string> keys;
+
+    if (!DB::keys(&keys)) {
+        JSUtils::ReportError(cx, "Failed to read the keys");
+        return false;
+    }
+
+    std::vector<v8::Local<v8::Value>> names;
+
+    names.reserve(keys.size());
+
+    for (const std::string &key : keys) {
+        v8::Local<v8::String> name;
+
+        if (!v8::String::NewFromUtf8(cx, key.data(), v8::NewStringType::kNormal, static_cast<int>(key.length())).ToLocal(&name)) {
+            return false;
+        }
+
+        names.push_back(name);
+    }
+
+    args.rval().set(v8::Array::New(cx, names.data(), names.size()));
 
     return true;
 }
@@ -128,7 +156,7 @@ JSDB::JSDB(const char *path)
 {
 }
 
-bool JSDB::set(v8::Isolate *cx, const char *key, v8::Local<v8::Value> val)
+bool JSDB::set(v8::Isolate *cx, const std::string &key, v8::Local<v8::Value> val)
 {
     uint64_t *data;
     size_t data_len;
@@ -145,7 +173,7 @@ bool JSDB::set(v8::Isolate *cx, const char *key, v8::Local<v8::Value> val)
     return success;
 }
 
-bool JSDB::get(v8::Isolate *cx, const char *key, v8::Local<v8::Value> *rval)
+bool JSDB::get(v8::Isolate *cx, const std::string &key, v8::Local<v8::Value> *rval)
 {
     std::string data;
 
@@ -180,6 +208,7 @@ JSFunctionSpec *JSDB::ListMethods()
         CLASSMAPPER_FN(JSDB, get, 1),
         CLASSMAPPER_FN(JSDB, set, 2),
         CLASSMAPPER_FN(JSDB, delete, 1),
+        CLASSMAPPER_FN(JSDB, keys, 0),
         CLASSMAPPER_FN(JSDB, close, 0),
         CLASSMAPPER_FN(JSDB, drop, 0),
         JS_FS_END

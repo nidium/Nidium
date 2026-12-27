@@ -84,10 +84,10 @@ These are native, and available everywhere (inside a `Thread`, only `URL`, `URLS
 | `global`, `self`, `window` | the global object |
 
 nidium also has `fetch()`, `Headers`, `Request` and `Response`. Not supported: `XMLHttpRequest`, `Blob`,
-`FormData`, `localStorage`, `Worker`, `Buffer`, `EventSource`. See [Coming from the
+`FormData`, `Worker`, `Buffer`, `EventSource`. See [Coming from the
 browser](../getting-started/from-the-browser.md) for their replacements. Every application, including with
 `<application dom="none">`, also has `Event`, `CustomEvent`, `EventTarget`, `AbortController`, `DOMException`,
-`MessageChannel`, `navigator`, `requestIdleCallback()`, `reportError()`. Standard applications (every NML file
+`MessageChannel`, `navigator`, `localStorage`, `sessionStorage`, `requestIdleCallback()`, `reportError()`. Standard applications (every NML file
 without `dom="none"`) add the globals that need a document: `location`, `matchMedia()`, `getComputedStyle()`, the
 node classes... (see [the DOM](../dom/overview.md)).
 

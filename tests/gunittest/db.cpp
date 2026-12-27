@@ -61,6 +61,22 @@ TEST(DB, StillThere)
     delete db;
 }
 
+TEST(DB, Keys)
+{
+    Nidium::Core::DB db("testkeys");
+    std::vector<std::string> keys;
+    const std::string null("a\0b", 3);
+
+    EXPECT_TRUE(db.set("b", "1"));
+    EXPECT_TRUE(db.set(null, "2"));
+    EXPECT_TRUE(db.set("a", "3"));
+    EXPECT_TRUE(db.keys(&keys));
+    EXPECT_EQ(keys, (std::vector<std::string>{ "a", null, "b" }));
+
+    db.drop();
+    EXPECT_FALSE(db.keys(&keys));
+}
+
 TEST(DB, Del)
 {
     class Nidium::Core::DB *db = new Nidium::Core::DB("testrun");

@@ -213,7 +213,7 @@ reserves 1 GB of address space, which isn't actual memory use.
 ## DB
 
 `DB` is a persistent, synchronous key-value store (LevelDB) for settings, caches and application state. It replaces
-`localStorage` and IndexedDB.
+IndexedDB, and stores more than strings, unlike [`localStorage`](../../api/storage.md), which nidium also has.
 
 ```javascript
 import DB from "DB";
@@ -231,6 +231,7 @@ db.close();
 | `set(key, value)` | `key` must be a string; `value` is stored as a structured clone: objects, arrays, `Date`, `Map`, `Set`, `RegExp`, typed arrays, `ArrayBuffer`... Native objects and objects that contain a function aren't supported (a function alone is stored, as its source) |
 | `get(key)` | returns a new copy of the value, or `undefined` |
 | `delete(key)` | removes a key |
+| `keys()` | returns the names of all the keys, sorted |
 | `close()` | closes the database; using it afterwards throws |
 | `drop()` | deletes the whole database |
 
@@ -238,14 +239,14 @@ db.close();
 `private://` path.
 
 Writes are not synced to disk one by one (LevelDB's default): you can lose the last writes if the system crashes,
-but not if only the process does. You can't iterate over the keys, and there are no transactions and no expiry:
-keep an index value yourself if you need to list entries.
+but not if only the process does. There are no transactions and no expiry.
 
 ## Choosing
 
 | Need | Use |
 |---|---|
 | Settings, small state, a cache of objects | `DB` on `private://` |
+| A library that expects it | [`localStorage`](../../api/storage.md) |
 | A file the user chose or exported | `node:fs`, or `File` with `user://` or `system://` |
 | Directories, dates, copies, changes | `node:fs` |
 | Files that come with the application | relative paths, from the directory of the NML file |

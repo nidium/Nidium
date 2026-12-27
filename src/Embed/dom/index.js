@@ -12,6 +12,7 @@
 import DOMException from "./DOMException.js";
 import * as events from "./events.js";
 import * as platform from "./platform.js";
+import * as storage from "./storage.js";
 import * as uievents from "./uievents.js";
 
 function expose(name, value) {
@@ -34,6 +35,11 @@ for (const name of Object.keys(uievents.interfaces)) {
 }
 
 expose("navigator", new platform.Navigator());
+expose("Storage", storage.Storage);
+
+for (const name of ["localStorage", "sessionStorage"]) {
+    expose(name, storage[name]);
+}
 
 /* The event being dispatched */
 Object.defineProperty(globalThis, "event", {

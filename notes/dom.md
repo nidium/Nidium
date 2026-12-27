@@ -14,6 +14,10 @@ The DOM and CSS are **what React and Vue need, not the ones of a browser**: simp
 is added for compatibility with the pages of the web, and the web-platform-tests only catch regressions (their
 count isn't a goal). Ask before adding what no target application uses.
 
+- `localStorage` and `sessionStorage` (`dom/storage.js`, 2026-12-27; also without a document): a `Proxy` on a `Map`. The one that's kept is a
+  `DB` in `private://localStorage`, an entry for each key, read whole when it's first used, then only written. LevelDB opens a
+  database once: the first instance of an application has it, another one gets an empty storage and a warning. A reload closes it
+  with the context (`tests/dom/run.sh reload` checks it). No quota and no `storage` event: the files of web-platform-tests about them aren't in the list.
 - Standard applications to try by hand, both with the look of macOS (only CSS: `system-ui`, borders, shadows):
   `~/dev/nidium-demo/demos/dom-showcase` (pages in a sidebar: text fields and a rich text editor, form controls, a
   long document that scrolls and is zoomed, elements animated at each frame (dots on springs, a row of tiles

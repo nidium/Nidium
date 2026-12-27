@@ -5,6 +5,7 @@
 */
 #include "Core/DB.h"
 
+#include <memory>
 #include <stdlib.h>
 #include <stdbool.h>
 #include <string.h>
@@ -35,7 +36,7 @@ DB::DB(const char *name)
     m_Status = status.ok();
 }
 
-bool DB::set(const char *key, const uint8_t *data, size_t data_len)
+bool DB::set(const std::string &key, const uint8_t *data, size_t data_len)
 {
     if (m_Database == nullptr) {
         return false;
@@ -48,7 +49,7 @@ bool DB::set(const char *key, const uint8_t *data, size_t data_len)
     return status.ok();
 }
 
-bool DB::set(const char *key, const char *string)
+bool DB::set(const std::string &key, const char *string)
 {
     if (m_Database == nullptr) {
         return false;
@@ -61,7 +62,7 @@ bool DB::set(const char *key, const char *string)
     return status.ok();
 }
 
-bool DB::set(const char *key, const std::string &string)
+bool DB::set(const std::string &key, const std::string &string)
 {
     if (m_Database == nullptr) {
         return false;
@@ -73,7 +74,7 @@ bool DB::set(const char *key, const std::string &string)
     return status.ok();
 }
 
-bool DB::get(const char *key, std::string &ret)
+bool DB::get(const std::string &key, std::string &ret)
 {
     if (m_Database == nullptr) {
         return false;
@@ -84,7 +85,7 @@ bool DB::get(const char *key, std::string &ret)
     return status.ok();
 }
 
-bool DB::del(const char *key)
+bool DB::del(const std::string &key)
 {
     if (m_Database == nullptr) {
         return false;
@@ -93,6 +94,21 @@ bool DB::del(const char *key)
     leveldb::Status status = m_Database->Delete(leveldb::WriteOptions(), key);
 
     return status.ok();
+}
+
+bool DB::keys(std::vector<std::string> *keys)
+{
+    if (m_Database == nullptr) {
+        return false;
+    }
+
+    std::unique_ptr<leveldb::Iterator> it(m_Database->NewIterator(leveldb::ReadOptions()));
+
+    for (it->SeekToFirst(); it->Valid(); it->Next()) {
+        keys->push_back(it->key().ToString());
+    }
+
+    return it->status().ok();
 }
 
 bool DB::drop()

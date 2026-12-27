@@ -124,6 +124,22 @@ db.set("foo", "bar");
 console.log(db.get("foo"));
 ```
 
+### keys()
+
+```ts
+keys(): string[]
+```
+
+Returns the names of all the keys, sorted.
+
+```js
+import DB from "DB";
+var db = new DB("private://mydb_keys");
+db.set("b", 1);
+db.set("a", 2);
+console.log(db.keys().join()); // Prints "a,b"
+```
+
 ### set()
 
 ```ts

@@ -127,7 +127,7 @@ nothing waits for it.
 | Forms | focus, Tab, text fields (editing, undo, clipboard, input methods), checkboxes, radios, buttons, labels, `submit` events | `<select>` (only shows its value), validation, `contenteditable`, range/date/color pickers |
 | Graphics | `<img>`, backgrounds, gradients, shadows, borders, round corners, outlines, `<canvas>` (2D, WebGL 1 and 2, WebGPU), `<svg>` (drawn from its markup) | styling the content of an `<svg>` with CSS, `filter`, `mask`, `clip-path`, `conic-gradient()` |
 | Media | `<video>`, `<audio>`, `new Audio()`, the HTML API and events | `controls`, `playbackRate`, `<source>`, `<track>` |
-| Window | `window`, `location` (read only), `history` (its state only), `navigator`, `matchMedia()`, `getComputedStyle()`, `requestIdleCallback()`, `MessageChannel`, `reportError()`, `fetch()` (without streams) | `XMLHttpRequest`, `localStorage`, navigation between pages, `Blob`, `FormData` |
+| Window | `window`, `location` (read only), `history` (its state only), `navigator`, `matchMedia()`, `getComputedStyle()`, `localStorage`, `sessionStorage`, `requestIdleCallback()`, `MessageChannel`, `reportError()`, `fetch()` (without streams) | `XMLHttpRequest`, navigation between pages, `Blob`, `FormData` |
 
 For the network and files, use nidium's native classes: `HTTP`, `WebSocket`, `File`, `fs` (see
 [Network](../system/network.md) and [Files and storage](../system/files.md)).

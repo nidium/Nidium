@@ -13,7 +13,7 @@
   ],
   "api": [
     {"title": "Runtime", "folder": "runtime", "pages": ["globals", "console", "process", "events", "thread", "vm"]},
-    {"title": "Web APIs", "folder": "web", "pages": ["url", "urlsearchparams", "textencoder", "textdecoder", "crypto"]},
+    {"title": "Web APIs", "folder": "web", "pages": ["url", "urlsearchparams", "textencoder", "textdecoder", "crypto", "storage"]},
     {"title": "Node.js modules", "folder": "node", "pages": ["node-fs", "node-path", "node-os", "node-child-process", "node-events", "node-buffer", "node-stream"]},
     {"title": "DOM", "folder": "dom", "from": "dom", "pages": ["window", "document", "node", "element", "htmlelement", "web-animation", "text", "documentfragment", "domtokenlist", "nodelist", "domrect"]},
     {"title": "HTML elements", "folder": "html", "from": "dom", "pages": ["htmlelements", "htmlinputelement", "htmlselectelement", "htmlformelement", "htmlimageelement", "htmlcanvaselement", "htmlmediaelement"]},

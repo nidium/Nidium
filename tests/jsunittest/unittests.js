@@ -128,6 +128,7 @@ if (args["file"]) {
             'BackgroundEffect.js',
             'Display.js',
             'DB.js', // Only for frontend, because server does not support "cache://"
+            'Storage.js',
             'HTTP/HTTPCache.js', // Only the frontend keeps what it loads by its URL
             'HTTP/Fetch.js', // fetch() is in the JS of the frontend (src/Embed/additions)
             'Modules/Modules_linked.js', // Native modules : nativeModule() is the frontend's

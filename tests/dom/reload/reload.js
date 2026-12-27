@@ -38,6 +38,10 @@ for (let i = 0; i < 40; i++) {
     await new Promise((resolve) => requestAnimationFrame(resolve));
 }
 
+/* The one before is written, and its database is closed */
+localStorage.setItem("reloads", Number(localStorage.getItem("reloads")) + 1);
+console.log(`STORED ${localStorage.getItem("reloads")}`);
+
 const screen = document.getScreenData();
 
 console.log(`PICTURE ${[[60, 60], [160, 60], [160, 103], [260, 60], [60, 210]].map(([x, y]) => at(screen, x, y)).join(" ")}`);
