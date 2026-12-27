@@ -950,7 +950,7 @@ void DisplayNode::setStyle(std::shared_ptr<const DisplayStyle> style, bool told)
         DisplayTree::Wake(this);
     }
 
-    if (!old || old->drag != now.drag) {
+    if (!old || old->drag != now.drag || old->pointer != now.pointer) {
         DisplayTree::Styles(this);
     }
 
@@ -2358,6 +2358,12 @@ void DisplayTree::Styles(DisplayNode *box)
 
     box->m_Canvas->setWindowDrag(drag < 0 ? CanvasHandler::kWindowDrag_Inherit
                                  : drag ? CanvasHandler::kWindowDrag_Yes : CanvasHandler::kWindowDrag_No);
+
+    /* (what the wheel scrolls is found by the canvases, not by hit()) */
+    const int pointer = box->m_Style->pointer;
+
+    box->m_Canvas->setPointerEvents(pointer < 0 ? CanvasHandler::kPointerEvents_Inherit
+                                    : pointer ? CanvasHandler::kPointerEvents_Auto : CanvasHandler::kPointerEvents_None);
 }
 
 void DisplayTree::Paints(DisplayNode *box)
@@ -3494,6 +3500,34 @@ DisplayNode *DisplayTree::spanAt(DisplayRun *run, float x, float y)
     return nullptr;
 }
 
+/* What the mouse finds : visible, and not "pointer-events: none", said by the node or by the closest that says */
+bool DisplayTree::HasPointer(const DisplayNode *node)
+{
+    if (node->m_Style && node->m_Style->hidden) {
+        return false;
+    }
+
+    for (; node; node = node->m_Parent) {
+        if (node->m_Style && node->m_Style->pointer >= 0) {
+            return node->m_Style->pointer != 0;
+        }
+    }
+
+    return true;
+}
+
+/* The mouse is on the text of |span|, in |box| : the closest of the two, or of the spans between them, that it finds */
+static DisplayNode *PointerIn(DisplayNode *span, DisplayNode *box)
+{
+    for (DisplayNode *node = span; node && node != box; node = node->parent()) {
+        if (DisplayTree::HasPointer(node)) {
+            return node;
+        }
+    }
+
+    return DisplayTree::HasPointer(box) ? box : nullptr;
+}
+
 DisplayNode *DisplayTree::hit(DisplayItem *item, float x, float y)
 {
     CanvasHandler *canvas = item->m_Canvas;
@@ -3533,18 +3567,12 @@ DisplayNode *DisplayTree::hit(DisplayItem *item, float x, float y)
         DisplayNode *span = leaf ? this->spanAt(run, x - leaf->getPropLeftAbsolute(), y - leaf->getPropTopAbsolute())
                                  : nullptr;
 
-        return span ? span : (run->m_Owner->m_Style && run->m_Owner->m_Style->hidden ? nullptr : run->m_Owner);
+        return PointerIn(span, run->m_Owner);
     }
 
     DisplayNode *box = static_cast<DisplayNode *>(item);
 
-    if (box->m_Own) {
-        if (DisplayNode *span = this->spanAt(box->m_Own, x - left, y - top)) {
-            return span;
-        }
-    }
-
-    return box->m_Style && box->m_Style->hidden ? nullptr : box;
+    return PointerIn(box->m_Own ? this->spanAt(box->m_Own, x - left, y - top) : nullptr, box);
 }
 
 DisplayNode *DisplayTree::nodeAt(float x, float y)

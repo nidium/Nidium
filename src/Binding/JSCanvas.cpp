@@ -1337,6 +1337,45 @@ bool JSCanvas::JSGetter_windowDrag(v8::Isolate *cx, JSRval vp)
     return true;
 }
 
+/*
+    Whether the mouse and the fingers are for the canvas : "auto", "none" (they are for what is under it), or null
+    for what its parent says. Read, it's what holds for the canvas.
+*/
+bool JSCanvas::JSSetter_pointerEvents(v8::Isolate *cx, v8::Local<v8::Value> vp)
+{
+    CanvasHandler::PointerEvents events = CanvasHandler::kPointerEvents_Inherit;
+
+    if (!vp->IsNullOrUndefined()) {
+        v8::Local<v8::String> str;
+
+        if (!vp->ToString(cx->GetCurrentContext()).ToLocal(&str)) {
+            return false;
+        }
+
+        JSAutoByteString value(cx, str);
+
+        if (strcmp(value.ptr(), "none") == 0) {
+            events = CanvasHandler::kPointerEvents_None;
+        } else if (strcmp(value.ptr(), "auto") == 0) {
+            events = CanvasHandler::kPointerEvents_Auto;
+        } else if (strcmp(value.ptr(), "inherit") != 0) {
+            /* As a value CSS doesn't know : nothing changes */
+            return true;
+        }
+    }
+
+    m_CanvasHandler->setPointerEvents(events);
+
+    return true;
+}
+
+bool JSCanvas::JSGetter_pointerEvents(v8::Isolate *cx, JSRval vp)
+{
+    vp.setString(JSUtils::NewString(cx, m_CanvasHandler->getsPointer() ? "auto" : "none"));
+
+    return true;
+}
+
 bool JSCanvas::JSGetter_clientWidth(v8::Isolate *cx, JSRval vp)
 {
     vp.setInt32(m_CanvasHandler->p_Width.getCachedValue() +
@@ -2281,6 +2320,7 @@ JSPropertySpec *JSCanvas::ListProperties()
         CLASSMAPPER_PROP_GS(JSCanvas, paddingBottom),
         CLASSMAPPER_PROP_GS(JSCanvas, cursor),
         CLASSMAPPER_PROP_GS(JSCanvas, windowDrag),
+        CLASSMAPPER_PROP_GS(JSCanvas, pointerEvents),
 
         /* Flexbox container */
         CLASSMAPPER_PROP_GS(JSCanvas, flexDirection),

@@ -79,7 +79,6 @@ These are parsed without an error, but do nothing:
 | `grid`, `float` | flexbox |
 | `z-index` | the document order: later elements are drawn above |
 | `::before`, `::after` | an element |
-| `pointer-events` | a test in the listener |
 | `@container` | classes |
 
 `CSS.supports("display: grid")` is still true: it only means that the declaration is understood.

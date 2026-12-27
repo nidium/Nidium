@@ -153,7 +153,8 @@ set another one on a node to change its look. All the options are optional.
 - `tree.root`: the node whose box is the canvas. It has no style, and a text directly in it isn't displayed.
 - Changes are processed once per frame, before the layout: a frame after a change, `getBounds()` returns the new
   positions. `tree.flush()` processes them now (without computing the layout).
-- `tree.nodeAt(x, y)`: the node displayed at a point of the window, spans included.
+- `tree.nodeAt(x, y)`: the node displayed at a point of the window, spans included. `pointer-events: none` (or
+  `pointerEvents: "none"` in a `DisplayStyle`) makes it find what is under a node instead.
 - `tree.paragraphsBuilt`: the number of paragraphs built. A text that didn't change isn't shaped again,
   whatever happens around it: watch this number when something is slow.
 

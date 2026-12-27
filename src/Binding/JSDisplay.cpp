@@ -128,6 +128,10 @@ JSDisplayStyle *JSDisplayStyle::Constructor(v8::Isolate *cx, JSCallArgs &args, v
 
         style->hidden = BoolOption(cx, options, "hidden", false);
 
+        if (auto pointer = StringOption(cx, options, "pointerEvents")) {
+            style->pointer = *pointer == "none" ? 0 : *pointer == "auto" ? 1 : -1;
+        }
+
         /* The names TextStyle has for them */
         style->lines.lines = static_cast<uint8_t>(NumberOption(cx, options, "decoration").value_or(0)) & 7;
         style->lines.color = ColorOption(cx, options, "decorationColor").value_or(style->text.getColor());

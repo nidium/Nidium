@@ -660,7 +660,7 @@ void Context::createDebugCanvas()
     m_DebugHandler->setPropBottom(0);
     m_DebugHandler->setPositioning(CanvasHandler::COORD_ABSOLUTE);
     m_DebugHandler->setPropOpacity(0.8);
-    m_DebugHandler->p_EventReceiver = false;
+    m_DebugHandler->setPointerEvents(CanvasHandler::kPointerEvents_None);
     ctx2d->getSkiaContext()->setFontType("monospace");
 }
 
@@ -797,7 +797,7 @@ void Context::setWindowButtons(const Graphics::BoxWindowButtons *buttons, bool a
         using Buttons = Graphics::BoxWindowButtons;
 
         m_ButtonsHandler = new CanvasHandler(NAN, NAN, this);
-        m_ButtonsHandler->p_EventReceiver = false;
+        m_ButtonsHandler->setPointerEvents(CanvasHandler::kPointerEvents_None);
         m_ButtonsHandler->setPositioning(CanvasHandler::COORD_ABSOLUTE);
         m_ButtonsHandler->setPropWidth(Buttons::kWidth * Buttons::kCount);
         m_ButtonsHandler->setPropHeight(Buttons::kHeight);

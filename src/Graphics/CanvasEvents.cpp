@@ -17,14 +17,10 @@ namespace Graphics {
 
 /*
     dispatch all unprocessed mouse event to |this| canvas.
-    This is called for every drawn canvas at every frame
+    This is called for every drawn canvas that has the mouse (setPointerEvents()) at every frame
 */
 void CanvasHandler::dispatchMouseEvents(LayerizeContext &layerContext)
 {
-    if (!p_EventReceiver) {
-        return;
-    }
-
     std::vector<InputEvent> *eventList = m_NidiumContext->getInputHandler()->getEvents();
 
     if (eventList->size() == 0) {

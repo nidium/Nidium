@@ -190,6 +190,7 @@ protected:
     NIDIUM_DECL_JSGETTERSETTER(backgroundEffect);
     NIDIUM_DECL_JSGETTERSETTER(cursor);
     NIDIUM_DECL_JSGETTERSETTER(windowDrag);
+    NIDIUM_DECL_JSGETTERSETTER(pointerEvents);
 
     /* Flexbox container */
     NIDIUM_DECL_JSGETTERSETTER(flexDirection);

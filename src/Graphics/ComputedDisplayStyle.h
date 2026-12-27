@@ -121,6 +121,7 @@ struct ComputedValues
         kOverflowAnchor,
         kOverscrollX,
         kOverscrollY,
+        kPointerEvents,
         kCount
     };
 

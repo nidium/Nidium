@@ -158,11 +158,18 @@ knows the last run it's in, so a run that takes a node of another one tells it (
 the same for a run whose box goes to another tree (`m_AtomicIn`). `attached()` queues again what is dirty, not only what
 has children to look at. A span has no canvas: its `opacity` is in the colors of its text (`textStyle()`), and an atom
 in it doesn't have it. The text styles a style gives are the last 16 (`kMostVariants`): a color that is animated makes
-one at each frame. `nodeAt()` finds what is transparent, not what is `visibility: hidden`. A font that comes makes
+one at each frame. `nodeAt()` finds what is transparent, not what is `visibility: hidden`
+nor `pointer-events: none` (`HasPointer()`; on the text of a span that isn't found, the closest span around it, then its box). A font that comes makes
 the paragraphs that name its family again (`fontsChanged()`). To look for a use after free here: `DYLD_INSERT_LIBRARIES=/usr/lib/libgmalloc.dylib`.
 
-After a change of the tree or of `display.js`: `tests/dom/run.sh interact` (118 checks through what an
-application can ask), `run.sh display` (390; 372 of 377 on Linux), `run.sh styles` (random documents,
+`pointer-events` (2026-12-28) is `DisplayStyle::pointer`: 1 or 0 from Stylo, which inherits it, -1 (what the parent says) for a
+`DisplayStyle` made in JS without `pointerEvents`. It's read twice: by `hit()` (`nodeAt()`: the events of the DOM, the hover, the
+scroll bars) and, given to the canvas of the box (`Styles()`), by the walk that finds the canvas of an event
+(`CanvasHandler::setPointerEvents()`, inherited as `windowDrag` is): that one says what the wheel and a finger scroll. A native canvas
+has it as `canvas.pointerEvents`. A node with `display: contents` has no canvas: without Stylo, what it says is only seen by `nodeAt()`.
+
+After a change of the tree or of `display.js`: `tests/dom/run.sh interact` (137 checks through what an
+application can ask), `run.sh display` (714), `run.sh styles` (random documents,
 selectors and changes: the styles have to be the ones of the rules an element `matches()`: what is
 styled again after a change, against what is true) and `run.sh targets`.
 

@@ -1353,6 +1353,7 @@ fn struct_bit(name: &str) -> u32 {
         "box-shadow" | "backdrop-filter" => 5,
         "font-size" | "font-weight" | "font-style" | "font-family" | "line-height" => 6,
         "visibility" | "direction" => 7,
+        "pointer-events" => 11,
         "color" | "white-space-collapse" | "text-wrap-mode" | "letter-spacing" | "word-spacing" | "text-shadow"
         | "text-align" | "text-transform" | "overflow-wrap" | "word-break" => 10,
         name if name.starts_with("margin-") => 13,

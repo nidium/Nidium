@@ -137,6 +137,21 @@ test("blocks and flex containers", async ({ tree, page }) => {
     Assert.equal(tree.nodeAt(25, 55), second.firstChild, "the one inside");
     Assert.equal(tree.nodeAt(200, 200), page, "the one that has them");
     Assert.equal(tree.nodeAt(500, 500), null, "none out of the tree");
+
+    /* What lets the mouse through, and what it has, unless it says otherwise */
+    const layout = { height: 40, paddingLeft: 20, paddingTop: 10 };
+    const inner  = { layout: { height: 10, width: 10 }, box: new BoxStyle({ background: "#0000ff" }) };
+
+    second.setStyle(new DisplayStyle({ layout, pointerEvents: "none" }));
+    await readScreen();
+    Assert.equal(tree.nodeAt(200, 70), page, "pointerEvents: none, what is under it");
+    Assert.equal(tree.nodeAt(25, 65), page, "and for what it has");
+    second.firstChild.setStyle(new DisplayStyle({ ...inner, pointerEvents: "auto" }));
+    await readScreen();
+    Assert.equal(tree.nodeAt(25, 65), second.firstChild, "auto, in it");
+    second.setStyle(new DisplayStyle({ layout }));
+    await readScreen();
+    Assert.equal(tree.nodeAt(200, 70), second, "no more");
 });
 
 test("text, spans and white space", async ({ tree, page }) => {

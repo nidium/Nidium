@@ -115,6 +115,7 @@ The element receives the [events of its animations](event.md#animationevent). Se
 |---|---|
 | `cursor` | `default`, `pointer`, `text`, `none`, `grab`, `grabbing`, `crosshair`, and the resize arrows (`col-resize`, `ew-resize`...). `move` shows `grab`, `cell` shows `crosshair`, and any other name (`not-allowed`, `help`, `wait`...) shows the arrow |
 | `touch-action` | `none`, `pan-x`, `pan-y`: the directions a finger can scroll. See [Fingers](../../guide/dom/nodes-and-events.md#fingers) |
+| `pointer-events` | `none`: the mouse, the wheel and the fingers go through the element, to what is under it. Inherited: a descendant that says `auto` gets them. The other values, for SVG, have no effect |
 | `caret-color` | the color of the caret in a text field |
 | `app-region` | `drag` moves the window, `no-drag` doesn't. For a window [without title bar](../../guide/graphics/window.md) |
 
@@ -134,7 +135,6 @@ The element receives the [events of its animations](event.md#animationevent). Se
 | `z-index`, `order` | the document order: later elements are drawn above |
 | `grid`, `float`, tables | flexbox |
 | `filter`, `mix-blend-mode`, `mask`, `clip-path` | a `<canvas>` |
-| `pointer-events` | a test in the listener: the element still gets the mouse |
 | `content` | an element: `::before` and `::after` have no box |
 | `list-style` | a text in the item |
 | `user-select`, `appearance`, `accent-color`, `resize` | style the controls with other CSS properties |

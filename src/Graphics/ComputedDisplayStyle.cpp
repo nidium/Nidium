@@ -834,7 +834,8 @@ static const struct
     { "--nidium-content-visibility", ComputedValues::kOtherPart },
     { "--nidium-overflow-anchor", ComputedValues::kOtherPart },
     { "overscroll-behavior-x", ComputedValues::kOtherPart },
-    { "overscroll-behavior-y", ComputedValues::kOtherPart }
+    { "overscroll-behavior-y", ComputedValues::kOtherPart },
+    { "pointer-events", ComputedValues::kOtherPart }
 };
 
 const char *ComputedValues::Name(int property)
@@ -905,6 +906,9 @@ std::shared_ptr<const DisplayStyle> DisplayStyleFromComputed(std::shared_ptr<con
     const std::string &region = style[ComputedValues::kAppRegion];
 
     out->drag = region == "drag" ? 1 : (region == "no-drag" ? 0 : -1);
+
+    /* (inherited by Stylo : what is computed says it for the element) */
+    out->pointer = style[ComputedValues::kPointerEvents] != "none";
 
     out->whole    = style[ComputedValues::kContentVisibility] == "visible";
     out->noAnchor = style[ComputedValues::kOverflowAnchor] == "none";

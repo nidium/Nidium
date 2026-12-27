@@ -166,6 +166,8 @@ struct DisplayStyle
     StyleTransform matrix;
     /* A press on the box drags the window (1), doesn't (0), or does what its parent says (-1) : app-region */
     int8_t drag = -1;
+    /* The mouse finds it (1), or what is under it (0), or does what its parent says (-1) : pointer-events */
+    int8_t pointer = -1;
     /* The style of its Yoga node for each Item (none : the one of kInBlock) */
     std::shared_ptr<const DisplayLayouts> layouts;
 
@@ -666,6 +668,7 @@ public:
 
     /* The node that displays what is at this point of the window (a span included), null for none */
     DisplayNode *nodeAt(float x, float y);
+    static bool HasPointer(const DisplayNode *node);
 
     /*
         {{{ Styles : the tree computes the ones of its elements itself, from stylesheets (with Stylo,

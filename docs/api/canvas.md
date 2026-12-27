@@ -570,6 +570,19 @@ paddingTop: number | `${number}%` | undefined
 
 Room between the top of the canvas and its children, in points or as a percentage (`"10%"`).
 
+### pointerEvents
+
+```ts
+pointerEvents: "auto" | "none" | null
+```
+
+`"none"` lets the mouse, the wheel and the fingers through the canvas, to what is under it. `null`, the default, uses the value of the parent: a child of a canvas that is `"none"` has to say `"auto"` to get them. Reading it gives the value that applies, `"auto"` or `"none"`.
+
+```js
+// A score drawn over the game, which still gets the clicks
+score.pointerEvents = "none";
+```
+
 ### position
 
 ```ts

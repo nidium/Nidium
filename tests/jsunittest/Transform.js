@@ -230,6 +230,23 @@ test("the mouse", async (root) => {
     Assert.equal(await press(52, 60), "root", "turned, where it was");
     button.scale = 0;
     Assert.equal(await press(70, 60), "root", "a scale of 0");
+    button.scale = 1;
+    button.rotation = 0;
+
+    /* pointerEvents : the mouse is for what is under it, and under what it has unless it says "auto" */
+    Assert.equal(button.pointerEvents, "auto", "by default");
+    button.pointerEvents = "none";
+    Assert.equal(inner.pointerEvents, "none", "as its parent");
+    Assert.equal(await press(85, 60), "root", "through it");
+    Assert.equal(await press(65, 60), "root", "through what it has");
+    inner.pointerEvents = "auto";
+    Assert.equal(await press(65, 60), "inner", "but for one that says auto");
+    inner.pointerEvents = null;
+    Assert.equal(inner.pointerEvents, "none", "as its parent again");
+    button.pointerEvents = "nothing";
+    Assert.equal(button.pointerEvents, "none", "a value that isn't one changes nothing");
+    button.pointerEvents = "auto";
+    Assert.equal(await press(65, 60), "inner", "back");
 });
 
 test("where it's pressed", async (root) => {

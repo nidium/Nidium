@@ -814,6 +814,9 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
     Rect nclip;
     /* Dragging the window from here : said by this canvas, or by the closest parent that says */
     bool drag = m_WindowDrag == kWindowDrag_Inherit ? layerContext.m_Drag : m_WindowDrag == kWindowDrag_Yes;
+    /* The same for who has the mouse */
+    const bool pointer = m_PointerEvents == kPointerEvents_Inherit ? layerContext.m_Pointer
+                                                                   : m_PointerEvents == kPointerEvents_Auto;
 
     if (!this->isDrawn()) {
         return;
@@ -973,7 +976,9 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                 }
             }
 
-            this->dispatchMouseEvents(layerContext);
+            if (pointer) {
+                this->dispatchMouseEvents(layerContext);
+            }
 
             /* XXX: This could mutate the current state
                of the canvas since it enter the JS */
@@ -1152,6 +1157,7 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                    .m_Group      = layerContext.m_Group,
                    .m_Clip       = layerContext.m_Clip,
                    .m_Drag       = drag,
+                   .m_Pointer    = pointer,
                    .m_Scope      = layerContext.m_Scope,
                    .m_Whole      = layerContext.m_Whole,
                    .m_ClippedInside = layerContext.m_ClippedInside,

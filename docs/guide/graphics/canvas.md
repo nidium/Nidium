@@ -228,6 +228,8 @@ How mouse events are delivered:
   when the mouse leaves the window ([Window and input](window.md)).
 - While the left button is held, mouse moves outside the window, and a release there, go to the canvas that was
   pressed, then up through its parents. `x` and `y` are then outside the window.
+- `canvas.pointerEvents = "none"` lets the mouse, the wheel and the fingers through to the canvas under it, for a layer
+  drawn over others. Its children do the same, unless they say `"auto"`.
 - Clicks can't be simulated from outside the process. In tests, call `canvas.fireEvent("mousedown", {...})`.
 
 The cursor shown is the `cursor` of the canvas under the mouse, or of its closest parent that has one:

@@ -67,6 +67,11 @@ new DisplayStyle(options?: {
   baselineShift?: number
   /** No line or background on its text */
   hidden?: boolean
+  /**
+   * "none": the mouse goes through the box, to what is under it, and `DisplayTree.nodeAt()` doesn't find it. "auto": it
+   * doesn't. By default, what the parent says
+   */
+  pointerEvents?: "auto" | "none"
   /** 'left', 'right', 'center', 'justify', 'start' or 'end' */
   align?: string
   /** Right to left */

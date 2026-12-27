@@ -88,6 +88,8 @@ struct LayerizeContext
     Rect *m_Clip;
     /* A press here drags the window : what the closest parent that says so says */
     bool m_Drag;
+    /* The mouse and the fingers are for them (CanvasHandler::setPointerEvents()) */
+    bool m_Pointer;
     const TransformScope *m_Scope;
     /*
         What moves as a whole is walked with what is out of the clip too : it's drawn once, whatever shows of it. Only
@@ -105,6 +107,7 @@ struct LayerizeContext
         m_Group      = -1;
         m_Clip       = NULL;
         m_Drag       = false;
+        m_Pointer    = true;
         m_Scope      = nullptr;
         m_Whole      = m_ClippedInside = false;
     }
@@ -247,7 +250,6 @@ public:
     CANVAS_DEF_CLASS_PROPERTY(MaxWidth,     float, NAN, State::kDefault);
     CANVAS_DEF_CLASS_PROPERTY(MaxHeight,    float, NAN, State::kDefault);
     CANVAS_DEF_CLASS_PROPERTY(Coating,      float, 0,   State::kDefault);
-    CANVAS_DEF_CLASS_PROPERTY(EventReceiver,bool, true, State::kDefault);
     CANVAS_DEF_CLASS_PROPERTY(Display,      bool, true, State::kDefault);
     CANVAS_DEF_CLASS_PROPERTY(Opacity,      float, 1.0, State::kDefault);
     CANVAS_DEF_CLASS_CARDINAL_PROPERTY(Margin,   float, NAN, State::kDefault);
@@ -695,6 +697,32 @@ public:
         return m_WindowDrag;
     }
 
+    /*
+        Whether the mouse and the fingers are for the canvas, or for what is under it (pointer-events in CSS) :
+        yes, no, or what its parent says
+    */
+    enum PointerEvents {
+        kPointerEvents_Inherit,
+        kPointerEvents_Auto,
+        kPointerEvents_None
+    };
+
+    /* (looked at by the walk that gives the events their canvas : nothing is drawn again) */
+    void setPointerEvents(PointerEvents events)
+    {
+        m_PointerEvents = events;
+    }
+    bool getsPointer() const
+    {
+        const CanvasHandler *canvas = this;
+
+        while (canvas->m_PointerEvents == kPointerEvents_Inherit && canvas->m_Parent) {
+            canvas = canvas->m_Parent;
+        }
+
+        return canvas->m_PointerEvents != kPointerEvents_None;
+    }
+
     bool isDisplayed() const;
     bool isHidden() const;
     bool hasAFixedAncestor() const;
@@ -1038,6 +1066,7 @@ private:
 
     Frontend::Context *m_NidiumContext;
     WindowDrag m_WindowDrag = kWindowDrag_Inherit;
+    PointerEvents m_PointerEvents = kPointerEvents_Inherit;
 
     struct
     {

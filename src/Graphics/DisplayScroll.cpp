@@ -844,7 +844,7 @@ DisplayNode *DisplayTree::laneAt(float x, float y)
     DisplayNode *node = this->nodeAt(x, y);
 
     for (node = node ? node : m_Root; node; node = node->m_Parent) {
-        if (onLane(node)) {
+        if (onLane(node) && (node == m_Root || HasPointer(node))) {
             return node;
         }
     }

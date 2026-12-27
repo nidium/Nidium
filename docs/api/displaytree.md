@@ -157,7 +157,8 @@ Checks if media queries match the window right now: its size, its pixel ratio, a
 nodeAt(x: number, y: number): DisplayNode | null
 ```
 
-Returns the deepest node displayed at a point of the window, as of the last frame. It can be a span in a text.
+Returns the deepest node displayed at a point of the window, as of the last frame. It can be a span in a text. Nodes with
+`pointer-events: none` (or `pointerEvents: "none"` in their [`DisplayStyle`](displaystyle.md)) aren't found: what is under them is.
 
 - `x`: Horizontal position in the window
 - `y`: Vertical position in the window
