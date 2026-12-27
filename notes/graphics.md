@@ -182,6 +182,23 @@ frame, with what was over the effect). `NIDIUM_VERIFY_REDRAW=1` makes the effect
 it finds hundreds of frames. The other differences it finds (1 to 5 in 255 on the edge of a round corner cut by a part) are the ones of
 Skia, with or without effect. `getFrameStats().backdrops` counts the images made.
 
+### The effects of nidium (`Graphics/EffectLibrary.*`, 2026-12-27)
+
+`liquid-glass()` is a function next to the ones of CSS, in `backdrop-filter` and in the `filter` of a `BackgroundEffect`: one syntax,
+read by `BackgroundEffect::addFilter()`. An effect is an entry of the table in `EffectLibrary.cpp`: its name, its parameters (points or a
+number, with a default) and its SkSL. Nothing else has to know it: Stylo is told the table (`LibraryEffect::Describe()`,
+`nstylo_set_effects()`, `notes/stylo.md`). To add one: the entry, its section in `docs/guide/graphics/effects.md`, tests in `BackgroundEffect.js`.
+
+- The parameters are uniforms (`setUniform()`), and the shader also gets `extent` and `corner` (half its size with the spread, its
+  radius), which `draw()` fills: a program needs them to know where its rim is. A shader of an application doesn't have them: the
+  names could be its own.
+- All the parameters at 0 must show the backdrop as it is: that's what a transition to `none` goes to.
+- A program is compiled once for the process. A style that changes makes another `BackgroundEffect`, at each frame of a transition:
+  `filterId()` is a hash of what the filter does, not the number of the object, so the blurred image is kept while only the
+  parameters change.
+- One shader for an effect: the last function wins, and `shader` with one of them throws. A chain would be a shader that has the
+  one before as its `backdrop`, when two effects make sense together.
+
 ## A canvas, its context and its surface
 
 A canvas and its context are two JS objects: the context traces its canvas, and each one tells the other when

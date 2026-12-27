@@ -4,6 +4,7 @@
    that can be found in the LICENSE file.
 */
 #include "Graphics/BackgroundEffect.h"
+#include "Graphics/EffectLibrary.h"
 #include "Graphics/SkiaGPU.h"
 
 #include <algorithm>
@@ -67,6 +68,8 @@ bool BackgroundEffect::addFilter(const std::string &functions)
     double variance = m_Blur * m_Blur;
     SkColorMatrix colors = m_Colors;
     bool changes = m_HasColors;
+    const LibraryEffect *effect = nullptr;
+    std::vector<float> parameters;
 
     auto skip = [&at]() {
         while (*at == ' ' || *at == '\t' || *at == '\n' || *at == '\r' || *at == '\f') {
@@ -105,6 +108,60 @@ bool BackgroundEffect::addFilter(const std::string &functions)
 
         at++;
         skip();
+
+        if (const LibraryEffect *found = LibraryEffect::Find(name)) {
+            /* "depth 40px, shine 50%", in any order */
+            effect = found;
+            parameters.clear();
+
+            for (const LibraryEffect::Parameter &parameter : found->parameters) {
+                parameters.push_back(parameter.value);
+            }
+
+            while (*at != ')') {
+                const LibraryEffect::Parameter *parameter = found->parameter(word());
+
+                skip();
+
+                char *end          = nullptr;
+                const double value = strtod(at, &end);
+
+                if (!parameter || end == at || !std::isfinite(value) || value < 0) {
+                    return false;
+                }
+
+                at = end;
+
+                const bool percent     = *at == '%';
+                const std::string unit = percent ? "" : word();
+
+                if (percent) {
+                    at++;
+                }
+
+                if (parameter->length ? percent || (unit != "px" && (!unit.empty() || value != 0)) : !unit.empty()) {
+                    return false;
+                }
+
+                parameters[parameter - found->parameters.data()] = static_cast<float>(percent ? value / 100 : value);
+                skip();
+
+                if (*at == ',') {
+                    at++;
+                    skip();
+
+                    if (*at == ')') {
+                        return false;
+                    }
+                } else if (*at != ')') {
+                    return false;
+                }
+            }
+
+            at++;
+            skip();
+            continue;
+        }
 
         /* Without argument : what it is in CSS, 0 for a blur and an angle, 1 for the others */
         const bool isBlur = name == "blur", isAngle = name == "hue-rotate";
@@ -191,6 +248,21 @@ bool BackgroundEffect::addFilter(const std::string &functions)
         changes = true;
     }
 
+    if (effect) {
+        sk_sp<SkRuntimeEffect> program = effect->program();
+
+        if (!program) {
+            return false;
+        }
+
+        this->setProgram(std::move(program), true);
+        m_IsLibrary = true;
+
+        for (size_t i = 0; i < parameters.size(); i++) {
+            this->setUniform(effect->parameters[i].name, &parameters[i], 1);
+        }
+    }
+
     m_Blur      = sqrt(variance);
     m_Colors    = colors;
     m_HasColors = changes;
@@ -231,11 +303,22 @@ bool BackgroundEffect::setShader(const std::string &source, std::string *error)
         return false;
     }
 
-    m_Shader      = std::move(result.effect);
-    m_ShaderReads = reads;
-    m_Uniforms.assign(m_Shader->uniformSize(), 0);
+    this->setProgram(std::move(result.effect), reads);
 
     return true;
+}
+
+void BackgroundEffect::setProgram(sk_sp<SkRuntimeEffect> program, bool reads)
+{
+    m_Shader      = std::move(program);
+    m_ShaderReads = reads;
+    m_IsLibrary   = false;
+    m_Uniforms.assign(m_Shader->uniformSize(), 0);
+}
+
+bool BackgroundEffect::isOwnUniform(const std::string &name) const
+{
+    return name == "resolution" || (m_IsLibrary && (name == "extent" || name == "corner"));
 }
 
 static size_t CountOf(const SkRuntimeEffect::Uniform &uniform)
@@ -259,7 +342,7 @@ static bool IsInteger(const SkRuntimeEffect::Uniform &uniform)
 
 size_t BackgroundEffect::uniformSize(const std::string &name) const
 {
-    const SkRuntimeEffect::Uniform *uniform = m_Shader && name != "resolution" ? m_Shader->findUniform(name) : nullptr;
+    const SkRuntimeEffect::Uniform *uniform = m_Shader && !this->isOwnUniform(name) ? m_Shader->findUniform(name) : nullptr;
 
     return uniform ? CountOf(*uniform) : 0;
 }
@@ -292,7 +375,7 @@ bool BackgroundEffect::setUniform(const std::string &name, const float *values, 
 }
 // }}}
 
-BackgroundEffect::BackgroundEffect() : m_Id(NextId()), m_Version(m_Id)
+BackgroundEffect::BackgroundEffect() : m_Version(NextId())
 {
 }
 
@@ -304,6 +387,32 @@ uint64_t BackgroundEffect::NextId()
     static uint64_t last = 0;
 
     return ++last;
+}
+
+uint64_t BackgroundEffect::filterId() const
+{
+    /*
+        Of what it does, and not of the object : the style of an element that changes, at each frame of a transition,
+        makes another effect, and the backdrop is only filtered again if that part of it is what changed
+    */
+    float values[21] = { static_cast<float>(m_Blur) };
+    size_t count     = 1;
+
+    if (m_HasColors) {
+        m_Colors.getRowMajor(values + 1);
+        count = 21;
+    }
+
+    uint64_t id = 0xcbf29ce484222325;
+
+    for (size_t i = 0; i < count; i++) {
+        uint32_t bits;
+
+        memcpy(&bits, &values[i], sizeof(bits));
+        id = (id ^ bits) * 0x100000001b3;
+    }
+
+    return id;
 }
 
 void BackgroundEffect::setRadius(double radius, bool percent)
@@ -421,11 +530,23 @@ void BackgroundEffect::draw(SkCanvas *canvas, double width, double height, doubl
     }
 
     std::vector<uint8_t> uniforms = m_Uniforms;
+    const SkRect &drawn = shape.rect();
+    const float corner  = shape.getSimpleRadii().x();
     const float resolution[2] = { static_cast<float>(width), static_cast<float>(height) };
+    const float extent[2]     = { drawn.width() / 2, drawn.height() / 2 };
     const SkRuntimeEffect::ChildPtr children[] = { under };
 
-    if (const SkRuntimeEffect::Uniform *uniform = m_Shader->findUniform("resolution")) {
-        memcpy(&uniforms[uniform->offset], resolution, sizeof(resolution));
+    auto give = [&](const char *name, const float *values, size_t size) {
+        if (const SkRuntimeEffect::Uniform *uniform = m_Shader->findUniform(name)) {
+            memcpy(&uniforms[uniform->offset], values, size);
+        }
+    };
+
+    give("resolution", resolution, sizeof(resolution));
+
+    if (m_IsLibrary) {
+        give("extent", extent, sizeof(extent));
+        give("corner", &corner, sizeof(corner));
     }
 
     paint.setShader(m_Shader->makeShader(SkData::MakeWithCopy(uniforms.data(), uniforms.size()),

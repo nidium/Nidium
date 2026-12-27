@@ -60,7 +60,9 @@ public:
     /*
         The functions of the "filter" of CSS : "blur(20px) saturate(140%)". Lengths are points. False, and
         nothing changes, for what isn't one (drop-shadow() and url() aren't read). The blur comes first whatever
-        the order is : the others are about one color, and give the same but for the ones out of range.
+        the order is : the others are about one color, and give the same but for the ones out of range. And the
+        effects of nidium (EffectLibrary.h), "liquid-glass(depth 40px)" : a shader, whose uniforms are the
+        parameters, that has what the filters give wherever it's written. The last one if there are many.
     */
     bool addFilter(const std::string &functions);
     void setBlur(double points);
@@ -96,10 +98,12 @@ public:
         return m_Version;
     }
 
-    /* The one of the filter : it never changes */
-    uint64_t filterId() const
+    /* The same for the effects that filter the same way */
+    uint64_t filterId() const;
+
+    bool hasShader() const
     {
-        return m_Id;
+        return m_Shader != nullptr;
     }
 
     double spread() const
@@ -129,7 +133,10 @@ private:
 
     static uint64_t NextId();
 
-    const uint64_t m_Id;
+    void setProgram(sk_sp<SkRuntimeEffect> program, bool reads);
+    /* What draw() gives : not for who has the effect */
+    bool isOwnUniform(const std::string &name) const;
+
     uint64_t m_Version;
 
     double m_Blur = 0;
@@ -143,6 +150,8 @@ private:
 
     sk_sp<SkRuntimeEffect> m_Shader;
     bool m_ShaderReads = false;
+    /* It's one of nidium */
+    bool m_IsLibrary = false;
     std::vector<uint8_t> m_Uniforms;
 };
 

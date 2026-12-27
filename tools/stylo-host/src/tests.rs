@@ -1437,3 +1437,62 @@ fn a_style_is_patched_as_it_would_be_parsed() {
     assert!(!used("left: 1px; top: 1px", "left: 1px; bottom: 1px"));
     assert!(!used("left: 1px", "left: 1px; top: 1px"));
 }
+
+/// The effects of nidium in backdrop-filter
+#[test]
+fn library_effects() {
+    set_effects("glass depth:px:48 shine::1\nother size:px:2\n");
+
+    let mut doc = doc(
+        "div { font-size: 20px } p { backdrop-filter: blur(1px) glass(shine 50%, depth 2em); transition: backdrop-filter 1s linear }
+         p.b { backdrop-filter: blur(3px) glass(depth 60px) } p.c { backdrop-filter: other() } p.none { backdrop-filter: none }",
+    );
+    let root = add(&mut doc, 0, "div", "");
+    let p = add(&mut doc, root, "p", "");
+    let filter = |doc: &mut Doc, class: &str| {
+        doc.set_attribute(p, "class", Some(class));
+        doc.flush();
+    };
+    let at = |doc: &mut Doc, time: f64| {
+        doc.set_time(time);
+        doc.flush();
+        doc.computed(p, "backdrop-filter")
+    };
+
+    assert_eq!(at(&mut doc, 10.), "blur(1px) glass(depth 40px, shine 0.5)");
+
+    /* Its parameters are animated, the ones that aren't given too */
+    filter(&mut doc, "b");
+    assert_eq!(at(&mut doc, 10.5), "blur(2px) glass(depth 50px, shine 0.75)");
+    assert_eq!(at(&mut doc, 12.), "blur(3px) glass(depth 60px)");
+
+    /* Until nothing of it is left */
+    filter(&mut doc, "none");
+    assert_eq!(at(&mut doc, 12.5), "blur(1.5px) glass(depth 30px, shine 0.5)");
+    assert_eq!(at(&mut doc, 14.), "none");
+
+    /* Another effect : nothing in between */
+    filter(&mut doc, "b");
+    at(&mut doc, 16.);
+    filter(&mut doc, "c");
+    assert_eq!(at(&mut doc, 16.1), "other()");
+
+    for (value, written) in [
+        ("glass()", "glass()"),
+        ("GLASS(Depth 3px)", "glass(depth 3px)"),
+        ("glass(shine 20%, depth calc(1px + 2em)) blur(2px)", "glass(shine 20%, depth calc(2em + 1px)) blur(2px)"),
+        ("glass(depth 0)", "glass(depth 0px)"),
+    ] {
+        assert_eq!(Doc::declared(&format!("backdrop-filter: {value}"), "backdrop-filter"), written, "{value}");
+        assert!(Doc::supports(&format!("backdrop-filter: {value}")), "{value}");
+    }
+
+    for value in [
+        "glass", "glass(3px)", "glass(depth)", "glass(depth 3)", "glass(depth -1px)", "glass(shine 1px)", "glass(width 1px)",
+        "glass(depth 1px depth 2px)", "glass(depth 1px, depth 2px)", "glass(depth 1px,)", "liquid()", "none glass()",
+    ] {
+        assert!(!Doc::supports(&format!("backdrop-filter: {value}")), "{value}");
+    }
+
+    assert!(!Doc::supports("filter: glass()"));
+}

@@ -18,6 +18,12 @@ unsafe fn doc<'a>(pointer: *mut c_void) -> &'a mut Doc {
     unsafe { &mut *(pointer as *mut Doc) }
 }
 
+/// The effects backdrop-filter has besides the functions of CSS, see crate::set_effects()
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_set_effects(effects: *const u8, length: usize) {
+    crate::set_effects(unsafe { text(effects, length) });
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn nstylo_new(width: f32, height: f32, ratio: f32) -> *mut c_void {
     Box::into_raw(Doc::new(width, height, ratio)) as *mut c_void

@@ -41,7 +41,7 @@ The logical names work too: `margin-inline`, `padding-block-start`, `inline-size
 | `border-radius` | one radius for the four corners, taken from the top left one |
 | `box-shadow` | several shadows, with a blur, a spread, `inset` |
 | `outline`, `outline-offset` | as in CSS |
-| `backdrop-filter` | `blur()`, `brightness()`, `saturate()`... but not `drop-shadow()` or `url()` |
+| `backdrop-filter` | `blur()`, `brightness()`, `saturate()`... but not `drop-shadow()` or `url()`. Also `liquid-glass()`, one of the [effects of nidium](../../guide/graphics/effects.md) |
 
 ## Visibility
 

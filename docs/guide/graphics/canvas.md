@@ -423,7 +423,7 @@ glass.backgroundEffect = null;
 | Option | |
 |---|---|
 | `blur` | The standard deviation of the blur, in points, as for `blur()` in CSS. |
-| `filter` | The CSS functions `blur()`, `brightness()`, `contrast()`, `saturate()`, `grayscale()`, `sepia()`, `hue-rotate()`, `invert()`, `opacity()` (no `drop-shadow()` or `url()`). The blur comes first wherever it's written. |
+| `filter` | The CSS functions `blur()`, `brightness()`, `contrast()`, `saturate()`, `grayscale()`, `sepia()`, `hue-rotate()`, `invert()`, `opacity()` (no `drop-shadow()` or `url()`), and the [built-in effects](effects.md) of nidium, such as `liquid-glass()`. The blur comes first wherever it's written. |
 | `radius` | The radius of the four corners, in points or as `"N%"` of the smallest side. The radius of the box by default. |
 | `spread` | The distance around the canvas where the effect is also drawn, in points. The canvas gets no mouse events there. |
 | `shader`, `uniforms` | See below. |
@@ -471,7 +471,8 @@ requestAnimationFrame(function draw(time) {
 
 If there is a `blur` or a `filter`, a shader that doesn't use `backdrop` is drawn over the filtered backdrop.
 `setUniform(name, value)` takes a number, an array or a typed array, or a color for a uniform of three or four
-components. The constructor throws the errors of the shader, with their line.
+components. The constructor throws the errors of the shader, with their line. An effect has one shader: `shader` can't be
+used with a [built-in effect](effects.md) in `filter`.
 
 ### What it costs
 

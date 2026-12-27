@@ -58,7 +58,7 @@ ctx.fillRect(10, 10, 100, 50);
 - **`canvas.backgroundEffect`** (a nidium addition) sets an effect drawn behind the canvas, in its box or around it,
   such as the blurred page or a shader ([Canvas and
   2D](../graphics/canvas.md#background-effects-blur-filters-shaders)). It shows once the element has a context. Any
-  element can have `backdrop-filter` ([CSS](css.md)).
+  element can have `backdrop-filter`, which also takes the [built-in effects](../graphics/effects.md).
 
 ```js
 const chart = document.createElement("canvas");

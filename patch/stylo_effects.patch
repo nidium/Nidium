@@ -1,0 +1,439 @@
+--- a/style/properties/helpers/animated_properties.mako.rs
++++ b/style/properties/helpers/animated_properties.mako.rs
+@@ -769,7 +769,7 @@
+     ) -> Result<Self, ()> {
+         use crate::values::animated::animate_multiplicative_factor;
+         match (self, other) {
+-            % for func in ['Blur', 'DropShadow', 'Grayscale', 'HueRotate', 'Invert', 'Sepia']:
++            % for func in ['Blur', 'DropShadow', 'Grayscale', 'HueRotate', 'Invert', 'Sepia', 'Effect']:
+             (Filter::${func}(this), Filter::${func}(other)) => {
+                 Ok(Filter::${func}(this.animate(other, procedure)?))
+             },
+@@ -788,7 +788,7 @@
+ impl ToAnimatedZero for AnimatedFilter {
+     fn to_animated_zero(&self) -> Result<Self, ()> {
+         match *self {
+-            % for func in ['Blur', 'DropShadow', 'Grayscale', 'HueRotate', 'Invert', 'Sepia']:
++            % for func in ['Blur', 'DropShadow', 'Grayscale', 'HueRotate', 'Invert', 'Sepia', 'Effect']:
+             Filter::${func}(ref this) => Ok(Filter::${func}(this.to_animated_zero()?)),
+             % endfor
+             % for func in ['Brightness', 'Contrast', 'Opacity', 'Saturate']:
+--- a/style/properties/longhands.toml
++++ b/style/properties/longhands.toml
+@@ -338,6 +338,7 @@
+ 
+ [backdrop-filter]
+ type = "Filter"
++parse_method = "parse_for_backdrop"
+ struct = "effects"
+ vector = { simple_bindings = true, separator = "Space", animation_type = "with_zero" }
+ gecko_ffi_name = "mBackdropFilters"
+--- a/style/values/animated/effects.rs
++++ b/style/values/animated/effects.rs
+@@ -7,6 +7,7 @@
+ use crate::values::animated::color::Color;
+ use crate::values::computed::length::Length;
+ use crate::values::computed::url::ComputedUrl;
++use crate::values::embedder_effects::ComputedEffect;
+ use crate::values::computed::{Angle, NonNegativeLength, Number};
+ use crate::values::generics::effects::Filter as GenericFilter;
+ use crate::values::generics::effects::SimpleShadow as GenericSimpleShadow;
+@@ -15,4 +16,4 @@
+ pub type AnimatedSimpleShadow = GenericSimpleShadow<Color, Length, NonNegativeLength>;
+ 
+ /// An animated value for a single `filter`.
+-pub type AnimatedFilter = GenericFilter<Angle, Number, Length, AnimatedSimpleShadow, ComputedUrl>;
++pub type AnimatedFilter = GenericFilter<Angle, Number, Length, AnimatedSimpleShadow, ComputedUrl, ComputedEffect>;
+--- a/style/values/computed/effects.rs
++++ b/style/values/computed/effects.rs
+@@ -7,6 +7,7 @@
+ use crate::values::computed::color::Color;
+ use crate::values::computed::length::{Length, NonNegativeLength};
+ use crate::values::computed::url::ComputedUrl;
++use crate::values::embedder_effects::ComputedEffect;
+ use crate::values::computed::{Angle, Number};
+ use crate::values::generics::effects::BoxShadow as GenericBoxShadow;
+ use crate::values::generics::effects::Filter as GenericFilter;
+@@ -17,7 +18,7 @@
+ pub type BoxShadow = GenericBoxShadow<Color, Length, NonNegativeLength, Length>;
+ 
+ /// A computed value for a single `filter`.
+-pub type Filter = GenericFilter<Angle, Number, Length, SimpleShadow, ComputedUrl>;
++pub type Filter = GenericFilter<Angle, Number, Length, SimpleShadow, ComputedUrl, ComputedEffect>;
+ 
+ /// A computed value for the `drop-shadow()` filter.
+ pub type SimpleShadow = GenericSimpleShadow<Color, Length, NonNegativeLength>;
+--- a/style/values/generics/effects.rs
++++ b/style/values/generics/effects.rs
+@@ -58,7 +58,7 @@
+ #[animation(no_bound(U))]
+ #[repr(C, u8)]
+ #[typed(todo_derive_fields)]
+-pub enum GenericFilter<Angle, Factor, Length, Shadow, U> {
++pub enum GenericFilter<Angle, Factor, Length, Shadow, U, E> {
+     /// `blur(<length>)`
+     #[css(function)]
+     Blur(#[animation(field_bound)] NonNegative<Length>),
+@@ -92,6 +92,8 @@
+     /// `<url>`
+     #[animation(error)]
+     Url(U),
++    /// A function of the embedder, in `backdrop-filter` only
++    Effect(E),
+ }
+ 
+ pub use self::GenericFilter as Filter;
+--- a/style/values/mod.rs
++++ b/style/values/mod.rs
+@@ -29,6 +29,7 @@
+ pub mod animated;
+ pub mod computed;
+ pub mod distance;
++pub mod embedder_effects;
+ pub mod generics;
+ pub mod resolved;
+ pub mod specified;
+--- a/style/values/specified/effects.rs
++++ b/style/values/specified/effects.rs
+@@ -20,6 +20,7 @@
+ #[cfg(feature = "gecko")]
+ use crate::values::computed::url::ComputedUrl;
+ use crate::values::computed::{Context, ToComputedValue};
++use crate::values::embedder_effects::SpecifiedEffect;
+ use crate::values::generics::effects::BoxShadow as GenericBoxShadow;
+ use crate::values::generics::effects::Filter as GenericFilter;
+ use crate::values::generics::effects::SimpleShadow as GenericSimpleShadow;
+@@ -36,7 +37,7 @@
+     GenericBoxShadow<Option<Color>, Length, Option<NonNegativeLength>, Option<Length>>;
+ 
+ /// A specified value for a single `filter`.
+-pub type SpecifiedFilter = GenericFilter<Angle, FilterFactor, Length, SimpleShadow, SpecifiedUrl>;
++pub type SpecifiedFilter = GenericFilter<Angle, FilterFactor, Length, SimpleShadow, SpecifiedUrl, SpecifiedEffect>;
+ 
+ pub use self::SpecifiedFilter as Filter;
+ 
+@@ -273,10 +274,24 @@
+             Filter::Url(ref url) => Ok(ComputedFilter::Url(ComputedUrl(url.clone()))),
+             #[cfg(feature = "servo")]
+             Filter::Url(_) => Err(()),
++            Filter::Effect(_) => Err(()),
+         }
+     }
+ }
+ 
++impl Filter {
++    /// One of `backdrop-filter`: a function of CSS, or of the embedder
++    pub fn parse_for_backdrop(context: &ParserContext, input: &mut Parser) -> Result<Self, ParseError> {
++        if let Ok(filter) = input.try_parse(|i| Self::parse(context, i)) {
++            return Ok(filter);
++        }
++
++        let function = input.expect_function()?.clone();
++
++        input.parse_nested_block(|i| Ok(GenericFilter::Effect(SpecifiedEffect::parse(context, i, &function)?)))
++    }
++}
++
+ fn svg_filter_url_enabled(_: &ParserContext) -> bool {
+     crate::pref!("layout.css.filter-urls.enabled", gecko = true)
+ }
+--- /dev/null
++++ b/style/values/embedder_effects.rs
+@@ -0,0 +1,297 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
++
++//! The functions of `backdrop-filter` that aren't in CSS: the ones the embedder has, and tells with
++//! [`set_effects`]. `name(parameter value, parameter value)`, in any order; the ones that aren't there
++//! have their default.
++
++use crate::derives::*;
++use crate::parser::ParserContext;
++use crate::typed_om::ToTyped;
++use crate::values::CSSFloat;
++use crate::values::animated::{Animate, Procedure, ToAnimatedValue, ToAnimatedZero};
++use crate::values::computed::{CSSPixelLength, Context, ToComputedValue};
++use crate::values::distance::{ComputeSquaredDistance, SquaredDistance};
++use crate::values::resolved::{self, ToResolvedValue};
++use crate::values::specified::NumberOrPercentage;
++use crate::values::specified::length::Length;
++use cssparser::Parser;
++use std::fmt::{self, Write};
++use std::sync::OnceLock;
++use style_traits::{CssWriter, ParseError, SpecifiedValueInfo, StyleParseErrorKind, ToCss};
++
++/// What the value of a parameter is. None can be negative.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub enum EffectUnit {
++    /// A length
++    Length,
++    /// A number or a percentage
++    Factor,
++}
++
++/// A parameter of an effect
++#[derive(Clone, Debug)]
++pub struct EffectParameter {
++    /// Its name, in lower case
++    pub name: String,
++    /// What its value is
++    pub unit: EffectUnit,
++    /// Its value when it isn't given: pixels, or a number
++    pub default: CSSFloat,
++}
++
++/// An effect of the embedder
++#[derive(Clone, Debug)]
++pub struct EffectDefinition {
++    /// The name of the function, in lower case
++    pub name: String,
++    /// Its parameters
++    pub parameters: Vec<EffectParameter>,
++}
++
++static EFFECTS: OnceLock<Vec<EffectDefinition>> = OnceLock::new();
++
++/// Tells the effects, once, before anything is parsed. False when it was done.
++pub fn set_effects(effects: Vec<EffectDefinition>) -> bool {
++    EFFECTS.set(effects).is_ok()
++}
++
++fn effects() -> &'static [EffectDefinition] {
++    EFFECTS.get().map_or(&[], |effects| effects)
++}
++
++/// A value of a parameter
++#[derive(Clone, Debug, MallocSizeOf, PartialEq, ToCss, ToShmem)]
++pub enum EffectValue {
++    /// A length
++    Length(Length),
++    /// A number or a percentage
++    Factor(NumberOrPercentage),
++}
++
++/// A specified effect: its number, and the values that are given, by the number of their parameter
++#[derive(Clone, Debug, MallocSizeOf, PartialEq, ToShmem)]
++pub struct SpecifiedEffect {
++    effect: usize,
++    values: Vec<SpecifiedParameter>,
++}
++
++/// A parameter that is given
++#[derive(Clone, Debug, MallocSizeOf, PartialEq, ToShmem)]
++pub struct SpecifiedParameter {
++    parameter: usize,
++    value: EffectValue,
++}
++
++impl SpecifiedEffect {
++    /// The arguments of the function of this name
++    pub fn parse(context: &ParserContext, input: &mut Parser, name: &str) -> Result<Self, ParseError> {
++        let error = || ParseError::custom(StyleParseErrorKind::UnspecifiedError);
++        let effect = effects()
++            .iter()
++            .position(|effect| effect.name.eq_ignore_ascii_case(name))
++            .ok_or_else(error)?;
++        let mut values: Vec<SpecifiedParameter> = vec![];
++
++        if !input.is_exhausted() {
++            loop {
++                let name = input.expect_ident()?.clone();
++                let parameters = &effects()[effect].parameters;
++                let parameter = parameters
++                    .iter()
++                    .position(|parameter| parameter.name.eq_ignore_ascii_case(&name))
++                    .ok_or_else(error)?;
++
++                if values.iter().any(|other| other.parameter == parameter) {
++                    return Err(error());
++                }
++
++                let value = match parameters[parameter].unit {
++                    EffectUnit::Length => EffectValue::Length(Length::parse_non_negative(context, input)?),
++                    EffectUnit::Factor => {
++                        EffectValue::Factor(NumberOrPercentage::parse_non_negative(context, input)?)
++                    },
++                };
++
++                values.push(SpecifiedParameter { parameter, value });
++
++                if input.is_exhausted() {
++                    break;
++                }
++
++                input.expect_comma()?;
++            }
++        }
++
++        Ok(Self { effect, values })
++    }
++}
++
++impl SpecifiedValueInfo for SpecifiedEffect {}
++impl ToTyped for SpecifiedEffect {}
++
++impl ToCss for SpecifiedEffect {
++    fn to_css<W: Write>(&self, dest: &mut CssWriter<W>) -> fmt::Result {
++        let effect = &effects()[self.effect];
++
++        write!(dest, "{}(", effect.name)?;
++
++        for (index, value) in self.values.iter().enumerate() {
++            let separator = if index == 0 { "" } else { ", " };
++
++            write!(dest, "{}{} ", separator, effect.parameters[value.parameter].name)?;
++            value.value.to_css(dest)?;
++        }
++
++        dest.write_char(')')
++    }
++}
++
++impl ToComputedValue for SpecifiedEffect {
++    type ComputedValue = ComputedEffect;
++
++    fn to_computed_value(&self, context: &Context) -> ComputedEffect {
++        let mut values: Vec<CSSFloat> = effects()[self.effect]
++            .parameters
++            .iter()
++            .map(|parameter| parameter.default)
++            .collect();
++
++        for value in &self.values {
++            // (calc() can be negative)
++            values[value.parameter] = match value.value {
++                EffectValue::Length(ref length) => length.to_computed_value(context).px(),
++                EffectValue::Factor(ref factor) => factor.to_computed_value(context).value(),
++            }
++            .max(0.);
++        }
++
++        ComputedEffect { effect: self.effect, values }
++    }
++
++    fn from_computed_value(computed: &ComputedEffect) -> Self {
++        let parameters = &effects()[computed.effect].parameters;
++
++        Self {
++            effect: computed.effect,
++            values: computed
++                .values
++                .iter()
++                .enumerate()
++                .filter(|(index, value)| parameters[*index].default != **value)
++                .map(|(parameter, value)| SpecifiedParameter {
++                    parameter,
++                    value: match parameters[parameter].unit {
++                        EffectUnit::Length => EffectValue::Length(Length::from_px(*value)),
++                        EffectUnit::Factor => EffectValue::Factor(NumberOrPercentage::Number(
++                            crate::values::specified::Number::new(*value),
++                        )),
++                    },
++                })
++                .collect(),
++        }
++    }
++}
++
++/// A computed effect, also when it's animated: every parameter has a value
++#[derive(Clone, Debug, Deserialize, MallocSizeOf, PartialEq, Serialize, ToShmem)]
++pub struct ComputedEffect {
++    effect: usize,
++    values: Vec<CSSFloat>,
++}
++
++impl SpecifiedValueInfo for ComputedEffect {}
++impl ToTyped for ComputedEffect {}
++
++impl ToCss for ComputedEffect {
++    /// The parameters that have their default aren't written
++    fn to_css<W: Write>(&self, dest: &mut CssWriter<W>) -> fmt::Result {
++        let effect = &effects()[self.effect];
++        let mut separator = "";
++
++        write!(dest, "{}(", effect.name)?;
++
++        for (parameter, value) in effect.parameters.iter().zip(&self.values) {
++            if parameter.default == *value {
++                continue;
++            }
++
++            write!(dest, "{}{} ", separator, parameter.name)?;
++            separator = ", ";
++
++            match parameter.unit {
++                EffectUnit::Length => CSSPixelLength::new(*value).to_css(dest)?,
++                EffectUnit::Factor => value.to_css(dest)?,
++            }
++        }
++
++        dest.write_char(')')
++    }
++}
++
++impl ToAnimatedValue for ComputedEffect {
++    type AnimatedValue = Self;
++
++    fn to_animated_value(self, _: &crate::values::animated::Context) -> Self {
++        self
++    }
++
++    fn from_animated_value(animated: Self) -> Self {
++        // (a curve can go under what it starts from)
++        Self {
++            effect: animated.effect,
++            values: animated.values.iter().map(|value| value.max(0.)).collect(),
++        }
++    }
++}
++
++impl ToResolvedValue for ComputedEffect {
++    type ResolvedValue = Self;
++
++    fn to_resolved_value(self, _: &resolved::Context) -> Self {
++        self
++    }
++
++    fn from_resolved_value(resolved: Self) -> Self {
++        resolved
++    }
++}
++
++impl Animate for ComputedEffect {
++    fn animate(&self, other: &Self, procedure: Procedure) -> Result<Self, ()> {
++        if self.effect != other.effect {
++            return Err(());
++        }
++
++        let values: Result<Vec<_>, ()> = self
++            .values
++            .iter()
++            .zip(&other.values)
++            .map(|(this, other)| this.animate(other, procedure))
++            .collect();
++
++        Ok(Self { effect: self.effect, values: values? })
++    }
++}
++
++impl ToAnimatedZero for ComputedEffect {
++    /// An effect whose parameters are all 0 does nothing
++    fn to_animated_zero(&self) -> Result<Self, ()> {
++        Ok(Self { effect: self.effect, values: vec![0.; self.values.len()] })
++    }
++}
++
++impl ComputeSquaredDistance for ComputedEffect {
++    fn compute_squared_distance(&self, other: &Self) -> Result<SquaredDistance, ()> {
++        if self.effect != other.effect {
++            return Err(());
++        }
++
++        self.values
++            .iter()
++            .zip(&other.values)
++            .map(|(this, other)| this.compute_squared_distance(other))
++            .sum()
++    }
++}

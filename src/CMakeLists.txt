@@ -332,6 +332,7 @@ add_library(nidiumfrontend STATIC EXCLUDE_FROM_ALL
     Graphics/DisplayRows.cpp
     Graphics/DisplayScroll.cpp
     Graphics/DisplayTree.cpp
+    Graphics/EffectLibrary.cpp
     Graphics/Canvas3DContext.cpp
     Graphics/CanvasContext.cpp
     Graphics/Capture.cpp

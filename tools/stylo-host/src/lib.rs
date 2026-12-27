@@ -72,6 +72,7 @@ use style::stylesheets::{
 };
 use style::parser::ParserContext;
 use style::values::CssUrl;
+use style::values::embedder_effects::{self, EffectDefinition, EffectParameter, EffectUnit};
 use style_traits::ParsingMode;
 use cssparser::{Parser, SourceLocation};
 use style::stylist::Stylist;
@@ -1481,6 +1482,28 @@ fn same_value(longhand: LonghandId, old: &ComputedValues, new: &ComputedValues) 
         AlignmentBaseline => get_box.alignment_baseline, ObjectFit => get_position.object_fit,
         ObjectPosition => get_position.object_position, BackdropFilter => get_effects.backdrop_filter,
     }
+}
+
+/// The functions of `backdrop-filter` nidium has, one per line : its name, then its parameters, "name:px:48" for a
+/// length and "name::0.5" for a number, with their default. Before anything is parsed, only the first call counts.
+pub fn set_effects(text: &str) {
+    let effects = text.lines().filter_map(|line| {
+        let mut words = line.split(' ');
+        let name = words.next()?.to_owned();
+        let parameters = words.filter_map(|word| {
+            let mut parts = word.split(':');
+
+            Some(EffectParameter {
+                name: parts.next()?.to_owned(),
+                unit: if parts.next()? == "px" { EffectUnit::Length } else { EffectUnit::Factor },
+                default: parts.next()?.parse().ok()?,
+            })
+        });
+
+        Some(EffectDefinition { name, parameters: parameters.collect() })
+    });
+
+    embedder_effects::set_effects(effects.collect());
 }
 
 fn prefs() {

@@ -27,7 +27,7 @@ new BackgroundEffect(options: {
   blur?: number
   /**
    * Functions of the filter property of CSS: blur(), brightness(), contrast(), saturate(),
-   * grayscale(), sepia(), hue-rotate(), invert(), opacity()
+   * grayscale(), sepia(), hue-rotate(), invert(), opacity(). And the built-in effects: liquid-glass()
    */
   filter?: string
   /**
@@ -42,16 +42,23 @@ new BackgroundEffect(options: {
    * each point, premultiplied by its alpha
    */
   shader?: string
-  /** The values of the uniforms of the shader, by their name */
+  /** The values of the uniforms of the shader, or of the parameters of a built-in effect, by their name */
   uniforms?: any
 })
 ```
 
-Creates an effect. Throws if the filter is invalid, if the shader doesn't compile, or if you pass a uniform the shader doesn't have.
+Creates an effect. Throws if the filter is invalid, if the shader doesn't compile, if there's both a shader and a built-in effect, or if you pass a uniform the shader doesn't have.
 
 - `options`: The settings of the effect, all optional
 
 nidium declares two names the shader can read: `uniform float2 resolution`, the size of the canvas in points, and `uniform shader backdrop`, the content behind it (`backdrop.eval(at)`).
+
+`filter` also takes the [built-in effects](../guide/graphics/effects.md):
+
+```js
+glass.backgroundEffect = new BackgroundEffect({ filter: "blur(1px) liquid-glass(depth 40px)", radius: 20 });
+glass.backgroundEffect.setUniform("depth", 60);
+```
 
 See also: [`Canvas.backgroundEffect`](canvas.md#backgroundeffect)
 
@@ -63,7 +70,7 @@ See also: [`Canvas.backgroundEffect`](canvas.md#backgroundeffect)
 setUniform(name: string, value: number | number[] | Float32Array | string): void
 ```
 
-Changes a uniform of the shader, for every canvas that uses this effect.
+Changes a uniform of the shader, or a parameter of the built-in effect, for every canvas that uses this effect.
 
 - `name`: The name of the uniform
 - `value`: A number, an array (or a typed array) of components, or a color for a uniform with three or four components

@@ -101,6 +101,11 @@ JSBackgroundEffect *JSBackgroundEffect::Constructor(v8::Isolate *cx, JSCallArgs 
     if (auto shader = StringOption(cx, options, "shader")) {
         std::string error;
 
+        if (effect->hasShader()) {
+            JSUtils::ReportError(cx, "BackgroundEffect: the effect in filter is a shader, there can't be another one");
+            return nullptr;
+        }
+
         if (!effect->setShader(*shader, &error)) {
             JSUtils::ReportError(cx, "BackgroundEffect: the shader doesn't compile: %s", error.c_str());
             return nullptr;

@@ -53,7 +53,15 @@ The device has what the system says (2026-12-18): `prefers-color-scheme` from `U
 viewport changes; scripts get `window.colorScheme` and `colorschemechange`, the lists of `matchMedia()` fire `change`
 (a list that was listened to is kept alive: a script often keeps only the listener). `pointer` and `hover` are
 Stylo's default for the target (`PointerCapabilities::default()`): `coarse` and `none` on iOS, `fine` and `hover`
-elsewhere. Cargo takes its eleven crates from there instead of git: `[patch]` given on its command line by cmake (the
+elsewhere.
+
+`patch/stylo_effects.patch` (2026-12-27) lets the embedder add functions to `backdrop-filter`: `Filter::Effect`, in
+`values/embedder_effects.rs`, which knows no effect: `nstylo_set_effects()` gives the names, the parameters and their defaults
+(`Graphics/EffectLibrary.h`), once for the process and before anything is parsed. Specified values keep what was written, computed
+ones have every parameter (the ones at their default aren't written), which is what is animated; `none` is all of them at 0. In
+`filter` they aren't valid.
+
+Cargo takes its eleven crates from there instead of git: `[patch]` given on its command line by cmake (the
 directory of the dependencies can be another one), and in `tools/stylo-host/.cargo/config.toml` for `build/deps`.
 `Cargo.lock` has them without source. Another commit of Stylo: its URL and SHA-256 in `cmake/Dependencies.cmake`,
 the patch made again, and the lock updated (`cargo fetch` without `--locked`, with the same `[patch]`).

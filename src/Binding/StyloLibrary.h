@@ -33,6 +33,8 @@
                      first unless asked for all : null for what isn't a selector. Valid until the next call.
     styleChanges     the style structs that differ between a retained style (its key) and the one an
                      element has : every bit when it can't tell
+    setEffects       the functions backdrop-filter has besides the ones of CSS (LibraryEffect::Describe()), once,
+                     before anything is parsed
     fontFaces        the @font-face rules when they may have changed since the last call (null otherwise), as
                      Doc::font_faces() writes them. Valid until the next call.
     setViewport      the size of the window and the pixels of a unit, when they change : media queries,
@@ -43,6 +45,7 @@
                      points, no height : it has one), when it changes : env(titlebar-area-*)
 */
 #define NIDIUM_STYLO_FUNCTIONS(X)                                                                          \
+    X(setEffects, nstylo_set_effects, void, (const char *, size_t))                                        \
     X(create, nstylo_new, void *, (float, float, float))                                                   \
     X(free, nstylo_free, void, (void *))                                                                   \
     X(addSheet, nstylo_add_sheet, uint32_t,                                                                \

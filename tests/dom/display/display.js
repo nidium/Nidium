@@ -1324,6 +1324,7 @@ window.addEventListener("load", async () => {
                 "what is hidden": box("visibility: hidden; height: 40px; background: #000", box("visibility: visible; width: 40px; height: 20px; background: #0cc")),
                 "what is fixed": box("transform: translate(5px, 5px); height: 80px", box("position: fixed; left: 20px; top: 10px; width: 30px; height: 30px; background: #808")),
                 "a backdrop": box(`height: 100px; ${lines}`, box("margin-left: 40px; width: 60px; height: 60px; border-radius: 10px; backdrop-filter: blur(6px) invert(1); background: rgba(255, 255, 255, 0.2)")),
+                "a glass": box(`height: 100px; ${lines}`, box("margin-left: 40px; width: 90px; height: 60px; border-radius: 30px; backdrop-filter: blur(1px) liquid-glass(depth 30px, bevel 20px)")),
                 "a backdrop, turned": box(`height: 120px; ${lines}`, box("margin-left: 50px; width: 60px; height: 60px; transform: rotate(25deg); backdrop-filter: invert(1)")),
                 "a backdrop, translucent": box(`height: 100px; ${lines}`, box("opacity: 0.5; margin-left: 40px; width: 60px; height: 60px; backdrop-filter: invert(1); background: rgba(0, 255, 0, 0.3)")),
                 "a backdrop in what is translucent": box(`height: 100px; ${lines}`,
@@ -3868,6 +3869,53 @@ window.addEventListener("load", async () => {
             /* }}} */
 
             holder.remove();
+        }
+        /* }}} */
+
+        /* {{{ The effects of nidium in backdrop-filter. White on the left of 200, black on its right, the glass from 120 to 240 */
+        {
+            const holder = document.createElement("div");
+            const style = document.createElement("style");
+
+            style.textContent = `.glass { position: absolute; left: 120px; top: 50px; width: 120px; height: 120px; border-radius: 60px }
+                                 .bent { backdrop-filter: liquid-glass(depth 96px, shine 0, dispersion 0) }
+                                 .slow { transition: backdrop-filter 0.3s linear }`;
+            document.head.appendChild(style);
+            holder.style.cssText = "position: absolute; left: 0px; top: 0px; width: 400px; height: 300px; background: rgb(255, 255, 255)";
+            holder.innerHTML = '<div style="position: absolute; left: 200px; top: 0; width: 200px; height: 300px; background: rgb(0, 0, 0)"></div>'
+                             + '<div class="glass bent"></div>';
+            document.body.appendChild(holder);
+
+            const glass = holder.lastChild;
+            const WHITE = "255,255,255", BLACK = "0,0,0";
+
+            await draw();
+            check("the glass, in the middle", `${pixel(175, 110)} ${pixel(206, 110)}`, `${WHITE} ${BLACK}`);
+            check("the glass, on its rim", pixel(237, 110), WHITE);
+            check("the glass, out of its corners", pixel(236, 54), BLACK);
+            check("the glass, computed", getComputedStyle(glass).backdropFilter, "liquid-glass(depth 96px, dispersion 0, shine 0)");
+            check("the glass, supported", `${CSS.supports("backdrop-filter", "blur(1px) liquid-glass()")} ${CSS.supports("backdrop-filter", "liquid-glass(1px)")}`, "true false");
+
+            /* A transition of its parameters goes through what is in between, and what is under is only filtered once */
+            glass.className = "glass bent slow";
+            glass.style.backdropFilter = "blur(2px) liquid-glass(shine 0, dispersion 0)";
+            await new Promise((done) => setTimeout(done, 500));
+            await frames(3);
+
+            const before = document.getFrameStats().backdrops;
+
+            glass.style.backdropFilter = "blur(2px) liquid-glass(shine 0, dispersion 0, depth 8px)";
+            await new Promise((done) => setTimeout(done, 120));
+
+            const depth = parseFloat(/depth ([\d.]+)px/.exec(getComputedStyle(glass).backdropFilter)?.[1]);
+
+            check("the glass, in between", depth > 8 && depth < 48, true);
+            await new Promise((done) => setTimeout(done, 400));
+            await draw();
+            check("the glass, its backdrop is kept", document.getFrameStats().backdrops - before, 0);
+            check("the glass, thinner", pixel(228, 110), BLACK);
+            holder.remove();
+            style.remove();
         }
         /* }}} */
 

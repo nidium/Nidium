@@ -85,6 +85,66 @@ function throws(options, message) {
     Assert(error !== null && error.message.includes(message), `${JSON.stringify(options)} : ${error && error.message}`);
 }
 
+/* The middle of the glass is flat, its rim brings what is further in ; the edge is lit */
+test("BackgroundEffect liquid-glass", async (root) => {
+    const glass = place(root, 120, 50, 120, 120);
+
+    glass.getContext("2d");
+    glass.backgroundEffect = new BackgroundEffect({ filter: "liquid-glass(depth 96px, shine 0, dispersion 0)", radius: 60 });
+
+    /* The window is black from 200 on, the glass goes from 120 to 240 */
+    let at = await readScreen();
+
+    assertColor(at(175, 110), WHITE, "the middle");
+    assertColor(at(206, 110), BLACK, "the middle, past the line");
+    assertColor(at(237, 110), WHITE, "the rim, bent");
+    assertColor(at(236, 54), BLACK, "out of its corners");
+    assertColor(at(260, 110), BLACK, "next to it");
+
+    /* No depth, no light : what is there */
+    glass.backgroundEffect.setUniform("depth", 0);
+    at = await readScreen();
+    assertColor(at(237, 110), BLACK, "without depth");
+    assertColor(at(140, 110), WHITE, "without depth, at the left");
+
+    glass.backgroundEffect.setUniform("shine", 1);
+    at = await readScreen();
+    Assert(at(220, 110)[0] > 5, "the light");
+    assertColor(at(260, 110), BLACK, "no light next to it");
+
+    /* After the filters, wherever it's written */
+    glass.backgroundEffect = new BackgroundEffect({ filter: "Liquid-Glass(depth 0px, shine 0%) invert()", radius: 0 });
+    at = await readScreen();
+    assertColor(at(180, 110), BLACK, "inverted");
+    assertColor(at(220, 110), WHITE, "inverted, at the right");
+});
+
+Tests.register("BackgroundEffect liquid-glass, its parameters", () => {
+    const fails = (filter, more) => {
+        try {
+            new BackgroundEffect({ filter, ...more });
+        } catch (error) {
+            return true;
+        }
+
+        return false;
+    };
+
+    for (const filter of ["liquid-glass()", "blur(2px) liquid-glass( depth 10px , bevel 0 )", "liquid-glass(shine 50%) saturate(2)"]) {
+        Assert(!fails(filter), filter);
+    }
+
+    for (const filter of ["liquid-glass", "liquid-glass(10px)", "liquid-glass(depth 10)", "liquid-glass(depth -1px)", "liquid-glass(shine 1px)",
+                          "liquid-glass(width 1px)", "liquid-glass(depth 1px,)", "liquid-glass(depth 1px bevel 1px)", "liquid-glass(depth 10%)",
+                          "liquid-glass(depth 1px", "frozen-glass()"]) {
+        Assert(fails(filter), filter);
+    }
+
+    Assert(fails("liquid-glass()", { shader: "half4 main(float2 at) { return half4(1); }" }), "two shaders");
+    Assert(fails("liquid-glass()", { uniforms: { corner: 1 } }), "what nidium gives");
+    Assert(!fails("liquid-glass()", { uniforms: { depth: 20 } }), "a uniform");
+});
+
 Tests.register("BackgroundEffect options", () => {
     throws(undefined, "an object is expected");
     throws({ filter: "blur(2em)" }, "not a filter");

@@ -16,6 +16,7 @@
 #include "Graphics/BoxContext.h"
 #include "Graphics/CanvasHandler.h"
 #include "Graphics/ComputedDisplayStyle.h"
+#include "Graphics/EffectLibrary.h"
 #include "Graphics/FontFaces.h"
 #include "Graphics/NodeMemory.h"
 #include "Interface/SystemInterface.h"
@@ -1296,6 +1297,10 @@ void DisplayTree::useStyles()
     }
 
     Interface::UIInterface *ui = Interface::__NidiumUI;
+
+    const std::string effects = LibraryEffect::Describe();
+
+    Stylo::setEffects(effects.data(), effects.length());
 
     m_Styler           = std::make_unique<Styler>();
     m_Styler->width    = ui ? ui->getWidth() : 800;
