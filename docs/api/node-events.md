@@ -30,4 +30,4 @@ An `EventEmitter` has `on()`, `once()`, `off()`, `prependListener()`, `prependOn
 
 The module also has `once()`, `on()` (an async iterator), `listenerCount()`, `getEventListeners()`, `getMaxListeners()`, `setMaxListeners()`, `addAbortListener()`, and the values `defaultMaxListeners`, `errorMonitor`, `captureRejections` and `captureRejectionSymbol`. `init` and `usingDomains` are there for old packages.
 
-`getEventListeners()` and `listenerCount()` only know the listeners of an `EventEmitter`, not the ones of an `EventTarget`.
+`getEventListeners()` and `listenerCount()` only know an `EventEmitter`: for an `EventTarget`, the first throws and the second returns 0. `EventEmitterAsyncResource` doesn't exist.

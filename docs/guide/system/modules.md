@@ -77,7 +77,7 @@ console.log(platform == OS.platform);
 
 ## The modules of Node.js
 
-nidium has these modules of Node.js, which work the same as there:
+nidium has these modules of Node.js, which work the same as there. The page of each says what is missing or differs, and a [`Thread`](../../api/thread.md) can't use them:
 
 | Module | |
 |---|---|

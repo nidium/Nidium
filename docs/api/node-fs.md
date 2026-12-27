@@ -73,6 +73,6 @@ As in Node.js, one change can give several events, and what they are depends on 
 
 ## What differs from Node.js
 
-- `glob()`, `openAsBlob()` and the experimental functions don't exist.
+- `glob()`, `openAsBlob()`, `mkdtempDisposable()`, `Utf8Stream` and the `readableWebStream()` of a `FileHandle` don't exist.
 - An iPhone or an iPad only gives an application access to its own files, and `watch()` there can't be recursive, nor say which file of a directory changed (the name is `null`).
 - Not available in a [`Thread`](thread.md).

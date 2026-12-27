@@ -128,7 +128,7 @@ and `table()` (which log their arguments as `log()` does), `trace()` (with the s
 | `process.getOwner()` | `{ uid, gid, user, group }` |
 | `process.setOwner(user [, group])` | changes the user (and group) of the process, by name or id. Neither exists on Windows: they throw |
 
-It also has what the `process` of Node.js has: `nextTick()`, `platform`, `pid`, `stdout`, `hrtime()`, `memoryUsage()`, the signals and
+It also has most of what the `process` of Node.js has: `nextTick()`, `platform`, `pid`, `stdout`, `hrtime()`, `memoryUsage()`, the signals and
 `uncaughtException`... See [process](../../api/process.md#as-in-nodejs).
 
 ## OS

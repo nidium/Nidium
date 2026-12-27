@@ -22,4 +22,4 @@ The encodings are `utf8`, `utf16le`, `latin1`, `ascii`, `base64`, `base64url` an
 
 The module also has `isUtf8()`, `isAscii()`, `isLatin1()`, `transcode()`, `atob()`, `btoa()`, `constants`, `kMaxLength`, `kStringMaxLength`, `INSPECT_MAX_BYTES` and `SlowBuffer`.
 
-`Buffer` isn't a global: import it. `Blob` and `File` of this module don't exist. `node:string_decoder` has the `StringDecoder` of Node.js, for text that comes in pieces.
+`Buffer` isn't a global: import it. `Blob`, `File` and `resolveObjectURL()` of this module don't exist. `node:string_decoder` has the `StringDecoder` of Node.js, for text that comes in pieces.

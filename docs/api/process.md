@@ -73,7 +73,7 @@ getOwner(): {
 }
 ```
 
-Returns the user and the group that run the process.
+Returns the user and the group that run the process. Throws on Windows.
 
 ```js
 console.log(process.getOwner().user);
@@ -85,7 +85,7 @@ console.log(process.getOwner().user);
 setOwner(user: string | number, group?: string | number): void
 ```
 
-Runs the process as another user and group. Throws if this isn't allowed.
+Runs the process as another user and group. Throws if this isn't allowed, and on Windows.
 
 - `user`: The user name or ID
 - `group`: The group name or ID. Without it, the group doesn't change
@@ -110,10 +110,10 @@ console.log(process.cwd());
 
 ## As in Node.js
 
-`process` is also the module `node:process`, and has what [the one of Node.js](https://nodejs.org/api/process.html) has, whose documentation applies. It's an [`EventEmitter`](node-events.md).
+`process` is also the module `node:process`, and has most of what [the one of Node.js](https://nodejs.org/api/process.html) has: what is in the table below, for which its documentation applies. It's an [`EventEmitter`](node-events.md).
 
 ```js
-process.nextTick(() => console.log("before the promises"));
+process.nextTick(() => console.log("once this code is done"));
 process.on("SIGTERM", () => window.quit());
 process.on("uncaughtException", (error) => console.log("not caught:", error.message));
 process.stdout.write("without a new line");
@@ -130,7 +130,11 @@ process.stdout.write("without a new line");
 | Users (not on Windows) | `getuid()`, `geteuid()`, `getgid()`, `getegid()`, `getgroups()`, `setuid()`, `seteuid()`, `setgid()`, `setegid()` |
 | Modules | `getBuiltinModule()` |
 
+As in Node.js, what `nextTick()` is given runs before the promises that wait, except at the top level of a module, where the promises go first.
+
 Its events are `exit`, `uncaughtException`, `uncaughtExceptionMonitor`, `unhandledRejection`, `warning`, and the signals (`SIGINT`, `SIGTERM`...). There is no `beforeExit`: an application waits for its window to close.
+
+What isn't in the table doesn't exist, for example `loadEnvFile()`, `execve()`, `setgroups()`, `initgroups()`, `threadCpuUsage()`, `finalization` and `report`.
 
 `process.versions.node` isn't defined, because packages look at it to know if they run in Node.js. `process.versions.nidium` and `process.versions.v8` are.
 
