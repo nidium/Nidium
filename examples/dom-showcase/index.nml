@@ -1,0 +1,53 @@
+<application dom="standard">
+    <meta>
+        <title>Nidium Showcase</title>
+        <viewport>1100x720</viewport>
+        <resizable>true</resizable>
+        <!-- macOS : no title bar, the sidebar goes up to the top of the window, under its buttons -->
+        <titlebar>hidden</titlebar>
+        <windowbuttons>17,19</windowbuttons>
+    </meta>
+    <assets>
+        <script src="app.js"></script>
+        <script src="text.js"></script>
+        <script src="controls.js"></script>
+        <script src="reader.js"></script>
+        <script src="motion.js"></script>
+        <script src="elements.js"></script>
+        <script src="drawing.js"></script>
+        <script src="canvas.js"></script>
+        <script src="three.js"></script>
+        <script src="media.js"></script>
+        <script src="probe.js"></script>
+    </assets>
+    <layout>
+        <link rel="stylesheet" href="showcase.css"/>
+        <div id="sidebar">
+            <div class="heading">Showcase</div>
+            <div id="pages"></div>
+            <!-- The titles of the groups of the list of pages, on a phone -->
+            <div class="group-title">Accent</div>
+            <div id="accents"></div>
+            <div id="about">Drawn by nidium: a DOM styled by Stylo, on Skia, Yoga and HarfBuzz, without a browser.</div>
+            <div class="group-title">Frames</div>
+            <div id="meter">
+                <div id="always"><span>Draw every frame</span></div>
+                <div id="perf"><div class="lamp"></div><span id="rate">idle</span><span id="share"></span></div>
+            </div>
+        </div>
+        <div id="main">
+            <div id="content"></div>
+            <!-- After the page, so above it : a glass that blurs what scrolls under -->
+            <div id="bar">
+                <div id="heading">
+                    <div id="title"></div>
+                    <div id="subtitle"></div>
+                </div>
+                <div id="tools"></div>
+                <!-- Back to the list of pages, on a phone : the last, so that it's over the title (what is
+                     pressed is the last element at the point, whatever its position) -->
+                <div id="back" tabindex="0"></div>
+            </div>
+        </div>
+    </layout>
+</application>

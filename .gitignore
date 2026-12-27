@@ -21,3 +21,4 @@ tests/webgl/gen
 
 # What is planned, ours (CLAUDE.md, "Keeping this up to date"): never pushed, copied between machines with the work
 /ROADMAP.md
+/examples/**/node_modules/

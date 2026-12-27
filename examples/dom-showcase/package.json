@@ -1,0 +1,8 @@
+{
+    "name": "nidium-dom-showcase",
+    "private": true,
+    "description": "The npm packages the showcase uses : three.js, for its WebGPU page",
+    "dependencies": {
+        "three": "0.187.0"
+    }
+}

@@ -1,0 +1,805 @@
+/*
+    The styles of the showcase : the look of macOS, with CSS alone. The colors are variables : the accent is
+    chosen in the sidebar, and every control follows.
+*/
+:root {
+    --accent: #0a7aff;
+    --accent-deep: color-mix(in srgb, var(--accent), black 14%);
+    --accent-edge: color-mix(in srgb, color-mix(in srgb, var(--accent), black 45%) 40%, transparent);
+    --ring: color-mix(in srgb, var(--accent) 45%, transparent);
+    --shine: linear-gradient(rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0));
+
+    --text: rgba(0, 0, 0, 0.85);
+    --text-2: rgba(0, 0, 0, 0.5);
+    --text-3: rgba(0, 0, 0, 0.4);
+    --line: rgba(0, 0, 0, 0.09);
+    --line-soft: rgba(0, 0, 0, 0.07);
+    --page: #f5f5f5;
+    --chrome: #f9f9f9;
+    --glass: rgba(249, 249, 249, 0.72);
+    --sidebar: #e9e8e7;
+    --card: white;
+    --control: white;
+    --trough: rgba(0, 0, 0, 0.1);
+
+    /* The height of the title bar, which the pages go under : app.js keeps it */
+    --bar: 52px;
+
+    /* A phone : the background of the grouped lists of iOS, and their lines */
+    --grouped: #f2f2f7;
+    --separator: rgba(60, 60, 67, 0.29);
+}
+
+/* The window */
+html, body { height: 100%; margin: 0; }
+body { display: flex; font: 13px system-ui; color: var(--text); background: var(--page); }
+
+/*
+    The sidebar. The window has no title bar where it can (macOS) : the sidebar goes up to its top, with the
+    buttons of the window over it, and the window is moved from it and from the bar of the page.
+*/
+#sidebar {
+    display: flex; flex-direction: column; flex-shrink: 0; width: 220px; box-sizing: border-box;
+    /* The edges of a phone turned on its side, or of an iPad : 0 on a desktop */
+    padding: calc(12px + env(safe-area-inset-top)) 10px calc(12px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
+    background: var(--sidebar); border-right: 1px solid rgba(0, 0, 0, 0.12); app-region: drag;
+
+    .heading { padding: 6px 8px 6px 8px; font: 600 11px system-ui; color: var(--text-3); }
+}
+
+#pages { flex: 1 0 auto; }
+
+/* A short window (a phone on its side) : the sidebar scrolls, without the words about nidium */
+#sidebar { overflow-y: auto; }
+#sidebar > * { flex-shrink: 0; }
+
+@media (height < 500px) {
+    #about { display: none; }
+}
+.item, #accents div { app-region: no-drag; }
+/* The room of the buttons of the window */
+.untitled #sidebar { padding-top: 50px; }
+/* Desktop only : a row of the list, in the sidebar, is the label alone */
+.cell { display: flex; flex: 1; align-items: center; min-width: 0; }
+.chevron, #back, #edge, .group-title { display: none; }
+
+.item {
+    display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; margin-bottom: 1px; border-radius: 6px;
+    transition: background-color 120ms ease-out;
+
+    &:hover { background: rgba(0, 0, 0, 0.05); }
+    &.on { background: var(--accent-deep); color: white; }
+    &:focus-visible { outline: 3px solid var(--ring); }
+
+    .glyph {
+        display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 5px;
+        font: 600 12px system-ui; color: white; box-shadow: 0 1px 1px rgba(0, 0, 0, 0.15);
+    }
+}
+
+/* The accent : a dot per color, the one that is chosen has a ring */
+#accents {
+    display: flex; align-items: center; gap: 7px; padding: 4px 8px 6px 8px;
+
+    div { width: 14px; height: 14px; border-radius: 7px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); cursor: pointer;
+          transition: box-shadow 160ms ease-out, transform 160ms ease-out; }
+    div:hover { transform: scale(1.15); }
+    div.on { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12), inset 0 0 0 4px rgba(255, 255, 255, 0.95); }
+    div:focus-visible { outline: 3px solid var(--ring); }
+}
+
+#about { padding: 8px; font-size: 11px; line-height: 15px; color: var(--text-3); }
+
+/* How many times a second the window is drawn, and how much of it : "idle" when it isn't */
+#meter { margin-top: 4px; padding-top: 8px; border-top: 1px solid rgba(0, 0, 0, 0.08); }
+
+/* The window drawn at each refresh, to see what a page at rest costs */
+#always {
+    display: flex; align-items: center; justify-content: space-between; padding: 0 8px 8px 8px; font-size: 11px; color: var(--text-2);
+
+    .switch { app-region: no-drag; }
+}
+
+#perf {
+    display: flex; align-items: center; gap: 6px; padding: 0 8px; font: 11px ui-monospace; color: var(--text-2); white-space: nowrap;
+
+    .lamp { flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; background: rgba(0, 0, 0, 0.22); }
+    &.busy .lamp { background: #30d158; }
+    &.always .lamp { background: #ff9f0a; }
+    #share { color: var(--text-3); overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* The cursor says what can be clicked, dragged or painted */
+.item, .btn, .segments button, .switch, .check, .radio, .choice { cursor: pointer; }
+.btn:disabled { cursor: default; }
+.slider-knob { cursor: grab; }
+.slider.pressed, .slider.pressed .slider-knob { cursor: grabbing; }
+#mosaic { cursor: crosshair; }
+
+/*
+    The title bar of the page is a glass over the page : it comes after it in the document, so it's above, and
+    what scrolls goes under it, blurred. The pages start under it, by its height.
+*/
+#main { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; }
+
+/* Its tools go under the title when the window is too narrow for both */
+#bar {
+    position: absolute; left: 0; top: 0; width: 100%;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; box-sizing: border-box; min-height: 52px;
+    padding: calc(8px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) 8px 20px;
+    background: var(--glass); backdrop-filter: blur(24px) saturate(180%); border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+    app-region: drag;
+}
+
+.tools > * { app-region: no-drag; }
+
+#heading { flex-shrink: 0; }
+#title { font: 600 15px system-ui; }
+#subtitle { margin-top: 1px; font-size: 11px; color: var(--text-2); }
+#title, #subtitle { white-space: nowrap; }
+#tools { display: flex; justify-content: flex-end; flex: 0 1 auto; min-width: 0; margin-left: auto; }
+
+.tools {
+    display: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px;
+
+    &.shown { display: flex; }
+    > * { flex-shrink: 0; }
+    .note { font: 11px ui-monospace; color: var(--text-2); white-space: nowrap; }
+}
+
+.footer {
+    display: flex; flex-shrink: 0; align-items: center; gap: 10px; height: 28px; padding: 0 20px;
+    border-top: 1px solid rgba(0, 0, 0, 0.1); background: var(--chrome);
+
+    .hint { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .note { font: 11px ui-monospace; color: var(--text-2); }
+}
+
+#content { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+
+.page {
+    display: none; flex-direction: column; flex: 1; min-height: 0; box-sizing: border-box; padding-top: var(--bar);
+
+    /* It comes up a little when it's shown : an animation starts by itself once its element is displayed */
+    &.shown { display: flex; animation: page-in 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+    /* What scrolls starts at the top of the window, and has the room of the bar inside */
+    &:has(> .scroll, > #reader) { padding-top: 0; }
+}
+
+@keyframes page-in {
+    from { opacity: 0; transform: translateY(10px); }
+}
+
+.scroll {
+    flex: 1; min-height: 0; overflow-y: auto;
+    padding: calc(var(--bar) + 20px) calc(24px + env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) 24px;
+}
+
+/* The groups of a page : one column, or two side by side when the window has room for them */
+.columns {
+    display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 24px;
+
+    > div { display: flex; flex-direction: column; flex: 1 1 420px; min-width: 0; }
+}
+
+/* A page whose groups marked .grow share the height of the window between them */
+.scroll.fill {
+    display: flex; flex-direction: column;
+
+    > * { flex-shrink: 0; }
+    .grow { display: flex; flex-direction: column; flex: 1 1 0; min-height: 220px; }
+}
+
+.grow > .stage { flex: 1; height: auto; min-height: 0; }
+
+/* A narrow window : the sidebar only has the icons of the pages */
+@media (width < 880px) {
+    #sidebar {
+        width: 60px; padding: calc(12px + env(safe-area-inset-top)) 10px calc(12px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
+
+        /* As wide as the buttons of the window need */
+        .untitled & { width: 84px; }
+
+        .heading, .label { display: none; }
+    }
+
+    #about, #accents, #subtitle, #share, #always span { display: none; }
+    #always { justify-content: center; padding: 0 0 8px 0; }
+    #perf { justify-content: center; padding: 0; }
+    .item { justify-content: center; padding: 0; }
+    .scroll {
+        padding: calc(var(--bar) + 16px) calc(16px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) 16px;
+    }
+}
+
+/* Groups of rows, as the ones of the settings */
+.caption {
+    margin: 0 0 8px 2px; font: 600 13px system-ui;
+
+    .hint { font-weight: 400; }
+}
+
+.hint { font-size: 11px; color: var(--text-2); }
+
+.group {
+    margin-bottom: 22px; background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.row {
+    display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 12px; border-top: 1px solid var(--line-soft);
+
+    &:first-child { border-top: 0; }
+    .name { flex: 1; }
+    > .controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; }
+    .value { font: 12px ui-monospace; color: var(--text-2); }
+}
+
+.pad { padding: 12px; }
+
+/* Buttons */
+.btn {
+    height: 22px; padding: 0 12px; font: 13px system-ui; color: var(--text); background: var(--control);
+    border: 1px solid; border-color: rgba(0, 0, 0, 0.1) rgba(0, 0, 0, 0.13) rgba(0, 0, 0, 0.24) rgba(0, 0, 0, 0.13);
+    border-radius: 6px; box-shadow: 0 1px 1px rgba(0, 0, 0, 0.05);
+    transition: transform 120ms ease-out, background-color 120ms ease-out;
+
+    &:active { background: #e6e6e6; transform: scale(0.96); }
+    &:focus-visible { outline: 3px solid var(--ring); }
+    &:disabled { color: rgba(0, 0, 0, 0.28); }
+
+    &.primary {
+        color: white; border-color: var(--accent-edge); background: var(--shine), var(--accent);
+
+        &:active { background: var(--accent-deep); }
+    }
+
+    &.danger { color: #d70015; }
+    &.round { width: 22px; padding: 0; border-radius: 11px; }
+}
+
+/* Text fields */
+.field {
+    box-sizing: border-box; height: 22px; padding: 0 6px; font: 13px system-ui; color: var(--text); background: var(--control);
+    border: 1px solid; border-color: rgba(0, 0, 0, 0.12) rgba(0, 0, 0, 0.12) rgba(0, 0, 0, 0.28) rgba(0, 0, 0, 0.12);
+    border-radius: 5px; caret-color: var(--accent);
+
+    &:focus { outline: 3px solid var(--ring); }
+
+    &.search {
+        padding: 0 9px; background: rgba(0, 0, 0, 0.05); border-color: rgba(0, 0, 0, 0.03); border-radius: 11px;
+
+        &:focus { background: var(--control); }
+    }
+}
+
+textarea.field { height: auto; padding: 5px 6px; }
+
+/* Slider, switch, segmented control, checkbox, radio button, progress bar */
+.slider {
+    position: relative; flex-shrink: 0; height: 20px;
+
+    &.pressed .slider-knob { background: #f0f0f0; }
+    &:focus-visible .slider-knob { outline: 3px solid var(--ring); }
+}
+
+.slider-track { position: absolute; left: 0; top: 8px; width: 100%; height: 4px; border-radius: 2px; background: var(--trough); }
+.slider-fill { height: 4px; border-radius: 2px; background: var(--accent); }
+
+.slider-knob {
+    position: absolute; top: 0; width: 20px; height: 20px; border-radius: 10px; background: white;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.switch {
+    position: relative; flex-shrink: 0; width: 38px; height: 22px; border-radius: 11px; background: rgba(0, 0, 0, 0.16);
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04); transition: background-color 200ms ease-out;
+
+    /* How far its knob goes : the two sizes below, and the ones of a touch screen */
+    --travel: 16px;
+
+    &.on { background: var(--accent); }
+    &.on .switch-knob { transform: translateX(var(--travel)); }
+    &:focus-visible { outline: 3px solid var(--ring); }
+}
+
+.switch-knob {
+    position: absolute; left: 1px; top: 1px; width: 20px; height: 20px; border-radius: 10px; background: white;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); transition: transform 220ms cubic-bezier(0.3, 1.3, 0.6, 1);
+}
+
+.segments {
+    position: relative; display: inline-flex; flex-shrink: 0; gap: 1px; padding: 2px; border-radius: 7px; background: rgba(0, 0, 0, 0.07);
+
+    /* What is under the one that is chosen, which app.js moves with a spring */
+    .thumb {
+        position: absolute; border-radius: 5px; background: var(--control);
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.2);
+    }
+
+    button {
+        height: 20px; padding: 0 11px; font: 13px system-ui; color: var(--text); background: transparent; border: 0;
+        border-radius: 5px; position: relative;
+
+        &:active { background: rgba(0, 0, 0, 0.06); }
+        &.on { background: var(--control); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.2); }
+        &:focus-visible { outline: 3px solid var(--ring); }
+    }
+
+    /* The bars of the text editor have several on at once, and no thumb */
+    .thumb ~ button.on { background: transparent; box-shadow: none; }
+}
+
+.check, .radio {
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; box-sizing: border-box;
+    width: 14px; height: 14px; background: var(--control); border: 1px solid rgba(0, 0, 0, 0.28); border-radius: 3px;
+    font: 700 10px system-ui; color: transparent; box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.06);
+    transition: color 120ms ease-out, background-color 120ms ease-out;
+
+    &.on { color: white; border-color: var(--accent-edge); background: var(--shine), var(--accent); }
+}
+
+.radio {
+    border-radius: 7px;
+
+    .dot { display: block; width: 6px; height: 6px; border-radius: 3px; background: white; transform: scale(0); transition: transform 200ms cubic-bezier(0.3, 1.6, 0.6, 1); }
+    &.on .dot { transform: none; }
+}
+
+.choice {
+    display: flex; align-items: center; gap: 6px;
+
+    &:focus-visible { outline: 3px solid var(--ring); border-radius: 4px; }
+}
+
+.progress {
+    flex-shrink: 0; height: 6px; border-radius: 3px; background: var(--trough); overflow: hidden;
+
+    div { height: 6px; border-radius: 3px; background: var(--accent); }
+}
+
+.badge { padding: 1px 7px; border-radius: 9px; font-size: 11px; color: rgba(0, 0, 0, 0.6); background: rgba(0, 0, 0, 0.07); }
+
+/* Text editing */
+#editor-tools {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 10px;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+
+    .segments button { width: 30px; padding: 0; }
+}
+
+.swatch { display: inline-block; vertical-align: middle; width: 12px; height: 12px; border-radius: 6px; }
+
+#rich {
+    display: block; box-sizing: border-box; width: 100%; padding: 12px 14px; font: 14px system-ui; color: var(--text);
+    background: transparent; border: 0; outline: 0; caret-color: var(--accent);
+}
+
+#markup, #log {
+    margin: 0; padding: 10px 12px; overflow: hidden; font: 11px ui-monospace; line-height: 15px; color: rgba(0, 0, 0, 0.55);
+    white-space: pre-wrap;
+}
+
+#markup { height: 60px; }
+#log { height: 90px; }
+
+/* Long text */
+#reader { flex: 1; min-height: 0; overflow-y: auto; padding-top: var(--bar); background: var(--card); }
+
+#article {
+    margin: 0 auto; padding: 36px 48px 60px 48px; line-height: 1.55; color: var(--text);
+
+    h1 { margin: 0 0 0.2em 0; font-size: 2.2em; line-height: 1.15; font-weight: 700; }
+    h2 { margin: 2.2em 0 0.7em 0; font-size: 1.45em; line-height: 1.2; font-weight: 700; }
+    p { margin: 0 0 0.9em 0; }
+    .byline { margin: 0 0 2.4em 0; font-size: 0.85em; color: rgba(0, 0, 0, 0.45); }
+    .lede { font-style: italic; color: rgba(0, 0, 0, 0.6); }
+
+    blockquote {
+        margin: 1.2em 0; padding: 0.1em 0 0.1em 1em; border-left: 3px solid var(--accent); color: rgba(0, 0, 0, 0.6);
+
+        p { margin: 0; }
+    }
+
+    a { color: var(--accent-deep); text-decoration: underline; }
+    code { font-family: ui-monospace; font-size: 0.9em; background: rgba(0, 0, 0, 0.06); }
+    .world { padding: 0.7em 1em; border-radius: 8px; background: #f4f6fa; }
+}
+
+/* Animation */
+.stage { position: relative; height: 250px; overflow: hidden; border-radius: 8px; background: linear-gradient(#1c2740, #0e1422); }
+.stage-hint { position: absolute; left: 14px; top: 10px; font-size: 11px; color: rgba(255, 255, 255, 0.45); }
+/* Over a stage, to get its mouse : what moves under it doesn't */
+.cover { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.speck { position: absolute; left: 0; top: 0; border-radius: 50%; }
+
+#dock-stage {
+    position: relative; display: flex; align-items: flex-end; justify-content: center; height: 170px; padding-bottom: 16px;
+    box-sizing: border-box; overflow: hidden; border-radius: 8px;
+    background: linear-gradient(160deg, #3b6fe0, #4b3fc4 55%, #7a2fb8);
+}
+
+/* They drift for ever, each in its own time : two animations, one for each axis, are a curve that takes long to repeat */
+.blob {
+    position: absolute; border-radius: 50%;
+    animation: drift-x var(--time) ease-in-out infinite alternate, drift-y calc(var(--time) * 0.6) ease-in-out infinite alternate;
+}
+
+@keyframes drift-x { from { left: -10%; } to { left: 85%; } }
+@keyframes drift-y { from { translate: 0 -90px; } to { translate: 0 90px; } }
+
+/* The glass keeps its height : the tiles that grow go over its top */
+#dock {
+    display: flex; align-items: flex-end; gap: 6px; box-sizing: border-box; height: 62px; padding: 8px; border-radius: 20px;
+    background: rgba(255, 255, 255, 0.2); backdrop-filter: blur(18px) saturate(170%);
+    border: 1px solid rgba(255, 255, 255, 0.35); box-shadow: 0 8px 24px rgba(0, 0, 40, 0.3);
+}
+
+.tile { display: block; flex-shrink: 0; border-radius: 22.5%; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3); }
+
+#dock-label {
+    position: absolute; display: none; width: 120px; text-align: center;
+
+    span {
+        display: inline-block; padding: 3px 10px; border-radius: 7px; font: 12px system-ui; color: white;
+        background: rgba(30, 30, 40, 0.55); backdrop-filter: blur(12px);
+    }
+}
+
+#deck { position: relative; }
+
+.card {
+    position: absolute; left: 0; top: 0; display: flex; align-items: center; justify-content: center; width: 58px; height: 40px;
+    border-radius: 9px; font: 600 13px system-ui; color: white; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+#split { display: flex; box-sizing: border-box; height: 138px; padding: 14px 16px; overflow: hidden; }
+.column { flex-shrink: 0; margin: 0; overflow: hidden; line-height: 19px; }
+
+#split-handle {
+    display: flex; justify-content: center; flex-shrink: 0; width: 40px; cursor: col-resize;
+
+    div { width: 4px; height: 100%; border-radius: 2px; background: var(--trough); }
+    &:hover div, &.held div { background: var(--accent); }
+}
+
+.meters { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-around; gap: 16px 28px; padding: 16px; }
+
+/* What never stops : @keyframes, and no script. Out of view they don't run a frame */
+.bars {
+    display: flex; align-items: flex-end; gap: 3px; height: 56px;
+
+    div {
+        width: 6px; height: 56px; border-radius: 3px; transform-origin: bottom;
+        background: linear-gradient(color-mix(in srgb, var(--accent), white 35%), var(--accent));
+        animation: level var(--time) ease-in-out var(--late) infinite alternate;
+    }
+}
+
+@keyframes level {
+    from { transform: scaleY(0.12); }
+    45% { transform: scaleY(0.7); }
+    65% { transform: scaleY(0.4); }
+    to { transform: scaleY(1); }
+}
+
+.spinner {
+    position: relative; flex-shrink: 0; width: 32px; height: 32px; animation: spin 0.9s steps(10) infinite;
+
+    div { position: absolute; width: 6px; height: 6px; border-radius: 3px; background: black; }
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.ripple {
+    position: relative; flex-shrink: 0; width: 44px; height: 44px;
+
+    div {
+        position: absolute; left: 0; top: 0; width: 44px; height: 44px; box-sizing: border-box; border: 2px solid #ff3b30; border-radius: 50%;
+        animation: ring 1.5s linear infinite backwards;
+    }
+    div:nth-child(2) { animation-delay: 0.5s; }
+    div:nth-child(3) { animation-delay: 1s; }
+    span { position: absolute; left: 18px; top: 18px; width: 8px; height: 8px; border-radius: 4px; background: #ff3b30; }
+}
+
+@keyframes ring {
+    from { transform: scale(0.2); opacity: 1; }
+    to { transform: scale(1); opacity: 0; }
+}
+
+.typing {
+    position: relative; flex-shrink: 0; width: 52px; height: 26px; border-radius: 13px; background: #e9e9eb;
+
+    div { position: absolute; top: 9px; width: 8px; height: 8px; border-radius: 4px; background: #8e8e93; animation: typing 1.2s ease-in-out infinite; }
+    div:nth-child(1) { left: 12px; }
+    div:nth-child(2) { left: 22px; animation-delay: 0.16s; }
+    div:nth-child(3) { left: 32px; animation-delay: 0.32s; }
+}
+
+@keyframes typing {
+    0%, 55%, 100% { transform: none; opacity: 0.35; }
+    25% { transform: translateY(-5px); opacity: 1; }
+}
+
+.hue { flex-shrink: 0; width: 44px; height: 44px; border-radius: 10px; animation: hue 9s linear infinite; }
+
+@keyframes hue {
+    from, to { background-color: hsl(210, 90%, 60%); }
+    20% { background-color: hsl(280, 90%, 65%); }
+    40% { background-color: hsl(340, 90%, 62%); }
+    60% { background-color: hsl(35, 95%, 58%); }
+    80% { background-color: hsl(150, 70%, 48%); }
+}
+
+.sweep { transform-origin: left; animation: sweep 2.2s ease-in-out infinite alternate; }
+
+@keyframes sweep { from { transform: scaleX(0); } }
+
+/* The same way, with each easing */
+.lanes { padding: 10px 14px 12px 14px; cursor: pointer; }
+
+.lane {
+    display: flex; align-items: center; height: 26px;
+
+    .label { flex-shrink: 0; width: 92px; font: 11px ui-monospace; color: var(--text-2); }
+    /* Room at its end for the ones that go past it */
+    .way { position: relative; flex: 1; height: 2px; margin-right: 14%; border-radius: 1px; background: var(--line-soft); }
+    .runner { position: absolute; left: 0; top: -8px; width: 18px; height: 18px; border-radius: 6px; background: var(--accent); }
+}
+
+/* A sequence written in JavaScript, that a slider goes through */
+.scene {
+    position: relative; height: 130px; overflow: hidden; background: linear-gradient(#fff6e8, #ffe3c7);
+
+    .ball { position: absolute; left: 40px; top: 74px; width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(#ffb340, #ff6a00); }
+    .floor { position: absolute; left: 0; right: 0; top: 106px; height: 24px; background: rgba(120, 60, 0, 0.12); }
+}
+
+/* Elements */
+#mosaic {
+    display: flex; flex-wrap: wrap; align-content: flex-start; gap: 2px; padding: 12px;
+
+    div { width: 12px; height: 12px; border-radius: 3px; }
+}
+
+#people .row { min-height: 44px; }
+
+.avatar {
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 28px; height: 28px;
+    border-radius: 14px; font: 600 11px system-ui; color: white;
+}
+
+.who {
+    flex: 1; min-width: 0;
+
+    .mail { font-size: 11px; color: var(--text-2); }
+}
+
+/* Drawing */
+.live { display: flex; }
+
+.live-box {
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 250px;
+    background: #f4f5f7; border-right: 1px solid rgba(0, 0, 0, 0.07);
+}
+
+.live-knobs { flex: 1; min-width: 0; }
+
+#glass {
+    position: relative; display: flex; gap: 10px; box-sizing: border-box; height: 230px; padding: 16px; overflow: hidden;
+    background: url(landscape.png) center / cover;
+}
+
+.pane {
+    display: flex; align-items: flex-end; flex: 1; min-width: 0; box-sizing: border-box; padding: 8px 9px; border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.4); font: 10px ui-monospace; line-height: 13px; color: white;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+
+#liquid-stage {
+    position: relative; height: 280px; overflow: hidden; color: white;
+    background: linear-gradient(rgba(20, 10, 60, 0.25), rgba(20, 10, 60, 0)), url(landscape.png) center / cover;
+
+    .big { position: absolute; left: 28px; top: 26px; font: 800 62px system-ui; letter-spacing: -2px; white-space: nowrap; }
+    .words { position: absolute; left: 31px; top: 108px; width: 330px; font-size: 13px; line-height: 19px; color: rgba(255, 255, 255, 0.9); }
+    .chips { position: absolute; left: 30px; bottom: 24px; display: flex; gap: 10px; }
+
+    .chips div {
+        display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 14px;
+        font-size: 22px; color: white; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+    }
+}
+
+#liquid { position: absolute; display: block; box-shadow: 0 10px 28px rgba(0, 0, 20, 0.35); }
+
+#lens {
+    position: absolute; width: 116px; height: 116px; box-sizing: border-box; border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.65); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+}
+
+.tiles { display: flex; flex-wrap: wrap; gap: 16px; padding: 18px 16px 14px 16px; }
+
+/* As wide as the row lets them be : six on a line in a column of the page */
+.sample {
+    flex: 1 1 86px; min-width: 86px; max-width: 150px;
+
+    .box { box-sizing: border-box; width: 100%; height: 76px; border-radius: 10px; }
+    .label { margin-top: 7px; font-size: 11px; color: var(--text-2); text-align: center; }
+    img { display: block; box-sizing: border-box; width: 100%; height: 76px; border-radius: 10px; background: #e4e5e9; }
+}
+
+/*
+    A touch screen : the sizes of the controls of iOS, made for a finger (44 points to touch). Nothing is
+    hovered there.
+*/
+@media (pointer: coarse) {
+    .btn { height: 34px; padding: 0 16px; font-size: 15px; border-radius: 17px; }
+    .btn.round { width: 34px; padding: 0; border-radius: 17px; }
+
+    .field { height: 36px; padding: 0 10px; font-size: 16px; border-radius: 10px; }
+    .field.search { padding: 0 14px; border-radius: 18px; }
+    textarea.field { padding: 8px 10px; }
+
+    .segments {
+        padding: 2px; border-radius: 9px;
+
+        button { height: 30px; padding: 0 14px; font-size: 14px; border-radius: 7px; }
+    }
+
+    .switch { --travel: 20px; width: 51px; height: 31px; border-radius: 15.5px; }
+    .switch-knob { left: 2px; top: 2px; width: 27px; height: 27px; border-radius: 13.5px; }
+
+    .slider { height: 28px; }
+    .slider-track { top: 12px; }
+    .slider-knob { width: 28px; height: 28px; border-radius: 14px; }
+
+    .check, .radio { width: 22px; height: 22px; font-size: 15px; border-radius: 6px; }
+    .radio { border-radius: 11px; .dot { width: 9px; height: 9px; border-radius: 4.5px; } }
+    .choice { gap: 10px; min-height: 36px; }
+
+    .row { min-height: 48px; }
+    .item:hover { background: transparent; }
+    .item:active { background: rgba(0, 0, 0, 0.08); }
+}
+
+/*
+    A phone held upright : the navigation of the applications of iOS. The list of the pages fills the screen,
+    as the settings do (a large title, groups of rows), and a page comes over it with a bar of glass, a
+    button to go back and its title in the middle. app.js moves them : the transform of each one.
+*/
+@media (width < 700px) {
+    body { position: relative; overflow: hidden; font-size: 15px; background: var(--grouped); }
+
+    #sidebar, #main { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+
+    #sidebar {
+        overflow-y: auto; background: var(--grouped); border-right: 0;
+        padding: env(safe-area-inset-top) calc(16px + env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom))
+                 calc(16px + env(safe-area-inset-left));
+
+        > * { flex-shrink: 0; }
+        .heading { display: block; padding: 22px 4px 14px 4px; font: 700 34px system-ui; color: black; }
+    }
+
+    /* (What the narrow window of a desktop hides is there : the sidebar is the whole screen) */
+    .untitled #sidebar { width: 100%; padding-top: env(safe-area-inset-top); }
+
+    /* The groups of the list : white, round, with lines between the rows that start at their text */
+    #pages, #accents, #meter { background: var(--card); border-radius: 26px; overflow: hidden; }
+    #pages { flex: none; }
+
+    .group-title {
+        display: block; padding: 22px 16px 7px 16px; font: 600 15px system-ui; color: rgba(60, 60, 67, 0.6);
+    }
+
+    .item {
+        justify-content: flex-start; height: 52px; gap: 14px; margin: 0; padding: 0 0 0 16px; border-radius: 0;
+        font-size: 17px; color: black;
+
+        &.on { background: transparent; color: black; }
+        &:active { background: rgba(0, 0, 0, 0.08); }
+        &:focus-visible { outline: 0; background: rgba(0, 0, 0, 0.05); }
+
+        .glyph { width: 30px; height: 30px; border-radius: 8px; font: 600 16px system-ui; }
+        .label { flex: 1; }
+        .cell { align-self: stretch; padding-right: 18px; border-top: 0.5px solid var(--separator); }
+        .chevron { display: block; flex-shrink: 0; }
+    }
+
+    .item:first-child .cell { border-top: 0; }
+    #sidebar .item .label { display: block; }
+
+    #accents {
+        display: flex; justify-content: space-between; padding: 16px 20px;
+
+        div { width: 30px; height: 30px; border-radius: 15px; }
+        div.on { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px rgba(0, 0, 0, 0.22); }
+    }
+
+    #about { display: block; padding: 8px 16px 0 16px; font-size: 13px; line-height: 18px; color: rgba(60, 60, 67, 0.6); }
+
+    #meter { margin-top: 0; padding: 0; border-top: 0; }
+
+    #always {
+        justify-content: space-between; height: 52px; padding: 0 16px; font-size: 17px; color: black;
+
+        span { display: block; }
+    }
+
+    #perf {
+        justify-content: flex-start; height: 48px; padding: 0 16px; font-size: 13px;
+        border-top: 0.5px solid var(--separator);
+
+        #share { display: block; }
+    }
+
+    /* A page : over the list, with its shadow on it while it comes */
+    #main { background: var(--page); }
+    .pushed #main { box-shadow: -10px 0 30px rgba(0, 0, 0, 0.12); }
+
+    #bar {
+        justify-content: center; gap: 4px 0; min-height: 0;
+        padding: calc(env(safe-area-inset-top) + 4px) calc(12px + env(safe-area-inset-right)) 10px
+                 calc(12px + env(safe-area-inset-left));
+    }
+
+    /* Round, of glass, at the left of the bar : back to the list */
+    #back {
+        display: flex; align-items: center; justify-content: center; position: absolute;
+        left: calc(12px + env(safe-area-inset-left)); top: calc(env(safe-area-inset-top) + 4px);
+        width: 44px; height: 44px; border-radius: 22px;
+        background: rgba(255, 255, 255, 0.6); backdrop-filter: blur(12px);
+        box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 2px 10px rgba(0, 0, 0, 0.1);
+
+        .chevron { display: block; margin-right: 2px; }
+        &:active { background: rgba(225, 225, 230, 0.8); }
+    }
+
+    #heading {
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        width: 100%; height: 44px; padding: 0 56px; box-sizing: border-box;
+    }
+
+    #title { font: 600 17px system-ui; }
+    #subtitle { display: block; margin-top: 1px; font-size: 12px; }
+    #title, #subtitle { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
+    /* The tools of the page : under its title, in the middle */
+    #tools { width: 100%; margin-left: 0; justify-content: center; }
+    .tools { justify-content: center; }
+
+    /* Where a finger pulls the page back to the list */
+    #edge { display: block; position: absolute; left: 0; top: var(--bar); width: 22px; bottom: 0; touch-action: none; }
+
+    /* What a page has : one column, cards as the ones of iOS */
+    .scroll {
+        padding: calc(var(--bar) + 16px) calc(16px + env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom))
+                 calc(16px + env(safe-area-inset-left));
+    }
+
+    .columns > div { flex-basis: 100%; }
+
+    /* A label keeps its words : what doesn't fit beside it goes under it, at the right */
+    .row {
+        flex-wrap: wrap; justify-content: flex-end; gap: 8px 12px; padding: 6px 16px;
+
+        .name { flex: 1 0 auto; max-width: 100%; }
+    }
+    .group { border: 0; border-radius: 18px; box-shadow: none; }
+    .caption { margin-left: 6px; font-size: 15px; }
+    .stage, #dock-stage { border-radius: 18px; }
+
+    .footer {
+        height: auto; min-height: 36px; padding: 0 calc(16px + env(safe-area-inset-right)) env(safe-area-inset-bottom)
+                                                  calc(16px + env(safe-area-inset-left));
+    }
+
+    #reader { padding-bottom: env(safe-area-inset-bottom); }
+
+    /* The box of the Drawing page above its sliders */
+    .live { flex-direction: column; }
+    .live-box { width: auto; height: 220px; border-right: 0; border-bottom: 1px solid rgba(0, 0, 0, 0.07); }
+    #article { padding: 24px 20px 60px 20px; font-size: 17px; }
+}
