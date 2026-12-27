@@ -1,0 +1,22 @@
+<application>
+    <meta>
+        <title>Falling canvases</title>
+        <viewport>1100x720</viewport>
+        <resizable>true</resizable>
+    </meta>
+    <assets>
+        <script type="module" src="canvases.js"></script>
+    </assets>
+    <layout>
+        <style>
+            html, body { height: 100%; margin: 0 }
+            body { position: relative; overflow: hidden; background: #ece7df; color: #4a4540;
+                   font: 13px/1.5 "Helvetica Neue", "DejaVu Sans", sans-serif }
+            #world { position: absolute; left: 0; top: 0; width: 100%; height: 100% }
+            #world canvas { position: absolute; left: 0; top: 0; cursor: pointer }
+            .help { position: absolute; left: 20px; top: 14px; margin: 0; pointer-events: none }
+        </style>
+        <div id="world"></div>
+        <p class="help">Drag a canvas and throw it. Click elsewhere: one more. Space: shake. G: turn gravity over.</p>
+    </layout>
+</application>

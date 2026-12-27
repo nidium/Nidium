@@ -926,12 +926,13 @@ bool JSWorld::JS_createBody(v8::Isolate *cx, JSCallArgs &args)
     "revolute"   the same, around |axis| only : a hinge, a wheel (motorSpeed, maxMotorTorque, lowerAngle, upperAngle)
     "weld"       they hold together at |anchor| (hertz and dampingRatio make it soft)
     "distance"   |anchorA| and |anchorB| stay as far as they are (hertz and dampingRatio make it a spring)
+    "planar"     bodyB stays in the plane it's in, whose normal is |axis|, and only turns in it : a 2D world
 
     The anchors are in the world, where the bodies are now.
 */
 bool JSWorld::JS_createJoint(v8::Isolate *cx, JSCallArgs &args)
 {
-    enum { kSpherical, kRevolute, kWeld, kDistance };
+    enum { kSpherical, kRevolute, kWeld, kDistance, kPlanar };
 
     int type = kSpherical;
     v8::Local<v8::Value> bodies[2];
@@ -941,7 +942,7 @@ bool JSWorld::JS_createJoint(v8::Isolate *cx, JSCallArgs &args)
     float lower = -B3_PI, upper = B3_PI;
     Options options(cx, args.get(0));
 
-    options.oneOf("type", { "spherical", "revolute", "weld", "distance" }, &type)
+    options.oneOf("type", { "spherical", "revolute", "weld", "distance", "planar" }, &type)
         .vec3("anchor", &anchor, &hasAnchor)
         .vec3("anchorA", &anchorA, &hasA)
         .vec3("anchorB", &anchorB, &hasB)
@@ -969,6 +970,11 @@ bool JSWorld::JS_createJoint(v8::Isolate *cx, JSCallArgs &args)
 
     if (!a->check(cx) || !b->check(cx)) {
         return false;
+    }
+
+    if (type == kPlanar) {
+        anchor    = b3Body_GetPosition(b->id());
+        hasAnchor = true;
     }
 
     if (type == kDistance ? !(hasA && hasB) : !hasAnchor) {
@@ -1037,6 +1043,15 @@ bool JSWorld::JS_createJoint(v8::Isolate *cx, JSCallArgs &args)
             def.hertz        = hertz;
             def.dampingRatio = damping;
             id               = b3CreateDistanceJoint(m_State->id, &def);
+            break;
+        }
+        case kPlanar: {
+            b3MotionLockJointDef def = b3DefaultMotionLockJointDef();
+
+            place(def.base);
+            def.lockLinearZ   = true;
+            def.lockAngularXY = true;
+            id                = b3CreateMotionLockJoint(m_State->id, &def);
             break;
         }
     }

@@ -31,6 +31,7 @@ cmake --preset release -DNIDIUM_MODULES=$PWD/examples/box3d
 cmake --build --preset release
 
 ./bin/nidium.app/Contents/MacOS/nidium examples/box3d/index.nml   # the demo (bin/nidium on Linux)
+./bin/nidium.app/Contents/MacOS/nidium examples/box3d/canvases.nml   # canvases that fall
 ./bin/nidium.app/Contents/MacOS/nidium examples/box3d/test.nml    # the tests
 ```
 
@@ -45,7 +46,8 @@ The module stays in the builds that follow, until `-DNIDIUM_MODULES=` empties th
 | `box3d.d.ts` | all it has, with what it does, for TypeScript and editors |
 | `test.nml`, `test.js` | the tests |
 | `index.nml`, `demo.js` | the demo: a tower, a pyramid, a wrecking ball |
-| `renderer.js` | how it's drawn: WebGL 1 without extensions, so the same on every platform |
+| `canvases.nml`, `canvases.js` | another demo: 2D canvases that fall on each other |
+| `renderer.js` | how the first demo is drawn: WebGL 1 without extensions, so the same on every platform |
 
 ## What isn't there
 

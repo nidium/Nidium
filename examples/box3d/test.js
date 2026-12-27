@@ -201,6 +201,24 @@ test("joints", () => {
     throws(() => world.createJoint({ bodyA: top, bodyB: ball }), "needs its anchor");
 });
 
+test("a planar joint keeps a body in its plane", () => {
+    const world = new World(), plane = world.createBody({ type: "static" });
+    ground(world);
+    const boxes = Array.from({ length: 12 }, (_, i) => {
+        const body = world.createBody({ position: [(i % 3) * 0.4, 1 + i, 2], angularVelocity: [3, 2, 1] });
+        body.addBox([0.5, 0.3, 0.2]);
+        world.createJoint({ type: "planar", bodyA: plane, bodyB: body });
+        body.applyImpulse([0, 0, body.mass * 5]);
+        return body;
+    });
+    run(world, 3);
+    for (const { position, rotation } of boxes) {
+        near(position[2], 2, 0.05, "z");
+        near(Math.hypot(rotation[0], rotation[1]), 0, 0.05, "turns around z only");
+        ok(position[1] > 0.2, "above the ground");
+    }
+});
+
 test("explode()", () => {
     const world = new World({ gravity: [0, 0, 0] });
     const body  = world.createBody({ position: [2, 0, 0] });

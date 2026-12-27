@@ -49,16 +49,18 @@ declare module "box3d" {
 
     export interface JointOptions {
         /** "spherical": they turn around `anchor`; "revolute": around `axis` only; "weld": they hold together;
-         *  "distance": `anchorA` and `anchorB` stay as far as they are. Default: "spherical" */
-        type?: "spherical" | "revolute" | "weld" | "distance";
+         *  "distance": `anchorA` and `anchorB` stay as far as they are; "planar": bodyB stays in the plane it's in, and only turns in it. Two
+         *  bodies that are joined don't collide: for a 2D world, bodyA is a static body without a shape.
+         *  Default: "spherical" */
+        type?: "spherical" | "revolute" | "weld" | "distance" | "planar";
         bodyA: Body;
         bodyB: Body;
-        /** Where they're joined, in the world. All but "distance" */
+        /** Where they're joined, in the world. All but "distance" and "planar" */
         anchor?: Vec3;
         /** "distance": the place on each body, in the world */
         anchorA?: Vec3;
         anchorB?: Vec3;
-        /** "revolute": the axis, in the world. Default: [0, 0, 1] */
+        /** "revolute": the axis, "planar": the normal of the plane, in the world. Default: [0, 0, 1] */
         axis?: Vec3;
         /** The two bodies still collide. Default: false */
         collideConnected?: boolean;
