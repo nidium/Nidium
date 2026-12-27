@@ -107,6 +107,8 @@ For any change:
   the two implementations of WebGL (ANGLE, and the binding of 2016 that Linux has by default).
 - A process never ends with `exit()` nor by returning from `main()` once the JS engine runs: `Core::Utils::Exit()`.
 - There is no `require()` and no CommonJS: ES modules only (`import`, native modules included).
+  One exception: the embedded modules of Node.js (`src/Binding/node`, `readable-stream`) have a private `require()`
+  that only knows them and that applications never see (`notes/node.md`).
 - `.clang-format` describes the style, but the tree was never formatted: format the lines you change
   (`git clang-format`), not whole files.
 - When a branch is merged, its worktree, its builds and the branch go in the same step (a worktree has its own `build/deps`: 8 to 16 GB),
