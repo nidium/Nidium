@@ -365,6 +365,32 @@ public:
         return !m_Requesting;
     }
 
+    /*
+        For a delegate that can't take more of the body for now, from
+        onHeader(), onProgress() or anywhere else : it isn't told of the
+        rest of the response, nor of its end, until resume(). The server is
+        made to wait (nothing is read from the socket), and its silence
+        isn't counted. The end of the request, whatever it is, ends it.
+    */
+    void pause();
+    /* The delegate is told of what waits from the loop, never from this call */
+    void resume();
+
+    bool isPaused() const
+    {
+        return m_Paused;
+    }
+
+    /*
+        The most a body can be. For the delegates that keep it whole (the
+        default is HTTP_MAX_CL) : one that empties the buffer as it reads
+        can have UINT64_MAX
+    */
+    void setMaxBody(uint64_t max)
+    {
+        m_MaxBody = max;
+    }
+
     void setMaxRedirect(int max)
     {
         m_MaxRedirect = max;
@@ -404,6 +430,7 @@ private:
                        ape_global *ape,
                        void *arg);
     static int OnTimeout(void *arg);
+    static int OnResume(void *arg);
 
     bool startRequest(bool forceNewConnection);
     bool createConnection();
@@ -417,7 +444,11 @@ private:
     void clearTimeout();
     void clearResponse();
     void readContentType();
+    /* Decodes the body if it's compressed, until its end or until pause() */
+    bool readBody(const char *data, size_t len);
     bool deliverBody(const char *data, size_t len);
+    void readHeld();
+    void clearHeld();
 
     uint64_t m_FileSize;
     HTTPRequest *m_Request;
@@ -448,6 +479,22 @@ private:
 
     int m_MaxRedirect;
     bool m_FollowLocation;
+
+    uint64_t m_MaxBody = HTTP_MAX_CL;
+
+    bool m_Paused = false;
+    /* What was read of the response when it was paused, for resume() */
+    struct
+    {
+        /* As it came : a few bytes can be a lot once decoded */
+        std::string data;
+        /* There is some, or there can be more in the decoder alone */
+        bool body = false;
+        /* The response is complete, see responseEnded() */
+        bool end             = false;
+        bool connectionEnded = false;
+        uint64_t timer       = 0;
+    } m_Held;
 
     /* When the body of the response is compressed */
     std::unique_ptr<HTTPDecoder> m_Decoder;

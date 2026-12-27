@@ -272,7 +272,7 @@ Called when a connection is closed. A server receives the client that disconnect
 ondrain = () => void
 ```
 
-Called on a client socket when all the data queued by `Socket.write` has been sent. The socket is then ready for more.
+Called on a client socket when everything that `write()` had to queue has been given to the system. The socket is then ready for more. Not called for what was sent at once.
 
 ### onmessage
 

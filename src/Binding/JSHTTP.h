@@ -6,6 +6,8 @@
 #ifndef binding_jshttp_h__
 #define binding_jshttp_h__
 
+#include <string>
+
 #include <ape_netlib.h>
 
 #include "Binding/ClassMapperWithEvents.h"
@@ -50,11 +52,13 @@ public:
     NIDIUM_DECL_JSTRACER()
     {
         m_JSCallback.trace(trc);
+        m_Reader.trace(trc);
     }
 
 protected:
     NIDIUM_DECL_JSCALL(request);
     NIDIUM_DECL_JSCALL(stop);
+    NIDIUM_DECL_JSCALL(read);
 
 private:
     v8::Local<v8::Object> headersToJSObject();
@@ -78,6 +82,35 @@ private:
     bool m_Prepared = false;
     /* How much of the body the "progress" events gave as text */
     size_t m_ProgressSent = 0;
+
+    // {{{ stream: true, the body is taken with read()
+    enum BodyState {
+        /* Not a request with a stream */
+        kBody_None,
+        kBody_Reading,
+        /* What wasn't read yet is in m_Rest */
+        kBody_Ended,
+        kBody_Failed
+    };
+
+    /* What waits to be read before the server has to wait */
+    static const size_t kMaxWaiting = 1024 * 1024;
+
+    void onStream(Net::HTTP::HTTPData *h);
+    /* The promise of the read() that waits, which doesn't anymore */
+    v8::Local<v8::Object> takeReader();
+    /* Why the body can't be read : an Error with its errorCode */
+    v8::Local<v8::Value> bodyError();
+    void clearRest();
+
+    bool m_Stream         = false;
+    BodyState m_BodyState = kBody_None;
+    /* A promise, when read() was called before there was something to read */
+    JSHeap<v8::Object> m_Reader;
+    buffer *m_Rest = nullptr;
+    std::string m_BodyError;
+    int m_BodyErrorCode = 0;
+    // }}}
 };
 
 } // namespace Binding

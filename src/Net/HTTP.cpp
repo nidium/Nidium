@@ -331,8 +331,23 @@ void *HTTP::getPrivate()
     return m_Ptr;
 }
 
+void HTTP::clearHeld()
+{
+    m_Paused = false;
+
+    m_Held.data.clear();
+    m_Held.body = m_Held.end = m_Held.connectionEnded = false;
+
+    if (m_Held.timer) {
+        APE_timer_clearbyid(m_Net, m_Held.timer, 1);
+        m_Held.timer = 0;
+    }
+}
+
 void HTTP::clearResponse()
 {
+    this->clearHeld();
+
     buffer_destroy(m_HTTP.m_Data);
     m_HTTP.m_Data = NULL;
 
@@ -388,6 +403,93 @@ void HTTP::dropConnection(bool now)
         APE_socket_shutdown_now(socket);
     } else {
         APE_socket_shutdown(socket);
+    }
+}
+
+void HTTP::pause()
+{
+    if (m_Paused || !m_Requesting) {
+        return;
+    }
+
+    m_Paused = true;
+
+    this->clearTimeout();
+
+    if (m_CurrentSock) {
+        APE_socket_pause_read(m_CurrentSock);
+    }
+}
+
+void HTTP::resume()
+{
+    if (!m_Paused) {
+        return;
+    }
+
+    m_Paused = false;
+
+    this->armTimeout();
+
+    if (m_Held.body || m_Held.end) {
+        /* Before anything else is read : the socket is resumed after it */
+        if (!m_Held.timer) {
+            ape_timer_t *timer
+                = APE_timer_create(m_Net, 0, HTTP::OnResume, this);
+
+            APE_timer_unprotect(timer);
+            m_Held.timer = APE_timer_getid(timer);
+        }
+    } else if (m_CurrentSock) {
+        APE_socket_resume_read(m_CurrentSock);
+    }
+}
+
+int HTTP::OnResume(void *arg)
+{
+    HTTP *nhttp = static_cast<HTTP *>(arg);
+
+    /* The timer ends with this call */
+    nhttp->m_Held.timer = 0;
+
+    if (!nhttp->m_Paused) {
+        nhttp->readHeld();
+    }
+
+    return 0;
+}
+
+/* Goes on with a response where pause() left it */
+void HTTP::readHeld()
+{
+    if (m_Held.body) {
+        std::string data    = std::move(m_Held.data);
+        uint64_t generation = m_Generation;
+
+        m_Held.data.clear();
+        m_Held.body = false;
+
+        if (!this->readBody(data.data(), data.size())) {
+            this->fail(m_PendingError);
+
+            return;
+        }
+
+        /* Stopped by the delegate, or paused again */
+        if (generation != m_Generation || m_Paused) {
+            return;
+        }
+    }
+
+    /* Also at the end : the connection can be kept for another request */
+    if (m_CurrentSock) {
+        APE_socket_resume_read(m_CurrentSock);
+    }
+
+    if (m_Held.end) {
+        m_Held.end = false;
+
+        this->responseEnded(m_Held.connectionEnded);
     }
 }
 
@@ -574,7 +676,12 @@ void HTTP::read(const char *data, size_t len)
                     kept, its next bytes would be read as the response
                     to the next request
                 */
-                this->responseEnded(off < len);
+                if (m_Paused || m_Held.body) {
+                    m_Held.end             = true;
+                    m_Held.connectionEnded = off < len;
+                } else {
+                    this->responseEnded(off < len);
+                }
 
                 return;
         }
@@ -583,9 +690,21 @@ void HTTP::read(const char *data, size_t len)
 
 void HTTP::disconnected(const char *certificateError)
 {
+    if (m_Held.end) {
+        /* It was complete : its end is still to be told */
+        m_Held.connectionEnded = true;
+
+        return;
+    }
+
     /* A body without length ends with the connection */
     if (this->finish() == kStatus_Message && !m_Interim) {
-        this->responseEnded(true);
+        if (m_Paused || m_Held.body) {
+            m_Held.end             = true;
+            m_Held.connectionEnded = true;
+        } else {
+            this->responseEnded(true);
+        }
 
         return;
     }
@@ -696,7 +815,7 @@ HTTPParser::HeadersAction HTTP::onHTTPHeaders()
                                ? kHeaders_NoBody
                                : kHeaders_Continue;
 
-    if (this->getContentLength() > HTTP_MAX_CL) {
+    if (this->getContentLength() > m_MaxBody) {
         m_PendingError = ERROR_RESPONSE;
 
         return kHeaders_Refuse;
@@ -768,8 +887,21 @@ bool HTTP::onHTTPBody(const char *data, size_t len)
         return true;
     }
 
+    if (m_Paused || m_Held.body) {
+        /* The end of what the socket gave before it was paused */
+        m_Held.data.append(data, len);
+        m_Held.body = true;
+
+        return true;
+    }
+
+    return this->readBody(data, len);
+}
+
+bool HTTP::readBody(const char *data, size_t len)
+{
     if (!m_Decoder) {
-        return this->deliverBody(data, len);
+        return len == 0 || this->deliverBody(data, len);
     }
 
     uint64_t generation = m_Generation;
@@ -799,6 +931,14 @@ bool HTTP::onHTTPBody(const char *data, size_t len)
             /* The delegate stopped the request : the decoder is gone */
             return true;
         }
+
+        if (m_Paused) {
+            /* Maybe nothing to read anymore, but more to come out of it */
+            m_Held.data.assign(data, len);
+            m_Held.body = true;
+
+            return true;
+        }
     }
 }
 
@@ -808,7 +948,7 @@ bool HTTP::deliverBody(const char *data, size_t len)
         m_HTTP.m_Data = buffer_new(2048);
     }
 
-    if (static_cast<uint64_t>(m_HTTP.m_Data->used) + len > HTTP_MAX_CL) {
+    if (static_cast<uint64_t>(m_HTTP.m_Data->used) + len > m_MaxBody) {
         m_PendingError = ERROR_RESPONSE;
 
         return false;

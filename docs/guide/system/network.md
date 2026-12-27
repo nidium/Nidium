@@ -25,6 +25,7 @@ event loop: nothing blocks, and every result arrives in a callback or an event.
 |---|---|
 | Fetch a URL, as in a browser | [`fetch(url, init)`](../../api/globals.md#fetch) |
 | Fetch a URL with progress events, or a body converted according to its type | `new HTTP(url, options, callback)` |
+| Read a big or endless response as it comes | [`HTTP`](../../api/http.md#read) with `stream: true` |
 | Read a whole file over HTTP, or stream it by packets | `File.read("https://...")`, `new Stream("https://...")` (see [Files and storage](files.md)) |
 | Serve HTTP | `new HTTPServer(ip, port)` |
 | A WebSocket connection | `new WebSocket("ws://..." or "wss://...")` |

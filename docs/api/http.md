@@ -8,7 +8,7 @@ group: Network
 
 Makes HTTP requests.
 
-If you want the standard web API, use [`fetch()`](globals.md#fetch), which is built on `HTTP`. Use `HTTP` when you need what `fetch()` doesn't have: events while the response arrives (`headers`, `progress`), a body converted according to its `Content-Type` (parsed JSON, an `Image` for an image), and servers without a valid certificate (`rejectUnauthorized: false`, for tests).
+If you want the standard web API, use [`fetch()`](globals.md#fetch), which is built on `HTTP`. Use `HTTP` when you need what `fetch()` doesn't have: events while the response arrives (`headers`, `progress`), a body read as it comes (`stream`), a body converted according to its `Content-Type` (parsed JSON, an `Image` for an image), and servers without a valid certificate (`rejectUnauthorized: false`, for tests).
 
 ```js
 const http = new HTTP("https://example.org/api/notes");
@@ -55,6 +55,8 @@ interface HTTPOptions {
   eval?: boolean
   /** The body as it came, an `ArrayBuffer` whatever its `Content-Type` (what `fetch()` reads). Default: false */
   raw?: boolean
+  /** The body is taken with `read()`, as it comes, instead of being kept whole. Default: false */
+  stream?: boolean
   /** Follows the redirections. Default: true */
   followLocation?: boolean
   /** Default: 8 */
@@ -84,13 +86,47 @@ You can call it again once the request is finished, starting from the `response`
 
 Throws while a request is running, or if an option can't be sent.
 
+### read()
+
+```ts
+read(): Promise<Uint8Array | null>
+```
+
+Reads the next part of the body, for a request made with `stream: true`.
+
+- Returns: what arrived since the last call, as soon as there is something, or `null` at the end of the body
+
+```js
+const http = new HTTP("https://example.org/big.bin");
+
+http.addEventListener("headers", ({ statusCode }) => console.log(statusCode));
+http.request({ stream: true });
+
+let size = 0;
+
+for (let chunk; (chunk = await http.read()) !== null;) {
+    size += chunk.length;
+}
+console.log(size);
+```
+
+About 1 MB of the body waits in memory at most: when you don't read, the server has to wait. So a body can be of any size, or have no end. The `timeout` doesn't count the time during which the server waits for you.
+
+The parts have the size of what arrived, and can cut a character in two: to read text, use one `TextDecoder` with `decode(chunk, { stream: true })`.
+
+The promise is rejected if the request fails before the end of the body (the `error` event is fired too), with an `Error` whose `errorCode` is the one of the event, or if you call `stop()`.
+
+Throws if the request wasn't made with `stream: true`, or while another `read()` is pending.
+
+A request that waits for you, and that no script refers to anymore, is closed. If you don't want the rest of a body, call `stop()`: it closes the connection at once.
+
 ### stop()
 
 ```ts
 stop(): HTTP
 ```
 
-Stops a pending request and closes the connection. No event is fired.
+Stops a pending request and closes the connection. No event is fired, and a pending `read()` is rejected.
 
 ```js
 var h = new HTTP("http://www.example.com");
@@ -187,7 +223,7 @@ addEventListener("progress", (event: {
 }) => void)
 ```
 
-Fired each time data is received, after the headers.
+Fired each time data is received, after the headers. Not with `stream: true`.
 
 ### response
 
@@ -212,7 +248,7 @@ interface HTTPResponse {
 }
 ```
 
-Fired when the whole response has been read.
+Fired when the whole response has been read. With `stream: true`, `data` and `type` are `null`, and `read()` can still have the end of the body to give.
 
 A status of 404 or 500 is a response, not an error. The event isn't fired for interim responses (100, 103) or for the redirections that are followed.
 

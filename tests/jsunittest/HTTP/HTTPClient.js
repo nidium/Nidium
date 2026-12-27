@@ -1401,3 +1401,216 @@ Tests.registerAsync("HTTP range : what is compressed isn't asked nor decoded", f
 }, 5000);
 
 // }}}
+
+// {{{ stream: true, the body is taken with read()
+function text(bytes) {
+    return new TextDecoder().decode(bytes);
+}
+
+/* What is left of a body : its size, the biggest chunk, and whether each byte is pattern(offset) */
+async function readAll(http, pattern) {
+    const ret = {total: 0, biggest: 0, ordered: true};
+
+    for (let chunk; (chunk = await http.read()) !== null;) {
+        for (let i = 0; i < chunk.length && ret.ordered; i += 97) {
+            ret.ordered = chunk[i] === pattern(ret.total + i);
+        }
+        ret.total += chunk.length;
+        ret.biggest = Math.max(ret.biggest, chunk.length);
+    }
+
+    return ret;
+}
+
+function patternBytes(size) {
+    const bytes = new Uint8Array(size);
+
+    for (let i = 0; i < size; i++) {
+        bytes[i] = i % 251;
+    }
+
+    return bytes;
+}
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/* More than a stream keeps, and than what the system does */
+const STREAM_SIZE = 24 * 1024 * 1024 + 7;
+
+Tests.registerAsync("HTTP stream, as it comes", function(next) {
+    const server = fakeServer((req, client) => {
+        client.write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n");
+        setTimeout(() => client.write("3\r\none\r\n"), 30);
+        setTimeout(() => client.write("3\r\ntwo\r\n0\r\n\r\n"), 90);
+    });
+    const http = new HTTP(server.url + "/");
+    const events = [];
+
+    http.addEventListener("error", unexpectedError);
+    http.addEventListener("progress", () => events.push("progress"));
+    http.addEventListener("response", (ev) => events.push("response", ev.data, ev.type, ev.statusCode));
+    http.addEventListener("headers", (ev) => {
+        Assert.equal(ev.statusCode, 200);
+        Assert.throws(() => http.read(), "Two reads at once");
+        events.push("headers");
+    });
+
+    (async () => {
+        http.request({stream: true});
+        const first = await http.read();
+        Assert.equal(first instanceof Uint8Array, true, "Not a Uint8Array");
+        Assert.equal(text(first), "one");
+        Assert.equal(events.join(), "headers", "Not only the headers before the end");
+        Assert.equal(text(await http.read()), "two");
+        Assert.equal(await http.read(), null);
+        Assert.equal(await http.read(), null, "The end is told once");
+        Assert.equal(JSON.stringify(events), '["headers","response",null,null,200]');
+        server.disconnect();
+        next();
+    })();
+}, 5000);
+
+/* Whoever doesn't read makes the server wait, for as long as it takes, and gets everything */
+Tests.registerAsync("HTTP stream, read slowly", async function(next) {
+    const bytes = patternBytes(STREAM_SIZE);
+    const server = fakeServer((req, client) => {
+        client.write("HTTP/1.1 200 OK\r\nContent-Length: " + (req.url === "/big" ? STREAM_SIZE : 2) + "\r\n\r\n");
+        client.write(req.url === "/big" ? bytes : "ok");
+    });
+    const http = new HTTP(server.url + "/big");
+    let ended = 0;
+
+    http.addEventListener("error", unexpectedError);
+    http.addEventListener("response", () => ended++);
+
+    /* A silence that is ours isn't one of the server */
+    http.request({stream: true, timeout: 150});
+    await wait(500);
+    Assert.equal(ended, 0, "The whole body was read before it was asked for");
+
+    const got = await readAll(http, (i) => i % 251);
+
+    Assert.equal(got.total, STREAM_SIZE);
+    Assert.equal(got.ordered, true, "Not what was sent");
+    Assert.equal(got.biggest <= 1536 * 1024, true, "Too much was kept: " + got.biggest);
+    Assert.equal(ended, 1);
+
+    /* The connection isn't left paused */
+    http.request({stream: true, path: "/small"});
+    Assert.equal(text(await http.read()), "ok");
+    Assert.equal(await http.read(), null);
+    Assert.equal(server.connections, 1, "The connection wasn't kept");
+    server.disconnect();
+    next();
+}, 10000);
+
+/* The end of the connection is the one of the body, and came long before it's read */
+Tests.registerAsync("HTTP stream, until the connection ends", async function(next) {
+    const bytes = patternBytes(3 * 1024 * 1024);
+    const server = fakeServer((req, client) => {
+        client.write("HTTP/1.1 200 OK\r\n\r\n");
+        client.write(bytes);
+        client.disconnect();
+    });
+    const http = new HTTP(server.url + "/");
+
+    http.addEventListener("error", unexpectedError);
+    http.request({stream: true});
+    await wait(200);
+
+    const got = await readAll(http, (i) => i % 251);
+
+    Assert.equal(got.total, bytes.length);
+    Assert.equal(got.ordered, true, "Not what was sent");
+    server.disconnect();
+    next();
+}, 5000);
+
+/* 64 MB of zeros */
+const BROTLI_ZEROS = fromHex("cfffff7ff82700e2b14020f7fe9ffffffff04f00c4610180eefd3fffffffe19f0088c32200ddfbfffcffffc73f0110870500baf7ff");
+
+Tests.registerAsync("HTTP stream, a few bytes that decode to a lot", async function(next) {
+    const server = fakeServer((req, client) => replyBytes(client, "Content-Encoding: br", BROTLI_ZEROS));
+    const http = new HTTP(server.url + "/");
+    let ended = false;
+
+    http.addEventListener("error", unexpectedError);
+    http.addEventListener("response", () => { ended = true; });
+    http.request({stream: true});
+    await wait(100);
+    Assert.equal(ended, false, "All of it was decoded before it was asked for");
+
+    const got = await readAll(http, () => 0);
+
+    Assert.equal(got.total, 64 * 1024 * 1024);
+    Assert.equal(got.ordered, true, "Not zeros");
+    Assert.equal(got.biggest <= 1536 * 1024, true, "Too much was kept: " + got.biggest);
+    server.disconnect();
+    next();
+}, 10000);
+
+Tests.registerAsync("HTTP stream, cut", async function(next) {
+    const server = fakeServer((req, client) => {
+        client.write("HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nhello");
+        setTimeout(() => client.disconnect(), 50);
+    });
+    const http = new HTTP(server.url + "/");
+    let errors = 0;
+
+    http.addEventListener("error", () => errors++);
+    http.addEventListener("response", () => { throw new Error("A body that was cut isn't a response"); });
+    http.request({stream: true});
+    Assert.equal(text(await http.read()), "hello");
+
+    for (let i = 0; i < 2; i++) {
+        let error = null;
+
+        try {
+            await http.read();
+        } catch (e) {
+            error = e;
+        }
+
+        Assert.equal(error instanceof Error, true, "The end was told instead of the error");
+        Assert.equal(error.errorCode, 3);
+    }
+
+    Assert.equal(errors, 1);
+    server.disconnect();
+    next();
+}, 5000);
+
+Tests.registerAsync("HTTP stream, stopped", async function(next) {
+    const server = fakeServer((req, client) => {
+        if (req.url === "/whole") {
+            reply(client, "200 OK", "", "whole");
+        } else {
+            client.write("HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nhello");
+        }
+    });
+    const http = new HTTP(server.url + "/");
+
+    http.addEventListener("error", unexpectedError);
+    http.request({stream: true});
+    Assert.equal(text(await http.read()), "hello");
+
+    /* While a read waits, and from what a read led to */
+    setTimeout(() => http.stop(), 20);
+    let stopped = null;
+    await http.read().catch((e) => { stopped = e; });
+    Assert.equal(stopped instanceof Error, true, "The read wasn't told");
+
+    http.request({stream: true, path: "/whole"});
+    Assert.equal(text(await http.read()), "whole");
+    http.stop();
+
+    /* The next request doesn't have the option of this one */
+    http.addEventListener("response", (ev) => {
+        Assert.equal(ev.data, "whole");
+        Assert.throws(() => http.read(), "read() without a stream");
+        server.disconnect();
+        next();
+    });
+    http.request({path: "/whole", eval: false});
+}, 5000);
+// }}}

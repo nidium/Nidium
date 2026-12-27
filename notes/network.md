@@ -36,11 +36,20 @@ they would pass for headers), and has the limits (64 KB of headers, 512 of them,
   that is cut or corrupt is an `ERROR_RESPONSE`; the 2 GB limit is on what is decoded. An encoding that wasn't asked for
   (zstd: not a dependency) is given as it came. The delegate can stop the request between two parts of
   what one read gave: `m_Generation` tells, the decoder is gone. `deflate` without the header of zlib is accepted.
+- Streamed body (2026-12-27): `HTTP::pause()` makes the server wait and `resume()` goes on; between the two the delegate is told
+  nothing, neither the end nor what was read already. That is kept as it came (`m_Held`), before the decoder: a read of the socket
+  is 256 KB at most, but brotli makes 64 MB of 53 bytes. The decoder can have more to give with nothing left to read:
+  `m_Held.body` says it, not the size of `m_Held.data`. `resume()` never calls the delegate itself (a timer of 0 ms), and the socket
+  is read again only once `m_Held` is empty, or the order would be lost. The silence isn't counted during a pause.
+  The binding (`stream: true`, `read()`) pauses at 1 MB (`kMaxWaiting`), and gives all that waits as one chunk. A paused `JSHTTP` isn't
+  rooted: nothing can happen without a `read()`, so a request nobody refers to is collected with its connection. An error drops
+  what waits, as the streams of the web do. Such a body has no size limit (`setMaxBody()`). Measured on an M5 Max, 32 MB from a
+  server in the same process: 11 to 13 ms with `read()`, 14 to 17 whole.
 - Server: the requests of a connection are handled one at a time. What a client sends while its response isn't
   ended waits in `m_Backlog` (1 MB at most) and is read from a timer of 0 ms once it is (`Drain`). It also
   waits while the client has more than 1 MB of responses to read (`outputBlocked()`, what the socket still has
-  to send: libapenetwork queues what can't be written without any limit, and `on_drain` isn't used, so the
-  timer asks again every 20 ms). A `CONNECT` is answered 405 and closed: llhttp ends it at its headers. A connection
+  to send: libapenetwork queues what can't be written without any limit, and `on_drain`, reliable since
+  2026-12-27, isn't used yet: the timer asks again every 20 ms). A `CONNECT` is answered 405 and closed: llhttp ends it at its headers. A connection
   is never deleted while one of its functions runs (`m_Busy`, `m_Destroyed`): JS called from there can stop the
   server. `HTTPResponse` is detached from its connection when either goes: `write()` and `end()` then do
   nothing and return false. The headers `writeHead()` gives are sent with the first write, with `end()`, or when
@@ -132,6 +141,12 @@ redirections) and `redirected`. Each request of an `HTTP` starts from its own op
   finds `EAGAIN` has to go through it, or it never ends.
 - Reading: `on_read` gets pieces of about 256 KB, and after 1 MB a socket goes on at the next turn (`read_timer`): what a fast
   peer sent was gathered whole first (23 MB at once for 400 MB received; the process now takes 9 MB, instead of 34).
+- A socket can stop reading (`APE_socket_pause_read()`, 2026-12-27): its events still come and are ignored, so `resume` reads
+  without waiting for one (edge-triggered: what came won't be told again; and OpenSSL can hold decrypted data), from a timer of
+  0 ms. The end of the connection waits too: it's found again by that read. Writing goes on, a TLS write that waits for a read included.
+- `on_drain` is called each time what waited to be written is all given to the system (`ape_socket_drain()`). Until 2026-12-27 it was only
+  when a turn ended exactly one job: a file and what was written after it, sent in the same turn, were never told.
+- The ports of the tests of libapenetwork are under 32768: Linux gives the ones above to outgoing connections.
 - `sendfile()` is given all of the file, not 4096 bytes at a time: 200 MB from JS to JS in 30 ms on an M5 Max (2026-12-26;
   the calls alone took 166 ms). A WebSocket frame is copied by runs: 32 MB in 5 ms, 17 with a mask (64 before).
 - `"tcp-lz4"` was removed on 2026-12-26 (its receiver corrupted what came in small pieces, and nothing used it), with the lz4

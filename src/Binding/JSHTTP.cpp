@@ -136,8 +136,22 @@ bool JSHTTP::JS_request(v8::Isolate *cx, JSCallArgs &args)
 
 bool JSHTTP::JS_stop(v8::Isolate *cx, JSCallArgs &args)
 {
+    bool reading = m_BodyState == kBody_Reading;
+
     /* Nothing is told about a request that is stopped : nothing to wait for */
     m_HTTP->stopRequest();
+
+    if (reading) {
+        m_BodyState     = kBody_Failed;
+        m_BodyError     = "The request was stopped";
+        m_BodyErrorCode = HTTP::ERROR_NOERR;
+
+        v8::Local<v8::Object> reader = this->takeReader();
+
+        if (!reader.IsEmpty()) {
+            JSUtils::RejectPromise(cx, reader, this->bodyError());
+        }
+    }
 
     this->unroot();
 
@@ -145,6 +159,148 @@ bool JSHTTP::JS_stop(v8::Isolate *cx, JSCallArgs &args)
 
     return true;
 }
+
+// {{{ Stream
+void JSHTTP::clearRest()
+{
+    if (m_Rest) {
+        buffer_destroy(m_Rest);
+        m_Rest = nullptr;
+    }
+}
+
+v8::Local<v8::Object> JSHTTP::takeReader()
+{
+    v8::Local<v8::Object> reader = m_Reader.get(m_Cx);
+
+    m_Reader.reset();
+
+    return reader;
+}
+
+v8::Local<v8::Value> JSHTTP::bodyError()
+{
+    v8::Local<v8::Value> error = v8::Exception::Error(
+        JSUtils::NewString(m_Cx, m_BodyError.c_str(), m_BodyError.size()));
+
+    if (m_BodyErrorCode != HTTP::ERROR_NOERR) {
+        JSUtils::SetProperty(m_Cx, error.As<v8::Object>(), "errorCode",
+                             v8::Integer::New(m_Cx, m_BodyErrorCode));
+    }
+
+    return error;
+}
+
+/* All of |data|, as a Uint8Array. Empty when it threw */
+static v8::Local<v8::Value> NewChunk(v8::Isolate *cx, const buffer *data)
+{
+    v8::Local<v8::ArrayBuffer> bytes
+        = JSUtils::NewArrayBufferWithCopiedContents(cx, data->used, data->data);
+
+    if (bytes.IsEmpty()) {
+        return {};
+    }
+
+    return v8::Uint8Array::New(bytes, 0, data->used);
+}
+
+bool JSHTTP::JS_read(v8::Isolate *cx, JSCallArgs &args)
+{
+    if (m_BodyState == kBody_None) {
+        JSUtils::ReportError(cx, "read() is for a request with stream: true");
+        return false;
+    }
+
+    if (!m_Reader.get(cx).IsEmpty()) {
+        JSUtils::ReportError(cx, "A read() is already pending");
+        return false;
+    }
+
+    buffer *data = m_BodyState == kBody_Reading ? m_HTTP->m_HTTP.m_Data : m_Rest;
+    v8::Local<v8::Value> chunk = v8::Null(cx);
+
+    if (data && data->used) {
+        chunk = NewChunk(cx, data);
+
+        if (chunk.IsEmpty()) {
+            return false;
+        }
+    }
+
+    v8::Local<v8::Object> promise = JSUtils::NewPromise(cx);
+
+    if (promise.IsEmpty()) {
+        return false;
+    }
+
+    args.rval().setObject(promise);
+
+    if (!chunk->IsNull()) {
+        if (m_BodyState == kBody_Reading) {
+            m_HTTP->resetData();
+
+            if (m_HTTP->isPaused()) {
+                /* Something to wait for again, see onStream() */
+                this->root();
+                m_HTTP->resume();
+            }
+        } else {
+            this->clearRest();
+        }
+    } else if (m_BodyState == kBody_Reading) {
+        m_Reader = promise;
+
+        return true;
+    } else if (m_BodyState == kBody_Failed) {
+        JSUtils::RejectPromise(cx, promise, this->bodyError());
+
+        return true;
+    }
+
+    JSUtils::ResolvePromise(cx, promise, chunk);
+
+    return true;
+}
+
+/* Something of the body came */
+void JSHTTP::onStream(HTTP::HTTPData *h)
+{
+    v8::HandleScope scope(m_Cx);
+    v8::Isolate *cx              = m_Cx;
+    v8::Local<v8::Object> self   = m_Instance;
+    v8::Local<v8::Object> reader = this->takeReader();
+
+    if (reader.IsEmpty()) {
+        if (h->m_Data->used >= kMaxWaiting) {
+            /*
+                The server waits for read(), and nothing happens until then :
+                if no script can call it anymore, the object goes with its
+                connection
+            */
+            m_HTTP->pause();
+            this->unroot();
+        }
+
+        return;
+    }
+
+    JSAutoEntry entry(cx);
+    JSAutoCatch thrown(cx);
+    v8::Local<v8::Value> chunk = NewChunk(cx, h->m_Data);
+
+    /* The jobs of the promise run when this returns : they can stop the request */
+    h->m_Data->used = 0;
+
+    if (chunk.IsEmpty()) {
+        v8::Local<v8::Value> exception = thrown.exception();
+
+        thrown.reset();
+        JSUtils::RejectPromise(cx, reader, exception);
+    } else {
+        JSUtils::ResolvePromise(cx, reader, chunk);
+    }
+}
+// }}}
 
 void JSHTTP::finish(const char *name, v8::Local<v8::Value> ev)
 {
@@ -200,8 +356,9 @@ bool JSHTTP::request(v8::Isolate *cx,
         m_HTTPRequest->resetURL(m_URL);
 
         /* Nor with the options of the one before (they were kept until 2026-12-20) */
-        m_Eval = true;
-        m_Raw  = false;
+        m_Eval   = true;
+        m_Raw    = false;
+        m_Stream = false;
         m_HTTP->setTimeout(HTTP_DEFAULT_TIMEOUT);
         m_HTTP->setFollowLocation(true);
         m_HTTP->setMaxRedirect(8);
@@ -228,10 +385,16 @@ bool JSHTTP::request(v8::Isolate *cx,
 
     m_ProgressSent = 0;
 
+    this->clearRest();
+    m_BodyState = m_Stream ? kBody_Reading : kBody_None;
+    /* What is read isn't kept : no limit */
+    m_HTTP->setMaxBody(m_Stream ? UINT64_MAX : HTTP_MAX_CL);
+
     this->root();
 
     if (!m_HTTP->request(m_HTTPRequest, this)) {
         this->unroot();
+        m_BodyState = kBody_None;
 
         JSUtils::ReportError(cx, "Failed to exec request");
         return false;
@@ -481,6 +644,11 @@ bool JSHTTP::parseOptions(v8::Isolate *cx, v8::Local<v8::Object> options)
         m_Raw = JSUtils::ToBoolean(cx, opt);
     }
 
+    GET_OPT("stream")
+    {
+        m_Stream = JSUtils::ToBoolean(cx, opt);
+    }
+
     GET_OPT("path")
     {
         v8::Local<v8::String> path = JSUtils::ToString(cx, opt);
@@ -514,11 +682,39 @@ void JSHTTP::onError(HTTP::HTTPError err)
         description += " (" + m_HTTP->getCertificateError() + ")";
     }
 
-    v8::HandleScope scope(m_Cx);
-    v8::Local<v8::Object> eventObject
-        = JSEvents::CreateErrorEventObject(m_Cx, err, description.c_str());
+    v8::Isolate *cx = m_Cx;
+    v8::HandleScope scope(cx);
+    /* Not rooted when it's paused : it has to last as long as this */
+    v8::Local<v8::Object> self = m_Instance;
 
-    this->finish("error", JSUtils::ObjectOrNullValue(m_Cx, eventObject));
+    if (self.IsEmpty()) {
+        return;
+    }
+
+    v8::Local<v8::Object> eventObject
+        = JSEvents::CreateErrorEventObject(cx, err, description.c_str());
+    v8::Local<v8::Object> reader;
+    v8::Local<v8::Value> error;
+
+    if (m_BodyState == kBody_Reading) {
+        m_BodyState     = kBody_Failed;
+        m_BodyError     = description;
+        m_BodyErrorCode = err;
+
+        reader = this->takeReader();
+
+        if (!reader.IsEmpty()) {
+            error = this->bodyError();
+        }
+    }
+
+    this->finish("error", JSUtils::ObjectOrNullValue(cx, eventObject));
+
+    if (!reader.IsEmpty()) {
+        JSAutoEntry entry(cx);
+
+        JSUtils::RejectPromise(cx, reader, error);
+    }
 }
 
 /* How much of |data| ends with a whole character of UTF-8 */
@@ -563,6 +759,12 @@ void JSHTTP::onProgress(size_t offset,
                         HTTP::HTTPData *h,
                         HTTP::DataType type)
 {
+    if (m_Stream) {
+        this->onStream(h);
+
+        return;
+    }
+
     v8::HandleScope scope(m_Cx);
     v8::Local<v8::Object> eventObject = JSEvents::CreateEventObject(m_Cx);
     JSObjectBuilder eventBuilder(m_Cx, eventObject);
@@ -689,11 +891,31 @@ void JSHTTP::onRequest(HTTP::HTTPData *h, HTTP::DataType type)
     eventBuilder.set("statusCode", h->m_StatusCode);
     this->setResponseProperties(eventBuilder);
 
+    v8::Local<v8::Object> reader;
+
+    if (m_BodyState == kBody_Reading) {
+        /* read() gives what is left, the event has none of it */
+        m_Rest      = h->m_Data;
+        h->m_Data   = NULL;
+        m_BodyState = kBody_Ended;
+
+        /* It waited : nothing is left */
+        reader = this->takeReader();
+    }
+
     if (h->m_Data == NULL || h->m_Data->used == 0) {
-        eventBuilder.set("data", v8::Null(m_Cx));
-        eventBuilder.set("type", v8::Null(m_Cx));
+        v8::Isolate *cx = m_Cx;
+
+        eventBuilder.set("data", v8::Null(cx));
+        eventBuilder.set("type", v8::Null(cx));
 
         this->finish("response", eventValue);
+
+        if (!reader.IsEmpty()) {
+            JSAutoEntry entry(cx);
+
+            JSUtils::ResolvePromise(cx, reader, v8::Null(cx));
+        }
 
         return;
     }
@@ -779,6 +1001,7 @@ JSHTTP::~JSHTTP()
     if (m_HTTP) {
         delete m_HTTP;
     }
+    this->clearRest();
     free(m_URL);
 }
 
@@ -786,6 +1009,7 @@ JSFunctionSpec *JSHTTP::ListMethods()
 {
     static JSFunctionSpec funcs[]
         = { CLASSMAPPER_FN(JSHTTP, request, 0), CLASSMAPPER_FN(JSHTTP, stop, 0),
+            CLASSMAPPER_FN(JSHTTP, read, 0),
             JS_FS_END };
 
     return funcs;
