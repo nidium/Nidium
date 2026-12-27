@@ -7,17 +7,6 @@
     const ratio = window.devicePixelRatio || 1;
     const label = (text) => el("div", { style: "margin-top: 8px; font: 11px system-ui; color: rgba(0, 0, 0, 0.55); text-align: center" }, [text]);
 
-    /* A <canvas> of |width| by |height| points with a bitmap as sharp as the display : a unit is a point */
-    function sharp(width, height, style = "") {
-        const canvas = el("canvas", { width: Math.round(width * ratio), height: Math.round(height * ratio),
-                                      style: `display: block; width: ${width}px; height: ${height}px; ${style}` });
-        const ctx = canvas.getContext("2d");
-
-        ctx.scale(ratio, ratio);
-
-        return { canvas, ctx };
-    }
-
     /* {{{ A chart */
     function chart() {
         const height = 230;
@@ -218,8 +207,8 @@
     ]);
 
     function scene() {
-        const width = 340, height = 200;
-        const canvas = el("canvas", { width: Math.round(width * ratio), height: Math.round(height * ratio), style: half });
+        /* Its bitmap follows its box */
+        const canvas = el("canvas", { autosize: "", style: half });
         const gl = canvas.getContext("webgl");
         const compile = (type, source) => {
             const shader = gl.createShader(type);
@@ -292,29 +281,25 @@
         gl.vertexAttribPointer(position, 3, gl.FLOAT, false, 24, 0);
         gl.enableVertexAttribArray(color);
         gl.vertexAttribPointer(color, 3, gl.FLOAT, false, 24, 12);
-        gl.uniform1f(gl.getUniformLocation(program, "aspect"), width / height);
         gl.enable(gl.DEPTH_TEST);
-        gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
         gl.clearColor(0.11, 0.11, 0.12, 1);
 
         const angle = gl.getUniformLocation(program, "angle");
         const aspect = gl.getUniformLocation(program, "aspect");
         const size = label("");
+        const fit = () => {
+            gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+            gl.uniform1f(aspect, gl.drawingBufferWidth / gl.drawingBufferHeight);
+            /* (With autosize, the context counts in points) */
+            size.textContent = `WebGL : ${Math.round(gl.drawingBufferWidth * ratio)} × ${Math.round(gl.drawingBufferHeight * ratio)} pixels`;
+        };
+
+        canvas.addEventListener("resize", fit);
+        fit();
 
         return {
             node: cell(canvas, size),
             draw(now) {
-                /* The pixels of its box, which follows the width of the window */
-                const wide = Math.round((canvas.clientWidth || width) * ratio), high = Math.round((canvas.clientHeight || height) * ratio);
-
-                if (wide !== canvas.width || high !== canvas.height || size.textContent === "") {
-                    canvas.width = wide;
-                    canvas.height = high;
-                    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-                    gl.uniform1f(aspect, wide / high);
-                    size.textContent = `WebGL : ${gl.drawingBufferWidth} × ${gl.drawingBufferHeight} pixels`;
-                }
-
                 gl.uniform1f(angle, now / 1400);
                 gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
                 gl.drawArrays(gl.TRIANGLES, 0, 36);
@@ -326,19 +311,16 @@
     /* {{{ A shader over what a 2D context drew */
     function shaded() {
         const width = 340, height = 200;
-        const canvas = el("canvas", { width: Math.round(width * ratio), height: Math.round(height * ratio), style: half });
+        const canvas = el("canvas", { autosize: "", style: half });
         const ctx = canvas.getContext("2d");
 
-        /* The drawing of 340 by 200 points, scaled to the pixels of its box */
+        /* The drawing of 340 by 200 points, scaled to its box */
         const paint = () => {
-            const wide = Math.round((canvas.clientWidth || width) * ratio);
+            const scale = (canvas.clientWidth || width) / width;
 
-            if (wide !== canvas.width) {
-                canvas.width = wide;
-                canvas.height = Math.round(wide * height / width);
-            }
+            ctx.save();
+            ctx.scale(scale, scale);
 
-            ctx.setTransform(wide / width, 0, 0, wide / width, 0, 0);
             const sky = ctx.createLinearGradient(0, 0, 0, height);
 
             sky.addColorStop(0, "#1c1c6e");
@@ -357,8 +339,10 @@
             ctx.textAlign = "center";
             ctx.fillStyle = "white";
             ctx.fillText("nidium", width / 2, 150);
+            ctx.restore();
         };
 
+        canvas.addEventListener("resize", paint);
         paint();
 
         /* Each pixel reads what was drawn somewhere else : waves, and a little of the colors apart */
@@ -380,10 +364,6 @@
         return {
             node: cell(canvas, label("a fragment shader over a 2D canvas")),
             draw(now) {
-                if (Math.round((canvas.clientWidth || width) * ratio) !== canvas.width) {
-                    paint();
-                }
-
                 uniforms.wave_time = now / 1000;
             }
         };
@@ -411,11 +391,6 @@
 
     Showcase.page({
         id: "canvas", title: "Canvas", subtitle: "2D, WebGL and shaders", glyph: "◆",
-        color: "linear-gradient(#64d2ff, #0a84ff)", build,
-        shown() {
-            if (this.start) {
-                this.start();
-            }
-        }
+        color: "linear-gradient(#64d2ff, #0a84ff)", build
     });
 })();

@@ -1,7 +1,7 @@
 /*
     Controls : the ones of a form, drawn as the ones of macOS. Buttons and text fields are the
-    elements of HTML with a style ; the slider, the switch, the segmented control, the checkbox
-    and the radio button are a few elements and their events (app.js).
+    elements of HTML with a style, and so are the checkboxes, the radio buttons and the switch, under a
+    look of their own ; the slider and the segmented control are a few elements and their events (app.js).
 */
 (function () {
     const { el, slider, toggle, segments, tween } = Showcase;
@@ -14,37 +14,15 @@
         ]);
     }
 
-    /* A checkbox or a radio button with its label : choice("check", "Label", on, change) */
-    function choice(kind, label, on, change) {
-        const box = el(`span.${kind}`, null, kind === "check" ? ["✓"] : [el("span.dot")]);
-        const root = el("div.choice", { tabindex: "0" }, [box, label]);
+    /* A checkbox or a radio button with its label. The <input> is there, and gets the mouse and the keys : what is drawn
+       is beside it, by its :checked */
+    function choice(type, label, checked, change) {
+        const input = el("input", { type, name: type === "radio" ? "size" : label.toLowerCase() });
 
-        root.set = (value) => {
-            on = value;
-            box.classList.toggle("on", on);
-        };
+        input.checked = checked;
+        input.addEventListener("change", () => change(input.checked));
 
-        const act = () => {
-            if (kind === "radio" && on) {
-                return;
-            }
-
-            root.set(!on);
-            change(on);
-        };
-
-        root.addEventListener("click", act);
-
-        root.addEventListener("keydown", (event) => {
-            if (event.key === " ") {
-                act();
-                event.preventDefault();
-            }
-        });
-
-        root.set(on);
-
-        return root;
+        return el("label.choice", null, [input, el(`span.${type}`, null, type === "checkbox" ? ["✓"] : [el("span.dot")]), label]);
     }
 
     function build(root) {
@@ -75,17 +53,14 @@
 
         /* {{{ Choices */
         const wifi = el("span.value", null, ["On"]);
-        const radios = ["Small", "Medium", "Large"].map((label, index) => choice("radio", label, index === 1, () => {
-            radios.forEach((other, at) => other.set(at === index));
-            say(`${label} was chosen`);
-        }));
+        const radios = ["Small", "Medium", "Large"].map((label, index) => choice("radio", label, index === 1, () => say(`${label} was chosen`)));
 
         const choices = el("div.group", null, [
             row("Switch", [wifi, toggle({ on: true, change: (on) => {
                 wifi.textContent = on ? "On" : "Off";
             } })], "Slides when it's clicked"),
-            row("Checkboxes", [choice("check", "Bold", true, (on) => say(`Bold is ${on ? "on" : "off"}`)),
-                               choice("check", "Italic", false, (on) => say(`Italic is ${on ? "on" : "off"}`))]),
+            row("Checkboxes", [choice("checkbox", "Bold", true, (on) => say(`Bold is ${on ? "on" : "off"}`)),
+                               choice("checkbox", "Italic", false, (on) => say(`Italic is ${on ? "on" : "off"}`))]),
             row("Radio buttons", radios),
             row("Segmented control", [segments({ items: ["Day", "Week", "Month", "Year"], value: 1,
                                                  change: (index) => say(`Segment ${index + 1} was chosen`) })])

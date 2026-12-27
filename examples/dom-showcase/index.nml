@@ -46,7 +46,7 @@
                 <div id="tools"></div>
                 <!-- Back to the list of pages, on a phone : the last, so that it's over the title (what is
                      pressed is the last element at the point, whatever its position) -->
-                <div id="back" tabindex="0"></div>
+                <button id="back" type="button"></button>
             </div>
         </div>
     </layout>

@@ -6,7 +6,7 @@
     and stops with the switch of the bar.
 */
 (function () {
-    const { el, slider, toggle, loop, meter } = Showcase;
+    const { el, at, slider, toggle, loop, meter } = Showcase;
     const TAU = Math.PI * 2;
 
     function build(root, tools) {
@@ -18,6 +18,7 @@
         /* {{{ A field of springs : each dot is held to its place by a spring, the mouse pushes them, a click sends a wave */
         const STIFF = 90, DAMP = 9, PUSH = 5200, NEAR = 110, WAVE_SPEED = 520, WAVE_BAND = 38, WAVE_FAR = 760;
         const field = el("div.stage");
+        /* Over the dots : the mouse is looked for in one box, and not in thousands that move */
         const fieldCatcher = el("div.cover");
         const dots = [];
         const waves = [];
@@ -220,14 +221,13 @@
         }
 
         const dock = el("div", { id: "dock" });
-        const dockCatcher = el("div.cover");
         const dockName = el("span", null, [""]);
         const dockLabel = el("div", { id: "dock-label" }, [dockName]);
         /* What the glass is over never stops : @keyframes, each in its own time */
         const blobs = [["#ffd86b", 190, 13], ["#ff7ac6", 230, 17], ["#7af0ff", 170, 11]].map(([color, size, time], index) =>
             el("div.blob", { style: `width: ${size}px; height: ${size}px; --time: ${time}s; animation-delay: ${-index * 5}s; `
                                   + `background: radial-gradient(circle, ${color}, rgba(255, 255, 255, 0) 68%)` }));
-        const dockStage = el("div", { id: "dock-stage" }, blobs.concat([dock, dockLabel, dockCatcher]));
+        const dockStage = el("div", { id: "dock-stage" }, blobs.concat([dock, dockLabel]));
         const tiles = apps.map(([glyph, name, from, to]) => {
             const node = picture(glyph, from, to);
 
@@ -240,11 +240,11 @@
         });
         let dockPointer = null, amount = 0, named = null;
 
-        dockCatcher.addEventListener("mousemove", (event) => {
-            dockPointer = { x: event.offsetX, y: event.offsetY };
+        dockStage.addEventListener("mousemove", (event) => {
+            dockPointer = at(event);
         });
 
-        dockCatcher.addEventListener("mouseleave", () => {
+        dockStage.addEventListener("mouseleave", () => {
             dockPointer = null;
         });
 
@@ -527,22 +527,21 @@
 
         handle.addEventListener("pointerdown", (event) => {
             held = { x: event.clientX, share };
+            handle.setPointerCapture(event.pointerId);
             handle.classList.add("held");
             event.preventDefault();
         });
 
-        document.addEventListener("pointermove", (event) => {
+        handle.addEventListener("pointermove", (event) => {
             if (held !== null) {
                 share = Math.min(Math.max(held.share + (event.clientX - held.x) / room(), 0.18), 0.82);
             }
         });
 
-        document.addEventListener("pointerup", () => {
-            if (held !== null) {
-                held = null;
-                letGo = performance.now();
-                handle.classList.remove("held");
-            }
+        handle.addEventListener("lostpointercapture", () => {
+            held = null;
+            letGo = performance.now();
+            handle.classList.remove("held");
         });
 
         function wrap(now) {
@@ -686,15 +685,11 @@
                 follow(false);
             }
         };
-        this.placed = () => count.place();
     }
 
     Showcase.page({
         id: "motion", title: "Animation", subtitle: "CSS, springs, and what follows the mouse", glyph: "≈",
         color: "linear-gradient(#da8fff, #bf5af2)", build,
-        shown() {
-            requestAnimationFrame(() => this.placed());
-        },
         hidden() {
             this.rest();
         }

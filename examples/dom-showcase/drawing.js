@@ -4,7 +4,7 @@
     a gallery of backgrounds, shadows, borders and images.
 */
 (function () {
-    const { el, slider, segments } = Showcase;
+    const { el, at, slider, segments } = Showcase;
 
     function build(root) {
         /* {{{ A box that follows sliders */
@@ -65,9 +65,8 @@
         ];
         const LENS = 116;
         const lens = el("div", { id: "lens" });
-        const glassCatcher = el("div.cover");
         const glass = el("div", { id: "glass" }, filters.map((filter) => el("div.pane", { style: `backdrop-filter: ${filter}` }, [filter]))
-                                                         .concat([lens, glassCatcher]));
+                                                         .concat([lens]));
         const lensCss = el("p", { style: "margin: 0; padding: 10px 12px; font: 11px ui-monospace; line-height: 16px; "
                                        + "color: rgba(0, 0, 0, 0.55); border-top: 1px solid rgba(0, 0, 0, 0.07)" });
         const lensBlur = el("span.value", { style: "width: 52px; text-align: right" }, [""]);
@@ -85,17 +84,17 @@
 
         /* The lens stays inside the picture, where the mouse was last */
         function placeLens() {
-            const width = glass.clientWidth || 700, height = glass.clientHeight || 230;
+            const width = glass.offsetWidth, height = glass.offsetHeight;
             const x = lensState.x === null ? width * 0.62 : lensState.x;
             const y = lensState.x === null ? height * 0.42 : lensState.y;
 
-            lens.style.left = `${Math.round(Math.min(Math.max(x - LENS / 2, 4), width - LENS - 4))}px`;
-            lens.style.top = `${Math.round(Math.min(Math.max(y - LENS / 2, 4), height - LENS - 4))}px`;
+            /* A transform moves it without the layout */
+            lens.style.transform = `translate(${Math.round(Math.min(Math.max(x - LENS / 2, 4), width - LENS - 4))}px, `
+                                 + `${Math.round(Math.min(Math.max(y - LENS / 2, 4), height - LENS - 4))}px)`;
         }
 
-        glassCatcher.addEventListener("mousemove", (event) => {
-            lensState.x = event.offsetX;
-            lensState.y = event.offsetY;
+        glass.addEventListener("mousemove", (event) => {
+            Object.assign(lensState, at(event));
             placeLens();
         });
 
@@ -124,7 +123,6 @@
                         { name: "Card", width: 260, height: 156, corner: 36 }];
         const liquid = { shape: 0, depth: 48, bevel: 30, split: 35, frost: 1, x: null, y: 0 };
         const sheet = el("div", { id: "liquid" });
-        const liquidCatcher = el("div.cover");
         const chips = [["#ff9f0a", "#ff375f"], ["#30d158", "#0a84ff"], ["#bf5af2", "#5e5ce6"], ["#ffd60a", "#ff9f0a"], ["#64d2ff", "#30d158"]];
         const liquidStage = el("div", { id: "liquid-stage" }, [
             el("div.big", null, ["Liquid glass"]),
@@ -132,7 +130,7 @@
                                  + "lands on, once the rim has bent it. Nothing here is a picture of glass."]),
             el("div.chips", null, chips.map(([from, to], index) => el("div", { style: `background: linear-gradient(135deg, ${from}, ${to})` },
                                                                       ["★●▲■◆"[index]]))),
-            sheet, liquidCatcher
+            sheet
         ]);
         const liquidCss = el("p", { style: "margin: 0; padding: 10px 12px; font: 11px ui-monospace; line-height: 16px; "
                                          + "color: rgba(0, 0, 0, 0.55); white-space: pre-wrap; border-top: 1px solid rgba(0, 0, 0, 0.07)" });
@@ -149,17 +147,16 @@
 
         function placeLiquid() {
             const shape = shapes[liquid.shape];
-            const width = liquidStage.clientWidth || 700, height = liquidStage.clientHeight || 270;
+            const width = liquidStage.offsetWidth, height = liquidStage.offsetHeight;
             const x = liquid.x === null ? width * 0.36 : liquid.x;
             const y = liquid.x === null ? height * 0.3 : liquid.y;
 
-            sheet.style.left = `${Math.round(Math.min(Math.max(x - shape.width / 2, 6), width - shape.width - 6))}px`;
-            sheet.style.top = `${Math.round(Math.min(Math.max(y - shape.height / 2, 6), height - shape.height - 6))}px`;
+            sheet.style.transform = `translate(${Math.round(Math.min(Math.max(x - shape.width / 2, 6), width - shape.width - 6))}px, `
+                                  + `${Math.round(Math.min(Math.max(y - shape.height / 2, 6), height - shape.height - 6))}px)`;
         }
 
-        liquidCatcher.addEventListener("mousemove", (event) => {
-            liquid.x = event.offsetX;
-            liquid.y = event.offsetY;
+        liquidStage.addEventListener("mousemove", (event) => {
+            Object.assign(liquid, at(event));
             placeLiquid();
         });
 
@@ -268,7 +265,7 @@
         id: "drawing", title: "Drawing", subtitle: "What a box paints", glyph: "◐",
         color: "linear-gradient(#ff6482, #ff2d55)", build,
         shown() {
-            requestAnimationFrame(() => this.placed());
+            this.placed();
         }
     });
 })();

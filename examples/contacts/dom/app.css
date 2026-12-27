@@ -34,13 +34,12 @@ main { display: flex; flex: 1; min-height: 0; }
 
 #detail { flex: 1; min-width: 0; padding: 28px; display: flex; flex-direction: column; gap: 16px;
           overflow-y: auto; }
-#detail > * { flex-shrink: 0; }            /* Yoga has no min-height: auto, items of a column shrink */
 .head { display: flex; align-items: center; gap: 16px; }
 h2 { margin: 0 0 4px; font-size: 22px; font-weight: 600; }
 #bio { margin: 0; line-height: 21px; color: #3a3a3c; }
 #favorite { align-self: flex-start; }
 
-#chart { display: flex; gap: 8px; height: 90px; }
+#chart { display: flex; flex-shrink: 0; gap: 8px; height: 90px; }
 #chart .day { display: flex; flex-direction: column; justify-content: flex-end; flex: 1; gap: 4px;
               text-align: center; font-size: 11px; color: #86868b; }
 #chart .fill { border-radius: 4px; }

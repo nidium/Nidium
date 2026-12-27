@@ -7,7 +7,7 @@
 var Showcase = (function () {
     const pages = [];
     let current = null;
-    /* What places a knob by its size : again once the sizes change (a layout of a phone, of a desktop) */
+    /* What places the thumb of a segmented control : again once the sizes change (a layout of a phone, of a desktop) */
     const placed = [];
 
     /* {{{ Elements */
@@ -41,6 +41,13 @@ var Showcase = (function () {
         return node;
     }
     /* }}} */
+
+    /* Where the mouse is in the element that listens, whatever is under it : event.offsetX is in event.target */
+    function at(event) {
+        const { left, top } = event.currentTarget.getBoundingClientRect();
+
+        return { x: event.clientX - left, y: event.clientY - top };
+    }
 
     /* {{{ Animation */
     /* Calls step(0..1) at each frame for |duration| ms, for what isn't a style : returns a function that stops it */
@@ -117,21 +124,15 @@ var Showcase = (function () {
     function slider(options) {
         const fill = el("div.slider-fill");
         const knob = el("div.slider-knob");
-        const root = el("div.slider", { tabindex: "0", style: `width: ${options.width || 160}px` },
-                        [el("div.slider-track", null, [fill]), knob]);
+        /* The way of the middle of the knob : places are percentages of it, that follow the size of the slider */
+        const rail = el("div.slider-rail", null, [fill, knob]);
+        const root = el("div.slider", { tabindex: "0", style: `width: ${options.width || 160}px` }, [el("div.slider-track"), rail]);
         const span = options.max - options.min;
         let value = options.value;
         let drag = null;
 
-        /* The knob is as big as the stylesheet says : 20 with a mouse, 28 on a touch screen */
-        const size = () => knob.clientWidth || 20;
-        const room = () => Math.max((root.clientWidth || options.width || 160) - size(), 1);
-
         function place() {
-            const at = (value - options.min) / span * room();
-
-            knob.style.left = `${at}px`;
-            fill.style.width = `${at + size() / 2}px`;
+            fill.style.width = knob.style.left = `${(value - options.min) / span * 100}%`;
         }
 
         function set(next, tell) {
@@ -152,27 +153,29 @@ var Showcase = (function () {
         }
 
         root.addEventListener("pointerdown", (event) => {
-            let at = (value - options.min) / span * room();
+            const { left, width } = rail.getBoundingClientRect();
+            let from = value;
 
             if (event.target !== knob) {
-                /* The track and what fills it start where the slider does */
-                at = event.offsetX - size() / 2;
-                set(options.min + at / room() * span, true);
+                from = options.min + (event.clientX - left) / width * span;
+                set(from, true);
             }
 
-            drag = { x: event.clientX, at };
+            drag = { x: event.clientX, from, scale: span / width };
+            /* What the pointer does goes to the slider until it's lifted, wherever it is */
+            root.setPointerCapture(event.pointerId);
             root.classList.add("pressed");
             event.preventDefault();
             root.focus();
         });
 
-        document.addEventListener("pointermove", (event) => {
+        root.addEventListener("pointermove", (event) => {
             if (drag !== null) {
-                set(options.min + (drag.at + event.clientX - drag.x) / room() * span, true);
+                set(drag.from + (event.clientX - drag.x) * drag.scale, true);
             }
         });
 
-        document.addEventListener("pointerup", () => {
+        root.addEventListener("lostpointercapture", () => {
             drag = null;
             root.classList.remove("pressed");
         });
@@ -190,45 +193,19 @@ var Showcase = (function () {
         });
 
         root.set = (next) => set(next, false);
-        root.place = place;
-        Object.defineProperty(root, "value", { get: () => value });
         place();
-        placed.push(place);
 
         return root;
     }
 
-    /* A switch : toggle({ on, change(on) }) */
+    /* A switch : toggle({ on, change(on) }). A checkbox nobody sees, over what the stylesheet draws by its :checked */
     function toggle(options) {
-        const knob = el("div.switch-knob");
-        const root = el("div.switch", { tabindex: "0" }, [knob]);
-        let on = Boolean(options.on);
+        const input = el("input", { type: "checkbox" });
 
-        /* The knob slides by a transition of the stylesheet, which knows its sizes */
-        const show = () => root.classList.toggle("on", on);
+        input.checked = Boolean(options.on);
+        input.addEventListener("change", () => options.change && options.change(input.checked));
 
-        function flip() {
-            on = !on;
-            show();
-
-            if (options.change) {
-                options.change(on);
-            }
-        }
-
-        root.addEventListener("click", flip);
-
-        root.addEventListener("keydown", (event) => {
-            if (event.key === " " || event.key === "Enter") {
-                flip();
-                event.preventDefault();
-            }
-        });
-
-        Object.defineProperty(root, "on", { get: () => on });
-        show();
-
-        return root;
+        return el("label.switch", null, [input, el("div.switch-knob")]);
     }
 
     /* A segmented control : segments({ items: ["A", "B"], value: 0, change(index) }) */
@@ -360,33 +337,19 @@ var Showcase = (function () {
 
     /*
         The pages go under the title bar, which is as high as its tools need (they wrap in a narrow window) :
-        its height is a variable of the stylesheet. A size is the one of the last layout, so it's read at the
-        next frames.
+        its height is a variable of the stylesheet. Called again by a page whose tools change size. offsetHeight has what was just changed.
     */
-    let barHeight = 0, barChecks = 0;
+    let barHeight = 0;
 
     function fitBar() {
-        const check = () => {
-            const height = document.getElementById("bar").clientHeight + 1;
+        const height = document.getElementById("bar").offsetHeight;
 
-            if (height > 1 && height !== barHeight) {
-                barHeight = height;
-                document.documentElement.style.setProperty("--bar", `${height}px`);
-            }
-
-            /* The knobs of the sliders and switches, by their sizes once laid out */
-            placed.forEach((place) => place());
-
-            if (--barChecks > 0) {
-                requestAnimationFrame(check);
-            }
-        };
-
-        if (barChecks <= 0) {
-            requestAnimationFrame(check);
+        if (height > 0 && height !== barHeight) {
+            barHeight = height;
+            document.documentElement.style.setProperty("--bar", `${height}px`);
         }
 
-        barChecks = 4;
+        placed.forEach((place) => place());
     }
 
     /*
@@ -454,7 +417,7 @@ var Showcase = (function () {
                         ["Orange", "#f7821b"], ["Green", "#3fae3a"], ["Graphite", "#7d7d86"]];
 
         const dots = colors.map(([name, color], index) => {
-            const dot = el("div", { tabindex: "0", title: name, style: `background: ${color}` });
+            const dot = el("button", { type: "button", title: name, style: `background: ${color}` });
 
             const choose = () => {
                 dots.forEach((other) => other.classList.toggle("on", other === dot));
@@ -462,13 +425,6 @@ var Showcase = (function () {
             };
 
             dot.addEventListener("click", choose);
-
-            dot.addEventListener("keydown", (event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                    choose();
-                    event.preventDefault();
-                }
-            });
 
             dot.classList.toggle("on", index === 0);
             list.appendChild(dot);
@@ -502,11 +458,11 @@ var Showcase = (function () {
     /* Stopped where it is, for the finger that takes it */
     function hold() {
         if (moving) {
-            const shown = /translateX\((-?[\d.]+)px/.exec(getComputedStyle(main).transform);
+            const { left } = main.getBoundingClientRect();
 
             moving.stop();
             moving = null;
-            slide(shown ? Number(shown[1]) / Math.max(window.innerWidth, 1) : place);
+            slide(left / window.innerWidth);
         }
     }
 
@@ -592,6 +548,7 @@ var Showcase = (function () {
 
             hold();
             drag = { x: event.clientX, from: place, last: event.clientX, time: performance.now(), speed: 0 };
+            edge.setPointerCapture(event.pointerId);
             event.preventDefault();
         });
 
@@ -628,37 +585,14 @@ var Showcase = (function () {
         edge.addEventListener("pointercancel", release);
     }
 
-    /* A chevron, drawn once : the one of a row of the list, and the one of the button that goes back */
-    function chevron(color, width, height, line, left) {
-        const scale = 3;
-        const canvas = document.createElement("canvas");
+    /* A chevron : the one of a row of the list, and the one of the button that goes back. Its color is the one of the text */
+    function chevron(path, width, height, line) {
+        const holder = el("div");
 
-        canvas.width = width * scale;
-        canvas.height = height * scale;
+        holder.innerHTML = `<svg class="chevron" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" fill="none" `
+            + `stroke="currentColor" stroke-width="${line}" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
 
-        const ctx = canvas.getContext("2d");
-        const inset = line;
-
-        ctx.scale(scale, scale);
-        ctx.strokeStyle = color;
-        ctx.lineWidth = line;
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-        ctx.beginPath();
-
-        if (left) {
-            ctx.moveTo(width - inset, inset);
-            ctx.lineTo(inset, height / 2);
-            ctx.lineTo(width - inset, height - inset);
-        } else {
-            ctx.moveTo(inset, inset);
-            ctx.lineTo(width - inset, height / 2);
-            ctx.lineTo(inset, height - inset);
-        }
-
-        ctx.stroke();
-
-        return el("img.chevron", { src: canvas.toDataURL(), style: `width: ${width}px; height: ${height}px` });
+        return holder.firstElementChild;
     }
 
     /* The layout of a phone, or of a desktop : when the window is narrow, or wide again */
@@ -709,34 +643,20 @@ var Showcase = (function () {
         for (const item of pages) {
             item.root = el("div.page", { id: `page-${item.id}` });
             item.tools = el("div.tools");
-            item.item = el("div.item", { tabindex: "0" }, [
+            item.item = el("button.item", { type: "button" }, [
                 el("span.glyph", { style: `background: ${item.color}` }, [item.glyph]),
-                el("span.cell", null, [el("span.label", null, [item.title]), chevron("rgba(60, 60, 67, 0.3)", 8, 14, 2, false)])
+                el("span.cell", null, [el("span.label", null, [item.title]), chevron("M2 2 6 7 2 12", 8, 14, 2)])
             ]);
 
             item.item.addEventListener("click", () => open(item.id));
-
-            item.item.addEventListener("keydown", (event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                    open(item.id);
-                    event.preventDefault();
-                }
-            });
 
             list.appendChild(item.item);
             content.appendChild(item.root);
             tools.appendChild(item.tools);
         }
 
-        backButton.appendChild(chevron("rgba(0, 0, 0, 0.85)", 11, 19, 2.4, true));
+        backButton.appendChild(chevron("M8.6 2.4 2.4 9.5 8.6 16.6", 11, 19, 2.4));
         backButton.addEventListener("click", back);
-
-        backButton.addEventListener("keydown", (event) => {
-            if (event.key === "Enter" || event.key === " ") {
-                back();
-                event.preventDefault();
-            }
-        });
 
         /* Where a finger pulls the page back : above the page, so that it doesn't scroll it */
         const edge = el("div", { id: "edge" });
@@ -756,8 +676,6 @@ var Showcase = (function () {
             }
         });
 
-        /* Where the window has no title bar (<titlebar>hidden</titlebar> : macOS), the sidebar leaves room for its buttons */
-        document.documentElement.classList.toggle("untitled", /mac/i.test(navigator.platform));
         accents(document.getElementById("accents"));
         perf();
 
@@ -775,7 +693,7 @@ var Showcase = (function () {
     /* }}} */
 
     return {
-        el, tween, loop, pause, meter, slider, toggle, segments, page, show: open, back,
+        el, at, tween, loop, pause, meter, slider, toggle, segments, page, show: open, back, fitBar,
         get current() {
             return current;
         }

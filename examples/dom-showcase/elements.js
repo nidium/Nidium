@@ -3,7 +3,7 @@
     paints, and a list of people that a search field filters.
 */
 (function () {
-    const { el, segments, loop } = Showcase;
+    const { el, segments, loop, fitBar } = Showcase;
     const COUNTS = [1000, 4000, 10000], CELL = 14, PEOPLE = 1500;
     const palette = [];
 
@@ -52,6 +52,7 @@
                 columns = Math.max(Math.floor((mosaic.clientWidth - 24 + 2) / CELL), 1);
                 note.textContent = `${count.toLocaleString("en")} elements: created in ${created.toFixed(0)} ms, `
                                  + `shown after ${(performance.now() - started).toFixed(0)} ms`;
+                fitBar();
                 ripples.push({ at: Math.floor(columns * 4.5), radius: 0, hue: 200 });
                 page.start();
             }));

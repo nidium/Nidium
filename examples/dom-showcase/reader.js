@@ -123,25 +123,42 @@
         const stats = write(article);
         const built = performance.now() - started;
 
-        let applied = START;
+        /*
+            What is read stays where it is while the size changes : the paragraph at the top of the view, and how much of it
+            is above. The text is looked for in a few steps (a paragraph far from the view isn't laid out until it's asked).
+        */
+        const top = () => reader.getBoundingClientRect().top + parseFloat(getComputedStyle(reader).paddingTop);
 
-        function apply() {
-            if (size !== applied) {
-                /*
-                    What is read stays where it is : the height of the text follows the size of its
-                    letters, and the number of its lines (the letters a line has room for)
-                */
-                const room = reader.clientWidth - 96;
-                const height = (at) => at * at / Math.min(measure * at / START, room);
+        function reading() {
+            const parts = article.children, line = top();
+            let low = 0, high = parts.length - 1;
 
-                reader.scrollTop = reader.scrollTop * height(size) / height(applied);
-                applied = size;
+            while (low < high) {
+                const middle = (low + high) >> 1;
+
+                if (parts[middle].getBoundingClientRect().bottom > line) {
+                    high = middle;
+                } else {
+                    low = middle + 1;
+                }
             }
 
+            const box = parts[low].getBoundingClientRect();
+
+            return { node: parts[low], above: (line - box.top) / box.height };
+        }
+
+        function apply(place = reading()) {
             article.style.fontSize = `${size}px`;
             /* The width of the column follows the size of its text : the lines keep their number of letters */
             article.style.maxWidth = `${Math.round(measure * size / START)}px`;
             sizeNote.textContent = `${Math.round(size)} px`;
+
+            if (reader.scrollTop > 0) {
+                const box = place.node.getBoundingClientRect();
+
+                reader.scrollTop += box.top + place.above * box.height - top();
+            }
         }
 
         const zoom = slider({ min: SIZES[0], max: SIZES[1], value: size, width: 150, change: (value) => {
@@ -162,12 +179,12 @@
                 stop();
             }
 
-            const from = size;
+            const from = size, place = reading();
 
             stop = tween(220, (t) => {
                 size = from + (target - from) * t;
                 zoom.set(size);
-                apply();
+                apply(place);
             }, () => {
                 stop = null;
             });
@@ -239,14 +256,10 @@
         ]));
 
         apply();
-        this.placed = () => zoom.place();
     }
 
     Showcase.page({
         id: "reader", title: "Long Text", subtitle: "A document that scrolls, at any size", glyph: "¶",
-        color: "linear-gradient(#ffb340, #ff9500)", build,
-        shown() {
-            requestAnimationFrame(() => this.placed());
-        }
+        color: "linear-gradient(#ffb340, #ff9500)", build
     });
 })();

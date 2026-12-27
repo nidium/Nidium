@@ -42,6 +42,8 @@ body { display: flex; font: 13px system-ui; color: var(--text); background: var(
     display: flex; flex-direction: column; flex-shrink: 0; width: 220px; box-sizing: border-box;
     /* The edges of a phone turned on its side, or of an iPad : 0 on a desktop */
     padding: calc(12px + env(safe-area-inset-top)) 10px calc(12px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
+    /* The buttons of the window, where they are over it (macOS : on the left) */
+    padding-top: calc(max(12px, min(env(titlebar-area-x, 0px), 50px)) + env(safe-area-inset-top));
     background: var(--sidebar); border-right: 1px solid rgba(0, 0, 0, 0.12); app-region: drag;
 
     .heading { padding: 6px 8px 6px 8px; font: 600 11px system-ui; color: var(--text-3); }
@@ -56,15 +58,14 @@ body { display: flex; font: 13px system-ui; color: var(--text); background: var(
 @media (height < 500px) {
     #about { display: none; }
 }
-.item, #accents div { app-region: no-drag; }
-/* The room of the buttons of the window */
-.untitled #sidebar { padding-top: 50px; }
+.item, #accents button { app-region: no-drag; }
 /* Desktop only : a row of the list, in the sidebar, is the label alone */
 .cell { display: flex; flex: 1; align-items: center; min-width: 0; }
 .chevron, #back, #edge, .group-title { display: none; }
 
 .item {
-    display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; margin-bottom: 1px; border-radius: 6px;
+    display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 8px; margin: 0 0 1px 0; border: 0; border-radius: 6px;
+    font: inherit; color: inherit; background: transparent; text-align: left;
     transition: background-color 120ms ease-out;
 
     &:hover { background: rgba(0, 0, 0, 0.05); }
@@ -81,11 +82,11 @@ body { display: flex; font: 13px system-ui; color: var(--text); background: var(
 #accents {
     display: flex; align-items: center; gap: 7px; padding: 4px 8px 6px 8px;
 
-    div { width: 14px; height: 14px; border-radius: 7px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); cursor: pointer;
+    button { width: 14px; height: 14px; padding: 0; border: 0; border-radius: 7px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); cursor: pointer;
           transition: box-shadow 160ms ease-out, transform 160ms ease-out; }
-    div:hover { transform: scale(1.15); }
-    div.on { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12), inset 0 0 0 4px rgba(255, 255, 255, 0.95); }
-    div:focus-visible { outline: 3px solid var(--ring); }
+    button:hover { transform: scale(1.15); }
+    button.on { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12), inset 0 0 0 4px rgba(255, 255, 255, 0.95); }
+    button:focus-visible { outline: 3px solid var(--ring); }
 }
 
 #about { padding: 8px; font-size: 11px; line-height: 15px; color: var(--text-3); }
@@ -110,7 +111,7 @@ body { display: flex; font: 13px system-ui; color: var(--text); background: var(
 }
 
 /* The cursor says what can be clicked, dragged or painted */
-.item, .btn, .segments button, .switch, .check, .radio, .choice { cursor: pointer; }
+.item, .btn, .segments button, .switch, .switch input, .choice, .choice input { cursor: pointer; }
 .btn:disabled { cursor: default; }
 .slider-knob { cursor: grab; }
 .slider.pressed, .slider.pressed .slider-knob { cursor: grabbing; }
@@ -195,10 +196,10 @@ body { display: flex; font: 13px system-ui; color: var(--text); background: var(
 /* A narrow window : the sidebar only has the icons of the pages */
 @media (width < 880px) {
     #sidebar {
-        width: 60px; padding: calc(12px + env(safe-area-inset-top)) 10px calc(12px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
+        width: 60px;
 
         /* As wide as the buttons of the window need */
-        .untitled & { width: 84px; }
+        min-width: min(env(titlebar-area-x, 0px), 84px);
 
         .heading, .label { display: none; }
     }
@@ -277,19 +278,27 @@ textarea.field { height: auto; padding: 5px 6px; }
 
 /* Slider, switch, segmented control, checkbox, radio button, progress bar */
 .slider {
-    position: relative; flex-shrink: 0; height: 20px;
+    --knob: 20px;
+    position: relative; flex-shrink: 0; height: var(--knob);
 
     &.pressed .slider-knob { background: #f0f0f0; }
     &:focus-visible .slider-knob { outline: 3px solid var(--ring); }
 }
 
-.slider-track { position: absolute; left: 0; top: 8px; width: 100%; height: 4px; border-radius: 2px; background: var(--trough); }
-.slider-fill { height: 4px; border-radius: 2px; background: var(--accent); }
+.slider-track, .slider-fill { position: absolute; left: 0; top: calc(var(--knob) / 2 - 2px); height: 4px; border-radius: 2px; }
+.slider-track { width: 100%; background: var(--trough); }
+
+/* Where the middle of the knob goes : half of it is left at each end */
+.slider-rail { position: absolute; left: calc(var(--knob) / 2); right: calc(var(--knob) / 2); top: 0; height: 100%; }
+.slider-fill { margin-left: calc(var(--knob) / -2); padding-left: calc(var(--knob) / 2); background: var(--accent); }
 
 .slider-knob {
-    position: absolute; top: 0; width: 20px; height: 20px; border-radius: 10px; background: white;
+    position: absolute; top: 0; width: var(--knob); height: var(--knob); margin-left: calc(var(--knob) / -2); border-radius: 50%; background: white;
     box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.3);
 }
+
+/* The <input> of a switch, of a checkbox, of a radio button : over it, and not seen */
+.switch input, .choice input { position: absolute; left: 0; top: 0; width: 100%; height: 100%; margin: 0; opacity: 0; }
 
 .switch {
     position: relative; flex-shrink: 0; width: 38px; height: 22px; border-radius: 11px; background: rgba(0, 0, 0, 0.16);
@@ -298,9 +307,9 @@ textarea.field { height: auto; padding: 5px 6px; }
     /* How far its knob goes : the two sizes below, and the ones of a touch screen */
     --travel: 16px;
 
-    &.on { background: var(--accent); }
-    &.on .switch-knob { transform: translateX(var(--travel)); }
-    &:focus-visible { outline: 3px solid var(--ring); }
+    &:has(:checked) { background: var(--accent); }
+    :checked ~ .switch-knob { transform: translateX(var(--travel)); }
+    &:has(:focus-visible) { outline: 3px solid var(--ring); }
 }
 
 .switch-knob {
@@ -330,26 +339,26 @@ textarea.field { height: auto; padding: 5px 6px; }
     .thumb ~ button.on { background: transparent; box-shadow: none; }
 }
 
-.check, .radio {
+.checkbox, .radio {
     display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; box-sizing: border-box;
     width: 14px; height: 14px; background: var(--control); border: 1px solid rgba(0, 0, 0, 0.28); border-radius: 3px;
     font: 700 10px system-ui; color: transparent; box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.06);
     transition: color 120ms ease-out, background-color 120ms ease-out;
 
-    &.on { color: white; border-color: var(--accent-edge); background: var(--shine), var(--accent); }
+    :checked + & { color: white; border-color: var(--accent-edge); background: var(--shine), var(--accent); }
 }
 
 .radio {
     border-radius: 7px;
 
     .dot { display: block; width: 6px; height: 6px; border-radius: 3px; background: white; transform: scale(0); transition: transform 200ms cubic-bezier(0.3, 1.6, 0.6, 1); }
-    &.on .dot { transform: none; }
+    :checked + & .dot { transform: none; }
 }
 
 .choice {
-    display: flex; align-items: center; gap: 6px;
+    position: relative; display: flex; align-items: center; gap: 6px;
 
-    &:focus-visible { outline: 3px solid var(--ring); border-radius: 4px; }
+    &:has(:focus-visible) { outline: 3px solid var(--ring); border-radius: 4px; }
 }
 
 .progress {
@@ -384,7 +393,8 @@ textarea.field { height: auto; padding: 5px 6px; }
 #log { height: 90px; }
 
 /* Long text */
-#reader { flex: 1; min-height: 0; overflow-y: auto; padding-top: var(--bar); background: var(--card); }
+/* (reader.js keeps what is read in place when the size of the text changes : nidium doesn't too) */
+#reader { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; padding-top: var(--bar); background: var(--card); }
 
 #article {
     margin: 0 auto; padding: 36px 48px 60px 48px; line-height: 1.55; color: var(--text);
@@ -409,7 +419,7 @@ textarea.field { height: auto; padding: 5px 6px; }
 /* Animation */
 .stage { position: relative; height: 250px; overflow: hidden; border-radius: 8px; background: linear-gradient(#1c2740, #0e1422); }
 .stage-hint { position: absolute; left: 14px; top: 10px; font-size: 11px; color: rgba(255, 255, 255, 0.45); }
-/* Over a stage, to get its mouse : what moves under it doesn't */
+/* Over a stage, to get its mouse */
 .cover { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 .speck { position: absolute; left: 0; top: 0; border-radius: 50%; }
 
@@ -612,10 +622,10 @@ textarea.field { height: auto; padding: 5px 6px; }
     }
 }
 
-#liquid { position: absolute; display: block; box-shadow: 0 10px 28px rgba(0, 0, 20, 0.35); }
+#liquid { position: absolute; left: 0; top: 0; display: block; box-shadow: 0 10px 28px rgba(0, 0, 20, 0.35); }
 
 #lens {
-    position: absolute; width: 116px; height: 116px; box-sizing: border-box; border-radius: 50%;
+    position: absolute; left: 0; top: 0; width: 116px; height: 116px; box-sizing: border-box; border-radius: 50%;
     border: 1px solid rgba(255, 255, 255, 0.65); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
 }
 
@@ -651,11 +661,9 @@ textarea.field { height: auto; padding: 5px 6px; }
     .switch { --travel: 20px; width: 51px; height: 31px; border-radius: 15.5px; }
     .switch-knob { left: 2px; top: 2px; width: 27px; height: 27px; border-radius: 13.5px; }
 
-    .slider { height: 28px; }
-    .slider-track { top: 12px; }
-    .slider-knob { width: 28px; height: 28px; border-radius: 14px; }
+    .slider { --knob: 28px; }
 
-    .check, .radio { width: 22px; height: 22px; font-size: 15px; border-radius: 6px; }
+    .checkbox, .radio { width: 22px; height: 22px; font-size: 15px; border-radius: 6px; }
     .radio { border-radius: 11px; .dot { width: 9px; height: 9px; border-radius: 4.5px; } }
     .choice { gap: 10px; min-height: 36px; }
 
@@ -675,16 +683,13 @@ textarea.field { height: auto; padding: 5px 6px; }
     #sidebar, #main { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 
     #sidebar {
-        overflow-y: auto; background: var(--grouped); border-right: 0;
+        min-width: 0; overflow-y: auto; background: var(--grouped); border-right: 0;
         padding: env(safe-area-inset-top) calc(16px + env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom))
                  calc(16px + env(safe-area-inset-left));
 
         > * { flex-shrink: 0; }
         .heading { display: block; padding: 22px 4px 14px 4px; font: 700 34px system-ui; color: black; }
     }
-
-    /* (What the narrow window of a desktop hides is there : the sidebar is the whole screen) */
-    .untitled #sidebar { width: 100%; padding-top: env(safe-area-inset-top); }
 
     /* The groups of the list : white, round, with lines between the rows that start at their text */
     #pages, #accents, #meter { background: var(--card); border-radius: 26px; overflow: hidden; }
@@ -705,7 +710,7 @@ textarea.field { height: auto; padding: 5px 6px; }
         .glyph { width: 30px; height: 30px; border-radius: 8px; font: 600 16px system-ui; }
         .label { flex: 1; }
         .cell { align-self: stretch; padding-right: 18px; border-top: 0.5px solid var(--separator); }
-        .chevron { display: block; flex-shrink: 0; }
+        .chevron { display: block; flex-shrink: 0; color: rgba(60, 60, 67, 0.3); }
     }
 
     .item:first-child .cell { border-top: 0; }
@@ -714,8 +719,8 @@ textarea.field { height: auto; padding: 5px 6px; }
     #accents {
         display: flex; justify-content: space-between; padding: 16px 20px;
 
-        div { width: 30px; height: 30px; border-radius: 15px; }
-        div.on { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px rgba(0, 0, 0, 0.22); }
+        button { width: 30px; height: 30px; border-radius: 15px; }
+        button.on { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px rgba(0, 0, 0, 0.22); }
     }
 
     #about { display: block; padding: 8px 16px 0 16px; font-size: 13px; line-height: 18px; color: rgba(60, 60, 67, 0.6); }
@@ -749,7 +754,7 @@ textarea.field { height: auto; padding: 5px 6px; }
     #back {
         display: flex; align-items: center; justify-content: center; position: absolute;
         left: calc(12px + env(safe-area-inset-left)); top: calc(env(safe-area-inset-top) + 4px);
-        width: 44px; height: 44px; border-radius: 22px;
+        width: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; color: var(--text);
         background: rgba(255, 255, 255, 0.6); backdrop-filter: blur(12px);
         box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 2px 10px rgba(0, 0, 0, 0.1);
 

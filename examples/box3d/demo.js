@@ -158,11 +158,13 @@ function frame(now) {
 
 let drag = null;
 
-canvas.addEventListener("mousedown", event => {
+canvas.addEventListener("pointerdown", event => {
+    // What the mouse does goes to the canvas until it's released, out of it too
+    canvas.setPointerCapture(event.pointerId);
     drag = { x: event.clientX, y: event.clientY, moved: false };
 });
 
-window.addEventListener("mousemove", event => {
+canvas.addEventListener("pointermove", event => {
     if (!drag) return;
 
     const x = event.clientX - drag.x, y = event.clientY - drag.y;
@@ -174,7 +176,7 @@ window.addEventListener("mousemove", event => {
     dirty = true;
 });
 
-window.addEventListener("mouseup", event => {
+canvas.addEventListener("pointerup", event => {
     if (drag && !drag.moved) {
         const ray = camera.ray(event.clientX / canvas.clientWidth, event.clientY / canvas.clientHeight,
             canvas.clientWidth / canvas.clientHeight);

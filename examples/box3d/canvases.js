@@ -301,7 +301,8 @@ function pull() {
 
 window.addEventListener("mousemove", follow);
 window.addEventListener("mouseup", () => { held = null; });
-holder.addEventListener("mousedown", event => {
+// (On the window : the text over the canvases gets the mouse too)
+window.addEventListener("mousedown", event => {
     follow(event);
     drop(KINDS[Math.floor(Math.random() * KINDS.length)], mouse.x, mouse.y);
 });

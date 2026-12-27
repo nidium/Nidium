@@ -211,7 +211,7 @@
         /* The box the scene fills : its size never depends on the one of the bitmap */
         const stage = el("div", { style: "position: relative; flex: 1; min-height: 0" }, [canvas]);
         const status = el("div", { style: "padding: 10px 14px; font: 11px ui-monospace; color: rgba(0, 0, 0, 0.55)" }, ["loading three.js…"]);
-        const note = el("span.note", null, [""]);
+        const note = el("span.note", { style: "width: 52px; text-align: right" }, [""]);
         const frames = meter();
         let world = null, shown = -1, painted = 0;
 
@@ -231,23 +231,22 @@
             if (world) {
                 drag = { x: event.clientX, y: event.clientY, angle: world.view.angle, height: world.view.height };
                 world.view.free = false;
+                canvas.setPointerCapture(event.pointerId);
                 canvas.style.cursor = "grabbing";
                 event.preventDefault();
             }
         });
 
-        document.addEventListener("pointermove", (event) => {
+        canvas.addEventListener("pointermove", (event) => {
             if (drag) {
                 world.view.angle = drag.angle - (event.clientX - drag.x) * 0.008;
                 world.view.height = Math.min(1.35, Math.max(-0.08, drag.height + (event.clientY - drag.y) * 0.006));
             }
         });
 
-        document.addEventListener("pointerup", () => {
-            if (drag) {
-                drag = null;
-                canvas.style.cursor = "grab";
-            }
+        canvas.addEventListener("lostpointercapture", () => {
+            drag = null;
+            canvas.style.cursor = "grab";
         });
 
         canvas.addEventListener("wheel", (event) => {
@@ -304,11 +303,6 @@
 
     Showcase.page({
         id: "three", title: "3D", subtitle: "three.js on WebGPU", glyph: "▲",
-        color: "linear-gradient(#bf5af2, #5e5ce6)", build,
-        shown() {
-            if (this.start) {
-                this.start();
-            }
-        }
+        color: "linear-gradient(#bf5af2, #5e5ce6)", build
     });
 })();
