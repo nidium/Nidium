@@ -12,6 +12,7 @@ const MOST  = 60;
 const TAU   = Math.PI * 2;
 
 const holder = document.getElementById("world");
+const stats  = document.getElementById("stats");
 const world  = new World({ gravity: [0, -10, 0], workers: 2 });
 
 // {{{ The drawings : (ctx, width, height, time in seconds, what this canvas keeps)
@@ -324,12 +325,20 @@ window.addEventListener("resize", placeWalls);
 // }}}
 
 let transforms = new Float32Array((MOST + 20) * 7);
-let before = 0, late = 0, dropped = 0;
+let before = 0, late = 0, dropped = 0, frames = 0, told = 0;
 
 function frame(now) {
     requestAnimationFrame(frame);
     late  += Math.min(0.05, (now - before) / 1000);
     before = now;
+
+    frames++;
+    if (now - told >= 500) {
+        stats.textContent = `${Math.round(frames * 1000 / (now - told))} fps, ${items.length} canvases, `
+            + `a step in ${world.stepTime.toFixed(2)} ms`;
+        told   = now;
+        frames = 0;
+    }
 
     if (dropped < START && now > dropped * 220) {
         const width = window.innerWidth / SCALE;

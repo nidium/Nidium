@@ -117,7 +117,7 @@ function explode(ray) {
     }
 }
 
-let before = 0, late = 0, dirty = true, told = 0;
+let before = 0, late = 0, dirty = true, told = 0, frames = 0;
 
 function frame(now) {
     requestAnimationFrame(frame);
@@ -139,17 +139,21 @@ function frame(now) {
         }
     }
 
+    frames++;
+    if (now - told >= 500) {
+        const fps = Math.round(frames * 1000 / (now - told));
+
+        told              = now;
+        frames            = 0;
+        stats.textContent = `${fps} fps, ${world.bodyCount} bodies, ${world.awakeCount} awake, a step in ${world.stepTime.toFixed(2)} ms`;
+    }
+
     // Everything sleeps and nobody turns the camera : the canvas shows its last frame
     if (!stepped && !dirty) return;
 
     dirty = false;
     world.readTransforms(transforms);
     renderer.draw(camera, transforms, looks, heat);
-
-    if (now - told > 250 || world.awakeCount === 0) {
-        told              = now;
-        stats.textContent = `${world.bodyCount} bodies, ${world.awakeCount} awake, a step in ${world.stepTime.toFixed(2)} ms`;
-    }
 }
 
 let drag = null;
