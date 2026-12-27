@@ -21,6 +21,7 @@ Rename it: the name of `nidium_module()` in `CMakeLists.txt` and the one of `NID
 are what JavaScript imports, and have to be the same. A crate of Rust is only linked on macOS and iOS: nidium can't
 link a second library of Rust on Linux yet. Without Rust, remove `rust/` and what `CMakeLists.txt` says of it.
 
-A larger one, a whole library with classes and a callback: [`examples/box3d`](../box3d/README.md).
+A larger one, a whole library with classes and a callback: [`examples/box3d`](../box3d/README.md),
+and [`examples/box2d`](../box2d/README.md).
 
 Tried on 2026-12-19: on macOS in the frontend, and on iOS in an application's `native/`.

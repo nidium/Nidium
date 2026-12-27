@@ -1,0 +1,30 @@
+<application>
+    <meta>
+        <title>Box2D</title>
+        <viewport>1100x700</viewport>
+        <resizable>true</resizable>
+    </meta>
+    <assets>
+        <script type="module" src="demo.js"></script>
+    </assets>
+    <layout>
+        <style>
+            html, body { height: 100%; margin: 0 }
+            body { position: relative; overflow: hidden; color: #2b3a42; user-select: none;
+                   background: linear-gradient(#8fc7de, #d6e9e4 60%, #f6e7c8);
+                   font: 13px/1.5 "Helvetica Neue", "DejaVu Sans", sans-serif }
+            canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100% }
+            .panel { position: absolute; left: 16px; top: 16px; padding: 10px 14px; border-radius: 10px;
+                     background: rgba(255, 255, 255, 0.72) }
+            h1 { margin: 0 0 4px; font-size: 15px; font-weight: 600 }
+            p { margin: 0 }
+            .help { margin-top: 6px; color: #56666e }
+        </style>
+        <canvas id="view" autosize="true"></canvas>
+        <div class="panel">
+            <h1>Box2D in a native module</h1>
+            <p id="stats"></p>
+            <p class="help">Left and right arrows: drive. Click: drop a crate. Drag: pull something. Space: explosion. R: again.</p>
+        </div>
+    </layout>
+</application>

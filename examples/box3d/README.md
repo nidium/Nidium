@@ -2,7 +2,8 @@
 
 The module `box3d`: [Box3D](https://github.com/erincatto/box3d), the 3D physics engine of Erin Catto (C, MIT), as
 classes for JavaScript. It's an example of a [native module](../../docs/guide/native/native-modules.md) that wraps a
-whole library; to start with something smaller, see [`examples/native-module`](../native-module/README.md).
+whole library; to start with something smaller, see [`examples/native-module`](../native-module/README.md). In two
+dimensions, see [`examples/box2d`](../box2d/README.md).
 
 ```js
 import { World } from "box3d";

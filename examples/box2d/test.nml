@@ -1,0 +1,10 @@
+<application>
+    <meta>
+        <title>The tests of box2d</title>
+        <viewport>320x200</viewport>
+    </meta>
+    <assets>
+        <script type="module" src="test.js"></script>
+    </assets>
+    <layout></layout>
+</application>

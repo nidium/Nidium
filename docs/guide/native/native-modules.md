@@ -109,7 +109,11 @@ this: the modules in its `native/` directory are linked into it. You can start f
 nidium repository: C++ code that calls a C function and a Rust one. `examples/box3d` is a larger one: it wraps a
 whole library, the physics engine [Box3D](https://github.com/erincatto/box3d), which CMake downloads and builds with
 the module. It has classes (`World`, `Body`, `Joint`), a callback, transforms written in a `Float32Array`, TypeScript
-declarations, tests, and a demo drawn with WebGL.
+declarations, tests, and a demo drawn with WebGL. `examples/box2d` does the same with
+[Box2D](https://github.com/erincatto/box2d): its demos are a car on a 2D canvas, and a page of the DOM whose elements fall.
+
+The modules are linked into one executable: put what a module defines in a namespace without a name (or in one of its
+own), because two classes with the same name in two modules would clash.
 
 Native modules need CMake 3.27 or later. If two modules have the same name, the first one is kept and a message is
 printed when the application starts.

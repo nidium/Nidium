@@ -18,6 +18,8 @@
       arguments are all read first, then the ids are checked, then Box3D is called.
     - What it costs. An object per number would be too much for thousands of bodies at each frame :
       readTransforms() writes them all in a Float32Array.
+    - Its names. The modules of an application are linked into the same executable, where two classes named
+      JSWorld would be one : all is in a namespace without a name.
 */
 #include "Binding/NativeModule.h"
 #include "Binding/JSUtils.h"
@@ -34,8 +36,9 @@
 
 using namespace Nidium::Binding;
 
-/* {{{ What is read from JavaScript, and given to it. The ones that return false threw */
 namespace {
+
+/* {{{ What is read from JavaScript, and given to it. The ones that return false threw */
 
 bool ReadNumber(v8::Isolate *cx, v8::Local<v8::Value> value, const char *what, float *out)
 {
@@ -286,8 +289,6 @@ struct WorldState
         this->destroy();
     }
 };
-
-} // namespace
 /* }}} */
 
 /* {{{ Classes */
@@ -464,7 +465,7 @@ private:
 /* {{{ Body */
 
 /* The options of a shape */
-static bool ReadShape(v8::Isolate *cx, v8::Local<v8::Value> value, b3ShapeDef *def)
+bool ReadShape(v8::Isolate *cx, v8::Local<v8::Value> value, b3ShapeDef *def)
 {
     Options options(cx, value);
 
@@ -478,7 +479,7 @@ static bool ReadShape(v8::Isolate *cx, v8::Local<v8::Value> value, b3ShapeDef *d
 }
 
 /* A length : Box3D has no shape thinner than its tolerance */
-static bool ReadSize(v8::Isolate *cx, v8::Local<v8::Value> value, const char *what, float *out)
+bool ReadSize(v8::Isolate *cx, v8::Local<v8::Value> value, const char *what, float *out)
 {
     if (!ReadNumber(cx, value, what, out)) {
         return false;
@@ -1379,7 +1380,7 @@ JSPropertySpec *JSWorld::ListProperties()
 }
 
 /* Called once in each context that imports the module, with what it exports */
-static bool Register(v8::Isolate *cx, v8::Local<v8::Object> exports)
+bool Register(v8::Isolate *cx, v8::Local<v8::Object> exports)
 {
     /* Body and Joint are only made by a world : their constructors throw, instanceof works */
     return !JSWorld::ExposeClass<0>(cx, "World", 0, JSWorld::kEmpty_ExposeFlag, exports).IsEmpty()
@@ -1387,5 +1388,8 @@ static bool Register(v8::Isolate *cx, v8::Local<v8::Object> exports)
            && !JSJoint::ExposeClass<0>(cx, "Joint", 0, JSJoint::kEmpty_ExposeFlag, exports).IsEmpty();
 }
 
-NIDIUM_JS_MODULE("box3d", Register)
 /* }}} */
+
+} // namespace
+
+NIDIUM_JS_MODULE("box3d", Register)

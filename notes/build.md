@@ -97,6 +97,9 @@ Not for nidium-server (its core is another build). Tried: the `hello` of the tes
 (`tests/jsunittest/Modules`, `Modules/Modules_linked.js`), and onde's player (librespot, Rust, 0.8) on an iPhone,
 and `examples/box3d` (Box3D, C, fetched by the module's `CMakeLists.txt`: a commit and its SHA-256) on macOS, with the
 sanitizers and on Linux (2026-12-27), and on an iPhone 18 Pro Max (three.js on WebGPU, 55 cans at 120 frames a second). Its own tests: `nidium examples/box3d/test.nml` (15, ends with 1 when one fails).
+`examples/box2d` (Box2D, the same way; 2026-12-28) is its twin: macOS, with the sanitizers and on Linux; its tests:
+`nidium examples/box2d/test.nml` (19). The two are linked together too: that's why what a module defines is in a
+namespace without a name, `JSWorld` was in both.
 Two things met there: a build of its own needs its `NIDIUM_BIN_DIR` at the root of the repository (`bin-<something>`),
 the frontend reads `src/Embed` next to it, and without it an application only gets a `document` with nothing in it
 (`getElementById is not a function`); and the release is `RelWithDebInfo`, in which a library may turn its assertions on
