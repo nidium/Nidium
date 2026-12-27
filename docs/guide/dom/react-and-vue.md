@@ -4,10 +4,10 @@ title: React and Vue
 
 # React and Vue
 
-nidium isn't built on Chromium, WebKit or any other browser, yet React and Vue run on it out of the box. It comes with
-its own DOM, which is minimal: elements, events, styles, text fields. That's all these frameworks need, so you use the
-packages published on npm, unmodified, and write your components as you would for the web. nidium draws them natively,
-without a web view.
+nidium isn't built on Chromium, WebKit or any other browser, yet React and Vue run on it out of the box. nidium
+comes with its own DOM, which is minimal: elements, events, styles, text fields. That's all these frameworks need, so you
+use the packages published on npm, unmodified, and write your components as you would for the web. nidium draws them
+natively, without a web view.
 
 React 19 and Vue 3 are part of nidium's tests. Others that create standard DOM nodes, such as Preact, Solid
 and Svelte, [run too](#other-frameworks).
