@@ -4,17 +4,25 @@ title: React and Vue
 
 # React and Vue
 
-React 19 and Vue 3 run on the standard DOM without changes. nidium only reads ES modules (there is no `require()`), so
-the way you import them depends on what npm publishes and on the language of your sources:
+nidium isn't built on Chromium, WebKit or any other browser, yet React and Vue run on it out of the box. It comes with
+its own DOM, which is minimal: elements, events, styles, text fields. That's all these frameworks need, so you use the
+packages published on npm, unmodified, and write your components as you would for the web. nidium draws them natively,
+without a web view.
 
-- **With Vite** (the recommended way): `vite build` with `vite-plugin-nidium` writes an NML file and ES modules
-  ([Building with Vite](../getting-started/vite.md)). You need it for React, which npm publishes as CommonJS, and for
-  JSX, TypeScript and Vue single file components (`.vue`).
-- **Without a build**: Vue is published as ES modules, and nidium resolves npm packages itself (`node_modules`,
-  `package.json` `exports`). Your application imports it from `node_modules` and uses render functions, or the
-  template compiler that runs in the application.
+React 19 and Vue 3 are part of nidium's tests. Others that create standard DOM nodes, such as Preact, Solid
+and Svelte, [run too](#other-frameworks).
 
-This page shows a complete minimal setup for each, lists what is tested, and explains what to avoid.
+A minimal DOM also means that some of what applications use in a browser isn't there: see [what an application must do
+differently](#what-an-application-must-do-differently) before you port an existing one.
+
+## Choosing a setup
+
+- **With Vite** (recommended): `vite-plugin-nidium` builds your project into an application nidium opens, and gives you
+  hot reload during development. It's the way to use React, JSX, TypeScript and Vue single file components (`.vue`).
+- **Without a build**: Vue can be imported directly from `node_modules`, with render functions or templates compiled
+  when the application runs.
+
+On this page:
 
 - [With Vite](#with-vite)
 - [React](#react)
@@ -357,7 +365,8 @@ aren't:
 - **Lazy loading** (`import()` of a component, a router's lazy routes) works: Vite adds the stylesheet as a `<link>`
   and waits for its `load` event, which nidium fires, before importing the component.
 - **Packages**: a package that only contains CommonJS files can't be imported without a build; Vite converts them to
-  ES modules. Node's built-in modules (`fs`, `path`, `http`) don't exist: bundle for the browser.
+  ES modules. Some of [Node's built-in modules](../system/modules.md) exist (`fs`, `path`, `os`, `events`,
+  `stream`...), but not all: a package that needs `http` or `crypto` has to be bundled for the browser.
 
 ## Pitfalls
 
