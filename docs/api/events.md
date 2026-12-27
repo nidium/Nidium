@@ -1,7 +1,7 @@
 ---
 title: Events
 description: "The methods of objects that fire events, and the events their listeners receive."
-group: Essentials
+group: Runtime
 ---
 
 # Events

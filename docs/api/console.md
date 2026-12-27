@@ -1,7 +1,7 @@
 ---
 title: console
 description: "Writes to the standard output."
-group: Essentials
+group: Runtime
 ---
 
 # console

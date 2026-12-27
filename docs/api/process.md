@@ -1,7 +1,7 @@
 ---
 title: process
 description: "The application's process"
-group: Essentials
+group: Runtime
 ---
 
 # process

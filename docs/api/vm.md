@@ -1,7 +1,7 @@
 ---
 title: VM
 description: "Runs JavaScript code from a string"
-group: Essentials
+group: Runtime
 ---
 
 # VM

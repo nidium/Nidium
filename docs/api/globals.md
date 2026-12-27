@@ -1,7 +1,7 @@
 ---
 title: Globals
 description: "The functions and values available everywhere."
-group: Essentials
+group: Runtime
 ---
 
 # Globals
