@@ -46,7 +46,7 @@ same module linked into the frontend instead (`cmake --preset release -DNIDIUM_M
 then `-DNIDIUM_MODULES=` to go back): by its name, and with `nativeModule()`.
 
 C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `-DNIDIUM_UNIT_TESTS=ON`:
-`libnidiumcore-unittests` (146 tests, 147 on Windows) and `network-unittests` (94 tests; 93 on Linux and 85 on Windows, which lack what some need) in the directory of the executables, all pass on macOS, Linux and Windows.
+`libnidiumcore-unittests` (147 tests, 148 on Windows) and `network-unittests` (94 tests; 93 on Linux and 85 on Windows, which lack what some need) in the directory of the executables, all pass on macOS, Linux and Windows.
 Two runs of the suites at once (server and frontend) listen on the same ports: tests of sockets and servers then fail.
 
 ## On Windows (2026-12-25)

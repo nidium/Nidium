@@ -8,7 +8,6 @@
 
 #include <condition_variable>
 #include <mutex>
-#include <system_error>
 #include <thread>
 #include <utility>
 
@@ -58,7 +57,8 @@ bool StartThread(std::thread *thread, Args &&... args)
 {
     try {
         *thread = std::thread(std::forward<Args>(args)...);
-    } catch (const std::system_error &) {
+    } catch (...) {
+        /* A std::system_error, that can't be told by its type : without RTTI, macOS doesn't match the one of libc++ */
         return false;
     }
 

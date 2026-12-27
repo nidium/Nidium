@@ -10,6 +10,7 @@
 #include <stdbool.h>
 #include <atomic>
 
+#include "Core/Thread.h"
 #include "Core/Utils.h"
 
 namespace Nidium {
@@ -102,6 +103,8 @@ bool TaskManager::RunOne(Queue &queue)
 
 void TaskManager::work()
 {
+    NameThread("TaskManager");
+
     std::unique_lock<std::mutex> lock(m_Lock);
 
     for (;;) {
@@ -147,7 +150,14 @@ void TaskManager::schedule(const std::shared_ptr<Queue> &queue)
 
     if (m_Ready.size() > available
         && m_Workers.size() < NIDIUM_TASKMANAGER_MAX_THREAD) {
-        m_Workers.emplace_back([this] { this->work(); });
+        std::thread worker;
+
+        if (StartThread(&worker, &TaskManager::work, this)) {
+            m_Workers.push_back(std::move(worker));
+        } else if (m_Workers.empty()) {
+            /* Otherwise the workers there are take it. The next task tries again */
+            ndm_log(NDM_LOG_ERROR, "TaskManager", "The system refuses to make a thread : the tasks wait");
+        }
     }
 
     m_Cond.notify_one();
@@ -163,13 +173,19 @@ void TaskManager::stopAll()
 
         m_Stop = true;
         workers.swap(m_Workers);
-        ready.swap(m_Ready);
     }
 
     m_Cond.notify_all();
 
     for (std::thread &worker : workers) {
         worker.join();
+    }
+
+    {
+        /* Now : an object whose task was running came back to the list */
+        std::lock_guard<std::mutex> lock(m_Lock);
+
+        ready.swap(m_Ready);
     }
 
     for (std::shared_ptr<Queue> &queue : ready) {

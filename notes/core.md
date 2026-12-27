@@ -5,7 +5,8 @@
 Context, messages between threads (`Messages`/`SharedMessages`), paths & URL schemes (`Path`), LevelDB (`DB`).
 The tasks of a `Managed` object (`addTask()`) run one after the other, in order, on worker threads created when they
 are needed (8 at most, `TaskManager`): an object with tasks waits in one list shared by the workers, which take one
-task at a time, so a slow object doesn't delay the others. A task that is dropped (`cancelTasks()`, end of the
+task at a time, so a slow object doesn't delay the others. When the system refuses to make a thread, the workers there are take the
+tasks (without any, they wait for the next task, that tries again). A task that is dropped (`cancelTasks()`, end of the
 manager) gets its disposer called instead (`Task::setDisposer()`), to release what its arguments own.
 
 A class running tasks calls `cancelTasks()` first in its destructor, and one that owns the
@@ -22,7 +23,8 @@ given to `onMessage()` by the thread of the loop, so the object must be destroye
 What differs from one system to the other is in four files of `src/Core`, nothing else calls POSIX for it:
 
 - `Thread.h`: threads are `std::thread`, `std::mutex`, `std::condition_variable` and `thread_local` everywhere. In the file is what
-  the standard doesn't have: `StartThread()` (a stack of a given size), the name and the priority of a thread, `Event` (what one thread
+  the standard doesn't have: `StartThread()` (false when the system refuses; it catches `...`, because without RTTI a
+  `catch` of `std::system_error` misses the one of libc++ on macOS, seen 2026-12-27; a stack of a given size), the name and the priority of a thread, `Event` (what one thread
   waits for and another signals; a signal sent before the wait isn't lost). pthread is left where the system asks for it: the
   real-time thread of the audio and the size of the stack (macOS), nidium-server.
 - `FileSystem.h`: files, directories, and `Pages` (mapped files, memory that is reserved and only taken once used: the body of a

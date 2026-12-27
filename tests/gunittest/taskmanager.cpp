@@ -337,6 +337,38 @@ TEST_F(TaskManagerTest, ObjectsDestroyedWhileTheirTasksRun)
     EXPECT_EQ(shared.done + shared.disposed, 800);
 }
 
+/* What is left to an object whose task runs while the manager stops */
+TEST_F(TaskManagerTest, StopDropsTheTasksOfARunningObject)
+{
+    Shared shared;
+    Object obj(&shared);
+
+    obj.add(Object::Blocked);
+    obj.add(Object::Record, 1);
+    obj.add(Object::Record, 2);
+
+    {
+        std::unique_lock<std::mutex> held(shared.lock);
+        shared.cond.wait(held, [&] { return shared.entered; });
+    }
+
+    std::thread opener([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        std::lock_guard<std::mutex> held(shared.lock);
+        shared.gate = true;
+        shared.cond.notify_all();
+    });
+
+    m_Manager->stopAll();
+    opener.join();
+
+    EXPECT_EQ(obj.tasksQueued(), 0);
+
+    std::lock_guard<std::mutex> held(shared.lock);
+    EXPECT_EQ(shared.done, 1);
+    EXPECT_EQ(shared.disposed, 2);
+}
+
 TEST_F(TaskManagerTest, StopDropsTheTasks)
 {
     Shared shared;
