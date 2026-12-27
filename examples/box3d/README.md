@@ -60,4 +60,4 @@ Box3D.
 5000 boxes that touch each other and never sleep, on a Mac with an M5 Max: a step takes 1.7 ms with one worker and
 0.5 ms with 4, and `readTransforms()` 0.02 ms.
 
-Tried on 2026-12-27 on macOS and Linux. Not on Windows nor iOS.
+Tried on 2026-12-27 on macOS, Linux and iOS. Not on Windows.
