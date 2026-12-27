@@ -47,14 +47,20 @@ they would pass for headers), and has the limits (64 KB of headers, 512 of them,
   script got depended on how fast it read. Such a body has no size limit (`setMaxBody()`). Measured on an M5 Max, 32 MB from a
   server in the same process: 11 to 13 ms with `read()`, 14 to 17 whole.
 - Server: the requests of a connection are handled one at a time. What a client sends while its response isn't
-  ended waits in `m_Backlog` (1 MB at most) and is read from a timer of 0 ms once it is (`Drain`). It also
+  ended waits in `m_Backlog` (1 MB at most) and is read from a timer of 0 ms once it is (`ReadBacklog`). It also
   waits while the client has more than 1 MB of responses to read (`outputBlocked()`, what the socket still has
-  to send: libapenetwork queues what can't be written without any limit, and `on_drain`, reliable since
-  2026-12-27, isn't used yet: the timer asks again every 20 ms). A `CONNECT` is answered 405 and closed: llhttp ends it at its headers. A connection
+  to send: libapenetwork queues what can't be written without any limit), until `on_drain` says that all of it is sent
+  (`HTTPClientConnection::onDrain()`; a poll every 20 ms until 2026-12-27). A `CONNECT` is answered 405 and closed: llhttp ends it at its headers. A connection
   is never deleted while one of its functions runs (`m_Busy`, `m_Destroyed`): JS called from there can stop the
   server. `HTTPResponse` is detached from its connection when either goes: `write()` and `end()` then do
   nothing and return false. The headers `writeHead()` gives are sent with the first write, with `end()`, or when
   the handler returns.
+- A body at the speed of the client (2026-12-27): `response.bufferedAmount` is `current_buffer_memory_bytes` of the socket, and
+  `response.drained()` a promise that `on_drain` resolves. `on_drain` isn't called for what was sent at once: with nothing in the
+  queue the promise resolves immediately. What is corked (a handler's writes, 64 KB at most) isn't counted, nor would a queued
+  `sendfile` be. `onRelease()` resolves it to false: every way a response ends goes there, `server.stop()` included, which doesn't
+  call `onclose`. At the end of the engine it finds `m_Instance` null, and touches neither the promise nor JS.
+  A client that never reads keeps its response waiting: nothing times it out (ROADMAP, "slow on purpose").
 - Tests: `tests/gunittest/http.cpp` (the parser fed any number of bytes at a time, the limits, the URLs, the
   request line), and `tests/jsunittest/HTTP`: the client against servers that are sockets, which answer exact
   bytes (`fakeServer()`), the server with clients that are sockets (`raw()`). A new case goes there, not to the

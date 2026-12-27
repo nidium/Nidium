@@ -310,12 +310,34 @@ is waiting, its next requests are held back, and the connection is closed when 1
 | `write(data)` | sends a part of the body: a string (UTF-8), an `ArrayBuffer` or a typed array. The response is then sent in chunks (`Transfer-Encoding: chunked`), unless you set its `Content-Length` |
 | `end([data])` | finishes the response. If no part of the body was sent yet, the response is one message with its `Content-Length` |
 
-All four return `true`, or `false` when it's too late: the headers are sent (`setHeader()`, `writeHead()`), the
+These four return `true`, or `false` when it's too late: the headers are sent (`setHeader()`, `writeHead()`), the
 response is ended, or the client is gone. In that case nothing is written. An invalid header (a line feed in its
 value...) throws.
 
 `res.onclose = (res) => { ... }` is called when the client leaves before the response is ended. Use it to stop
 whatever was producing the response (a timer, a stream).
+
+`write()` never waits: what a slow client hasn't received yet stays in memory, without any limit. When a body is long
+or endless, let the client set the pace with `await res.drained()`, which resolves to `true` once nothing is waiting,
+and to `false` when the response is over (ended, client gone, server stopped). `res.bufferedAmount` is the number of
+bytes waiting.
+
+```javascript
+server.onrequest = async (req, res) => {
+    const http = new HTTP("https://example.org/big.bin");
+    http.request({ stream: true });
+
+    let chunk;
+    while ((chunk = await http.read())) {         // passed on as it comes, whatever its size
+        res.write(chunk);
+        if (!await res.drained()) {
+            http.stop();                           // the client is gone
+            return;
+        }
+    }
+    res.end();
+};
+```
 
 The response always has `Server`, `Date`, and `Content-Length` or `Transfer-Encoding`. If you set a
 `Content-Length` (digits only), it's kept and is then the length of the body in bytes: anything you write beyond

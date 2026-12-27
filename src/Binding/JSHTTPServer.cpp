@@ -29,8 +29,47 @@ JSHTTPResponse::JSHTTPResponse(uint16_t code) : HTTPResponse(code)
 
 void JSHTTPResponse::onRelease()
 {
+    /* Found dead (the end of the engine) : no JS, the promise may be gone */
+    if (!m_Instance) {
+        return;
+    }
+
+    v8::HandleScope scope(m_Cx);
+    /* The jobs of the promise can run before this returns */
+    v8::Local<v8::Object> self = m_Instance;
+
     /* The JS object owns the response : it goes when no script has it */
     this->unroot();
+
+    this->settleDrained(false);
+}
+
+void JSHTTPResponse::onDrain()
+{
+    if (!m_Instance) {
+        return;
+    }
+
+    v8::HandleScope scope(m_Cx);
+    v8::Local<v8::Object> self = m_Instance;
+
+    this->settleDrained(true);
+}
+
+void JSHTTPResponse::settleDrained(bool writable)
+{
+    v8::Local<v8::Object> promise = m_Drained.get(m_Cx);
+
+    if (promise.IsEmpty()) {
+        return;
+    }
+
+    m_Drained.reset();
+
+    /* The jobs run when it goes, if this was called from the loop */
+    JSAutoEntry entry(m_Cx);
+
+    JSUtils::ResolvePromise(m_Cx, promise, v8::Boolean::New(m_Cx, writable));
 }
 
 void JSHTTPResponse::onClose()
@@ -409,6 +448,42 @@ bool JSHTTPResponse::JS_end(v8::Isolate *cx, JSCallArgs &args)
 }
 
 /*
+    A promise : true once nothing waits to be sent, false when the response is
+    over. The same one for all who wait.
+*/
+bool JSHTTPResponse::JS_drained(v8::Isolate *cx, JSCallArgs &args)
+{
+    v8::Local<v8::Object> promise = m_Drained.get(cx);
+
+    if (promise.IsEmpty()) {
+        promise = JSUtils::NewPromise(cx);
+
+        if (promise.IsEmpty()) {
+            return false;
+        }
+
+        /* The socket only tells when something had to wait */
+        if (this->getBufferedAmount() > 0) {
+            m_Drained = promise;
+        } else {
+            JSUtils::ResolvePromise(cx, promise,
+                                    v8::Boolean::New(cx, this->isWritable()));
+        }
+    }
+
+    args.rval().setObject(promise);
+
+    return true;
+}
+
+bool JSHTTPResponse::JSGetter_bufferedAmount(v8::Isolate *cx, JSRval rval)
+{
+    rval.setNumber(static_cast<double>(this->getBufferedAmount()));
+
+    return true;
+}
+
+/*
     A header, or several of the same name when |val| is an array (Set-Cookie).
     Its bytes are the characters of the string, as for the client.
 */
@@ -575,9 +650,18 @@ JSFunctionSpec *JSHTTPResponse::ListMethods()
         = { CLASSMAPPER_FN(JSHTTPResponse, write, 1),
             CLASSMAPPER_FN(JSHTTPResponse, writeHead, 1),
             CLASSMAPPER_FN(JSHTTPResponse, setHeader, 2),
-            CLASSMAPPER_FN(JSHTTPResponse, end, 0), JS_FS_END };
+            CLASSMAPPER_FN(JSHTTPResponse, end, 0),
+            CLASSMAPPER_FN(JSHTTPResponse, drained, 0), JS_FS_END };
 
     return funcs;
+}
+
+JSPropertySpec *JSHTTPResponse::ListProperties()
+{
+    static JSPropertySpec props[]
+        = { CLASSMAPPER_PROP_G(JSHTTPResponse, bufferedAmount), JS_PS_END };
+
+    return props;
 }
 
 JSFunctionSpec *JSHTTPServer::ListMethods()

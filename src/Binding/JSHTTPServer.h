@@ -29,6 +29,13 @@ public:
     friend JSHTTPClientConnection;
 
     static JSFunctionSpec *ListMethods();
+    static JSPropertySpec *ListProperties();
+
+    NIDIUM_DECL_JSTRACER()
+    {
+        m_Drained.trace(trc);
+    }
+
     virtual ~JSHTTPResponse()
     {
     }
@@ -38,6 +45,7 @@ protected:
 
     /* The client left before the end : response.onclose() */
     void onClose() override;
+    void onDrain() override;
     /* Deleted with its JS object, not by the connection */
     void onRelease() override;
 
@@ -45,8 +53,16 @@ protected:
     NIDIUM_DECL_JSCALL(writeHead);
     NIDIUM_DECL_JSCALL(setHeader);
     NIDIUM_DECL_JSCALL(end);
+    NIDIUM_DECL_JSCALL(drained);
+
+    NIDIUM_DECL_JSGETTER(bufferedAmount);
 
 private:
+    /* The promise of drained(), if one waits */
+    void settleDrained(bool writable);
+
+    JSHeap<v8::Object> m_Drained;
+
     bool setHeaderValue(v8::Isolate *cx, const char *name, v8::Local<v8::Value> val);
 };
 // }}}

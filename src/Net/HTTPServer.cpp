@@ -184,6 +184,19 @@ static void nidium_socket_client_disconnect(ape_socket *socket_client,
     HTTPClientConnection::Disconnected(con, ape);
 }
 
+static void nidium_socket_client_drain(ape_socket *socket_client,
+                                       ape_global *ape,
+                                       void *socket_arg)
+{
+    HTTPClientConnection *con
+        = static_cast<HTTPClientConnection *>(socket_client->ctx);
+    if (!con) {
+        return;
+    }
+
+    con->onDrain();
+}
+
 // }}}
 
 // {{{ HTTPServer Implementation
@@ -207,7 +220,7 @@ bool HTTPServer::start(bool reuseport, int timeout)
     m_Socket->callbacks.on_read       = nidium_socket_client_read;
     m_Socket->callbacks.on_disconnect = nidium_socket_client_disconnect;
     m_Socket->callbacks.on_message    = NULL; // no udp on http
-    m_Socket->callbacks.on_drain      = NULL;
+    m_Socket->callbacks.on_drain      = nidium_socket_client_drain;
     m_Socket->callbacks.arg           = NULL;
     m_Socket->ctx                     = this;
 
@@ -335,22 +348,17 @@ int HTTPClientConnection::CheckTimeout(void *arg)
     return 1000;
 }
 
-int HTTPClientConnection::Drain(void *arg)
+int HTTPClientConnection::ReadBacklog(void *arg)
 {
     HTTPClientConnection *con = static_cast<HTTPClientConnection *>(arg);
 
-    if (con->m_Handling || con->m_Closing || con->m_Backlog.empty()) {
-        con->m_DrainTimer = 0;
+    con->m_BacklogTimer = 0;
 
+    /* A client that still has a lot to read : onDrain() tries again */
+    if (con->m_Handling || con->m_Closing || con->m_Backlog.empty()
+        || (!con->inMessage() && con->outputBlocked())) {
         return 0;
     }
-
-    /* Again later : the client still has to read what it was sent */
-    if (!con->inMessage() && con->outputBlocked()) {
-        return kDrainRetryMs;
-    }
-
-    con->m_DrainTimer = 0;
 
     std::string pending = std::move(con->m_Backlog);
     con->m_Backlog.clear();
@@ -407,7 +415,7 @@ void HTTPClientConnection::onRead(const char *data, size_t len, ape_global *ape)
         m_Backlog.append(data, len);
 
         if (!m_Handling) {
-            this->scheduleDrain(kDrainRetryMs);
+            this->scheduleBacklog();
         }
 
         return;
@@ -423,14 +431,35 @@ bool HTTPClientConnection::outputBlocked() const
 }
 
 /* Read the requests that wait, from the loop */
-void HTTPClientConnection::scheduleDrain(int ms)
+void HTTPClientConnection::scheduleBacklog()
 {
-    if (m_DrainTimer || !m_SocketClient || m_Closing) {
+    if (m_BacklogTimer || !m_SocketClient || m_Closing) {
         return;
     }
 
-    m_DrainTimer = APE_timer_getid(APE_timer_create(
-        m_SocketClient->ape, ms, HTTPClientConnection::Drain, this));
+    m_BacklogTimer = APE_timer_getid(APE_timer_create(
+        m_SocketClient->ape, 0, HTTPClientConnection::ReadBacklog, this));
+}
+
+/* Can delete the connection */
+void HTTPClientConnection::onDrain()
+{
+    if (m_Response) {
+        /* What it leads to can destroy the connection, as a request can */
+        m_Busy++;
+        m_Response->onDrain();
+        m_Busy--;
+
+        if (!m_Busy && m_Destroyed) {
+            delete this;
+
+            return;
+        }
+    }
+
+    if (!m_Handling && !m_Backlog.empty()) {
+        this->scheduleBacklog();
+    }
 }
 
 /* Can delete the connection */
@@ -448,9 +477,8 @@ void HTTPClientConnection::process(const char *data, size_t len)
         }
 
         if (!this->inMessage() && this->outputBlocked()) {
-            /* Not before the client read what it has : see onRead() */
+            /* Not before the client read what it has : see onDrain() */
             m_Backlog.append(data + off, len - off);
-            this->scheduleDrain(kDrainRetryMs);
             break;
         }
 
@@ -620,7 +648,7 @@ void HTTPClientConnection::responseEnded(bool closing)
         the response (process() goes on by itself when it's what called)
     */
     if (!m_Busy && !m_Backlog.empty()) {
-        this->scheduleDrain(0);
+        this->scheduleBacklog();
     }
 }
 
@@ -779,9 +807,9 @@ void HTTPClientConnection::teardown()
         m_TimeoutTimer = 0;
     }
 
-    if (m_DrainTimer) {
-        APE_timer_clearbyid(ape, m_DrainTimer, 1);
-        m_DrainTimer = 0;
+    if (m_BacklogTimer) {
+        APE_timer_clearbyid(ape, m_BacklogTimer, 1);
+        m_BacklogTimer = 0;
     }
 
     if (m_Response) {
@@ -1150,6 +1178,13 @@ bool HTTPResponse::end(const char *buf, size_t len)
     this->finish();
 
     return true;
+}
+
+size_t HTTPResponse::getBufferedAmount() const
+{
+    ape_socket *socket = this->isWritable() ? m_Con->getSocket() : NULL;
+
+    return socket ? socket->current_buffer_memory_bytes : 0;
 }
 
 /* Can delete the response */

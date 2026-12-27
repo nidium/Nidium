@@ -200,8 +200,18 @@ public:
     */
     bool writeHead();
 
-    /* A part of the body (copied if it can't be sent at once) */
+    /*
+        A part of the body. What the system doesn't take at once is copied,
+        without any limit : a long body has to look at getBufferedAmount(),
+        and to wait for onDrain() when it isn't 0
+    */
     bool write(const char *buf, size_t len);
+
+    /*
+        What was written that the system didn't take yet, because the client
+        reads slower than it's written to. 0 once nothing can be written.
+    */
+    size_t getBufferedAmount() const;
 
     /* The last part of the body, if any, and the end of the response */
     bool end(const char *buf = NULL, size_t len = 0);
@@ -230,6 +240,12 @@ protected:
         the connection is destroyed with its server.
     */
     virtual void onClose() {};
+
+    /*
+        getBufferedAmount() is 0 again. Not called for what was sent at once.
+        The response can be ended from there.
+    */
+    virtual void onDrain() {};
 
     /*
         The connection is done with the response : ended, or the client is
@@ -298,11 +314,9 @@ public:
     static const size_t kMaxBacklog = 1024 * 1024;
     /*
         A client that has more than this to read gets no other request
-        handled until it read some (every kDrainRetryMs, the socket doesn't
-        tell)
+        handled until all of it is sent (onDrain())
     */
     static const size_t kMaxPendingOutput = 1024 * 1024;
-    static const int kDrainRetryMs        = 20;
 
     HTTPClientConnection(HTTPServer *httpserver, ape_socket *socket);
     virtual ~HTTPClientConnection();
@@ -324,6 +338,8 @@ public:
     }
 
     void onRead(const char *data, size_t len, ape_global *ape);
+    /* Nothing waits to be sent anymore, after something had to */
+    void onDrain();
 
     void setContext(void *arg)
     {
@@ -418,8 +434,8 @@ protected:
 
 private:
     static int CheckTimeout(void *arg);
-    static int Drain(void *arg);
-    void scheduleDrain(int ms);
+    static int ReadBacklog(void *arg);
+    void scheduleBacklog();
     /* The client has a lot to read of what it was sent already */
     bool outputBlocked() const;
 
@@ -435,7 +451,7 @@ private:
     buffer *m_Body = NULL;
     /* What the client sent after the request being handled */
     std::string m_Backlog;
-    uint64_t m_DrainTimer = 0;
+    uint64_t m_BacklogTimer = 0;
     /* The status of the response to a request that was refused */
     uint16_t m_RefuseCode = 0;
 

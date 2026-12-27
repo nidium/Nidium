@@ -529,6 +529,184 @@ Tests.registerAsync("HTTPServer client that leaves before the end (onclose)", fu
     }, 100);
 }, 4000);
 
+const MB = 1024 * 1024;
+
+// A client that takes 1 MB of the response, then nothing before read() is called
+function slowReader(server) {
+    var http = new HTTP(server.url + "/");
+
+    http.request({stream: true, timeout: 0});
+
+    return http;
+}
+
+Tests.registerAsync("HTTPServer drained() when nothing waits", function(next) {
+    var server = serve(async function(req, res) {
+        Assert.equal(res.bufferedAmount, 0);
+        Assert.equal(await res.drained(), true);
+
+        res.write("a");
+
+        Assert.equal(await res.drained(), true);
+        Assert.equal(res.bufferedAmount, 0);
+
+        res.end("b");
+
+        // Over : nothing more can be written
+        Assert.equal(await res.drained(), false);
+        Assert.equal(res.bufferedAmount, 0);
+
+        server.stop();
+        next();
+    });
+
+    new HTTP(server.url + "/").request();
+}, 4000);
+
+Tests.registerAsync("HTTPServer drained() waits for a slow client", function(next) {
+    const CHUNK = MB, COUNT = 40;
+    var written = 0, most = 0, sum = 0, http;
+    var server = serve(async function(req, res) {
+        var chunk = new Uint8Array(CHUNK);
+
+        for (let i = 0; i < COUNT; i++) {
+            chunk.fill(i);
+
+            Assert.equal(res.write(chunk), true);
+            written += CHUNK;
+            most = Math.max(most, res.bufferedAmount);
+
+            Assert.equal(await res.drained(), true);
+            Assert.equal(res.bufferedAmount, 0);
+        }
+
+        res.end();
+    });
+
+    http = slowReader(server);
+
+    setTimeout(async function() {
+        var before = written, received = 0, chunk;
+
+        Assert(before > 0 && before < COUNT * CHUNK, "The server didn't wait : " + before);
+
+        while ((chunk = await http.read())) {
+            for (let i = 0; i < chunk.length; i += 4096) {
+                let at = received + i;
+                if (chunk[i] != Math.floor(at / CHUNK)) {
+                    throw new Error("Wrong byte at " + at);
+                }
+            }
+            received += chunk.length;
+        }
+
+        Assert.equal(received, COUNT * CHUNK);
+        // Never more than the last chunk (and what frames it)
+        Assert(most > 0 && most < CHUNK + 1024, "Waited in memory : " + most);
+
+        server.stop();
+        next();
+    }, 300);
+}, 15000);
+
+Tests.registerAsync("HTTPServer drained(), one promise for all who wait", function(next) {
+    var http;
+    var server = serve(async function(req, res) {
+        res.write(new Uint8Array(32 * MB));
+
+        Assert(res.bufferedAmount > 0, "Nothing waits");
+
+        var first = res.drained();
+
+        Assert(first === res.drained(), "Not the same promise");
+
+        setTimeout(async function() {
+            while (await http.read()) {}
+        }, 50);
+
+        Assert.equal(await first, true);
+        Assert(first !== res.drained(), "The promise was kept");
+
+        res.end();
+        server.stop();
+        next();
+    });
+
+    http = slowReader(server);
+}, 10000);
+
+Tests.registerAsync("HTTPServer drained() of a client that leaves", function(next) {
+    var closed = false, http;
+    var server = serve(async function(req, res) {
+        res.onclose = () => { closed = true; };
+        res.write(new Uint8Array(32 * MB));
+
+        setTimeout(() => http.stop(), 50);
+
+        Assert.equal(await res.drained(), false);
+        Assert.equal(closed, true);
+        Assert.equal(res.bufferedAmount, 0);
+        Assert.equal(res.write("more"), false);
+
+        server.stop();
+        next();
+    });
+
+    http = slowReader(server);
+}, 10000);
+
+Tests.registerAsync("HTTPServer drained(), the response ended or the server stopped", function(next) {
+    var count = 0, clients = [];
+    var server = serve(async function(req, res) {
+        var second = ++count == 2;
+
+        res.write(new Uint8Array(32 * MB));
+
+        setTimeout(() => second ? server.stop() : res.end(), 20);
+
+        Assert.equal(await res.drained(), false);
+
+        if (second) {
+            clients.forEach((http) => http.stop());
+            next();
+        } else {
+            clients.push(slowReader(server));
+        }
+    });
+
+    clients.push(slowReader(server));
+}, 10000);
+
+// The next requests wait until the client read what it was answered
+Tests.registerAsync("HTTPServer requests ahead of a client that doesn't read", function(next) {
+    const SIZE = 8 * MB, COUNT = 5;
+    var handled = 0, received = 0;
+    var server = serve(function(req, res) {
+        handled++;
+        res.end(new Uint8Array(SIZE));
+    });
+    var client = new Socket("127.0.0.1", server.port).connect();
+
+    client.binary = true;
+    client.onconnect = function() {
+        client.write(request("GET", "/").repeat(COUNT - 1) + request("GET", "/", CLOSE));
+    };
+    client.onread = function(data) {
+        // The client reads in the same loop : not all were handled at once
+        if (received == 0) {
+            Assert(handled < COUNT, "The requests didn't wait");
+        }
+        received += data.byteLength;
+    };
+    client.ondisconnect = function() {
+        Assert.equal(handled, COUNT);
+        Assert(received > COUNT * SIZE, "Received " + received);
+
+        server.stop();
+        next();
+    };
+}, 10000);
+
 Tests.registerAsync("HTTPServer stop()", function(next) {
     var server = serve(function(req, res) {
         // From a handler too : the clients are closed, this one included
