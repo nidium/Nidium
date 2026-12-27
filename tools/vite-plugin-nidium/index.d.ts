@@ -28,6 +28,8 @@ export interface NidiumOptions {
     nativeModules?: string[];
     /** <identifier> of the NML file */
     identifier?: string;
+    /** <icon> of the NML file, a file of public/ (default "icon.png", if it's there) */
+    icon?: string;
     /** Title of the window, instead of the <title> of the page */
     title?: string;
     /** Keep the HTML pages next to the NML files (default false) */

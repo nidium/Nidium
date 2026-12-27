@@ -32,6 +32,12 @@ public:
     void setTitleBarRGBAColor(uint8_t r, uint8_t g, uint8_t b, uint8_t a);
     void setWindowControlsOffset(double x, double y);
     void setTitleBarHidden(int buttonsX, int buttonsY) override;
+    void setApplicationName(const char *name) override;
+    /* The menus of the nib say "Nidium" */
+    static void NameMenus(NSString *name);
+    /* The icon of the Dock. An application made by "nidium build" has its own already */
+    bool canSetIcon() const override;
+    bool setIcon(const char *data, size_t len) override;
     void onTitleBarButtons() override
     {
         this->applyTitleBar();

@@ -69,6 +69,7 @@ NML is XML: well formed, attributes quoted, `<br/>` closed, `&amp;` for `&`.
         <titlebar>hidden</titlebar>      <!-- no title bar: see "A window without title bar" below -->
         <windowbuttons>20,24</windowbuttons>  <!-- with it, on macOS: the left of the first button and their top -->
         <identifier>org.example.myapp</identifier>  <!-- max 128 chars; names the private:// directory -->
+        <icon>icon.png</icon>            <!-- its icon (default: icon.png next to this file, if it's there) -->
     </meta>
     <assets>
         <script src="lib.js"></script>                 <!-- classic script, runs at once -->
@@ -92,6 +93,9 @@ NML is XML: well formed, attributes quoted, `<br/>` closed, `&amp;` for `&`.
 - `<meta>` is required. `<viewport>` is in points: on a Retina display the window has twice as many pixels. Set an
   `<identifier>` if you store anything in `private://`: without one, every such application shares the same
   directory.
+- The icon is a square PNG, 1024 x 1024 pixels. While you develop, it's in the Dock on macOS, and on the window and in
+  the task bar on Windows and Linux. On macOS the menus have the `<title>` as the name of the application. An icon
+  over HTTP works too.
 - `<assets>` lists scripts only: anything else there (a `<style src>`, a `<link>`) is ignored, with an error in the
   console. Stylesheets go in `<layout>`, as a `<link rel="stylesheet" href="..."/>` or a `<style>`, as above. A
   `type="module"` script is an ES module (it can `import`) and is deferred, as in HTML: the module scripts run in

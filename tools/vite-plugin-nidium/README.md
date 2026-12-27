@@ -60,6 +60,7 @@ NIDIUM=/path/to/nidium/bin/nidium.app npx vite
 | `windowButtons` | | with `titleBar: "hidden"`, `[x, y]`: the left of the first button and their top, in points (macOS) |
 | `title` | the `<title>` of the page | title of the window |
 | `identifier` | | `<identifier>` of the NML file |
+| `icon` | `icon.png`, if it's there | `<icon>` of the NML file: the icon of the application, a file of `public/` |
 | `keepHtml` | `false` | keep `index.html` next to `index.nml` |
 | `run` | `false` | start nidium with the dev server, or after each build |
 | `nidium` | `$NIDIUM`, then `nidium` | the executable for `run` |

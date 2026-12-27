@@ -392,6 +392,121 @@ void UICocoaInterface::scrollWheelEvent(void *nsevent)
     this->scrollWheel(x, y - NIDIUM_TITLEBAR_HEIGHT, dx, dy, state, flags);
 }
 
+/* Made by "nidium build" : its bundle has its name and its icon */
+static bool IsBuiltApplication()
+{
+    return [[NSBundle mainBundle] objectForInfoDictionaryKey:@"NidiumApplication"] != nil;
+}
+
+static void FindNamed(NSMenu *menu, NSMutableArray *found)
+{
+    for (NSMenuItem *item in menu.itemArray) {
+        if ([item.title rangeOfString:@"Nidium"].location != NSNotFound) {
+            [found addObject:@[ item, item.title ]];
+        }
+
+        if (item.submenu) {
+            if ([item.submenu.title rangeOfString:@"Nidium"].location != NSNotFound) {
+                [found addObject:@[ item.submenu, @"Nidium" ]];
+            }
+            FindNamed(item.submenu, found);
+        }
+    }
+}
+
+void UICocoaInterface::NameMenus(NSString *name)
+{
+    /* With the titles they had : another application can be next */
+    static NSMutableArray *named = nil;
+
+    if (!named) {
+        named = [[NSMutableArray alloc] init];
+        FindNamed([NSApp mainMenu], named);
+    }
+
+    for (NSArray *one in named) {
+        NSString *title = [one[1] stringByReplacingOccurrencesOfString:@"NidiumOSX" withString:@"Nidium"];
+
+        [one[0] setTitle:[title stringByReplacingOccurrencesOfString:@"Nidium" withString:name]];
+    }
+}
+
+/*
+    The name LaunchServices has for this process, which is the one of its bundle. There's no public
+    function to change it : Chromium names its processes with this one. Looked for when it runs :
+    without it, the name stays "Nidium".
+*/
+static void SetProcessName(NSString *name)
+{
+    typedef CFTypeRef (*GetASN)(void);
+    typedef OSStatus (*SetInformation)(int session, CFTypeRef asn, CFStringRef key, CFTypeRef value,
+                                       CFDictionaryRef *info);
+    static const int kDefaultSession = -2;
+
+    CFBundleRef services = CFBundleGetBundleWithIdentifier(CFSTR("com.apple.LaunchServices"));
+
+    if (!services) {
+        return;
+    }
+
+    GetASN getASN = reinterpret_cast<GetASN>(
+        CFBundleGetFunctionPointerForName(services, CFSTR("_LSGetCurrentApplicationASN")));
+    SetInformation setInformation = reinterpret_cast<SetInformation>(
+        CFBundleGetFunctionPointerForName(services, CFSTR("_LSSetApplicationInformationItem")));
+    CFStringRef *key = static_cast<CFStringRef *>(
+        CFBundleGetDataPointerForName(services, CFSTR("_kLSDisplayNameKey")));
+    CFTypeRef asn = getASN && setInformation && key ? getASN() : nullptr;
+
+    if (asn) {
+        setInformation(kDefaultSession, asn, *key, (CFStringRef)name, nullptr);
+    }
+}
+
+void UICocoaInterface::setApplicationName(const char *name)
+{
+    if (IsBuiltApplication()) {
+        return;
+    }
+
+    @autoreleasepool {
+        NSString *title = name ? [NSString stringWithUTF8String:name] : nil;
+
+        title = [title stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+
+        if (title.length == 0) {
+            title = @"Nidium";
+        }
+
+        SetProcessName(title);
+        NameMenus(title);
+    }
+}
+
+bool UICocoaInterface::canSetIcon() const
+{
+    return !IsBuiltApplication();
+}
+
+bool UICocoaInterface::setIcon(const char *data, size_t len)
+{
+    @autoreleasepool {
+        NSImage *icon = nil;
+
+        if (data) {
+            icon = [[[NSImage alloc] initWithData:[NSData dataWithBytes:data length:len]] autorelease];
+
+            if (!icon.valid) {
+                return false;
+            }
+        }
+
+        /* nil : the one of the bundle */
+        [NSApp setApplicationIconImage:icon];
+    }
+
+    return true;
+}
+
 void UICocoaInterface::onNMLLoaded()
 {
     SDLUIInterface::onNMLLoaded();
@@ -961,7 +1076,8 @@ void UICocoaInterface::renderSystemTray()
         NSImage *icon;
 
         if (!icon_len || !icon_custom) {
-            icon = [NSApp applicationIconImage];
+            /* A copy : its size is changed, and the Dock has this one */
+            icon = [[[NSApp applicationIconImage] copy] autorelease];
             [icon setSize: NSMakeSize(20.0, 20.0)];
         } else {
 

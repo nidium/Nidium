@@ -24,6 +24,11 @@ class SDLUIInterface : public UIInterface
 public:
     bool createWindow(int width, int height) override;
     void setWindowTitle(const char *title) override;
+    bool canSetIcon() const override
+    {
+        return true;
+    }
+    bool setIcon(const char *data, size_t len) override;
     const char *getWindowTitle() const override;
     void setWindowSize(int w, int h) override;
     void setWindowPosition(int x, int y) override;

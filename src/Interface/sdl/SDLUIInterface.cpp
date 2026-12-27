@@ -6,6 +6,7 @@
 #include "Interface/SystemInterface.h"
 #include "Interface/sdl/SDLUIInterface.h"
 
+#include <algorithm>
 #include <math.h>
 #include <string.h>
 #include <utility>
@@ -642,6 +643,36 @@ int SDLUIInterface::keyModifiers() const
     }
 
     return mods;
+}
+
+/* The one of the window, and of the task bar. macOS has another, see UICocoaInterface */
+bool SDLUIInterface::setIcon(const char *data, size_t len)
+{
+    /* SDL can't give the window the icon it had : it keeps the last one */
+    if (!data) {
+        return true;
+    }
+
+    SDL_Surface *icon = SDL_LoadPNG_IO(SDL_IOFromConstMem(data, len), true);
+
+    /* By halves : each pixel is the mean of four. X11 is given all of it, 4 MB for 1024 x 1024 */
+    while (icon && (icon->w > 256 || icon->h > 256)) {
+        SDL_Surface *half
+            = SDL_ScaleSurface(icon, std::max(icon->w / 2, 1), std::max(icon->h / 2, 1), SDL_SCALEMODE_LINEAR);
+
+        SDL_DestroySurface(icon);
+        icon = half;
+    }
+
+    if (!icon) {
+        return false;
+    }
+
+    const bool done = SDL_SetWindowIcon(m_Win, icon);
+
+    SDL_DestroySurface(icon);
+
+    return done;
 }
 
 void SDLUIInterface::setWindowTitle(const char *name)

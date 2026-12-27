@@ -194,7 +194,28 @@ public:
     }
 
 
-    virtual ~UIInterface(){};
+    virtual ~UIInterface();
+
+    /*
+        What the system calls what runs (macOS : the Dock, Cmd+Tab, the menus), the <title> of its
+        NML. The title of the window can change, not this
+    */
+    virtual void setApplicationName(const char *name){};
+
+    /* The system shows an icon for what runs, which can be changed */
+    virtual bool canSetIcon() const
+    {
+        return false;
+    }
+
+    /*
+        A picture in a file (PNG), or the icon of nidium when |data| is null.
+        false when it can't be read.
+    */
+    virtual bool setIcon(const char *data, size_t len)
+    {
+        return false;
+    }
 
     /*
         Start the window main loop
@@ -829,6 +850,21 @@ protected:
     char *m_FilePath;
     /* The application the window got its size for, and the size its file asked */
     std::string m_SizedPath;
+
+    // {{{ The icon of the application that runs
+    class IconLoader;
+
+    /*
+        The file its NML names (<icon>), or the icon.png next to it, what "nidium build" gives to
+        the application it makes
+    */
+    void loadIcon();
+    /* What was read, nothing when there's none : the icon of nidium then */
+    void onIcon(const char *data, size_t len);
+
+    std::unique_ptr<IconLoader> m_IconLoader;
+    bool m_HasIcon = false;
+    // }}}
     int m_SizedWidth  = 0;
     int m_SizedHeight = 0;
     bool m_Initialized;

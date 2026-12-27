@@ -78,6 +78,11 @@ public:
     {
         return m_Meta.identifier;
     }
+    /* <icon> : the file of the icon, from the directory of the NML. Empty when it doesn't say */
+    const std::string &getMetaIcon() const
+    {
+        return m_Icon;
+    }
     int getMetaWidth() const
     {
         return m_Meta.size.width;
@@ -210,6 +215,8 @@ private:
             int height;
         } size;
     } m_Meta;
+
+    std::string m_Icon;
 
     NMLLoadedCallback m_Loaded;
     void *m_LoadedArg;

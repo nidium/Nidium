@@ -39,6 +39,8 @@ test("the page Vite builds", () => {
     assert.doesNotMatch(nml, /orientation/);
     assert.match(htmlToNML("<html><body></body></html>", { orientation: "landscape" }), /<orientation>landscape<\/orientation>/);
     assert.doesNotMatch(htmlToNML("<html><body></body></html>", { orientation: "sideways" }), /orientation/);
+    assert.doesNotMatch(nml, /<icon>/);
+    assert.match(htmlToNML("<html><body></body></html>", { icon: "a&b.png" }), /<icon>a&amp;b.png<\/icon>/);
     /* No title bar, and where the buttons of the window are */
     assert.doesNotMatch(nml, /titlebar|windowbuttons/);
     assert.match(htmlToNML("<html><body></body></html>", { titleBar: "hidden", windowButtons: [20, 24] }),

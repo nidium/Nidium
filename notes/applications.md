@@ -122,6 +122,13 @@ framework and don't run anymore).
   `SDL_HasScreenKeyboardSupport()`, Wayland without a keyboard; a phone) it comes and goes then, made for
   the options; elsewhere text input is on from the start and the calls do nothing. An application without
   the DOM that takes text on a touch screen calls them itself.
+- The icon and the name of an application that isn't built (2026-12-27): `UIInterface::loadIcon()` reads the `<icon>` of the
+  `<meta>`, or the `icon.icns` (macOS) or `icon.png` next to the NML, through a `Stream` (an application Vite serves has its
+  `public/icon.png`; what isn't a picture, as the page Vite answers for a missing file, is ignored, and only an icon that was
+  named is an error). macOS: `setApplicationIconImage`. SDL elsewhere: `SDL_SetWindowIcon`, halved down to 256 pixels.
+  The name, macOS: `_LSSetApplicationInformationItem`, private, as Chromium does, and the menus of the nib (`NameMenus()`).
+  The label of the Dock is still "nidium": it's the file name of the bundle, which a process can't change. What `nidium build`
+  makes has its own name and icon, and none of this runs there.
 - `<resizable>true</resizable>` in `<meta>` lets the user resize the window (the default is a fixed size), down to
   320 by 240 points, or to what `<minsize>900x600</minsize>` says: what the layout of the application needs (under
   it flex items shrink below their content). `minWidth` and `minHeight` in the Vite plugin. `<titlebar>hidden</titlebar>` (on macOS; Windows is below; `titleBar: "hidden"` in the

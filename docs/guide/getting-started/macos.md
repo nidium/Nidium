@@ -71,7 +71,8 @@ An application is a directory with its NML (`index.nml`) and its files, written 
 </application>
 ```
 
-The icon is an `icon.png` next to the NML, a square of 1024 × 1024 pixels. macOS doesn't round it, so draw the
+The icon is an `icon.png` next to the NML (or the file `<icon>` names in the `<meta>`), a square of 1024 × 1024 pixels.
+It's also the one in the Dock while you run the application with `nidium`. macOS doesn't round it, so draw the
 rounded shape of macOS icons yourself.
 
 An `icon.icns` works too. Without either, the application gets nidium's icon.

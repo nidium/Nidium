@@ -117,6 +117,9 @@ print "not a picture" > bad.png
 check "--force: an icon that isn't one leaves the application" \
     zsh -c "! '$NIDIUM' build files --output files --force --icon bad.png && codesign --verify --deep --strict files/Files.app"
 sips -z 512 1024 app/icon.png --out wide.png >/dev/null 2>&1
+sed 's#</meta>#<icon>../wide.png</icon></meta>#' files/index.nml > files/named.nml
+check "the <icon> of the NML" zsh -c "'$NIDIUM' build files --nml named.nml --output other 2>&1 | grep -q \"isn't a square\""
+rm files/named.nml
 check "an icon that isn't a square" zsh -c "'$NIDIUM' build files --output other --icon wide.png 2>&1 | grep -q \"isn't a square\""
 check "a build number that isn't one" zsh -c "! '$NIDIUM' build files --output other --build-number abc"
 check "a build that fails leaves nothing" zsh -c "test -z \"\$(ls -A other 2>/dev/null)\" -a -z \"\$(find files -maxdepth 1 -name '.nidium-build*')\""

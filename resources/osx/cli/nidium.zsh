@@ -142,8 +142,8 @@ What it is comes from the <meta> of its NML, or the options:
   --version <x.y.z>          <version>: what the Finder shows. Default: 1.0.0
   --build-number <n>         <build>: CFBundleVersion. Default: the version
   --icon <file>              icon.png (a square, 1024 x 1024; macOS doesn't round it: draw
-                             its shape) or an .icns. Default: icon.png or icon.icns
-                             next to the NML, else nidium's
+                             its shape) or an .icns. Default: <icon>, then icon.icns
+                             or icon.png next to the NML, else nidium's
   --copyright <text>         <copyright>: shown in the Finder
   --category <type>          <category>: public.app-category.productivity...
   --microphone <reason>      <microphone>: it uses the microphone, and why (what
@@ -661,6 +661,10 @@ cmd_build() {
     [[ "$build_number" =~ '^[0-9]+(\.[0-9]+){0,2}$' ]] \
         || die "\"$build_number\" isn't a build number macOS takes" "One to three numbers separated by dots: 42."
 
+    if [[ -z "$icon" ]]; then
+        icon="$(nml_meta "$nml" icon)"
+        [[ -z "$icon" || "$icon" == /* ]] || icon="$source/$icon"
+    fi
     if [[ -z "$icon" ]]; then
         if [[ -f "$source/icon.icns" ]]; then
             icon="$source/icon.icns"

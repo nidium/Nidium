@@ -34,24 +34,6 @@ static NSString *BundledApplication()
     return [bundled isKindOfClass:[NSString class]] && bundled.length > 0 ? bundled : nil;
 }
 
-/* The menus of the nib say "Nidium" : a built application has its own name there */
-static void NameMenus(NSMenu *menu, NSString *name)
-{
-    for (NSMenuItem *item in menu.itemArray) {
-        if ([item.title rangeOfString:@"Nidium"].location != NSNotFound) {
-            item.title = [[item.title stringByReplacingOccurrencesOfString:@"NidiumOSX" withString:name]
-                stringByReplacingOccurrencesOfString:@"Nidium" withString:name];
-        }
-
-        if (item.submenu) {
-            if ([item.submenu.title rangeOfString:@"Nidium"].location != NSNotFound) {
-                item.submenu.title = name;
-            }
-            NameMenus(item.submenu, name);
-        }
-    }
-}
-
 @implementation AppDelegate
 
 @synthesize position, appfile;
@@ -181,7 +163,7 @@ NSMenu *subMenu = [[[NSMenu alloc] initWithTitle:@"Testing!"] autorelease];
         NSString *name = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleName"];
 
         if ([name isKindOfClass:[NSString class]] && name.length > 0) {
-            NameMenus([NSApp mainMenu], name);
+            Nidium::Interface::UICocoaInterface::NameMenus(name);
         }
     } else {
         /* Refresh, the console : what the one who writes the application uses */

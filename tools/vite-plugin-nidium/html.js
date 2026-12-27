@@ -295,6 +295,11 @@ export function htmlToNML(html, options = {}, warn = () => {}) {
         meta.push(`        <identifier>${escapeText(options.identifier)}</identifier>`);
     }
 
+    /* public/icon.png is found without it */
+    if (options.icon) {
+        meta.push(`        <icon>${escapeText(options.icon)}</icon>`);
+    }
+
     const assets = scripts
         /* nidium runs modules: what is for the browsers that don't is left out */
         .filter((script) => attr(script, "nomodule") === null)

@@ -16,6 +16,7 @@
 #include "Core/Messages.h"
 #include "Core/TaskManager.h"
 #include "Core/Utils.h"
+#include "IO/Stream.h"
 #include "Net/HTTPStream.h"
 #include "SystemInterface.h"
 #include "Frontend/Context.h"
@@ -795,6 +796,8 @@ void UIInterface::onNMLLoaded()
     }
 
     this->setWindowTitle(this->m_Nml->getMetaTitle());
+    this->setApplicationName(this->m_Nml->getMetaTitle());
+    this->loadIcon();
     this->setWindowResizable(this->m_Nml->getMetaResizable(), this->m_Nml->getMetaMinWidth(),
                              this->m_Nml->getMetaMinHeight());
 
@@ -819,6 +822,119 @@ void UIInterface::onNMLLoaded()
         this->setSystemBars(bars);
     }
 }
+
+// {{{ Icon
+class UIInterface::IconLoader : public Core::Messages
+{
+public:
+    IconLoader(UIInterface *ui, IO::Stream *stream) : m_UI(ui), m_Stream(stream)
+    {
+        m_Stream->setListener(this);
+        m_Stream->getContent();
+    }
+
+    void onMessage(const Core::SharedMessages::Message &msg) override
+    {
+        switch (msg.event()) {
+            case IO::Stream::kEvents_ReadBuffer: {
+                buffer *buf      = static_cast<buffer *>(msg.m_Args[0].toPtr());
+                const int status = m_Stream->getStatusCode();
+                const bool found = status == 0 || (status >= 200 && status < 300);
+
+                m_UI->onIcon(reinterpret_cast<const char *>(buf->data), found ? buf->used : 0);
+                break;
+            }
+            case IO::Stream::kEvents_Error:
+                m_UI->onIcon(nullptr, 0);
+                break;
+            case kDone:
+                m_Stream.reset();
+                return;
+            default:
+                return;
+        }
+
+        /* The stream is what calls : not from here */
+        this->postMessage(static_cast<void *>(nullptr), kDone, true);
+    }
+
+private:
+    static const int kDone = 1;
+
+    UIInterface *m_UI;
+    std::unique_ptr<IO::Stream> m_Stream;
+};
+
+UIInterface::~UIInterface()
+{
+}
+
+void UIInterface::loadIcon()
+{
+    m_IconLoader.reset();
+
+    if (!this->canSetIcon()) {
+        return;
+    }
+
+    const std::string &named = m_Nml->getMetaIcon();
+    std::unique_ptr<IO::Stream> stream;
+
+    if (!named.empty()) {
+        stream.reset(IO::Stream::Create(Core::Path(named.c_str())));
+    } else {
+        for (const char *name : { "icon.icns", "icon.png" }) {
+            Core::Path path(name);
+
+#ifndef __APPLE__
+            if (strcmp(name, "icon.icns") == 0) {
+                continue;
+            }
+#endif
+            if (path.GetScheme() && path.GetScheme()->AllowSyncStream()) {
+                /* Most applications have none : not an error */
+                stream.reset(path.CreateStream(true));
+
+                if (stream && stream->exists()) {
+                    break;
+                }
+
+                stream.reset();
+            } else if (strcmp(name, "icon.png") == 0) {
+                /* A server says */
+                stream.reset(IO::Stream::Create(path));
+            }
+        }
+    }
+
+    if (!stream) {
+        this->onIcon(nullptr, 0);
+        return;
+    }
+
+    m_IconLoader = std::make_unique<IconLoader>(this, stream.release());
+}
+
+void UIInterface::onIcon(const char *data, size_t len)
+{
+    if (len && this->setIcon(data, len)) {
+        m_HasIcon = true;
+        return;
+    }
+
+    /* The one that is looked for without being asked can be missing */
+    if (m_Nml && !m_Nml->getMetaIcon().empty()) {
+        ndm_logf(NDM_LOG_ERROR, "UIInterface", "The icon of the application can't be read : %s",
+                 m_Nml->getMetaIcon().c_str());
+    }
+
+    /* The application before had one */
+    if (m_HasIcon) {
+        m_HasIcon = false;
+        this->setIcon(nullptr, 0);
+    }
+}
+// }}}
 
 void UIInterface::present()
 {
@@ -1152,6 +1268,8 @@ bool UIInterface::runApplication(const char *path)
 
 void UIInterface::stopApplication()
 {
+    m_IconLoader.reset();
+
     if (this->m_Nml) {
         delete this->m_Nml;
         this->m_Nml = NULL;

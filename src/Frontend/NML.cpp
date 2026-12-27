@@ -603,6 +603,14 @@ NML::nidium_xml_ret_t NML::loadMeta(rapidxml::xml_node<> &node)
 
             memcpy(m_Meta.identifier, child->value(), child->value_size());
             m_Meta.identifier[child->value_size()] = '\0';
+        } else if (is("icon")) {
+            /* <icon>icon.png</icon> : see UIInterface::loadIcon() */
+            std::string value(child->value(), child->value_size());
+            const size_t first = value.find_first_not_of(" \t\n");
+
+            m_Icon = first == std::string::npos
+                         ? std::string()
+                         : value.substr(first, value.find_last_not_of(" \t\n") - first + 1);
         } else if (is("titlebar")) {
             /*
                 <titlebar>hidden</titlebar> : no title bar. What the application draws goes up to
