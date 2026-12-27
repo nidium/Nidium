@@ -16,7 +16,7 @@ Tests.registerAsync("Modules.libHello", function(next) {
         var h = new lh.hello("hello");
         var ret = h.foobar(666);
         Assert.equal(ret, undefined);
-        Assert.equal(h.cwd(), process.cwd(), "A class of nidium called by the module");
+        Assert.equal(h.cwd().replace(/\/$/, ""), process.cwd().replace(/\\/g, "/"), "A class of nidium called by the module");
         h.keep(function() { return 42; });
         Assert.equal(h.call(), 42, "A function kept by the module (a JSHeap)");
         next();

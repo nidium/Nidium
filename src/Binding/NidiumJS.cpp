@@ -56,7 +56,7 @@
 #include "Binding/JSCTypes.h"
 #endif
 #include "Binding/JSDebug.h"
-#include "Binding/JSFS.h"
+#include "Binding/JSNode.h"
 #include "Binding/JSDB.h"
 #include "Binding/JSOS.h"
 
@@ -672,6 +672,8 @@ NidiumJS::~NidiumJS()
     /* Their isolates don't depend on this one, but they post messages to it */
     JSThread::StopAll();
 
+    JSNode::Destroy();
+
     delete m_ModuleLoader;
     m_ModuleLoader = nullptr;
 
@@ -978,7 +980,7 @@ void NidiumJS::loadGlobalObjects()
     JSWebSocket::RegisterObject(m_Cx);
     JSHTTPServer::RegisterObject(m_Cx);
     JSConsole::RegisterObject(m_Cx);
-    JSFS::RegisterObject(m_Cx);
+    JSNode::RegisterModules();
     JSDebug::RegisterObject(m_Cx);
 #ifdef NIDIUM_CTYPES
     JSCTypes::RegisterObject(m_Cx);

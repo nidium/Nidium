@@ -42,7 +42,7 @@ function baseURL() {
         return location.href;
     }
 
-    const cwd = typeof process == "object" && typeof process.cwd == "function" ? `${process.cwd()}` : "";
+    const cwd = typeof process == "object" && process._location ? process._location : "";
 
     if (cwd === "") {
         return undefined;

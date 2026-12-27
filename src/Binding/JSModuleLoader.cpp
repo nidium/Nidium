@@ -4,6 +4,7 @@
    that can be found in the LICENSE file.
 */
 #include "Binding/JSModuleLoader.h"
+#include "Binding/JSNode.h"
 
 #include <stdio.h>
 
@@ -881,6 +882,12 @@ bool JSModuleLoader::resolve(const std::string &specifier,
     if (specifier.compare(0, 2, "./") == 0 || specifier.compare(0, 3, "../") == 0
         || specifier == "." || specifier == "..") {
         target = dir + specifier;
+    } else if (!JSNode::Resolve(specifier).empty()) {
+        /* One of Node.js, "fs" or "node:fs" */
+        out->url  = "nidium:" + JSNode::Resolve(specifier);
+        out->kind = kKind_Native;
+
+        return true;
     } else if (!specifier.empty()
                && (FileSystem::IsAbsolute(specifier.c_str())
                    || specifier.find("://") != std::string::npos)) {

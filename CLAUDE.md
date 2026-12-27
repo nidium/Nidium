@@ -73,8 +73,8 @@ tests/dom/run.sh wpt|interact|display|styles|targets|reload|dev    # the DOM (se
 tests/webgl/run.sh [--version 2]                        # WebGL conformance (see tests/webgl/README.md)
 ```
 
-Expected on macOS: the 255 server tests, and 601 of the 603 frontend ones (`Canvas.fillRect` and `Canvas.left`
-need `skdiff`, which isn't built). On Linux: 255, and 566 of 577. On Windows: 595 of 598. On an iPhone the
+Expected on macOS: the 294 server tests, and 641 of the 643 frontend ones (`Canvas.fillRect` and `Canvas.left`
+need `skdiff`, which isn't built). On Linux: 294, and 606 of 617. On Windows: 634 of 637. On an iPhone the
 frontend: 431 of 433 (`notes/tests.md` says how). C++ tests (`-DNIDIUM_UNIT_TESTS=ON`): 146
 and 94 (93 on Linux; 147 and 85 on Windows: `cmake --preset windows`, `notes/build.md`). The other counts are in `notes/tests.md` and in the note of each area.
 
@@ -168,6 +168,7 @@ Releases and documentation:
 | Style, benchmark, tracing frames, profiling natives and JS | `tests/bench`, `Binding/NativeProfile.h` | `notes/tools.md` |
 | Tasks, messages between threads, the event loop, timers | `src/Core`, `src/libapenetwork` (C) | `notes/core.md` |
 | Streams, HTTP client and server, TLS, DNS | `src/IO`, `src/Net` | `notes/network.md` |
+| The modules of Node.js (`node:fs`, `path`, `os`, `process`, `child_process`, `events`, `stream`) | `src/Binding/node`, `Binding/JSNode.*`, `Core/Files.*`, `ChildProcess.*` | `notes/node.md` |
 | Web Crypto (`crypto.subtle`, on OpenSSL) | `Binding/JSCrypto*` | `notes/crypto.md` |
 | Bindings (`ClassMapper`, typed natives), ES modules, V8 and its rules, the GC, iOS's V8 | `src/Binding`, `tools/v8` | `notes/bindings.md` |
 | Canvases, records, CSS boxes, the display tree, frames, partial redraw | `src/Graphics`, `src/Frontend` | `notes/graphics.md` |

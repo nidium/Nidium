@@ -35,8 +35,12 @@ import { fileURLToPath } from "node:url";
 
 import { htmlToNML } from "./html.js";
 
+/* The modules of Node.js nidium has (JSNode::Resolve()), with "node:" or without */
+const NODE_MODULES = ["os", "process", "path", "path/posix", "path/win32", "child_process", "events", "fs", "fs/promises",
+    "buffer", "string_decoder", "stream", "stream/promises"];
+
 /* The modules of nidium itself (JSModuleLoader::RegisterNative()): nidium gives them when the application runs */
-const NATIVE_MODULES = new Set(["OS", "VM", "DB"]);
+const NATIVE_MODULES = new Set(["OS", "VM", "DB", ...NODE_MODULES, ...NODE_MODULES.map((name) => `node:${name}`)]);
 
 /* The executable: the option, $NIDIUM, or "nidium" of the PATH. The bundle of macOS has it inside */
 function executable(option) {

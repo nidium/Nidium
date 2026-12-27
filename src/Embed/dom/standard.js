@@ -36,7 +36,7 @@ function expose(name, value) {
 
 /* Where the application is : what its relative URLs are relative to */
 function applicationURL() {
-    const cwd = typeof process == "object" && typeof process.cwd == "function" ? `${process.cwd()}` : "";
+    const cwd = typeof process == "object" && process._location ? process._location : "";
 
     if (cwd === "") {
         return "about:blank";

@@ -61,5 +61,5 @@ register("process.setOwner(user, group)/getOwner", function() {
 });
 
 Tests.register("process.cwd", function() {
-    Assert.equal(global.__dirname.substr(0, global.__dirname.length -8), process.cwd());
+    Assert.equal(global.__dirname.substr(0, global.__dirname.length -8), process.cwd().replace(/\\/g, "/") + "/");
 });

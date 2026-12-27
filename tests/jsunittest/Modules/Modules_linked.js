@@ -40,7 +40,7 @@ if (!linked) {
         import("hello").then(function(module) {
             var h = new module.hello("hello");
 
-            Assert.equal(h.cwd(), process.cwd(), "A class of nidium called by the module");
+            Assert.equal(h.cwd().replace(/\/$/, ""), process.cwd().replace(/\\/g, "/"), "A class of nidium called by the module");
             Assert.equal(module.default.hello, module.hello, "The object it registered is the default export");
             Assert.equal(nativeModule("hello"), module.default, "nativeModule() gives the same exports : once per context");
             Assert(new (nativeModule("hello").hello)("again") instanceof module.hello, "its class is the same one");

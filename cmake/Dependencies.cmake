@@ -306,6 +306,13 @@ nidium_dependency(brotli VERSION 1.2.1
     INCLUDES c/include
     FILES c/dec/decode.c)
 
+# The streams of Node.js, as it gives them to the other platforms : JS, embedded
+# (src/Binding/node/stream.js)
+nidium_dependency(readable-stream VERSION 4.8.0
+    URL https://registry.npmjs.org/readable-stream/-/readable-stream-4.8.0.tgz
+    SHA256 318f45395a1e1f4dab40782dbbd81ec07029b5d5c9afbbf9620c6129e95a67df
+    FILES lib/stream.js)
+
 # The parser of URLs (the one of Node, https://github.com/ada-url/ada) : the
 # two files of its releases, also compiled in libnidiumcore
 nidium_dependency(ada VERSION 4.1.1

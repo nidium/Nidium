@@ -101,7 +101,7 @@ TestsRunner.prototype = {
             }
 
             // The files of the runner itself are noise there
-            var regex = new RegExp(process.cwd() + '[^/]+\\.js:');
+            var regex = new RegExp(process.cwd() + '/[^/]+\\.js:');
             var lines = stack.split("\n");
 
             for (var i = 0; i < lines.length; i++) {

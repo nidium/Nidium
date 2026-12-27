@@ -11,6 +11,7 @@
 #include <stdbool.h>
 #include <signal.h>
 
+#include "Binding/JSNode.h"
 #include "Binding/JSUtils.h"
 #include "Core/Messages.h"
 #include "Core/TaskManager.h"
@@ -869,6 +870,7 @@ void UIInterface::setCursor(CURSOR_TYPE type)
 
 void UIInterface::quit()
 {
+    Binding::JSNode::Exiting();
     this->stopApplication();
     this->shutdownWindowSystem();
     /* Ends the process */

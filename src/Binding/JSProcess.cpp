@@ -16,13 +16,12 @@
 #include <grp.h>
 #endif
 
-#include "Core/Path.h"
 #include "Core/Port.h"
 #include "Core/Utils.h"
+#include "Binding/JSNode.h"
 #include "Binding/JSUtils.h"
 #include "Binding/NidiumJS.h"
 
-using Nidium::Core::Path;
 using Nidium::Binding::JSUtils;
 
 #ifndef _WIN32
@@ -233,39 +232,10 @@ bool JSProcess::JS_setSignalHandler(v8::Isolate *cx, JSCallArgs &args)
     return true;
 }
 
-bool JSProcess::JS_exit(v8::Isolate *cx, JSCallArgs &args)
-{
-    int code = 0;
-
-    if (args.length() > 0 && args[0]->IsInt32()) {
-        code = args[0].As<v8::Int32>()->Value();
-    }
-
-    Core::Utils::Exit(code);
-
-    return true;
-}
-
 bool JSProcess::JS_shutdown(v8::Isolate *cx, JSCallArgs &args)
 {
     APE_loop_stop();
     
-    return true;
-}
-
-bool JSProcess::JS_cwd(v8::Isolate *cx, JSCallArgs &args)
-{
-    Path cur(Path::GetCwd());
-
-    if (cur.dir() == NULL) {
-        args.rval().setUndefined();
-        return true;
-    }
-
-    v8::Local<v8::String> res = JSUtils::NewString(cx, cur.dir());
-
-    args.rval().setString(res);
-
     return true;
 }
 
@@ -279,9 +249,7 @@ JSFunctionSpec *JSProcess::ListMethods()
         CLASSMAPPER_FN(JSProcess, getOwner, 0),
         CLASSMAPPER_FN(JSProcess, setOwner, 1),
         CLASSMAPPER_FN(JSProcess, setSignalHandler, 1),
-        CLASSMAPPER_FN(JSProcess, exit, 0),
         CLASSMAPPER_FN(JSProcess, shutdown, 0),
-        CLASSMAPPER_FN(JSProcess, cwd, 0),
         JS_FS_END
     };
 
@@ -345,7 +313,9 @@ void JSProcess::RegisterObject(v8::Isolate *cx,
     }
 
     NidiumJS::GetNet()->kill_handler = ape_kill_handler;
-    //jProcess->m_SignalFunction.set(v8::Null(cx));
+
+    /* The rest is JS (Binding/node/process.js) */
+    JSNode::SetupProcess(cx, ProcessObj, argc, argv);
 }
 
 // }}}

@@ -341,29 +341,3 @@ Tests.registerAsync("File.open (a directory, to write)", function(next) {
         next();
     });
 }, 2000);
-
-// {{{ fs
-Tests.registerAsync("fs.readDir", function(next) {
-    var done = false;
-
-    // The callback is only kept alive by the pending operation
-    fs.readDir(__dirname + "doesexists", function(entry) {
-        if (entry.name == "simplefile.txt" && !done) {
-            done = true;
-            next();
-        }
-    });
-}, 2000);
-
-Tests.registerAsync("fs.readDir (many)", function(next) {
-    var found = 0;
-
-    for (var i = 0; i < 50; i++) {
-        fs.readDir(__dirname + "doesexists", function(entry) {
-            if (entry.name == "simplefile.txt" && ++found == 50) {
-                next();
-            }
-        });
-    }
-}, 2000);
-// }}}

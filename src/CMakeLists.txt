@@ -77,11 +77,11 @@ set(core_sources
     Binding/JSCrypto.cpp
     Binding/JSDB.cpp
     Binding/JSDebug.cpp
-    Binding/JSFS.cpp
     Binding/JSFile.cpp
     Binding/JSHTTP.cpp
     Binding/JSHTTPServer.cpp
     Binding/JSModuleLoader.cpp
+    Binding/JSNode.cpp
     Binding/JSOS.cpp
     Binding/JSProcess.cpp
     Binding/JSSocket.cpp
@@ -97,13 +97,17 @@ set(core_sources
     Binding/LoopPlatform.cpp
     Binding/ThreadLocalContext.cpp
 
+    Core/ChildProcess.cpp
     Core/Context.cpp
     Core/DB.cpp
     Core/FileSystem.cpp
+    Core/Files.cpp
+    Core/FileWatcher.cpp
     Core/Library.cpp
     Core/Messages.cpp
     Core/Path.cpp
     Core/SharedMessages.cpp
+    Core/System.cpp
     Core/TaskManager.cpp
     Core/Thread.cpp
     Core/Utils.cpp
@@ -143,10 +147,31 @@ set(core_sources
     ${NIDIUM_DEPS_DIR}/llhttp/src/http.c
     ${NIDIUM_DEPS_DIR}/llhttp/src/llhttp.c)
 
+# The modules of Node.js (Binding/JSNode.cpp) : ours, and the package of its streams, compressed in a header
+file(GLOB node_modules CONFIGURE_DEPENDS Binding/node/*.js)
+set(node_header ${CMAKE_CURRENT_BINARY_DIR}/node/NodeModules.h)
+add_custom_command(
+    OUTPUT ${node_header}
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/embed_node.py ${CMAKE_CURRENT_SOURCE_DIR}/Binding/node
+            ${NIDIUM_DEPS_DIR}/readable-stream/lib ${node_header}
+    DEPENDS ${CMAKE_SOURCE_DIR}/tools/embed_node.py ${node_modules}
+    COMMENT "Packaging src/Binding/node"
+    VERBATIM)
+add_custom_target(node-modules DEPENDS ${node_header})
+
 # nidium_core(<target> <product define>)
 function(nidium_core target product)
     add_library(${target} STATIC EXCLUDE_FROM_ALL ${core_sources})
     target_include_directories(${target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/node)
+    add_dependencies(${target} node-modules)
+    if(WIN32)
+        # Core/System.cpp and Core/Files.cpp
+        target_link_libraries(${target} PUBLIC iphlpapi psapi userenv)
+    elseif(APPLE AND NOT NIDIUM_IOS)
+        # The events of the files (Core/FileWatcher.cpp)
+        target_link_libraries(${target} PUBLIC "-framework CoreServices")
+    endif()
     target_link_libraries(${target} PUBLIC
         nidium-options apenetwork dep::v8 dep::leveldb dep::llhttp dep::jsoncpp dep::ada dep::zlib dep::brotli)
     # ctypes, on the libffi of the system. Not on iOS : nothing loads a library there, and the

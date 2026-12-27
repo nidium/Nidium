@@ -24,6 +24,7 @@
 #import <Core/Messages.h>
 #import <Core/Path.h>
 #import "Frontend/InputHandler.h"
+#import <Binding/JSNode.h>
 #import <Binding/NidiumJS.h>
 
 #import <Frontend/Context.h>
@@ -905,6 +906,7 @@ void UICocoaInterface::disableSysTray()
 
 void UICocoaInterface::quit()
 {
+    Binding::JSNode::Exiting();
     this->stopDisplayLink();
     this->stopApplication();
     this->shutdownWindowSystem();

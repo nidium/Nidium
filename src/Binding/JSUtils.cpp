@@ -4,6 +4,7 @@
    that can be found in the LICENSE file.
 */
 #include "Binding/JSUtils.h"
+#include "Binding/JSNode.h"
 #include "Binding/ClassMapper.h"
 
 #include <vector>
@@ -52,7 +53,7 @@ JSAutoEntry::~JSAutoEntry()
             What a job throws is reported by the engine (JSUtils::ReportUncaught()
             through its message listener).
         */
-        m_Cx->PerformMicrotaskCheckpoint();
+        JSNode::RunJobs(m_Cx);
 
         NidiumJS::ReportUnhandledRejections(m_Cx);
     }
@@ -69,7 +70,7 @@ void JSAutoEntry::RunJobs(v8::Isolate *cx)
     /* The calls made by the jobs are nested, as under an entry */
     g_EntryDepth++;
 
-    cx->PerformMicrotaskCheckpoint();
+    JSNode::RunJobs(cx);
     NidiumJS::ReportUnhandledRejections(cx);
 
     g_EntryDepth--;
@@ -347,7 +348,7 @@ void JSUtils::ReportUncaught(v8::Isolate *cx,
         message = v8::Exception::CreateMessage(cx, exception);
     }
 
-    if (notifyUncaught(cx, exception, message, promise)) {
+    if (JSNode::Uncaught(cx, exception, promise) || notifyUncaught(cx, exception, message, promise)) {
         return;
     }
 
