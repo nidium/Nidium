@@ -1,7 +1,7 @@
 ---
 title: URL
 description: "A URL and its components, as on the web (https://url.spec.whatwg.org)"
-group: Essentials
+group: Web APIs
 ---
 
 # URL

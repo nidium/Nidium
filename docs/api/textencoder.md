@@ -1,7 +1,7 @@
 ---
 title: TextEncoder
 description: "Encodes strings in UTF-8"
-group: Essentials
+group: Web APIs
 ---
 
 # TextEncoder

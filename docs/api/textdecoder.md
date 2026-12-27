@@ -1,7 +1,7 @@
 ---
 title: TextDecoder
 description: "Decodes UTF-8 bytes (an ArrayBuffer or a typed array) to a string"
-group: Essentials
+group: Web APIs
 ---
 
 # TextDecoder

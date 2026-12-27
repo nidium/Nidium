@@ -12,7 +12,9 @@
     {"title": "Internals", "folder": "internals", "pages": ["classmapper", "logging", "rooting"]}
   ],
   "api": [
-    {"title": "Essentials", "folder": "essentials", "pages": ["globals", "console", "process", "events", "thread", "vm", "os", "url", "urlsearchparams", "textencoder", "textdecoder", "crypto", "debug"]},
+    {"title": "Essentials", "folder": "essentials", "pages": ["globals", "console", "process", "events", "thread", "vm", "os", "debug"]},
+    {"title": "Web APIs", "folder": "web", "pages": ["url", "urlsearchparams", "textencoder", "textdecoder", "crypto"]},
+    {"title": "Node.js modules", "folder": "node", "pages": ["node-fs", "node-path", "node-os", "node-child-process", "node-events", "node-buffer", "node-stream"]},
     {"title": "DOM", "folder": "dom", "from": "dom", "pages": ["window", "document", "node", "element", "htmlelement", "web-animation", "text", "documentfragment", "domtokenlist", "nodelist", "domrect"]},
     {"title": "HTML elements", "folder": "html", "from": "dom", "pages": ["htmlelements", "htmlinputelement", "htmlselectelement", "htmlformelement", "htmlimageelement", "htmlcanvaselement", "htmlmediaelement"]},
     {"title": "DOM events", "folder": "dom-events", "from": "dom", "pages": ["eventtarget", "event", "mouseevent", "keyboardevent", "inputevent", "abortsignal"]},
@@ -26,7 +28,6 @@
     {"title": "Audio and video", "folder": "media", "pages": ["audio", "audiocontext", "audionode", "audionodelink", "audioinput", "video"]},
     {"title": "Network", "folder": "network", "pages": ["http", "headers", "request", "response", "httpserver", "httprequest", "httpserverresponse", "websocket", "websocketserver", "websocketclientconnection", "socket", "socketclientconnection"]},
     {"title": "Files and data", "folder": "files", "pages": ["file", "stream", "db"]},
-    {"title": "Node.js modules", "folder": "node", "pages": ["node-fs", "node-path", "node-os", "node-child-process", "node-events", "node-buffer", "node-stream"]},
     {"title": "Native code", "folder": "native", "pages": ["ctypes"]}
   ]
 }

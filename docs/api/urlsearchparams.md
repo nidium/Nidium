@@ -1,7 +1,7 @@
 ---
 title: URLSearchParams
 description: "The parameters of a query string (a=1&b=2), as on the web"
-group: Essentials
+group: Web APIs
 ---
 
 # URLSearchParams

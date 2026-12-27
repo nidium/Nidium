@@ -1,7 +1,7 @@
 ---
 title: Crypto
 description: "Random values, hashes, encryption and signatures: Web Crypto"
-group: Essentials
+group: Web APIs
 ---
 
 # Crypto
