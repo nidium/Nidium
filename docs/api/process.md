@@ -32,7 +32,7 @@ console.log(process.argv);    // /path/to/nidium,/path/to/index.nml
 readonly env: Record<string, string>
 ```
 
-The environment variables, as they were when the process started.
+The environment variables, as they were when the process started. You can change them: a value becomes a string, and the programs started with [`node:child_process`](node-child-process.md) get them.
 
 If `NODE_ENV` isn't set, nidium sets it to `"development"`, because npm packages read it to pick their build.
 
@@ -50,7 +50,7 @@ exit(code?: number): void
 
 Ends the process immediately, with an exit code.
 
-Nothing runs after it. The standard output is flushed, but pending timers and requests are dropped. To close the application cleanly, use `window.quit()`.
+The listeners of the `exit` event run, and nothing after them: pending timers and requests are dropped. To close the application cleanly, use `window.quit()`.
 
 - `code`: The exit code of the process. Default: `0`
 
@@ -100,12 +100,38 @@ process.setOwner('daemon', 'www-data');
 cwd(): string
 ```
 
-Returns the application's directory, which contains its NML file, with a `/` at the end. This isn't the directory nidium was started from.
+Returns the current directory: the application's directory, which contains its NML file, until `process.chdir()` changes it. This isn't the directory nidium was started from.
 
 - Returns: the path of the directory
 
 ```js
 console.log(process.cwd());
 ```
+
+## As in Node.js
+
+`process` is also the module `node:process`, and has what [the one of Node.js](https://nodejs.org/api/process.html) has, whose documentation applies. It's an [`EventEmitter`](node-events.md).
+
+```js
+process.nextTick(() => console.log("before the promises"));
+process.on("SIGTERM", () => window.quit());
+process.on("uncaughtException", (error) => console.log("not caught:", error.message));
+process.stdout.write("without a new line");
+```
+
+| | |
+|---|---|
+| The process | `pid`, `ppid`, `title`, `argv0`, `execPath`, `execArgv`, `exitCode`, `uptime()`, `umask()`, `chdir()`, `kill()`, `abort()`, `reallyExit()`, `debugPort` |
+| The system | `platform` (`darwin`, `linux`, `win32` or `ios`), `arch`, `version`, `versions`, `release`, `features`, `config` |
+| Input and output | `stdin`, `stdout`, `stderr` |
+| Time | `nextTick()`, `hrtime()`, `hrtime.bigint()` |
+| Resources | `memoryUsage()`, `cpuUsage()`, `resourceUsage()`, `availableMemory()`, `constrainedMemory()`, `getActiveResourcesInfo()` |
+| Errors | `emitWarning()`, `setUncaughtExceptionCaptureCallback()`, `hasUncaughtExceptionCaptureCallback()` |
+| Users (not on Windows) | `getuid()`, `geteuid()`, `getgid()`, `getegid()`, `getgroups()`, `setuid()`, `seteuid()`, `setgid()`, `setegid()` |
+| Modules | `getBuiltinModule()` |
+
+Its events are `exit`, `uncaughtException`, `uncaughtExceptionMonitor`, `unhandledRejection`, `warning`, and the signals (`SIGINT`, `SIGTERM`...). There is no `beforeExit`: an application waits for its window to close.
+
+`process.versions.node` isn't defined, because packages look at it to know if they run in Node.js. `process.versions.nidium` and `process.versions.v8` are.
 
 See also: [`Globals.process`](globals.md#process), [`Globals.__filename`](globals.md#__filename), [`Globals.__dirname`](globals.md#__dirname), [`File.isDir()`](file.md#isdir), [`File.rmrf()`](file.md#rmrf)

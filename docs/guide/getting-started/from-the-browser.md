@@ -108,6 +108,8 @@ or `XMLSerializer`.
 - npm packages that are ES modules are imported from `node_modules` as published, without a bundler (see
   [Globals and threads](../system/system.md#modules)). There is no `require()`: CommonJS packages go through Vite
   ([Building with Vite](vite.md)).
+- Files and programs of the computer are reached with [the modules of Node.js](../system/modules.md#the-modules-of-nodejs) nidium has
+  (`node:fs`, `node:path`, `node:child_process`...).
 
 ## What exists and what doesn't
 

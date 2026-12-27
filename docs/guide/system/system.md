@@ -122,11 +122,14 @@ and `table()` (which log their arguments as `log()` does), `trace()` (with the s
 | | |
 |---|---|
 | `process.argv` | the arguments: `[executable, file, ...arguments]` |
-| `process.env` | the environment when the process started (a plain object: changing it has no effect on the system). `process.env.NODE_ENV` is `"development"` unless the environment sets it |
-| `process.cwd()` | the current directory, with a trailing `/` |
-| `process.exit([code])` | ends the process at once, with this code (0 by default). Nothing after it runs, and no event is fired |
+| `process.env` | the environment when the process started. What you change is given to the programs you start. `process.env.NODE_ENV` is `"development"` unless the environment sets it |
+| `process.cwd()` | the current directory: the one of the application |
+| `process.exit([code])` | ends the process at once, with this code (0 by default). Only the listeners of its `exit` event run |
 | `process.getOwner()` | `{ uid, gid, user, group }` |
 | `process.setOwner(user [, group])` | changes the user (and group) of the process, by name or id. Neither exists on Windows: they throw |
+
+It also has what the `process` of Node.js has: `nextTick()`, `platform`, `pid`, `stdout`, `hrtime()`, `memoryUsage()`, the signals and
+`uncaughtException`... See [process](../../api/process.md#as-in-nodejs).
 
 ## OS
 
@@ -136,7 +139,8 @@ OS.platform;    // "mac", "windows", "linux" or "ios"
 OS.language;    // the language of the user, a BCP 47 tag ("en-US", "fr-FR")
 ```
 
-`OS` is a module, not a global.
+`OS` is a module, not a global. For the memory, the processors or the directories of the system, see
+[`node:os`](../../api/node-os.md).
 
 ## Modules
 
@@ -149,10 +153,12 @@ nidium only has ES modules: there is no `require()`, `module.exports` or CommonJ
 - **nidium's own modules** are imported by name: `import OS from "OS"`, `import DB from "DB"`,
   `import VM from "VM"`. The default export is the module object, and each of its own properties, methods included,
   is also a named export: `import OS, { platform } from "OS"`.
+- **The ones of Node.js**: `node:fs`, `node:path`, `node:os`, `node:process`, `node:child_process`, `node:events`, `node:buffer` and
+  `node:stream`, with or without `node:` ([the list](modules.md#the-modules-of-nodejs)).
 - **Specifiers**: `./x.js` and `../x.js` are relative to the importing file; `/x.js`, `http://...`, `embed://...`
   are locations; for a missing extension, nidium tries `.js`, `.mjs` and `.json`; a directory goes through its
   `package.json` or `index.js`.
-- **Plain names** (`"vue"`, `"@scope/pkg/sub"`): nidium looks in its own modules first (`"DB"`, `"OS"`, `"VM"`),
+- **Plain names** (`"vue"`, `"@scope/pkg/sub"`): nidium looks in its own modules first (`"DB"`, `"OS"`, `"VM"`, and the ones of Node.js),
   then in the `modules` and `node_modules` directories next to the importing file and in each parent directory,
   then in the directories listed in the `NIDIUM_MODULE_PATH` environment variable (separated by `:`). From
   `package.json`, it reads `exports` (with the conditions `nidium`, `browser`, `import`, `module`, `default`), then

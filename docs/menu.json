@@ -25,7 +25,8 @@
     {"title": "Display", "folder": "style", "pages": ["displaytree", "displaynode", "displaystyle"]},
     {"title": "Audio and video", "folder": "media", "pages": ["audio", "audiocontext", "audionode", "audionodelink", "audioinput", "video"]},
     {"title": "Network", "folder": "network", "pages": ["http", "headers", "request", "response", "httpserver", "httprequest", "httpserverresponse", "websocket", "websocketserver", "websocketclientconnection", "socket", "socketclientconnection"]},
-    {"title": "Files and data", "folder": "files", "pages": ["file", "fs", "stream", "db"]},
+    {"title": "Files and data", "folder": "files", "pages": ["file", "stream", "db"]},
+    {"title": "Node.js modules", "folder": "node", "pages": ["node-fs", "node-path", "node-os", "node-child-process", "node-events", "node-buffer", "node-stream"]},
     {"title": "Native code", "folder": "native", "pages": ["ctypes"]}
   ]
 }

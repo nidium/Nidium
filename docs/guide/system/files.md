@@ -4,14 +4,14 @@ title: Files and storage
 
 # Files and storage
 
-This page explains how an application reads and writes files (`File`, `fs`), reads any location by packets
+This page explains how an application reads and writes files (`File`, `node:fs`), reads any location by packets
 (`Stream`), stores data (`DB`, a LevelDB key-value store), and how paths and URL schemes (`file://`, `embed://`,
 `user://`, `private://`, `system://`, `http://`...) are resolved. For loading code (`import`, `load()`), see
 [Globals and threads](system.md).
 
 - [Paths and schemes](#paths-and-schemes)
 - [File](#file)
-- [fs.readDir](#fsreaddir)
+- [node:fs](#nodefs)
 - [Stream](#stream)
 - [DB](#db)
 - [Choosing](#choosing)
@@ -146,17 +146,25 @@ truncated (`"→"` is written as the byte `0x92`). Write text with `{ encoding: 
 
 The object stays alive while an operation is pending, so you don't need to keep a reference.
 
-## fs.readDir
+## node:fs
 
 ```javascript
-fs.readDir("/var/log", (entry) => console.log(entry.name));
+import { readFile, writeFile, readdir } from "node:fs/promises";
+
+const names = await readdir("/var/log");
+const settings = JSON.parse(await readFile("/Users/ada/settings.json", "utf8"));
+
+await writeFile("/Users/ada/copy.json", JSON.stringify(settings));
 ```
 
-`fs.readDir()` lists a directory on a worker thread and calls the callback once per entry (`{ name }`, without `.`
-and `..`). It doesn't report the end of the list or errors: for a missing directory, the callback is never called.
-The path is a raw system path, relative to the current directory of the process, without the schemes or the
-confinement of the other paths. Prefer `new File(dir).listFiles()`, which resolves paths like the other APIs,
-includes the types and calls back once.
+nidium has the [`fs`](../../api/node-fs.md) of Node.js, with the same names, arguments and errors: promises, callbacks and `Sync`
+functions, streams, `stat`, `mkdir`, `rename`, `cp`, `rm`, `watch`... Its paths are the ones of the system, without the
+confinement of the other APIs, and a relative path starts from `process.cwd()`, the directory of the application. It also takes
+`private://`, `user://` and `system://`, for example `writeFile("private://settings.json", text)`, but not `embed://` nor `http://`.
+[`node:path`](../../api/node-path.md) joins and splits paths.
+
+Use it for the files of the user, for anything `File` doesn't do, and for npm packages that need it. Use `File` for
+`embed://` and `http://`.
 
 ## Stream
 
@@ -238,14 +246,15 @@ keep an index value yourself if you need to list entries.
 | Need | Use |
 |---|---|
 | Settings, small state, a cache of objects | `DB` on `private://` |
-| A file the user chose or exported | `File` with `user://` or `system://` |
+| A file the user chose or exported | `node:fs`, or `File` with `user://` or `system://` |
+| Directories, dates, copies, changes | `node:fs` |
 | Files that come with the application | relative paths, from the directory of the NML file |
 | A large file, a download, media | `Stream` |
 | Read a whole small file once | `File.read()` (async) or `File.readSync()` |
 
 ## Performance
 
-- The asynchronous `File` methods, `File.read()` and `fs.readDir` run on worker threads (8 at most, shared by all
+- The asynchronous `File` methods, `File.read()` and the functions of `node:fs` (without `Sync`) run on worker threads (8 at most, shared by all
   of nidium), so the main thread (layout, rendering, JS) never waits for the disk. Each `File` object runs its
   operations one after the other; different files run in parallel.
 - `...Sync` methods and `File.readSync()` block the main thread: fine at startup or for small files, not in an
@@ -266,6 +275,6 @@ keep an index value yourself if you need to list entries.
 - `File.readSync()` returns null on a missing file, it doesn't throw; `openSync()`/`readSync()` on an object throw.
 - `getNextPacket()` throws after the last packet. When the size is a multiple of the packet size, no short packet
   marks the end, so catch the exception.
-- `fs.readDir` uses raw system paths relative to the process, not the application's paths.
+- `File` refuses a plain path that is outside the directory of the application, `node:fs` accepts it.
 - When you read a `File` object, you can't get more than the size the file had when it was opened: device files
   (`/dev/urandom`), pipes and files whose size the system reports as 0 (`/proc` on Linux) read as empty.

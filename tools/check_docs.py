@@ -33,7 +33,7 @@ STANDARD = r"""(GPU|WebGL).*|URL|URLSearchParams|TextEncoder|TextDecoder|Tempora
 # Globals that aren't in the reference
 GLOBALS = {
     # what the objects of the reference are the instances of
-    "NidiumAudio": "Audio", "NidiumFS": "fs", "NidiumDebug": "Debug", "NidiumProcess": "process",
+    "NidiumAudio": "Audio", "NidiumDebug": "Debug", "NidiumProcess": "process",
     "NidiumDocument": "document", "Console": "console", "Navigator": "navigator", "JSEvent": "Events",
     "HTTPServerClientConnection": "HTTPRequest",
     # AudioNode has the members of all of them
@@ -54,7 +54,10 @@ UNDOCUMENTED = {
     "console": {"timeStamp"},
     "Events": {"forcePropagation"},                            # does nothing
     # what is about nidium-server, which the documentation leaves out for now
-    "process": {"workerId", "setSignalHandler", "shutdown"},
+    "process": {"_events", "_eventsCount", "_location", "_maxListeners", "addListener", "eventNames", "getMaxListeners",
+                "listenerCount", "listeners", "off", "once", "prependListener", "prependOnceListener", "rawListeners",
+                "removeAllListeners", "removeListener", "setMaxListeners",       # an EventEmitter (node:events)
+                "workerId", "setSignalHandler", "shutdown"},
     "document": {"readyState"},                          # set by preload.js, for the scripts that look at it
     # the constants of readyState, and what always says the same
     "WebSocket": {"CONNECTING", "OPEN", "CLOSING", "CLOSED", "bufferedAmount", "extensions"},
@@ -68,7 +71,7 @@ UNDOCUMENTED = {
 }
 
 # Pages whose small members are named in their text, in a table or in the signature of another one
-IN_TEXT = {"ctypes"}
+IN_TEXT = {"ctypes", "process"}
 
 # Members the probe can't see: they are only on some instances (class: names)
 UNSEEN = {
@@ -82,6 +85,10 @@ UNSEEN = {
 NOT_CLASSES = {"HTTPRequest", "Animation"}
 
 # What has the members of a page of the reference, when it isn't what has its title
+# The modules of Node.js, by the page that says what they have: each name they export is in its text
+NODE = {"node:fs": ["fs", "fs/promises"], "node:path": ["path"], "node:os": ["os"], "node:child_process": ["child_process"],
+        "node:events": ["events"], "node:buffer": ["buffer", "string_decoder"], "node:stream": ["stream", "stream/promises"]}
+
 RUNTIME = {"VM": "module VM", "OS": "module OS", "DB": "module DB", "Events": "JSEvent"}
 
 # Sections of a page that aren't about the members of its class
@@ -137,6 +144,9 @@ const OS = (await import("OS")).default;
 for (const name of ["OS", "VM", "DB"]) {
     const value = (await import(name)).default;
     members[`module ${name}`] = [...names(value), ...(value.prototype ? names(value.prototype) : [])];
+}
+for (const name of ["fs", "fs/promises", "path", "os", "child_process", "events", "buffer", "string_decoder", "stream", "stream/promises"]) {
+    members[`node ${name}`] = Object.keys(await import(`node:${name}`)).filter((key) => key != "default" && key[0] != "_");
 }
 if (globalThis.Canvas) {
     const canvas = new Canvas(10, 10), ctx = canvas.getContext("2d"), dsp = Audio.getContext();
@@ -245,7 +255,7 @@ def reference(problems):
     for path in sorted(glob.glob(os.path.join(ROOT, "docs", "api", "*.md"))):
         with open(path) as f:
             text = f.read()
-        name = re.search(r"^title: (.+)$", text, re.M).group(1)
+        name = re.search(r"^title: (.+)$", text, re.M).group(1).strip('"')
         section, entries = "", set()
         for level, heading, after in re.findall(r"^(##|###) ([^\n]+)\n+(?=([^\n]*))", text, re.M):
             if level == "##":
@@ -257,7 +267,7 @@ def reference(problems):
             if section not in OTHER_SECTIONS and not heading.startswith("new ") and heading != "Numbers":
                 entries.add(entry)
         classes[name] = entries
-        if name in IN_TEXT:
+        if name in IN_TEXT or name in NODE:
             blocks = re.findall(r"^```ts\n(.*?)^```$", text, re.M | re.S)
             prose = re.sub(r"^```.*?^```$", "", text, flags=re.M | re.S)
             words = re.findall(r"\w+", " ".join(re.findall(r"`([^`]+)`", prose) + blocks))
@@ -332,6 +342,12 @@ def main():
 
     for name, entries in sorted(documented.items()):
         if name in NOT_CLASSES or name == "Globals" or standard.match(name) and name not in ("navigator", "ctypes"):
+            continue
+        if name in NODE:
+            for module in NODE[name]:
+                for entry in sorted(members["node " + module] - UNDOCUMENTED[name]):
+                    if re.sub(r"Sync$", "", entry) not in UNDOCUMENTED[name]:      # (the text says that they exist)
+                        problems.append("%s.%s: not documented" % (name, entry))
             continue
         found = members.get(RUNTIME.get(name, name))
         if found is None:

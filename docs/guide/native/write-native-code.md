@@ -44,7 +44,7 @@ On Windows, only the functions declared with `__declspec(dllexport)` can be call
 Then open it, declare the function as it is in C, and call it:
 
 ```js
-const lib = ctypes.open(`${process.cwd()}libhello.dylib`);
+const lib = ctypes.open(`${process.cwd()}/libhello.dylib`);
 
 const add = lib.declare(
     "add",                        // its name
@@ -56,7 +56,7 @@ const add = lib.declare(
 add(2, 3);      // 5
 ```
 
-`process.cwd()` returns the application's directory, with a `/` at the end.
+`process.cwd()` returns the application's directory, without a `/` at the end.
 
 **The declaration has to be right**: nothing can check it against the library. A wrong declaration returns wrong
 values, or crashes the application.
@@ -148,7 +148,7 @@ swiftc -O -emit-library -o libmac.dylib mac.swift
 ```
 
 ```js
-const mac = ctypes.open(`${process.cwd()}libmac.dylib`);
+const mac = ctypes.open(`${process.cwd()}/libmac.dylib`);
 const isDark = mac.declare("is_dark", ctypes.default_abi, ctypes.bool);
 
 document.documentElement.classList.toggle("dark", isDark());
@@ -187,7 +187,7 @@ A library is made for one system and one processor. To support several of them, 
 
 ```js
 const files = { mac: "libhello.dylib", windows: "hello.dll", linux: "libhello.so" };
-const lib = ctypes.open(process.cwd() + files[OS.platform]);
+const lib = ctypes.open(`${process.cwd()}/${files[OS.platform]}`);
 ```
 
 On macOS, `cc -arch arm64 -arch x86_64` puts both processors in the same file.

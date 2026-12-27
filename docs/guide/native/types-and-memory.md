@@ -163,7 +163,7 @@ const fopen = libc.declare("fopen", default_abi, voidptr_t, char.ptr, char.ptr);
 const fputs = libc.declare("fputs", default_abi, int, char.ptr, voidptr_t);
 const fclose = libc.declare("fclose", default_abi, int, voidptr_t);
 
-const file = fopen(`${process.cwd()}notes.txt`, "w");
+const file = fopen(`${process.cwd()}/notes.txt`, "w");
 if (file.isNull()) throw new Error("can't write notes.txt");
 
 fputs("Buy milk\n", file);

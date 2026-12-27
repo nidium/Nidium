@@ -43,6 +43,7 @@ An inline script is the text of an XML element, so write `&lt;` for `<`, or put 
 | `"./file.js"`, `"../file.js"` | a file, relative to the importing file |
 | `"/file.js"`, `"http://..."`, `"embed://..."` | a location, as accepted by `load()` and `File` |
 | `"OS"`, `"DB"`, `"VM"` | a nidium module, see below |
+| `"node:fs"`, `"fs"`... | a module of Node.js, see below |
 | `"name"`, `"name/sub/path"`, `"@scope/name"` | a package, see below |
 | `"./data.json"` | a JSON module: its content is the default export. `with { type: "json" }` does the same for any file |
 | `"./libfoo.dylib"`, `"./libfoo.so"` | a shared library (macOS and Linux), see below |
@@ -52,7 +53,7 @@ through its `package.json` or its `index.js`. `import` isn't confined to the app
 
 nidium looks for a plain name:
 
-1. in its own modules: `OS`, `DB` and `VM`.
+1. in its own modules: `OS`, `DB`, `VM`, and the ones of Node.js.
 2. in the `modules` and `node_modules` directories next to the importing file, then in each parent directory.
 3. in the directories listed in the `NIDIUM_MODULE_PATH` environment variable (separated by `:`, `;` on Windows).
 
@@ -73,6 +74,27 @@ import VM from "VM";
 
 console.log(platform == OS.platform);
 ```
+
+## The modules of Node.js
+
+nidium has these modules of Node.js, which work the same as there:
+
+| Module | |
+|---|---|
+| [`node:fs`](../../api/node-fs.md), `node:fs/promises` | files and directories |
+| [`node:path`](../../api/node-path.md), `node:path/posix`, `node:path/win32` | paths |
+| [`node:os`](../../api/node-os.md) | the system |
+| [`node:process`](../../api/process.md) | the process, also the global `process` |
+| [`node:child_process`](../../api/node-child-process.md) | other programs |
+| [`node:events`](../../api/node-events.md) | `EventEmitter` |
+| [`node:buffer`](../../api/node-buffer.md), `node:string_decoder` | bytes and text |
+| [`node:stream`](../../api/node-stream.md), `node:stream/promises` | streams |
+
+`import fs from "fs"` is the same as `import fs from "node:fs"`. A module is only loaded when something imports it. The other modules
+of Node.js (`node:http`, `node:crypto`, `node:util`...) don't exist: use `fetch()` or [`HTTP`](../../api/http.md), and
+[`crypto`](../../api/crypto.md).
+
+nidium isn't Node.js: a package that needs `require()`, or a module that isn't in this table, doesn't run.
 
 ## Shared libraries
 
@@ -122,5 +144,4 @@ available, and `load(location)` still runs a classic script in the global scope,
 - Threads (`new Thread()`) can't import modules: `import()` is rejected there.
 - A module is evaluated once per location: `./a.js` and a symbolic link to it are two modules.
 - Scripts in the `<layout>` of an NML file don't run: put them in `<assets>`.
-- Node's built-in modules (`fs`, `path`, `http`...) don't exist: nidium has its own classes (`File`, `HTTP`,
-  `Socket`).
+- Only [some of the modules of Node.js](#the-modules-of-nodejs) exist.

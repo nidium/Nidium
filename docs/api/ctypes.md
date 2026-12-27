@@ -9,7 +9,7 @@ group: Native code
 Calls the functions of shared libraries: opens them, declares their functions.
 
 ```js
-const lib = ctypes.open(`${process.cwd()}libhello.dylib`);
+const lib = ctypes.open(`${process.cwd()}/libhello.dylib`);
 const add = lib.declare("add", ctypes.default_abi, ctypes.int, ctypes.int, ctypes.int);
 
 add(2, 3);      // 5
