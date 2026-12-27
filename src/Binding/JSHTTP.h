@@ -88,7 +88,7 @@ private:
         /* Not a request with a stream */
         kBody_None,
         kBody_Reading,
-        /* What wasn't read yet is in m_Rest */
+        /* What was received and not read yet is in m_Rest, for these two */
         kBody_Ended,
         kBody_Failed
     };
@@ -102,6 +102,8 @@ private:
     /* Why the body can't be read : an Error with its errorCode */
     v8::Local<v8::Value> bodyError();
     void clearRest();
+    /* The body ends : m_Rest takes what wasn't read */
+    void endBody(BodyState state);
 
     bool m_Stream         = false;
     BodyState m_BodyState = kBody_None;

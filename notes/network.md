@@ -41,9 +41,10 @@ they would pass for headers), and has the limits (64 KB of headers, 512 of them,
   is 256 KB at most, but brotli makes 64 MB of 53 bytes. The decoder can have more to give with nothing left to read:
   `m_Held.body` says it, not the size of `m_Held.data`. `resume()` never calls the delegate itself (a timer of 0 ms), and the socket
   is read again only once `m_Held` is empty, or the order would be lost. The silence isn't counted during a pause.
-  The binding (`stream: true`, `read()`) pauses at 1 MB (`kMaxWaiting`), and gives all that waits as one chunk. A paused `JSHTTP` isn't
-  rooted: nothing can happen without a `read()`, so a request nobody refers to is collected with its connection. An error drops
-  what waits, as the streams of the web do. Such a body has no size limit (`setMaxBody()`). Measured on an M5 Max, 32 MB from a
+  The binding (`stream: true`, `read()`) pauses at 1 MB (`kMaxWaiting`), and gives all that waits as one chunk. From the headers on, a
+  `JSHTTP` with a stream is only rooted while a `read()` waits: a request nobody refers to is collected with its connection. An error
+  is told in its place, after what was received (`holdEnd()`, and `fail()` that clears the body after the delegate): dropped, what a
+  script got depended on how fast it read. Such a body has no size limit (`setMaxBody()`). Measured on an M5 Max, 32 MB from a
   server in the same process: 11 to 13 ms with `read()`, 14 to 17 whole.
 - Server: the requests of a connection are handled one at a time. What a client sends while its response isn't
   ended waits in `m_Backlog` (1 MB at most) and is read from a timer of 0 ms once it is (`Drain`). It also
@@ -144,6 +145,10 @@ redirections) and `redirected`. Each request of an `HTTP` starts from its own op
 - A socket can stop reading (`APE_socket_pause_read()`, 2026-12-27): its events still come and are ignored, so `resume` reads
   without waiting for one (edge-triggered: what came won't be told again; and OpenSSL can hold decrypted data), from a timer of
   0 ms. The end of the connection waits too: it's found again by that read. Writing goes on, a TLS write that waits for a read included.
+- `APE_socket_is_broken()` says to `on_disconnect` that the connection was lost (a reset, a write that failed): a body without length
+  that ends so is an error, it was a complete response until 2026-12-27. TLS that ends without `close_notify` is still taken for an end,
+  as browsers do (RFC 9112 calls it incomplete). On macOS the reset of a server that closed on an upload can take a few
+  seconds to be seen (the next retransmission): the request ends then.
 - `on_drain` is called each time what waited to be written is all given to the system (`ape_socket_drain()`). Until 2026-12-27 it was only
   when a turn ended exactly one job: a file and what was written after it, sent in the same turn, were never told.
 - The ports of the tests of libapenetwork are under 32768: Linux gives the ones above to outgoing connections.

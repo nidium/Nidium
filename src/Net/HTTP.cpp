@@ -262,7 +262,7 @@ void HTTP::OnDisconnect(ape_socket *s, ape_global *ape, void *arg)
         return;
     }
 
-    nhttp->disconnected(error);
+    nhttp->disconnected(error, APE_socket_is_broken(s));
 }
 
 void HTTP::OnRead(ape_socket *s,
@@ -337,6 +337,7 @@ void HTTP::clearHeld()
 
     m_Held.data.clear();
     m_Held.body = m_Held.end = m_Held.connectionEnded = false;
+    m_Held.error = ERROR_NOERR;
 
     if (m_Held.timer) {
         APE_timer_clearbyid(m_Net, m_Held.timer, 1);
@@ -489,8 +490,26 @@ void HTTP::readHeld()
     if (m_Held.end) {
         m_Held.end = false;
 
-        this->responseEnded(m_Held.connectionEnded);
+        if (m_Held.error != ERROR_NOERR) {
+            this->fail(m_Held.error);
+        } else {
+            this->responseEnded(m_Held.connectionEnded);
+        }
     }
+}
+
+/* The end of the response waits for what is before it. false : nothing is held */
+bool HTTP::holdEnd(bool connectionEnded, HTTPError error)
+{
+    if (!m_Paused && !m_Held.body) {
+        return false;
+    }
+
+    m_Held.end             = true;
+    m_Held.connectionEnded = connectionEnded;
+    m_Held.error           = error;
+
+    return true;
 }
 
 bool HTTP::createConnection()
@@ -658,7 +677,9 @@ void HTTP::read(const char *data, size_t len)
                              m_Request->getHost(), this->getErrorReason());
                 }
 
-                this->fail(err);
+                if (!this->holdEnd(true, err)) {
+                    this->fail(err);
+                }
 
                 return;
             }
@@ -676,10 +697,7 @@ void HTTP::read(const char *data, size_t len)
                     kept, its next bytes would be read as the response
                     to the next request
                 */
-                if (m_Paused || m_Held.body) {
-                    m_Held.end             = true;
-                    m_Held.connectionEnded = off < len;
-                } else {
+                if (!this->holdEnd(off < len, ERROR_NOERR)) {
                     this->responseEnded(off < len);
                 }
 
@@ -688,21 +706,21 @@ void HTTP::read(const char *data, size_t len)
     }
 }
 
-void HTTP::disconnected(const char *certificateError)
+void HTTP::disconnected(const char *certificateError, bool broken)
 {
     if (m_Held.end) {
-        /* It was complete : its end is still to be told */
+        /* Known already, and still to be told */
         m_Held.connectionEnded = true;
 
         return;
     }
 
-    /* A body without length ends with the connection */
-    if (this->finish() == kStatus_Message && !m_Interim) {
-        if (m_Paused || m_Held.body) {
-            m_Held.end             = true;
-            m_Held.connectionEnded = true;
-        } else {
+    /*
+        A body without length ends with the connection, unless it was lost :
+        nothing says that a part of it isn't missing
+    */
+    if (!broken && this->finish() == kStatus_Message && !m_Interim) {
+        if (!this->holdEnd(true, ERROR_NOERR)) {
             this->responseEnded(true);
         }
 
@@ -734,7 +752,9 @@ void HTTP::disconnected(const char *certificateError)
         return;
     }
 
-    this->fail(ERROR_DISCONNECTED);
+    if (!this->holdEnd(true, ERROR_DISCONNECTED)) {
+        this->fail(ERROR_DISCONNECTED);
+    }
 }
 
 void HTTP::onHTTPMessageBegin()
@@ -1030,13 +1050,19 @@ void HTTP::fail(HTTPError err)
     this->clearTimeout();
     this->dropConnection(true);
     this->reset();
-    this->clearResponse();
+    this->clearHeld();
 
     m_Requesting = false;
-    m_Generation++;
+
+    uint64_t generation = ++m_Generation;
 
     if (m_Delegate) {
         m_Delegate->onError(err);
+    }
+
+    if (generation == m_Generation) {
+        /* No request was started by the delegate */
+        this->clearResponse();
     }
 }
 
@@ -1047,6 +1073,12 @@ void HTTP::fail(HTTPError err)
 void HTTP::stopRequest(bool timeout)
 {
     bool requesting = m_Requesting;
+
+    if (requesting && timeout) {
+        this->fail(ERROR_TIMEOUT);
+
+        return;
+    }
 
     this->clearTimeout();
     this->dropConnection(true);
@@ -1061,10 +1093,6 @@ void HTTP::stopRequest(bool timeout)
 
     m_Requesting = false;
     m_Generation++;
-
-    if (timeout && m_Delegate) {
-        m_Delegate->onError(ERROR_TIMEOUT);
-    }
 }
 
 HTTP::~HTTP()

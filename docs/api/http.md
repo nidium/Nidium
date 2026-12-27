@@ -114,11 +114,13 @@ About 1 MB of the body waits in memory at most: when you don't read, the server 
 
 The parts have the size of what arrived, and can cut a character in two: to read text, use one `TextDecoder` with `decode(chunk, { stream: true })`.
 
-The promise is rejected if the request fails before the end of the body (the `error` event is fired too), with an `Error` whose `errorCode` is the one of the event, or if you call `stop()`.
+If the request fails before the end of the body, `read()` first gives everything that was received, then its promise is rejected, with an `Error` whose `errorCode` is the one of the `error` event. It's also rejected if you call `stop()`, which drops what you haven't read.
 
 Throws if the request wasn't made with `stream: true`, or while another `read()` is pending.
 
-A request that waits for you, and that no script refers to anymore, is closed. If you don't want the rest of a body, call `stop()`: it closes the connection at once.
+Start reading from the `headers` event, or right after `request()`: `response` only comes once the whole body was received, so never for a big one that nobody reads.
+
+Once the headers have arrived, a request that no script refers to anymore, and that no `read()` waits for, is closed without any event. If you don't want the rest of a body, call `stop()`: it closes the connection at once.
 
 ### stop()
 
@@ -171,7 +173,7 @@ interface HTTPError {
 
 Fired when an error occurs.
 
-The error codes: 1 timeout, 2 invalid response (not HTTP), 3 disconnected (connection refused, or closed before the end of the response), 4 socket error, 6 too many redirections, 7 invalid certificate.
+The error codes: 1 timeout, 2 invalid response (not HTTP), 3 disconnected (connection refused, or closed or lost before the end of the response), 4 socket error, 6 too many redirections, 7 invalid certificate.
 
 ### headers
 

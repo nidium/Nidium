@@ -169,6 +169,14 @@ void JSHTTP::clearRest()
     }
 }
 
+void JSHTTP::endBody(BodyState state)
+{
+    m_BodyState = state;
+
+    m_Rest                = m_HTTP->m_HTTP.m_Data;
+    m_HTTP->m_HTTP.m_Data = NULL;
+}
+
 v8::Local<v8::Object> JSHTTP::takeReader()
 {
     v8::Local<v8::Object> reader = m_Reader.get(m_Cx);
@@ -239,16 +247,13 @@ bool JSHTTP::JS_read(v8::Isolate *cx, JSCallArgs &args)
         if (m_BodyState == kBody_Reading) {
             m_HTTP->resetData();
 
-            if (m_HTTP->isPaused()) {
-                /* Something to wait for again, see onStream() */
-                this->root();
-                m_HTTP->resume();
-            }
+            m_HTTP->resume();
         } else {
             this->clearRest();
         }
     } else if (m_BodyState == kBody_Reading) {
         m_Reader = promise;
+        this->root();
 
         return true;
     } else if (m_BodyState == kBody_Failed) {
@@ -262,7 +267,11 @@ bool JSHTTP::JS_read(v8::Isolate *cx, JSCallArgs &args)
     return true;
 }
 
-/* Something of the body came */
+/*
+    Something of the body came. From the headers on, the object is only rooted
+    while a read() waits : if no script can call read() anymore, nobody wants
+    the rest, and the object goes with its connection.
+*/
 void JSHTTP::onStream(HTTP::HTTPData *h)
 {
     v8::HandleScope scope(m_Cx);
@@ -272,17 +281,15 @@ void JSHTTP::onStream(HTTP::HTTPData *h)
 
     if (reader.IsEmpty()) {
         if (h->m_Data->used >= kMaxWaiting) {
-            /*
-                The server waits for read(), and nothing happens until then :
-                if no script can call it anymore, the object goes with its
-                connection
-            */
+            /* The server waits for read() */
             m_HTTP->pause();
-            this->unroot();
         }
 
         return;
     }
+
+    /* |self| lasts until the jobs are done : one of them can read() again */
+    this->unroot();
 
     JSAutoEntry entry(cx);
     JSAutoCatch thrown(cx);
@@ -684,7 +691,7 @@ void JSHTTP::onError(HTTP::HTTPError err)
 
     v8::Isolate *cx = m_Cx;
     v8::HandleScope scope(cx);
-    /* Not rooted when it's paused : it has to last as long as this */
+    /* A stream isn't always rooted : it has to last as long as this */
     v8::Local<v8::Object> self = m_Instance;
 
     if (self.IsEmpty()) {
@@ -697,7 +704,7 @@ void JSHTTP::onError(HTTP::HTTPError err)
     v8::Local<v8::Value> error;
 
     if (m_BodyState == kBody_Reading) {
-        m_BodyState     = kBody_Failed;
+        this->endBody(kBody_Failed);
         m_BodyError     = description;
         m_BodyErrorCode = err;
 
@@ -850,6 +857,13 @@ v8::Local<v8::Object> JSHTTP::headersToJSObject()
 void JSHTTP::onHeader()
 {
     v8::HandleScope scope(m_Cx);
+    v8::Local<v8::Object> self = m_Instance;
+
+    if (m_Stream && !m_Reader) {
+        /* See onStream(). Before the listeners, which can read() */
+        this->unroot();
+    }
+
     v8::Local<v8::Object> eventObject = JSEvents::CreateEventObject(m_Cx);
     JSObjectBuilder eventBuilder(m_Cx, eventObject);
     v8::Local<v8::Value> eventValue = eventBuilder.jsval();
@@ -879,6 +893,13 @@ void JSHTTP::setResponseProperties(JSObjectBuilder &builder)
 void JSHTTP::onRequest(HTTP::HTTPData *h, HTTP::DataType type)
 {
     v8::HandleScope scope(m_Cx);
+    /* A stream isn't always rooted : it has to last as long as this */
+    v8::Local<v8::Object> self = m_Instance;
+
+    if (self.IsEmpty()) {
+        return;
+    }
+
     v8::Local<v8::Object> eventObject = JSEvents::CreateEventObject(m_Cx);
     JSObjectBuilder eventBuilder(m_Cx, eventObject);
     v8::Local<v8::Value> eventValue = eventBuilder.jsval();
@@ -895,9 +916,7 @@ void JSHTTP::onRequest(HTTP::HTTPData *h, HTTP::DataType type)
 
     if (m_BodyState == kBody_Reading) {
         /* read() gives what is left, the event has none of it */
-        m_Rest      = h->m_Data;
-        h->m_Data   = NULL;
-        m_BodyState = kBody_Ended;
+        this->endBody(kBody_Ended);
 
         /* It waited : nothing is left */
         reader = this->takeReader();

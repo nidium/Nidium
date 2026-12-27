@@ -1613,4 +1613,116 @@ Tests.registerAsync("HTTP stream, stopped", async function(next) {
     });
     http.request({path: "/whole", eval: false});
 }, 5000);
+
+/* What came before the error is given, however slowly it's read, then the error */
+Tests.registerAsync("HTTP stream, cut and read slowly", async function(next) {
+    const bytes = patternBytes(3 * 1024 * 1024);
+    const server = fakeServer((req, client) => {
+        if (req.url === "/cut") {
+            client.write("HTTP/1.1 200 OK\r\nContent-Length: 10000000\r\n\r\n");
+            client.write(bytes);
+            client.disconnect();
+        } else {
+            /* A chunk, then what isn't one */
+            client.write("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n" + bytes.length.toString(16) + "\r\n");
+            client.write(bytes);
+            client.write("\r\nnot a size\r\n");
+        }
+    });
+
+    for (const [path, code] of [["/cut", 3], ["/corrupt", 2]]) {
+        const http = new HTTP(server.url + path);
+        let total = 0, ordered = true, error = null;
+
+        http.addEventListener("response", () => { throw new Error("Not a whole response"); });
+        http.request({stream: true});
+        await wait(100);
+
+        try {
+            for (let chunk; (chunk = await http.read()) !== null;) {
+                ordered = ordered && chunk[0] === total % 251;
+                total += chunk.length;
+                await wait(20);
+            }
+        } catch (e) {
+            error = e;
+        }
+
+        Assert.equal(total, bytes.length, "Not all that came before the error: " + path);
+        Assert.equal(ordered, true, "Not what was sent");
+        Assert.equal(error && error.errorCode, code);
+    }
+
+    server.disconnect();
+    next();
+}, 10000);
+
+Tests.registerAsync("HTTP stream, gzip read slowly", async function(next) {
+    /* A gzip can be several */
+    const count = 30;
+    const server = fakeServer((req, client) => {
+        client.write("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: " + count * GZIP_BODY.length + "\r\n\r\n");
+        for (let i = 0; i < count; i++) {
+            client.write(GZIP_BODY);
+        }
+    });
+    const http = new HTTP(server.url + "/");
+    const expected = new TextEncoder().encode(GZIP_TEXT);
+
+    http.addEventListener("error", unexpectedError);
+    http.request({stream: true});
+    await wait(100);
+
+    const got = await readAll(http, (i) => expected[i % expected.length]);
+
+    Assert.equal(got.total, count * expected.length);
+    Assert.equal(got.ordered, true, "Not what was sent");
+    Assert.equal(got.biggest <= 1536 * 1024, true, "Too much was kept: " + got.biggest);
+    server.disconnect();
+    next();
+}, 5000);
+
+/* From what a read led to, with some of the first response still to decode */
+Tests.registerAsync("HTTP stream, another request instead of the rest", async function(next) {
+    const server = fakeServer((req, client) => {
+        if (req.url === "/zeros") {
+            replyBytes(client, "Content-Encoding: br", BROTLI_ZEROS);
+        } else {
+            reply(client, "200 OK", "", "another");
+        }
+    });
+    const http = new HTTP(server.url + "/zeros");
+
+    http.addEventListener("error", unexpectedError);
+    http.request({stream: true});
+    await wait(50);
+    await http.read();
+    await http.read();
+    http.stop();
+    http.request({stream: true, path: "/another"});
+    Assert.equal(text(await http.read()), "another");
+    Assert.equal(await http.read(), null);
+    server.disconnect();
+    next();
+}, 5000);
+
+/* What OpenSSL has decrypted when the socket is paused has no event of its own */
+Tests.registerAsync("HTTP stream, https read slowly", async function(next) {
+    const bytes = patternBytes(6 * 1024 * 1024 + 7);
+    const http = new HTTP(HTTP_TEST_SECURE_URL + "/echo");
+
+    http.addEventListener("error", unexpectedError);
+    http.request({stream: true, rejectUnauthorized: false, method: "POST", data: bytes});
+
+    /* The first part, so that the rest comes while nothing is read */
+    const first = await http.read();
+    Assert.equal(first[0], 0);
+    await wait(200);
+
+    const got = await readAll(http, (i) => (first.length + i) % 251);
+
+    Assert.equal(first.length + got.total, bytes.length);
+    Assert.equal(got.ordered, true, "Not what was sent");
+    next();
+}, 10000);
 // }}}

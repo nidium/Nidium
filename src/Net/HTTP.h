@@ -366,11 +366,11 @@ public:
     }
 
     /*
-        For a delegate that can't take more of the body for now, from
-        onHeader(), onProgress() or anywhere else : it isn't told of the
-        rest of the response, nor of its end, until resume(). The server is
-        made to wait (nothing is read from the socket), and its silence
-        isn't counted. The end of the request, whatever it is, ends it.
+        For a delegate that can't take more of the body for now, once the
+        headers came (from onHeader(), onProgress() or anywhere else) : it
+        isn't told of the rest of the response, nor of its end or of an
+        error, until resume(). The server is made to wait (nothing is read
+        from the socket), and its silence isn't counted.
     */
     void pause();
     /* The delegate is told of what waits from the loop, never from this call */
@@ -437,7 +437,7 @@ private:
     void sendRequest();
     void dropConnection(bool now);
     void read(const char *data, size_t len);
-    void disconnected(const char *certificateError);
+    void disconnected(const char *certificateError, bool broken);
     void responseEnded(bool connectionEnded);
     void fail(HTTPError err);
     void armTimeout();
@@ -448,6 +448,7 @@ private:
     bool readBody(const char *data, size_t len);
     bool deliverBody(const char *data, size_t len);
     void readHeld();
+    bool holdEnd(bool connectionEnded, HTTPError error);
     void clearHeld();
 
     uint64_t m_FileSize;
@@ -490,8 +491,9 @@ private:
         std::string data;
         /* There is some, or there can be more in the decoder alone */
         bool body = false;
-        /* The response is complete, see responseEnded() */
+        /* The response is complete, see responseEnded(), or can't be : fail() */
         bool end             = false;
+        HTTPError error      = ERROR_NOERR;
         bool connectionEnded = false;
         uint64_t timer       = 0;
     } m_Held;
@@ -528,6 +530,7 @@ public:
                             HTTP::HTTPData *h,
                             HTTP::DataType)
         = 0;
+    /* What was received of the body is still in HTTP::m_HTTP.m_Data */
     virtual void onError(HTTP::HTTPError err) = 0;
     /* The status and the headers of the response are known */
     virtual void onHeader() = 0;
