@@ -5,11 +5,10 @@
 */
 
 import { exec, execFile, execFileSync, execSync, spawn, spawnSync } from "node:child_process";
-import OS from "OS";
 
-const windows = OS.platform == "windows";
+const windows = process.platform == "win32";
 
-if (OS.platform != "ios") {
+if (process.platform != "ios") {
     Tests.registerAsync("Node.child_process.exec()", function(next) {
         exec("echo out&& echo err>&2&& exit 3", (error, stdout, stderr) => {
             Assert.strictEqual(error.code, 3);

@@ -27,9 +27,9 @@ to the server (whatever its extension), `preload.js` and the `<script type="modu
 
 **There is no `require()` and no CommonJS** (removed in December 2026): a CommonJS file is read as a module, where
 `module` doesn't exist, and a CommonJS package of npm (React) goes through a bundler (Vite, see [applications.md](applications.md)). Plain names
-are first the native modules of nidium (`JSModuleLoader::RegisterNative()`: `OS`, `VM`, `DB`, and the ones of Node.js: [node.md](node.md)): the object a
+are first the native modules of nidium (`JSModuleLoader::RegisterNative()`: `VM`, `DB`, and the ones of Node.js: [node.md](node.md)): the object a
 module makes is the default export, and each of its own properties, the methods included, a named export
-(`import OS, { platform } from "OS"`, `loadNative()`). Then packages (`modules`, `node_modules`, `package.json`:
+(`import VM, { run } from "VM"`, `loadNative()`). Then packages (`modules`, `node_modules`, `package.json`:
 `exports` with the `nidium`, `browser`, `import`, `module` and `default` conditions, `module`, `main`), then the
 directories of `NIDIUM_MODULE_PATH`. A shared library (`.dylib`, `.so`, `NIDIUM_JS_REGISTER_MODULE()`) is
 imported by its path. A native module linked into the application (`Binding/NativeModule.h`:

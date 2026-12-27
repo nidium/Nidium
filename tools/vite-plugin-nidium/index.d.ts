@@ -23,7 +23,7 @@ export interface NidiumOptions {
     windowButtons?: [x: number, y: number];
     /**
      * The native modules linked into the application (NIDIUM_MODULES of the build of nidium): their names stay
-     * imports for nidium (import greeter from "greeter"), as the ones of nidium (OS, VM, DB) do
+     * imports for nidium (import greeter from "greeter"), as the ones of nidium (VM, DB) do
      */
     nativeModules?: string[];
     /** <identifier> of the NML file */

@@ -6,7 +6,6 @@
 
     Ends with 0 when all is as expected. With --stay it says what changes instead, and stays (to press the buttons).
 */
-import OS from "OS";
 
 const failures = [];
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -15,7 +14,7 @@ const check = (what, value, expected) => {
         failures.push(`${what}: ${JSON.stringify(value)}, expected ${JSON.stringify(expected)}`);
     }
 };
-const windows = `${OS.platform}`.toLowerCase().startsWith("win");
+const windows = process.platform == "win32";
 
 document.head.appendChild(document.createElement("style")).textContent = `
     body { margin: 0; background: #ffffff; font: 14px sans-serif }

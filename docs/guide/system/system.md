@@ -5,7 +5,7 @@ title: Globals and threads
 # Globals and threads
 
 This page covers what is available to every script: the language level, timers and the web globals (`URL`,
-`TextEncoder`, `structuredClone`...), `console`, `process`, the `OS`, `VM` and `DB` modules, `Thread` (JavaScript
+`TextEncoder`, `structuredClone`...), `console`, `process`, the `VM` and `DB` modules, `Thread` (JavaScript
 on another thread), modules (`import`, npm packages), and the effects of the garbage collector that an application
 can see. For files, see [Files and storage](files.md); for the network, see [Network](network.md).
 
@@ -15,7 +15,7 @@ can see. For files, see [Files and storage](files.md); for the network, see [Net
 - [console](#console)
 - [Script location and loading](#script-location-and-loading)
 - [process](#process)
-- [OS](#os)
+- [The system and the user](#the-system-and-the-user)
 - [Modules](#modules)
 - [Thread](#thread)
 - [VM](#vm)
@@ -91,9 +91,6 @@ browser](../getting-started/from-the-browser.md) for their replacements. Every a
 without `dom="none"`) add the globals that need a document: `location`, `matchMedia()`, `getComputedStyle()`, the
 node classes... (see [the DOM](../dom/overview.md)).
 
-`Debug.serialize(value)` returns the structured clone of a value as an `ArrayBuffer`, and
-`Debug.unserialize(buffer)` reads it back. You can use this binary format to save values to a file.
-
 ## console
 
 `console.log()`, `console.info()`, `console.warn()` and `console.error()` are the same function: they convert each
@@ -131,16 +128,14 @@ and `table()` (which log their arguments as `log()` does), `trace()` (with the s
 It also has most of what the `process` of Node.js has: `nextTick()`, `platform`, `pid`, `stdout`, `hrtime()`, `memoryUsage()`, the signals and
 `uncaughtException`... See [process](../../api/process.md#as-in-nodejs).
 
-## OS
+## The system and the user
 
 ```javascript
-import OS from "OS";        // or: import { platform, language } from "OS"
-OS.platform;    // "mac", "windows", "linux" or "ios"
-OS.language;    // the language of the user, a BCP 47 tag ("en-US", "fr-FR")
+process.platform;       // "darwin", "win32", "linux" or "ios"
+navigator.language;     // the user's language, a BCP 47 tag ("en-US", "fr-FR")
 ```
 
-`OS` is a module, not a global. For the memory, the processors or the directories of the system, see
-[`node:os`](../../api/node-os.md).
+[`node:os`](../../api/node-os.md) has the memory, the processors and the directories of the system.
 
 ## Modules
 
@@ -150,15 +145,14 @@ nidium only has ES modules: there is no `require()`, `module.exports` or CommonJ
 - **Where**: `<script type="module" src="main.js">` in `<assets>` (deferred: it runs once the layout is in the
   document). `import()` works in any script and returns a promise. `import.meta.url`, `import.meta.filename` and
   `import.meta.dirname`, JSON modules (`import data from "./x.json"`) and top-level `await` are supported.
-- **nidium's own modules** are imported by name: `import OS from "OS"`, `import DB from "DB"`,
-  `import VM from "VM"`. The default export is the module object, and each of its own properties, methods included,
-  is also a named export: `import OS, { platform } from "OS"`.
+- **nidium's own modules** are imported by name: `import DB from "DB"`, `import VM from "VM"`. The default export is the module object, and each of its own properties, methods included,
+  is also a named export: `import VM, { run } from "VM"`.
 - **The ones of Node.js**: `node:fs`, `node:path`, `node:os`, `node:process`, `node:child_process`, `node:events`, `node:buffer` and
   `node:stream`, with or without `node:` ([the list](modules.md#the-modules-of-nodejs)).
 - **Specifiers**: `./x.js` and `../x.js` are relative to the importing file; `/x.js`, `http://...`, `embed://...`
   are locations; for a missing extension, nidium tries `.js`, `.mjs` and `.json`; a directory goes through its
   `package.json` or `index.js`.
-- **Plain names** (`"vue"`, `"@scope/pkg/sub"`): nidium looks in its own modules first (`"DB"`, `"OS"`, `"VM"`, and the ones of Node.js),
+- **Plain names** (`"vue"`, `"@scope/pkg/sub"`): nidium looks in its own modules first (`"DB"`, `"VM"`, and the ones of Node.js),
   then in the `modules` and `node_modules` directories next to the importing file and in each parent directory,
   then in the directories listed in the `NIDIUM_MODULE_PATH` environment variable (separated by `:`). From
   `package.json`, it reads `exports` (with the conditions `nidium`, `browser`, `import`, `module`, `default`), then
@@ -198,8 +192,8 @@ const worker = new Thread(function (items, factor) {
     return total;                                        // the result, given to "complete"
 });
 
-worker.onmessage = (ev) => console.log("progress", ev.data.progress);
-worker.oncomplete = (ev) => console.log("result", ev.data);
+worker.addEventListener("message", (ev) => console.log("progress", ev.data.progress));
+worker.addEventListener("complete", (ev) => console.log("result", ev.data));
 worker.start(bigArray, 2);                               // the arguments of the function
 ```
 
@@ -282,7 +276,7 @@ arrays and objects in hot paths.
   least 4 ms from the fifth: use `queueMicrotask()` or a resolved promise to run "right after".
 - `console.error()` writes to stdout, and objects print as `[object Object]`.
 - `TextDecoder` is UTF-8 only.
-- `OS`, `DB` and `VM` are modules (`import OS from "OS"`), not globals.
+- `DB` and `VM` are modules (`import DB from "DB"`), not globals.
 - There is no `require()`: you have to bundle a script written for CommonJS (or a package that is only CommonJS).
 - A `Thread` function can't use its closure, timers, `import()` or the network, and can't receive messages after
   `start()`.

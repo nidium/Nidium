@@ -4,16 +4,6 @@
         "compilerOptions": { "types": ["vite/client", "vite-plugin-nidium/client"] }
 */
 
-declare module "OS" {
-    /** "mac", "linux"... */
-    export const platform: string;
-    /** The language of the user, a tag of BCP 47 ("fr-FR"). Not in the server */
-    export const language: string;
-
-    const OS: { readonly platform: string; readonly language: string };
-    export default OS;
-}
-
 declare module "DB" {
     /** A LevelDB database: "private://name" is in the cache of the application */
     export default class DB {

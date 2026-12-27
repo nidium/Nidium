@@ -55,10 +55,8 @@
 #ifdef NIDIUM_CTYPES
 #include "Binding/JSCTypes.h"
 #endif
-#include "Binding/JSDebug.h"
 #include "Binding/JSNode.h"
 #include "Binding/JSDB.h"
-#include "Binding/JSOS.h"
 
 #include "Core/Context.h"
 #include "IO/File.h"
@@ -981,12 +979,10 @@ void NidiumJS::loadGlobalObjects()
     JSHTTPServer::RegisterObject(m_Cx);
     JSConsole::RegisterObject(m_Cx);
     JSNode::RegisterModules();
-    JSDebug::RegisterObject(m_Cx);
 #ifdef NIDIUM_CTYPES
     JSCTypes::RegisterObject(m_Cx);
 #endif
     JSDB::RegisterObject(m_Cx);
-    JSOS::RegisterObject(m_Cx);
     JSVM::RegisterObject(m_Cx);
     JSEvent::RegisterObject(m_Cx);
 

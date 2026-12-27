@@ -6,7 +6,6 @@
 
 // Check the colors of some pixels, unlike Canvas.js which needs reference screenshots.
 
-import OS from "OS";
 
 (function() {
 
@@ -900,7 +899,7 @@ Tests.registerAsync("WebGL context attributes", function(next) {
     Assert.equal(gl.getParameter(gl.ALPHA_BITS), 0);
     // Mesa has no stencil buffer without a depth buffer, they are one : the context then has both
     var depthBits = gl.getParameter(gl.DEPTH_BITS);
-    Assert(depthBits == 0 || (OS.platform == "linux" && depthBits == 24), "A depth buffer of " + depthBits + " bits nobody asked for");
+    Assert(depthBits == 0 || (process.platform == "linux" && depthBits == 24), "A depth buffer of " + depthBits + " bits nobody asked for");
     Assert.equal(gl.getParameter(gl.STENCIL_BITS), 8);
     Assert.equal(gl.getParameter(gl.SAMPLES), 0);
     assertColor(readGL(gl, 2, 2), [0, 0, 0, 255], "Without alpha a buffer starts opaque");

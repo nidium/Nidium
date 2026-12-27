@@ -5,11 +5,10 @@
 */
 
 import os from "node:os";
-import OS from "OS";
 import process from "node:process";
 
 Tests.register("Node.os", function() {
-    const windows = OS.platform == "windows";
+    const windows = process.platform == "win32";
 
     Assert.strictEqual(os.platform(), process.platform);
     Assert.strictEqual(os.EOL, windows ? "\r\n" : "\n");
@@ -24,7 +23,7 @@ Tests.register("Node.os", function() {
     Assert.strictEqual(os.loadavg().length, 3);
     Assert(["BE", "LE"].includes(os.endianness()));
     Assert(os.availableParallelism() >= 1);
-    if (OS.platform != "ios") {                   // (the simulator has no user)
+    if (process.platform != "ios") {                   // (the simulator has no user)
         Assert.strictEqual(os.userInfo().homedir.length > 0, true);
     }
     Assert.strictEqual(os.constants.signals.SIGKILL, 9);

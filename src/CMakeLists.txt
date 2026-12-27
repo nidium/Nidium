@@ -15,16 +15,6 @@
 
 set(third_party ${CMAKE_SOURCE_DIR}/third-party)
 
-if(NIDIUM_IOS)
-    set(platform ios)
-elseif(APPLE)
-    set(platform mac)
-elseif(WIN32)
-    set(platform windows)
-else()
-    set(platform linux)
-endif()
-
 # The revision that is built, given to the applications by JSWindow.cpp
 execute_process(COMMAND git rev-parse HEAD WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     OUTPUT_VARIABLE revision OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
@@ -37,7 +27,6 @@ endif()
 add_library(nidium-options INTERFACE)
 target_compile_definitions(nidium-options INTERFACE
     NIDIUM_VERSION_STR="${PROJECT_VERSION}"
-    NIDIUM_PLATFORM="${platform}"
     $<$<CONFIG:Debug>:NIDIUM_DEBUG>
     $<$<CONFIG:Debug>:DEBUG>
     $<$<CONFIG:Debug>:_DEBUG>)
@@ -76,13 +65,11 @@ set(core_sources
     Binding/JSWeb.cpp
     Binding/JSCrypto.cpp
     Binding/JSDB.cpp
-    Binding/JSDebug.cpp
     Binding/JSFile.cpp
     Binding/JSHTTP.cpp
     Binding/JSHTTPServer.cpp
     Binding/JSModuleLoader.cpp
     Binding/JSNode.cpp
-    Binding/JSOS.cpp
     Binding/JSProcess.cpp
     Binding/JSSocket.cpp
     Binding/JSStream.cpp

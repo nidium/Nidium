@@ -31,7 +31,7 @@ framework and don't run anymore).
   `<layout>`, as XML), next to the modules. TypeScript, the single file components of Vue, JSX, CSS imported by a
   module and CommonJS packages work as they do for a browser. It sets `base: "./"`, `build.target: "esnext"`,
   `build.modulePreload: false`, and `hoistStatic: false` for `@vitejs/plugin-vue` (the compiler writes the static
-  parts of templates as HTML for `innerHTML`, which nidium reads as XML). `OS`, `DB` and `VM` stay imports
+  parts of templates as HTML for `innerHTML`, which nidium reads as XML). `DB` and `VM` stay imports
   (`resolveId`, external), typed by `vite-plugin-nidium/client` (`client.d.ts`). `run: true` starts nidium after each
   build, again after each one of `vite build --watch`. Its dev server: below. Tested by
   `node --test tools/vite-plugin-nidium/test` and the `react-todo` and `vue-sfc` targets of `tests/dom`.

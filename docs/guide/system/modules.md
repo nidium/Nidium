@@ -42,7 +42,7 @@ An inline script is the text of an XML element, so write `&lt;` for `<`, or put 
 |---|---|
 | `"./file.js"`, `"../file.js"` | a file, relative to the importing file |
 | `"/file.js"`, `"http://..."`, `"embed://..."` | a location, as accepted by `load()` and `File` |
-| `"OS"`, `"DB"`, `"VM"` | a nidium module, see below |
+| `"DB"`, `"VM"` | a nidium module, see below |
 | `"node:fs"`, `"fs"`... | a module of Node.js, see below |
 | `"name"`, `"name/sub/path"`, `"@scope/name"` | a package, see below |
 | `"./data.json"` | a JSON module: its content is the default export. `with { type: "json" }` does the same for any file |
@@ -53,7 +53,7 @@ through its `package.json` or its `index.js`. `import` isn't confined to the app
 
 nidium looks for a plain name:
 
-1. in its own modules: `OS`, `DB`, `VM`, and the ones of Node.js.
+1. in its own modules: `DB`, `VM`, and the ones of Node.js.
 2. in the `modules` and `node_modules` directories next to the importing file, then in each parent directory.
 3. in the directories listed in the `NIDIUM_MODULE_PATH` environment variable (separated by `:`, `;` on Windows).
 
@@ -64,15 +64,14 @@ file is read as a module, where `module`, `exports` and `require` don't exist.
 
 ## The modules of nidium
 
-Import `OS`, `DB` and `VM` by name. The default export is the module object, and each of its own properties,
+Import `DB` and `VM` by name. The default export is the module object, and each of its own properties,
 methods included, is also a named export:
 
 ```javascript
-import OS, { platform } from "OS";
 import DB from "DB";
-import VM from "VM";
+import VM, { run } from "VM";
 
-console.log(platform == OS.platform);
+console.log(run == VM.run);
 ```
 
 ## The modules of Node.js

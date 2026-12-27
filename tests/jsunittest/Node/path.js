@@ -5,10 +5,9 @@
 */
 
 import path, { posix, win32 } from "node:path";
-import OS from "OS";
 
 Tests.register("Node.path, the one of the platform", function() {
-    Assert.strictEqual(path, OS.platform == "windows" ? win32 : posix);
+    Assert.strictEqual(path, process.platform == "win32" ? win32 : posix);
     Assert.strictEqual(posix.posix, posix);
     Assert.strictEqual(posix.win32, win32);
 });

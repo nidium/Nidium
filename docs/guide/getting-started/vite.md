@@ -108,7 +108,7 @@ can open yourself: `nidium http://127.0.0.1:5173/index.nml`.
 - For `@vitejs/plugin-vue`, the plugin sets `hoistStatic: false`: otherwise Vue's compiler would write the static
   parts of templates as HTML strings for `innerHTML`, which nidium reads as XML. Don't set it back.
 - A Vite build is a production build, with `process.env.NODE_ENV` set to `"production"`.
-- nidium's own modules (`import OS from "OS"`, `"DB"`, `"VM"`) and [the ones of Node.js it has](../system/modules.md#the-modules-of-nodejs) stay as imports in the build: nidium provides them
+- nidium's own modules (`import DB from "DB"`, `"VM"`) and [the ones of Node.js it has](../system/modules.md#the-modules-of-nodejs) stay as imports in the build: nidium provides them
   when the application runs. Their types are in `vite-plugin-nidium/client`: add it to `compilerOptions.types` in
   `tsconfig.json` (`["vite/client", "vite-plugin-nidium/client"]`).
 

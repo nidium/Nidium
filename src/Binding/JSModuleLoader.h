@@ -25,7 +25,7 @@ namespace Binding {
        locations with a scheme are what Core::Path makes of them. A file
        that doesn't exist is also tried with ".js" and ".mjs", a directory
        with its package.json or its index.js.
-     - a plain name is first a native module of nidium ("OS",
+     - a plain name is first a native module of nidium ("DB",
        RegisterNative()) : what it exports is the default export, and each
        of its properties a named export. Then a package of the "modules" and
        "node_modules" directories, from the directory of the importing file
@@ -88,7 +88,7 @@ public:
     };
 
     /*
-        A module of nidium that is imported by its name (import OS from "OS") :
+        A module of nidium that is imported by its name (import DB from "DB") :
         |callback| makes the object it exports, once per context
     */
     typedef v8::Local<v8::Object> (*NativeCallback)(v8::Isolate *cx);

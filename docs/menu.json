@@ -12,7 +12,7 @@
     {"title": "Internals", "folder": "internals", "pages": ["classmapper", "logging", "rooting"]}
   ],
   "api": [
-    {"title": "Essentials", "folder": "essentials", "pages": ["globals", "console", "process", "events", "thread", "vm", "os", "debug"]},
+    {"title": "Essentials", "folder": "essentials", "pages": ["globals", "console", "process", "events", "thread", "vm"]},
     {"title": "Web APIs", "folder": "web", "pages": ["url", "urlsearchparams", "textencoder", "textdecoder", "crypto"]},
     {"title": "Node.js modules", "folder": "node", "pages": ["node-fs", "node-path", "node-os", "node-child-process", "node-events", "node-buffer", "node-stream"]},
     {"title": "DOM", "folder": "dom", "from": "dom", "pages": ["window", "document", "node", "element", "htmlelement", "web-animation", "text", "documentfragment", "domtokenlist", "nodelist", "domrect"]},

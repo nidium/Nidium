@@ -42,7 +42,6 @@
 
 
 #ifdef DEBUG
-#include "Binding/JSDebug.h"
 #endif
 
 #ifdef NIDIUM_AUDIO_ENABLED

@@ -9,7 +9,6 @@
     comes after it). AV/sine-48k.flac is 1.2 seconds of a 440 Hz sine.
 */
 
-import OS from "OS";
 
 /* Runs in the audio thread : counts the samples that aren't silence, and the sign changes */
 function GraphMeter(frames, scope) {
@@ -399,8 +398,8 @@ Tests.registerAsync("Graph : a delay node delays each channel", function(next) {
     var source = dsp.createNode("custom-source", 0, 2);
     var mute = dsp.createNode("gain", 2, 2);
     var target = dsp.createNode("target", 2, 0);
-    var windows = OS.platform == "windows";
-    var name = OS.platform == "mac" ? "libSystem.dylib" : (windows ? "kernel32.dll" : "libc.so.6");
+    var windows = process.platform == "win32";
+    var name = process.platform == "darwin" ? "libSystem.dylib" : (windows ? "kernel32.dll" : "libc.so.6");
     var libc = ctypes.open(name);
     var pid = libc.declare(windows ? "GetCurrentProcessId" : "getpid", ctypes.default_abi, ctypes.int32_t)();
     var said = null;

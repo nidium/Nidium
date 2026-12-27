@@ -5,7 +5,6 @@
 */
 
 import Assert from "./assert.js";
-import OS from "OS";
 
 // Make Assert object global for ease of use during the tests
 globalThis.Assert = Assert;
@@ -262,7 +261,7 @@ TestsRunner.prototype = {
             shot("gr/comparison/" + sanitizedName + ".png");
 
             if (this.saveVisualDiff) {
-                shot("gr/base/" + OS.platform + "/" + sanitizedName + ".png");
+                shot("gr/base/" + process.platform + "/" + sanitizedName + ".png");
             }
 
             clear();
@@ -285,7 +284,7 @@ TestsRunner.prototype = {
         if (this.testRegex) {
             cmd += "--match " + this.testRegex + " ";
         }
-        cmd += baseDir + "gr/base/" + OS.platform + "/ " + 
+        cmd += baseDir + "gr/base/" + process.platform + "/ " + 
                baseDir + "gr/comparison/ " + 
                baseDir + "gr/results/";
 

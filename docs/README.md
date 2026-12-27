@@ -49,7 +49,7 @@ The framework of 2016 (elements that were canvases, NSS styles, `.nc` components
   RSA, ECDSA and ECDH on the NIST curves, Ed25519, X25519, HMAC, SHA, PBKDF2, HKDF, keys in every format, and keys
   kept out of reach of JavaScript.
 - `Thread`: JS in parallel, with its own context; arguments and results are copied.
-- `process` (argv, env, exit), `OS`, `VM`.
+- `process` (argv, env, exit, platform), `VM`.
 
 **Graphics** ([Canvas and 2D](guide/graphics/canvas.md), [Animation](guide/graphics/animation.md), [Text](guide/graphics/text.md),
 [Window and input](guide/graphics/window.md))
@@ -105,7 +105,7 @@ The framework of 2016 (elements that were canvases, NSS styles, `.nc` components
 | [Video](guide/media/video.md) | `Video` |
 | [Network](guide/system/network.md) | `Socket`, `HTTP`, `HTTPServer`, `WebSocket`, TLS |
 | [Files and storage](guide/system/files.md) | `File`, `fs`, `Stream`, `DB`, paths and schemes |
-| [Globals and threads](guide/system/system.md) | globals, web APIs, `process`, `OS`, `Thread`, `VM`, modules |
+| [Globals and threads](guide/system/system.md) | globals, web APIs, `process`, `Thread`, `VM`, modules |
 | [Write native code](guide/native/write-native-code.md) | calling C, C++, Rust, Swift and the system libraries |
 | [The standard DOM](guide/dom/overview.md) | the standard DOM: overview and map of its pages |
 

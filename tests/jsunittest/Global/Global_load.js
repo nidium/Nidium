@@ -4,7 +4,6 @@
    that can be found in the LICENSE file.
 */
 
-import OS from "OS";
 
 // load() runs a classic script in the global scope
 Tests.register("Global.load",  function() {
@@ -13,7 +12,7 @@ Tests.register("Global.load",  function() {
 });
 
 // (git makes a file of the link on Windows, unless it's allowed to make some)
-if (OS.platform != "windows") {
+if (process.platform != "win32") {
 	Tests.register("Global.load symlink",  function() {
 		load('Global/dummy_symlink.js');
 		Assert.equal(dummyFilename(), __dirname + 'dummy_symlink.js');

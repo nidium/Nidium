@@ -4,7 +4,6 @@
    that can be found in the LICENSE file.
 */
 
-import OS from "OS";
 
 Tests.registerAsync("Socket connect", function(next) {
     var client = new Socket(TESTS_SERVER_HOST, TESTS_SERVER_PORT).connect();
@@ -359,7 +358,7 @@ Tests.registerAsync("Socket sendTo (typed array)", function(next) {
 
 // It said nothing, and never ended. (Windows lets a port be taken on all the
 // addresses when it's only taken on one)
-if (OS.platform != "windows") Tests.register("Socket - a local port that is taken", function() {
+if (process.platform != "win32") Tests.register("Socket - a local port that is taken", function() {
     var server = new Socket("127.0.0.1", 9150).listen();
 
     Assert.throws(function() {

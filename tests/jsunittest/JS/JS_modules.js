@@ -105,13 +105,9 @@ moduleTest("Packages", async function() {
 });
 
 moduleTest("Native modules", async function() {
-    const OS = await import("OS");
+    const VM = await import("VM");
 
     // What the module exports is the default export, its properties are exports too, the methods included
-    Assert.equal(typeof OS.default.platform, "string");
-    Assert.equal(OS.platform, OS.default.platform);
-
-    const VM = await import("VM");
     Assert.equal(typeof VM.run, "function");
     Assert.strictEqual(VM.run, VM.default.run);
     Assert.strictEqual(await import("VM"), VM, "One instance");

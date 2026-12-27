@@ -33,7 +33,7 @@ STANDARD = r"""(GPU|WebGL).*|URL|URLSearchParams|TextEncoder|TextDecoder|Tempora
 # Globals that aren't in the reference
 GLOBALS = {
     # what the objects of the reference are the instances of
-    "NidiumAudio": "Audio", "NidiumDebug": "Debug", "NidiumProcess": "process",
+    "NidiumAudio": "Audio", "NidiumProcess": "process",
     "NidiumDocument": "document", "Console": "console", "Navigator": "navigator", "JSEvent": "Events",
     "HTTPServerClientConnection": "HTTPRequest",
     # AudioNode has the members of all of them
@@ -89,7 +89,7 @@ NOT_CLASSES = {"HTTPRequest", "Animation"}
 NODE = {"node:fs": ["fs", "fs/promises"], "node:path": ["path"], "node:os": ["os"], "node:child_process": ["child_process"],
         "node:events": ["events"], "node:buffer": ["buffer", "string_decoder"], "node:stream": ["stream", "stream/promises"]}
 
-RUNTIME = {"VM": "module VM", "OS": "module OS", "DB": "module DB", "Events": "JSEvent"}
+RUNTIME = {"VM": "module VM", "DB": "module DB", "Events": "JSEvent"}
 
 # Sections of a page that aren't about the members of its class
 OTHER_SECTIONS = {"Function", "Events", "Listening", "In the thread", "On the audio thread"}
@@ -140,8 +140,7 @@ for (const name of globals) {
     if (typeof value == "function") members[name] = [...names(value), ...(value.prototype ? names(value.prototype) : [])];
     else if (typeof value == "object") members[name] = all(value);
 }
-const OS = (await import("OS")).default;
-for (const name of ["OS", "VM", "DB"]) {
+for (const name of ["VM", "DB"]) {
     const value = (await import(name)).default;
     members[`module ${name}`] = [...names(value), ...(value.prototype ? names(value.prototype) : [])];
 }
@@ -160,7 +159,7 @@ if (globalThis.Canvas) {
 }
 // The functions of ctypes, and what its types, its values and its libraries have (no ctypes on iOS)
 members.ctypes = typeof ctypes == "undefined" ? [] : [...new Set([ctypes,
-    ctypes.open(`lib${OS.platform == "mac" ? "System.dylib" : "c.so.6"}`), ctypes.int, ctypes.int.ptr,
+    ctypes.open(`lib${process.platform == "darwin" ? "System.dylib" : "c.so.6"}`), ctypes.int, ctypes.int.ptr,
     ctypes.int.array(2)].flatMap(all))];
 console.log("@@" + JSON.stringify({ globals, members }) + "@@");
 setTimeout(() => { globalThis.quit ? quit() : process.exit(0) }, 100);

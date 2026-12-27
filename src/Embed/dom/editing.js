@@ -25,7 +25,6 @@ import * as uievents from "./uievents.js";
 import * as html from "./html.js";
 import * as focusing from "./focus.js";
 import * as selectors from "./selectors.js";
-import OS from "OS";
 
 const { s_Doc, s_Local } = tree.symbols;
 const { getAttr } = tree.internals;
@@ -46,7 +45,7 @@ const hooks = {
 };
 
 /* The keys aren't the same on macOS */
-const mac = ["mac", "osx", "darwin", "ios"].includes(`${OS.platform}`.toLowerCase());
+const mac = ["darwin", "ios"].includes(process.platform);
 
 let graphemeSegmenter = null, wordSegmenter = null;
 

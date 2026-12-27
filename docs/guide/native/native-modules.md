@@ -4,8 +4,8 @@ title: Native modules
 
 # Native modules
 
-A native module is C++ code that provides functions and classes to JavaScript, like nidium's own modules (`OS`,
-`DB`). It's compiled with nidium, for the same platform, **linked into the application**, and imported by name. On
+A native module is C++ code that provides functions and classes to JavaScript, like nidium's own modules (`DB`,
+`VM`). It's compiled with nidium, for the same platform, **linked into the application**, and imported by name. On
 a phone, this is how you ship native code with your application. iOS lets an application run only the code it was
 signed with, so there is no `ctypes` there, and no library can be loaded. The same module can also be built as a
 shared library on macOS and Linux.

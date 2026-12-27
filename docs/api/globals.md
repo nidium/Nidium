@@ -72,14 +72,6 @@ readonly window: Window
 
 See [`window`](window.md).
 
-### Debug
-
-```ts
-readonly Debug: NidiumDebug
-```
-
-See [`Debug`](debug.md).
-
 ## Methods
 
 ### setTimeout()

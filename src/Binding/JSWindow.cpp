@@ -2277,6 +2277,12 @@ JSWindow *JSWindow::RegisterObject(v8::Isolate *cx,
     JSUtils::DefineProperty(cx, nidiumObj, "revision", jRevision,
                       JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
 
+    /* What navigator.language says */
+    v8::Local<v8::String> jLanguage
+        = JSUtils::NewString(cx, Interface::SystemInterface::GetInstance()->getLanguage());
+    JSUtils::DefineProperty(cx, nidiumObj, "language", jLanguage,
+                      JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
+
     /*
         __nidium__.profile : what JS times goes in the table of NIDIUM_NATIVE_PROFILE, as
         scopes that are opened and closed (Binding/NativeProfile.h)

@@ -76,7 +76,7 @@ What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   display for it `System::initSystemUI()` returns false and an alert is written to stderr.
 - `main()` sets the locale of the user but keeps `LC_NUMERIC` to "C", and GTK is told not to set it
   (`gtk_disable_setlocale()`): with a decimal comma (fr_FR, de_DE...) `strtod()` and `printf()` would read
-  and write "0,5", and no `rgba()` color nor length would parse. `OS.language` is a BCP 47 tag made from
+  and write "0,5", and no `rgba()` color nor length would parse. `navigator.language` (`__nidium__.language`, the frontend's) is a BCP 47 tag made from
   `LC_MESSAGES` ("fr_FR.UTF-8" gives "fr-FR").
 
 ## iOS

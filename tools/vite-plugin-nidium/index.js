@@ -40,7 +40,7 @@ const NODE_MODULES = ["os", "process", "path", "path/posix", "path/win32", "chil
     "buffer", "string_decoder", "stream", "stream/promises"];
 
 /* The modules of nidium itself (JSModuleLoader::RegisterNative()): nidium gives them when the application runs */
-const NATIVE_MODULES = new Set(["OS", "VM", "DB", ...NODE_MODULES, ...NODE_MODULES.map((name) => `node:${name}`)]);
+const NATIVE_MODULES = new Set(["VM", "DB", ...NODE_MODULES, ...NODE_MODULES.map((name) => `node:${name}`)]);
 
 /* The executable: the option, $NIDIUM, or "nidium" of the PATH. The bundle of macOS has it inside */
 function executable(option) {
@@ -155,7 +155,7 @@ export default function nidium(options = {}) {
             };
         },
 
-        /* import OS from "OS" isn't a package of npm: it stays an import, for nidium (as a linked module does) */
+        /* import DB from "DB" isn't a package of npm: it stays an import, for nidium (as a linked module does) */
         resolveId: {
             order: "pre",
             handler(source) {

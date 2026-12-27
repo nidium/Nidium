@@ -372,7 +372,7 @@ static bool IsExportableName(const std::string &name)
     return true;
 }
 
-/* The native modules of nidium, by name ("OS") */
+/* The native modules of nidium, by name ("DB") */
 static std::unordered_map<std::string, JSModuleLoader::NativeCallback> &Natives()
 {
     static std::unordered_map<std::string, JSModuleLoader::NativeCallback> natives;
@@ -612,7 +612,7 @@ typedef bool (*register_module_t)(v8::Isolate *cx, v8::Local<v8::Object> exports
 
 /*
     What a native module exports : the object of a module of nidium
-    ("nidium:OS"), or the one a shared library fills
+    ("nidium:DB"), or the one a shared library fills
     (NIDIUM_JS_REGISTER_MODULE(), "/path/to/libfoo.dylib")
 */
 bool JSModuleLoader::nativeExports(const Location &location,
@@ -684,7 +684,7 @@ bool JSModuleLoader::nativeExports(const Location &location,
 /*
     The module of what a native module exports : the object is the default
     export, and each of its properties is an export too
-    (import OS, { platform } from "OS").
+    (import VM, { run } from "VM").
 */
 JSModuleLoader::Module *
 JSModuleLoader::loadNative(const Location &location, Failure *failure)

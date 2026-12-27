@@ -9,18 +9,17 @@
     given (docs/apps/native/system.md). The audio thread has it too: AV/Graph.js.
 */
 
-import OS from "OS";
 
 // iOS has no ctypes (no libffi there, and nothing to call that isn't linked): its tests aren't registered
 const hasCtypes = typeof ctypes != "undefined";
 const register = hasCtypes ? Tests.register.bind(Tests) : () => {};
-const LIBC = { mac: "libSystem.dylib", linux: "libc.so.6", windows: "ucrtbase.dll" };
-const GETPID = OS.platform == "windows" ? "_getpid" : "getpid";
-const libc = () => ctypes.open(LIBC[OS.platform]);
+const LIBC = { darwin: "libSystem.dylib", linux: "libc.so.6", win32: "ucrtbase.dll" };
+const GETPID = process.platform == "win32" ? "_getpid" : "getpid";
+const libc = () => ctypes.open(LIBC[process.platform]);
 const abi = hasCtypes ? ctypes.default_abi : undefined;
 
 Tests.register("ctypes : there but on iOS", function() {
-    Assert.equal(hasCtypes, OS.platform != "ios");
+    Assert.equal(hasCtypes, process.platform != "ios");
 });
 
 register("ctypes : a function that takes nothing", function() {

@@ -25,4 +25,4 @@ os.totalmem();            // 34359738368
 | Priority | `getPriority()`, `setPriority()` |
 | Values | `EOL`, `devNull`, `constants` (the signals, the numbers of the errors, the priorities) |
 
-`node:os` (or `os`) isn't the [`OS`](os.md) of nidium, in capitals, which has the language of the user.
+The language of the user is in [`navigator.language`](navigator.md#language).

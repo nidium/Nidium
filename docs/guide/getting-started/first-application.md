@@ -252,8 +252,7 @@ with native canvases, with the display tree and with the DOM.
 
 - nidium only supports ES modules: there is no `require()` and no `module.exports`. A `<script type="module">` is
   an ES module; `import()` works in any script.
-- nidium's native modules are imported by name: `import OS, { platform } from "OS"`, `import DB from "DB"`,
-  `import VM from "VM"`.
+- nidium's native modules are imported by name: `import DB from "DB"`, `import VM from "VM"`.
 - Packages are found in the `node_modules` directories of the importing file and its parents, through
   `package.json` (`exports` with the `nidium`, `browser`, `import`, `module`, `default` conditions, then `module`,
   `main`). Packages published as ES modules (Vue, three.js) are imported as they are: run `npm install` in the

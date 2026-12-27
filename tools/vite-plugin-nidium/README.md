@@ -77,7 +77,7 @@ NIDIUM=/path/to/nidium/bin/nidium.app npx vite
 - `base` is `"./"`: the files are found next to the NML file. `build.target` is `"esnext"` (V8 has
   everything), and `build.modulePreload` is off (the modules are files of the disk). The ones the
   configuration sets are kept.
-- The modules of nidium itself (`import OS from "OS"`, `"DB"`, `"VM"`) aren't packages of npm: they stay
+- The modules of nidium itself (`import DB from "DB"`, `"VM"`) aren't packages of npm: they stay
   imports in the build, nidium gives them when the application runs. `vite-plugin-nidium/client` has their
   types: `"types": ["vite/client", "vite-plugin-nidium/client"]` in the `compilerOptions` of `tsconfig.json`.
 - The compiler of Vue writes the parts of a template that never change as HTML strings given to `innerHTML`,
@@ -89,7 +89,7 @@ NIDIUM=/path/to/nidium/bin/nidium.app npx vite
 - `/index.nml` is made from `index.html` each time it's asked, with what the plugins add to the page (the client of
   Vite). nidium runs it from there: `nidium http://127.0.0.1:5173/index.nml`. A browser can still open the page.
 - `dev.js` displays the errors: the overlay of Vite is a custom element, which nidium doesn't have.
-- An import of a module of nidium (`OS`, `DB`, `VM`, `nativeModules`) is given by the server as a module that imports it.
+- An import of a module of nidium (`DB`, `VM`, `nativeModules`) is given by the server as a module that imports it.
 - `server.host` is `127.0.0.1` unless the configuration says otherwise: `localhost` can be `::1` alone, and nidium only
   has IPv4.
 - When the configuration changes, Vite starts its server again: nidium stays, and loads the page again once the server

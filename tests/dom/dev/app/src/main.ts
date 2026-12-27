@@ -4,7 +4,7 @@ import "./style.css";
 import data from "./data.json";
 import picture from "./picture.png";
 /* A module of nidium: the server doesn't have it */
-import OS, { platform } from "OS";
+import VM, { run } from "VM";
 
 createApp(App).mount("#app");
 
@@ -32,7 +32,7 @@ setInterval(() => {
         scoped: count && getComputedStyle(count).paddingLeft,
         linked: getComputedStyle(document.body).paddingTop,
         error: document.querySelector("vite-error-overlay")?.textContent ?? null,
-        assets: data.name === "json" && image.naturalWidth === 1 && OS.platform === platform
+        assets: data.name === "json" && image.naturalWidth === 1 && VM.run === run
             && (window as any).inlineRan === true
     });
 

@@ -4,10 +4,9 @@
    that can be found in the LICENSE file.
 */
 
-import OS from "OS";
 
 // Windows has no uid nor gid : getOwner() and setOwner() throw
-const register = OS.platform == "windows" ? () => {} : Tests.register.bind(Tests);
+const register = process.platform == "win32" ? () => {} : Tests.register.bind(Tests);
 
 register("process.setOwner (invalid calls)", function() {
     try {

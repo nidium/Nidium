@@ -11,7 +11,6 @@
 */
 
 import { Event, EventTarget, fire, defineEventHandler, finishInterface } from "./events.js";
-import OS from "OS";
 import * as uievents from "./uievents.js";
 
 /* {{{ ErrorEvent, reportError() */
@@ -134,6 +133,8 @@ class AudioSession extends EventTarget {
 finishInterface(AudioSession, "AudioSession");
 
 const g_AudioSession = new AudioSession();
+/* Read once : process belongs to the application, that may change it */
+const g_Platform = process.platform;
 
 class Navigator {
     get audioSession() { return g_AudioSession; }
@@ -143,20 +144,20 @@ class Navigator {
     get vendor() { return "nidium"; }
     get appVersion() { return `5.0 (${this.platform}) nidium/${__nidium__.version}`; }
     get userAgent() { return `Mozilla/5.0 (${this.platform}) nidium/${__nidium__.version}`; }
-    get language() { return OS.language || "en-US"; }
+    get language() { return __nidium__.language || "en-US"; }
     get languages() { return [this.language]; }
     get onLine() { return true; }
     get cookieEnabled() { return false; }
-    get maxTouchPoints() { return OS.platform == "ios" || OS.platform == "android" ? 5 : 0; }
+    get maxTouchPoints() { return g_Platform == "ios" ? 5 : 0; }
 
     get platform() {
-        switch (OS.platform) {
-            case "mac": case "osx": case "darwin": return "MacIntel";
+        switch (g_Platform) {
+            case "darwin": return "MacIntel";
             case "linux": return "Linux x86_64";
-            case "windows": return "Win32";
+            case "win32": return "Win32";
             /* What libraries look for to know they are on iOS (Safari says "iPhone" or "iPad") */
             case "ios": return "iPhone";
-            default: return String(OS.platform);
+            default: return g_Platform;
         }
     }
 

@@ -159,9 +159,7 @@ document.documentElement.classList.toggle("dark", isDark());
 You can open the system libraries by name, with nothing to compile:
 
 ```js
-import OS from "OS";
-
-const libc = ctypes.open(OS.platform == "mac" ? "libSystem.dylib" : "libc.so.6");
+const libc = ctypes.open(process.platform == "darwin" ? "libSystem.dylib" : "libc.so.6");
 const getpid = libc.declare("getpid", ctypes.default_abi, ctypes.int);
 
 console.log(getpid());
@@ -186,8 +184,8 @@ With a name alone (`"libsqlite3.dylib"`), the library is looked up in the system
 A library is made for one system and one processor. To support several of them, ship several files:
 
 ```js
-const files = { mac: "libhello.dylib", windows: "hello.dll", linux: "libhello.so" };
-const lib = ctypes.open(`${process.cwd()}/${files[OS.platform]}`);
+const files = { darwin: "libhello.dylib", win32: "hello.dll", linux: "libhello.so" };
+const lib = ctypes.open(`${process.cwd()}/${files[process.platform]}`);
 ```
 
 On macOS, `cc -arch arm64 -arch x86_64` puts both processors in the same file.
