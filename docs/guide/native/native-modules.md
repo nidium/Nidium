@@ -12,8 +12,8 @@ shared library on macOS and Linux.
 
 Modules are linked when nidium is built, so you have to build nidium from its sources (see its `README.md`). A
 downloaded nidium only loads modules [as shared libraries](#as-a-shared-library). Native modules were tried on
-macOS and iOS (a C++ module, and one that wraps a Rust library). A C++ module should work on Linux; a Rust one
-doesn't yet. On Windows, a module can't be loaded as a shared library yet, and linking one into the application hasn't been
+macOS and iOS (C++ modules, and one that wraps a Rust library), and on Linux (C++; a Rust one doesn't work there
+yet). On Windows, a module can't be loaded as a shared library yet, and linking one into the application hasn't been
 tried: use [`ctypes`](write-native-code.md) there.
 
 - [A module](#a-module)
@@ -106,7 +106,10 @@ configure step lists them: `Native modules linked into nidium : nidium-module-gr
 
 An application built for iOS with `NIDIUM_APP` ([An application for iOS](../getting-started/ios.md)) needs none of
 this: the modules in its `native/` directory are linked into it. You can start from `examples/native-module` in the
-nidium repository: C++ code that calls a C function and a Rust one.
+nidium repository: C++ code that calls a C function and a Rust one. `examples/box3d` is a larger one: it wraps a
+whole library, the physics engine [Box3D](https://github.com/erincatto/box3d), which CMake downloads and builds with
+the module. It has classes (`World`, `Body`, `Joint`), a callback, transforms written in a `Float32Array`, TypeScript
+declarations, tests, and a demo drawn with WebGL.
 
 Native modules need CMake 3.27 or later. If two modules have the same name, the first one is kept and a message is
 printed when the application starts.
