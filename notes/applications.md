@@ -93,7 +93,10 @@ framework and don't run anymore).
   on iOS: a scroll that starts on a field doesn't focus it, nor closes the keyboard. A finger doesn't select
   by dragging in a field that isn't focused (the system's handles do once it is).
   `setPointerCapture()` is the DOM's alone (`Display.captures`): the pointer events of that pointer go to the element
-  until its finger is lifted, or the buttons of the mouse are up. A finger has no cursor either: the one of the
+  until its finger is lifted, or the buttons of the mouse are up. All that `Display.mouse()` does is then for that
+  element (`mouseCapture()`, 2026-12-28), as in browsers: the mouse events, the hover, no scroll bar, the `click`
+  (Pointer Events 3) and the `dblclick` nidium sends after it (`clicked`); after the release the hover goes back to what is
+  under the mouse. The capture of a finger ends before the mouse it makes is released: `lifted` keeps it for that click. A finger has no cursor either: the one of the
   mouse is hidden from the first event of a finger until a mouse moves (`UIInterface::pointedBy()`; a move that
   comes less than a second after a finger isn't one, the system moves its pointer where a finger is). The
   compositor has to give the touches: labwc turns them into a mouse when its `<touch mouseEmulation="yes">` says

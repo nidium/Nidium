@@ -418,6 +418,10 @@ class Display {
         this.fingers = new Map();
         /* setPointerCapture() : pointerId -> the element its pointer events go to */
         this.captures = new Map();
+        /* The one that had the first finger when it was lifted, until the mouse it makes is released (mouseCapture()) */
+        this.lifted = null;
+        /* The one a captured pointer just clicked : a double click is for it too */
+        this.clicked = null;
         this.clicks = 0;
         this.lastClick = 0;
         /* Where the last press was */
@@ -1835,6 +1839,10 @@ class Display {
             if (finger.primary && !focusing.isTextField(target)) {
                 finger.press = setTimeout(() => this.longPress(finger), LONG_PRESS);
             }
+
+            if (finger.primary) {
+                this.lifted = null;
+            }
         }
 
         if (finger === undefined) {
@@ -1863,6 +1871,11 @@ class Display {
                 /* A pointer leaves with its finger */
                 this.firePointer(finger, "pointerout", false);
                 this.firePointer(finger, "pointerleave", false, false);
+            }
+
+            if (finger.primary) {
+                /* The mouse it makes is released after it : what had it is who is clicked */
+                this.lifted = phase === "end" ? this.capturedBy(finger.pointerId) : null;
             }
 
             this.releaseCapture(null, finger.pointerId);
@@ -1975,6 +1988,21 @@ class Display {
         const element = this.captures.get(pointerId);
 
         return element !== undefined && element.isConnected ? element : null;
+    }
+
+    /* The element the mouse is captured by, or the finger that makes it (the first one, or the one that was just lifted) */
+    mouseCapture(native) {
+        if (!native.touch) {
+            return this.capturedBy(1);
+        }
+
+        for (const finger of this.fingers.values()) {
+            if (finger.primary) {
+                return this.capturedBy(finger.pointerId);
+            }
+        }
+
+        return this.lifted !== null && this.lifted.isConnected ? this.lifted : null;
     }
 
     /* Whether |pointerId| is a pointer now : a finger that is down, or the mouse */
@@ -2203,7 +2231,11 @@ class Display {
     }
 
     mouse(type, native) {
-        const target = this.targetOf(native);
+        /* As on the web, what captured the mouse has all of it : its moves, its release, the hover, the click */
+        const holder = this.mouseCapture(native);
+        /* (the wheel isn't of the pointer : it's for what is under it, whoever has the rest) */
+        const captured = type === "mousewheel" ? null : holder;
+        const target = captured || this.targetOf(native);
 
         if (target === null) {
             return;
@@ -2212,7 +2244,7 @@ class Display {
         const button = Math.max((native.which | 0) - 1, 0);
         const send = this.muted(target) ? () => true : (...args) => this.fire(...args);
 
-        const bar = this.tree.scrollBarEvent(type, native.x, native.y, button);
+        const bar = holder !== null ? null : this.tree.scrollBarEvent(type, native.x, native.y, button);
 
         this.onBar = bar !== null;
 
@@ -2223,11 +2255,13 @@ class Display {
             return;
         }
 
-        this.hoverTo(target, native);
+        if (holder === null || captured !== null) {
+            this.hoverTo(target, native);
+        }
 
         switch (type) {
             case "mousemove":
-                this.fire(this.capturedBy(1) || target, "pointermove", native);
+                this.fire(target, "pointermove", native);
                 this.fire(target, "mousemove", native);
 
                 if (this.selecting !== null) {
@@ -2307,8 +2341,7 @@ class Display {
                     this.selecting = null;
                 }
 
-                this.fire(this.capturedBy(1) || target, cancelled ? "pointercancel" : "pointerup", native,
-                          { button, detail: this.clicks });
+                this.fire(target, cancelled ? "pointercancel" : "pointerup", native, { button, detail: this.clicks });
 
                 if (this.buttons === 0) {
                     this.releaseCapture(null, 1);
@@ -2324,13 +2357,21 @@ class Display {
 
                 this.pressedLong = false;
 
-                if (!cancelled && !pressedLong && down !== null && down.isConnected) {
-                    /* A click is for what has both the element pressed and the one released */
+                this.lifted = null;
+                this.clicked = null;
+
+                if (!cancelled && !pressedLong && (captured !== null ? captured.isConnected : down !== null && down.isConnected)) {
+                    /*
+                        A click is for what has both the element pressed and the one released, and for what
+                        captured the pointer if something did (Pointer Events 3) : a button that is dragged isn't clicked
+                    */
                     let common = target;
 
-                    while (common !== null && !common.contains(down)) {
+                    while (captured === null && common !== null && !common.contains(down)) {
                         common = common.parentElement;
                     }
+
+                    this.clicked = captured;
 
                     if (common !== null) {
                         const click = this.muted(common) ? () => true : (...args) => this.fire(...args);
@@ -2342,11 +2383,18 @@ class Display {
 
                 if (gone) {
                     this.leave();
+                } else if (captured !== null && this.buttons === 0) {
+                    /* The mouse is on what is under it again */
+                    this.hoverTo(this.targetOf(native), native);
                 }
                 break;
             }
             case "dblclick":
-                send(target, "dblclick", native, { detail: 2 });
+                if (this.clicked === null) {
+                    send(target, "dblclick", native, { detail: 2 });
+                } else if (this.clicked.isConnected && !this.muted(this.clicked)) {
+                    this.fire(this.clicked, "dblclick", native, { detail: 2 });
+                }
                 break;
             case "mousewheel": {
                 const box = target[s_Box];

@@ -114,7 +114,8 @@ Two things differ from a browser:
 - There is no drag and drop.
 
 `element.setPointerCapture(event.pointerId)` (in a `pointerdown`) sends that pointer's events to the element wherever
-the pointer goes, until it's lifted or you call `releasePointerCapture()`. Use it for a slider, a knob, or anything
+the pointer goes, until it's lifted or you call `releasePointerCapture()`. The mouse events, the hover and the `click`
+follow it: a button that is dragged by its parent isn't clicked. Use it for a slider, a knob, or anything
 that is dragged. `gotpointercapture` and `lostpointercapture` fire when the capture starts and ends.
 
 See [`MouseEvent`](../../api/dom/mouseevent.md).

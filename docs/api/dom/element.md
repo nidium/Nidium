@@ -429,7 +429,7 @@ releasePointerCapture(pointerId: number): void
 hasPointerCapture(pointerId: number): boolean
 ```
 
-Sends the pointer events of `pointerId` to the element, wherever the pointer is, until it's lifted (`pointerup`, `pointercancel`) or released. `gotpointercapture` and `lostpointercapture` fire when the capture starts and ends. The mouse is only captured while a button is down. Throws a `NotFoundError` for a pointer that doesn't exist, and an `InvalidStateError` if the element isn't in the document.
+Sends the pointer events of `pointerId` to the element, wherever the pointer is, until it's lifted (`pointerup`, `pointercancel`) or released. `gotpointercapture` and `lostpointercapture` fire when the capture starts and ends. The mouse is only captured while a button is down. While it is, its mouse events and `:hover` are for the element too, and so is the `click` when it's lifted, whatever was pressed. Throws a `NotFoundError` for a pointer that doesn't exist, and an `InvalidStateError` if the element isn't in the document.
 
 ```js
 knob.addEventListener("pointerdown", (event) => knob.setPointerCapture(event.pointerId));

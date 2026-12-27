@@ -140,21 +140,10 @@ page.addEventListener("pointermove", event => {
     }
 });
 
-// What was dragged isn't clicked, though the mouse is released on it
-let dragged = false;
-
+// (the click of a pointer that was captured is for the page, not for the button that was dragged)
 for (const type of ["pointerup", "pointercancel"]) {
-    page.addEventListener(type, () => {
-        dragged = Boolean(held?.moved);
-        held    = null;
-    });
+    page.addEventListener(type, () => { held = null; });
 }
-page.addEventListener("click", event => {
-    if (dragged) {
-        event.stopPropagation();
-        event.preventDefault();
-    }
-}, true);
 // }}}
 
 go.addEventListener("click", () => {

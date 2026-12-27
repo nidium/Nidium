@@ -452,7 +452,144 @@ window.addEventListener("load", async () => {
         for (const kind of noted) {
             document.removeEventListener(kind, note);
         }
+
         /* }}} */
+
+        {
+            /* {{{ All of the mouse is for what captured it : the click is, not the button that was pressed and dragged */
+            const sheet = document.createElement("div");
+            const told = [];
+            const tell = (event) => told.push(`${event.type}:${event.target.id}`);
+            const kinds = ["mousemove", "mouseup", "click", "dblclick", "mouseover"];
+
+            sheet.style.cssText = "position: absolute; left: 0; top: 0; width: 400px; height: 600px; background: white";
+            sheet.innerHTML = "<div id='outer' style='height: 100px'><button id='held' style='width: 100px; height: 40px'></button></div>"
+                + "<button id='other' style='width: 100px; height: 40px'></button>";
+            document.body.append(sheet);
+            await draw();
+
+            for (const kind of kinds) {
+                sheet.addEventListener(kind, tell);
+            }
+
+            const drag = (by) => {
+                const hold = (event) => by.setPointerCapture(event.pointerId);
+
+                told.length = 0;
+                $("held").addEventListener("pointerdown", hold, { once: true });
+            };
+
+            mouse("mousemove", 50, 20);
+            drag($("outer"));
+            mouse("mousedown", 50, 20);
+            mouse("mousemove", 60, 30);
+            mouse("mouseup", 60, 30);
+            mouse("dblclick", 60, 30);
+            check("a click after a capture", told.join(" "),
+                  "mouseover:outer mousemove:outer mouseup:outer click:outer mouseover:held dblclick:outer");
+
+            /* What captured it has nothing of what was pressed, and the mouse is over something else */
+            drag($("other"));
+            mouse("mousedown", 50, 20);
+            mouse("mousemove", 50, 60);
+            check("the hover while it's captured", `${$("other").matches(":hover")} ${$("held").matches(":hover")}`, "true false");
+            {
+                let turned = "";
+
+                sheet.addEventListener("wheel", (event) => { turned = event.target.id; }, { once: true });
+                mouse("mousewheel", 50, 20, null, 0, 0, { xrel: 0, yrel: 1 });
+                check("the wheel is for what is under it", `${turned} ${$("other").matches(":hover")}`, "held true");
+            }
+            mouse("mouseup", 50, 60);
+            check("a click on what captured it", told.join(" "),
+                  "mouseover:other mousemove:other mouseup:other click:other mouseover:outer");
+
+            told.length = 0;
+            mouse("mousemove", 50, 20);
+            mouse("mousedown", 50, 20);
+            mouse("mouseup", 50, 20);
+            mouse("dblclick", 50, 20);
+            check("and without a capture", told.join(" "), "mouseover:held mousemove:held mouseup:held click:held dblclick:held");
+
+            /* The same with a finger, whose capture ends before the mouse it makes is released */
+            drag($("outer"));
+            window.touch("start", 1, 50, 20);
+            await draw();
+            window.touch("end", 1, 50, 20);
+            await draw();
+            check("a click of a finger that was captured", told.filter((one) => one.startsWith("click")).join(), "click:outer");
+            told.length = 0;
+            window.touch("start", 1, 50, 20);
+            await draw();
+            window.touch("end", 1, 50, 20);
+            await draw();
+            check("and of the next one", told.filter((one) => one.startsWith("click")).join(), "click:held");
+            /* }}} */
+
+            /* {{{ pointer-events: none : the mouse is for what is under it, but for what says "auto" */
+            sheet.innerHTML = "<div id='under' style='height: 200px'></div>"
+                + "<div id='veil' style='position: absolute; left: 0; top: 0; width: 300px; height: 200px; pointer-events: none'>"
+                + "<p style='margin: 0; line-height: 20px'>text <a id='dead'>dead</a> <a id='live' style='pointer-events: auto'>live</a></p>"
+                + "<button id='child' style='display: block; width: 100px; height: 40px'></button>"
+                + "<button id='again' style='display: block; width: 100px; height: 40px; pointer-events: auto'></button></div>"
+                + "<p id='line' style='margin: 0; line-height: 20px'><b id='bold'>one <i id='thin' style='pointer-events: none'>two</i></b></p>"
+                + "<div id='below' style='position: relative; width: 200px; height: 60px; overflow-y: auto'><div style='height: 300px'></div>"
+                + "</div><div id='roller' style='position: relative; top: -60px; width: 200px; height: 60px; overflow-y: auto; pointer-events: none'>"
+                + "<div style='height: 300px'></div></div>";
+            await draw();
+
+            const who = (x, y) => {
+                mouse("mousemove", x, y);
+
+                return [...sheet.querySelectorAll(":hover")].pop()?.id;
+            };
+            const middle = (id) => {
+                const rect = $(id).getBoundingClientRect();
+
+                return [rect.left + rect.width / 2, rect.top + rect.height / 2];
+            };
+
+            check("a box that lets the mouse through", who(250, 150), "under");
+            check("what it has too", who(...middle("child")), "under");
+            check("its text", who(5, 10), "under");
+            check("a span in it", who(...middle("dead")), "under");
+            check("a span that says auto", who(...middle("live")), "live");
+            check("a box that says auto", who(...middle("again")), "again");
+            check("a span in a span : the one around it", who(...middle("thin")), "bold");
+            check("inherited", getComputedStyle($("child")).pointerEvents, "none");
+
+            const wheel = async () => {
+                $("below").scrollTop = $("roller").scrollTop = 0;
+                await draw();
+
+                for (let i = 0; i < 3; i++) {
+                    window.scrollWheel(50, $("below").getBoundingClientRect().top + 30, 0, 10);
+                    await draw();
+                }
+
+                return `${$("below").scrollTop > 0} ${$("roller").scrollTop > 0}`;
+            };
+
+            check("the wheel scrolls what is under it", await wheel(), "true false");
+            $("roller").style.pointerEvents = "";
+            check("and it, once it has the mouse", await wheel(), "false true");
+
+            told.length = 0;
+            $("veil").style.pointerEvents = "auto";
+            await draw();
+            check("changed by a script", who(...middle("child")), "child");
+            $("veil").style.pointerEvents = "none";
+            await draw();
+            told.length = 0;
+            window.touch("start", 1, ...middle("child"));
+            await draw();
+            window.touch("end", 1, ...middle("child"));
+            await draw();
+            check("a finger goes through", told.filter((one) => one.startsWith("click")).join(), "click:under");
+            sheet.remove();
+            await draw();
+            /* }}} */
+        }
         mouse("mousemove", 300, 25);
         scroller.scrollTop = 0;
         await draw();
