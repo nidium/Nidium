@@ -86,6 +86,6 @@ const thread = new Thread(function(password) {
         .then((bits) => this.send(bits));
 });
 
-thread.onmessage = (event) => console.log(new Uint8Array(event.data));
+thread.addEventListener("message", (event) => console.log(new Uint8Array(event.data)));
 thread.start("correct horse battery staple");
 ```

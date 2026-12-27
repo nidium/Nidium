@@ -9,9 +9,9 @@ group: Network
 ```js
 const ws = new WebSocket("wss://example.org/socket");
 
-ws.onopen = () => ws.send("hello");
-ws.onmessage = (event) => console.log(event.data);
-ws.onclose = () => console.log("closed");
+ws.addEventListener("open", () => ws.send("hello"));
+ws.addEventListener("message", (event) => console.log(event.data));
+ws.addEventListener("close", () => console.log("closed"));
 ```
 
 It works like the browser's `WebSocket`, and adds [`ping()`](#ping) and [options](#new-websocket) for the handshake. Binary messages are always `ArrayBuffer`s.

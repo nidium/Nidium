@@ -37,7 +37,7 @@ document.canvas.add(c);
 var video = new Video(c);
 video.open("big_buck_bunny_480p_h264.mov");
 
-video.on("ready", function() {
+video.addEventListener("ready", function() {
     var dsp = Audio.getContext();
 
     var source = video.getAudioNode();
@@ -148,11 +148,11 @@ The metadata tags of the file.
 
 ```js
 var src = new Video(c);
-src.onready = () => {
+src.addEventListener("ready", () => {
     for (const k in src.metadata) {
         console.log("Metadata: " + k + "=" + src.metadata[k]);
     }
-};
+});
 src.open("test.ogg");
 ```
 
@@ -166,9 +166,9 @@ The playback position, in seconds. Set it to seek.
 
 ```js
 var src = new Video(c);
-src.onready = () => {
+src.addEventListener("ready", () => {
     src.position += 5; // seek 5 seconds forwards
-};
+});
 src.open("test.ogg");
 ```
 

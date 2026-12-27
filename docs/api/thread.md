@@ -18,8 +18,8 @@ const worker = new Thread(function (items, factor) {
     return total;                                       // the result, given to "complete"
 });
 
-worker.onmessage = (event) => console.log("progress", event.data.progress);
-worker.oncomplete = (event) => console.log("result", event.data);
+worker.addEventListener("message", (event) => console.log("progress", event.data.progress));
+worker.addEventListener("complete", (event) => console.log("result", event.data));
 worker.start(items, 2);
 ```
 

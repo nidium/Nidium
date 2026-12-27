@@ -150,7 +150,7 @@ renderer.setAnimationLoop(() => renderer.render(scene, camera));
 const video = document.getElementById("clip");
 video.addEventListener("loadedmetadata", () => console.log(video.duration, video.videoWidth, video.videoHeight));
 video.addEventListener("timeupdate", () => progress.style.width = `${100 * video.currentTime / video.duration}%`);
-playButton.onclick = () => (video.paused ? video.play() : video.pause());
+playButton.addEventListener("click", () => (video.paused ? video.play() : video.pause()));
 
 const ding = new Audio("sounds/ding.ogg");
 ding.volume = 0.5;

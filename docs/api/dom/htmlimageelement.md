@@ -10,7 +10,7 @@ An `<img>` element, which displays an image. Its box has the size of the image, 
 ```js
 const photo = new Image();
 photo.src = "photos/beach.jpg";
-photo.onload = () => gallery.append(photo);
+photo.addEventListener("load", () => gallery.append(photo));
 ```
 
 ## Constructor

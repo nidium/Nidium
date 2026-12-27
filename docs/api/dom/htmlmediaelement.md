@@ -10,7 +10,7 @@ A video or a sound: `<video>` (`HTMLVideoElement`) and `<audio>` (`HTMLAudioElem
 
 ```js
 const video = document.querySelector("video");
-playButton.onclick = () => video.paused ? video.play() : video.pause();
+playButton.addEventListener("click", () => video.paused ? video.play() : video.pause());
 ```
 
 There are no built-in controls: the `controls` attribute is kept, but shows nothing. Build a bar with elements.

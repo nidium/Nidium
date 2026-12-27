@@ -27,6 +27,8 @@ addEventListener(name: string, listener: (event: any) => void): void
 
 Adds a listener. `on()` is the same method. There is no third argument: options such as `{ once: true }` are ignored. The `on<name>` property is called first.
 
+[`Socket`](socket.md), [`Stream`](stream.md), [`HTTPServer`](httpserver.md) and [`WebSocketServer`](websocketserver.md) are different: they only call their `on<name>` properties, with the arguments their pages give.
+
 - `name`: Name of the event
 - `listener`: The function to call
 

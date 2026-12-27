@@ -100,11 +100,11 @@ The metadata tags of the file.
 ```js
 var dsp = Audio.getContext();
 var src = dsp.createNode("source", 0, 2);
-src.onready = () => {
+src.addEventListener("ready", () => {
     for (const k in src.metadata) {
         console.log("Metadata: " + k + "=" + src.metadata[k]);
     }
-};
+});
 src.open("path/to/file.mp3");
 ```
 
@@ -130,9 +130,9 @@ The playback position, in seconds. Set it to seek.
 ```js
 var dsp = Audio.getContext();
 var src = dsp.createNode("source", 0, 2);
-src.onready = () => {
+src.addEventListener("ready", () => {
     src.position += 5; // seek 5 seconds forwards
-};
+});
 src.open("path/to/file.mp3");
 ```
 

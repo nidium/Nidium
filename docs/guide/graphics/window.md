@@ -115,7 +115,7 @@ the composition: `_ontextedit` is the useful one.
 let text = "", composing = "";
 window._ontextinput = (e) => { text += e.val; composing = ""; repaint(); };
 window._ontextedit  = (e) => { composing = e.val; repaint(); };
-window.on("keydown", (e) => { if (e.keyCode == 8) { text = text.slice(0, -1); repaint(); } });
+window.addEventListener("keydown", (e) => { if (e.keyCode == 8) { text = text.slice(0, -1); repaint(); } });
 ```
 
 To simulate keys in a test: `window.fireEvent("keydown", { keyCode: 65 })`,
@@ -212,8 +212,8 @@ global in a standard application, where `Image` creates an `<img>` ([The standar
 
 ```js
 const img = new Image();
-img.onload = () => ctx.drawImage(img, 0, 0, img.width, img.height);
-img.onerror = (e) => console.log("can't load:", e.error);
+img.addEventListener("load", () => ctx.drawImage(img, 0, 0, img.width, img.height));
+img.addEventListener("error", (e) => console.log("can't load:", e.error));
 img.src = "images/logo.png";
 ```
 

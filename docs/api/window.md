@@ -574,7 +574,7 @@ Puts an icon with a menu in the system menu bar (macOS only).
 
 ```js
 const icon = new Image();
-icon.onload = () => window.setSystemTray({ icon, menu: [{ id: "open", title: "Open" }] });
+icon.addEventListener("load", () => window.setSystemTray({ icon, menu: [{ id: "open", title: "Open" }] }));
 icon.src = "icon.png";
 
 window._onsystemtrayclick = (e) => console.log(e.id);

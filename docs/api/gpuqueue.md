@@ -48,7 +48,7 @@ An `InvalidStateError` is thrown if the source has no image (an image that isn't
 ```js
 var img = new Image();
 
-img.onload = function() {
+img.addEventListener("load", function() {
     var texture = device.createTexture({
         size: [img.width, img.height],
         format: "rgba8unorm",
@@ -57,7 +57,7 @@ img.onload = function() {
 
     device.queue.copyExternalImageToTexture({ source: img, flipY: true }, { texture: texture },
                                             [img.width, img.height]);
-};
+});
 img.src = "picture.png";
 ```
 
