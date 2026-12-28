@@ -533,7 +533,8 @@ void BoxLayer::Parse(const std::string &images, const std::string &current, cons
         if (open != std::string::npos && text.back() == ')') {
             const std::string name = text.substr(0, open), inside = text.substr(open + 1, text.size() - open - 2);
 
-            /* The ones that repeat are drawn once */
+            layer.repeating = name.rfind("repeating-", 0) == 0;
+
             if (name == "linear-gradient" || name == "repeating-linear-gradient") {
                 known = layer.parseLinear(Parts(inside, ','), current);
             } else if (name == "radial-gradient" || name == "repeating-radial-gradient") {
@@ -657,25 +658,44 @@ sk_sp<SkShader> BoxLayer::shader(float width, float height) const
         at[i] = std::max(at[i], at[i - 1]);
     }
 
+    /* What repeats goes from the first color to the last one, wherever they are on the line */
+    const float first = at[0], period = at[count - 1] - first;
+
     for (float &place : at) {
-        place = std::min(std::max(place, 0.f), 1.f);
+        place = std::min(std::max(repeating && period > 0 ? (place - first) / period : place, 0.f), 1.f);
     }
 
     sk_sp<SkShader> made;
 
-    if (count < 2 || length <= 0 || (kind == kRadial && radiusY <= 0)) {
+    if (count < 2 || length <= 0 || (kind == kRadial && radiusY <= 0) || (repeating && period <= 0)) {
         /* Nothing of it is left but its last color */
         made = SkShaders::Color(stops[count - 1].color);
     } else {
-        const SkGradient gradient(SkGradient::Colors(colors, at, SkTileMode::kClamp), SkGradient::Interpolation());
+        const SkGradient gradient(SkGradient::Colors(colors, at, repeating ? SkTileMode::kRepeat : SkTileMode::kClamp),
+                                  SkGradient::Interpolation());
 
         if (kind == kLinear) {
+            if (repeating) {
+                const SkVector line = points[1] - points[0];
+
+                points[0] += line * first;
+                points[1] = points[0] + line * period;
+            }
+
             made = SkShaders::LinearGradient(points, gradient);
         } else {
             SkMatrix matrix;
 
             matrix.setScale(1, radiusY / radiusX, points[0].x(), points[0].y());
-            made = SkShaders::RadialGradient(points[0], radiusX, gradient, &matrix);
+
+            if (repeating) {
+                /* From the first circle that isn't under the center : what is inside it repeats too */
+                const float step = period * radiusX, start = (first / period - std::floor(first / period)) * step;
+
+                made = SkShaders::TwoPointConicalGradient(points[0], start, points[0], start + step, gradient, &matrix);
+            } else {
+                made = SkShaders::RadialGradient(points[0], radiusX, gradient, &matrix);
+            }
         }
     }
 

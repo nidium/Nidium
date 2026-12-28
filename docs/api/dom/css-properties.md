@@ -24,6 +24,7 @@ Everything is laid out with flexbox: see [Layout and text](../../guide/dom/layou
 | `margin`, `padding`, `border-width` | lengths, percentages for the first two. An `auto` margin takes the remaining space |
 | `overflow` | `hidden` clips, `auto` and `scroll` scroll |
 | `flex`, `flex-direction`, `flex-wrap`, `flex-flow`, `flex-grow`, `flex-shrink`, `flex-basis` | as in CSS |
+| `order` | as in CSS, for the items of a flex container. The items with a higher `order` are also drawn above |
 | `justify-content` | as in CSS, including `space-evenly` |
 | `align-items`, `align-self`, `align-content`, `place-content` | `align-content` also works on a block: `center` centers its content vertically |
 | `gap`, `row-gap`, `column-gap` | lengths, percentages |
@@ -35,7 +36,7 @@ The logical names work too: `margin-inline`, `padding-block-start`, `inline-size
 | Property | Values |
 |---|---|
 | `background-color` | a color |
-| `background-image` | `linear-gradient()`, `radial-gradient()`, `url()`, as many as needed |
+| `background-image` | `linear-gradient()`, `radial-gradient()`, `repeating-linear-gradient()`, `repeating-radial-gradient()`, `url()`, as many as needed |
 | `background-size`, `background-position`, `background-repeat`, `background-origin`, `background-clip` | as in CSS |
 | `border`, `border-color`, `border-style` | any style but `none` is drawn `solid` |
 | `border-radius` | one radius for the four corners, taken from the top left one |
@@ -132,7 +133,7 @@ The element receives the [events of its animations](event.md#animationevent). Se
 | Property | Instead |
 |---|---|
 | `perspective`, `transform-style`, `backface-visibility` | nothing: there is no 3D |
-| `z-index`, `order` | the document order: later elements are drawn above |
+| `z-index` | the document order, or `order` in a flex container: later elements are drawn above |
 | `grid`, `float`, tables | flexbox |
 | `filter`, `mix-blend-mode`, `mask`, `clip-path` | a `<canvas>` |
 | `content` | an element: `::before` and `::after` have no box |

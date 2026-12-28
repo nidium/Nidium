@@ -154,6 +154,8 @@ struct DisplayStyle
     bool ownsText = true;
     /* A flex container whose main axis is a row : its texts get narrower */
     bool row = false;
+    /* As an item of a flex container : after the ones that have less, laid out and drawn */
+    int order = 0;
     bool scrollX = false, scrollY = false;
     /* As a long list, or one of its rows : what it has is made wherever it is (DisplayRows.cpp) */
     bool whole    = false;

@@ -694,7 +694,9 @@ window.addEventListener("load", async () => {
                 "background-image: radial-gradient(20px 10px at right 20px top 15px, red, blue 90%, lime)",
                 "background-image: linear-gradient(currentcolor, oklch(0.7 0.1 200)); color: rgb(10, 200, 30); box-shadow: inset 0 0 6px black",
                 "background-color: yellow; background-image: linear-gradient(rgba(255, 0, 0, 0.5), transparent); outline: 2px solid black",
-                "background-image: linear-gradient(red, blue); visibility: hidden"
+                "background-image: linear-gradient(red, blue); visibility: hidden",
+                "background-image: repeating-linear-gradient(45deg, red 0 10px, blue 10px 20px); border-radius: 12px",
+                "background-image: repeating-radial-gradient(circle at 20px 20px, red 5px, blue 15px)"
             ];
             const pictures = [
                 "", "object-fit: contain", "object-fit: cover; object-position: 20% 80%", "object-fit: none; object-position: right 3px bottom 4px",
@@ -4159,6 +4161,73 @@ window.addEventListener("load", async () => {
             check("a basis in a column as high as what it has", sizes([box, ...box.children]), "50x60 50x40 50x20");
             box = await show("display: flex; width: 50px", `<canvas width="80" height="20"></canvas><canvas width="80" height="20" style="min-width: 0"></canvas>`);
             check("a canvas isn't narrower than its bitmap", [...box.children].map((item) => item.offsetWidth).join(), "80,0");
+
+            /* {{{ order : where the items are, what is over the others and what the mouse finds */
+            {
+                const item = (color, css) => `<div style="width: 20px; height: 20px; flex-shrink: 0; background: ${color}; ${css}"></div>`;
+                const RED = "255,0,0", BLUE = "0,0,255", LIME = "0,255,0";
+                const row = (...at) => at.map((x) => pixel(100 + x, 110)).join(" ");
+                const lefts = () => [...box.children].map((one) => one.getBoundingClientRect().left - 100).join();
+
+                box = await show("display: flex; width: 100px", item("red", "order: 2") + item("blue", "") + item("lime", "order: -1"));
+                check("order", `${row(10, 30, 50)} ${lefts()}`, `${LIME} ${BLUE} ${RED} 40,20,0`);
+                box.children[0].style.order = "-2";
+                await frames(4);
+                await draw();
+                check("another order", `${row(10, 30, 50)} ${lefts()}`, `${RED} ${LIME} ${BLUE} 0,40,20`);
+                box.children[0].style.order = box.children[2].style.order = "";
+                await frames(4);
+                await draw();
+                check("none : the order of the document", `${row(10, 30, 50)} ${lefts()}`, `${RED} ${BLUE} ${LIME} 0,20,40`);
+                box.children[0].style.order = "1";
+                box.insertAdjacentHTML("beforeend", item("blue", "order: 1"));
+                await frames(4);
+                check("an item that is added, the same order as another", lefts(), "40,0,20,60");
+                box.style.display = "block";
+                await frames(4);
+                check("not in a block", [...box.children].map((one) => one.getBoundingClientRect().top - 100).join(), "0,20,40,60");
+                box = await show("display: flex; width: 100px", item("red", "order: 1; margin-left: -10px") + item("blue", ""));
+                check("the last one is over the others", row(5, 15, 25), `${BLUE} ${RED} ${RED}`);
+                let pressed = null;
+                box.addEventListener("mousedown", (ev) => { pressed = ev.target; });
+                mouse("mousemove", box, 115, 110);
+                mouse("mousedown", box, 115, 110);
+                mouse("mouseup", box, 115, 110);
+                check("for the mouse too", pressed === box.children[0], true);
+                box = await show("display: flex; width: 100px", `text${item("red", "order: -1")}`);
+                check("before a text", `${row(10)} ${lefts()}`, `${RED} 0`);
+                box = await show("display: flex; flex-direction: column", item("red", "order: 1") + item("blue", ""));
+                check("in a column", [...box.children].map((one) => one.getBoundingClientRect().top - 100).join(), "20,0");
+            }
+            /* }}} */
+
+            /* {{{ Gradients that repeat */
+            {
+                const RED = "255,0,0", BLUE = "0,0,255";
+                const along = async (image, ...at) => {
+                    await show(`width: 100px; height: 100px; background: ${image}`, "");
+                    return at.map((x) => pixel(100 + x, 150)).join(" ");
+                };
+
+                check("a gradient that repeats", await along("repeating-linear-gradient(90deg, red 0 10px, blue 10px 20px)", 5, 15, 25, 35, 85, 95),
+                      [RED, BLUE, RED, BLUE, RED, BLUE].join(" "));
+                check("before its first color too", await along("repeating-linear-gradient(90deg, red 30px 40px, blue 40px 50px)", 5, 15, 25, 35, 45, 55),
+                      [BLUE, RED, BLUE, RED, BLUE, RED].join(" "));
+                check("from a place out of the box", await along("repeating-linear-gradient(90deg, red -10px 0, blue 0 10px)", 5, 15, 25, 95),
+                      [BLUE, RED, BLUE, RED].join(" "));
+                check("without places, it's the whole line", await along("repeating-linear-gradient(90deg, red, blue)", 25, 75),
+                      await along("linear-gradient(90deg, red, blue)", 25, 75));
+                check("without a length, it's its last color", await along("repeating-linear-gradient(90deg, red 20px, blue 20px)", 5, 50), `${BLUE} ${BLUE}`);
+                /* From the center, at 50 */
+                check("circles that repeat", await along("repeating-radial-gradient(circle, red 0 10px, blue 10px 20px)", 55, 65, 75, 85, 95, 35, 25),
+                      [RED, BLUE, RED, BLUE, RED, BLUE, RED].join(" "));
+                check("inside the first one too", await along("repeating-radial-gradient(circle, red 25px 35px, blue 35px 45px)", 52, 60, 80, 90, 98),
+                      [BLUE, RED, RED, BLUE, RED].join(" "));
+                check("from under the center", await along("repeating-radial-gradient(circle, red -10px 0, blue 0 10px)", 55, 65, 75), [BLUE, RED, BLUE].join(" "));
+                check("ellipses that repeat", await along("repeating-radial-gradient(20px 40px, red 0 50%, blue 50% 100%)", 55, 65, 75, 85),
+                      [RED, BLUE, RED, BLUE].join(" "));
+            }
+            /* }}} */
 
             /* A part of a text is where it is in its box, whatever Yoga measured it for */
             box = await show("display: flex; width: 300px", `<p style="flex-shrink: 0; width: 100px; height: 110px; margin: 0">some words, then <b>${WORD}</b> and others that follow</p>`);

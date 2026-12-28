@@ -68,6 +68,7 @@ struct ComputedValues
         kFlexShrink,
         kFlexBasis,
         kAlignSelf,
+        kOrder,
         kVisibility,
         kBackgroundColor,
         kBackgroundImage,

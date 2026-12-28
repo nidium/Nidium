@@ -183,6 +183,8 @@ struct BoxLayer
 
     Kind kind = kLinear;
     std::vector<Stop> stops;
+    /* repeating-linear-gradient(), repeating-radial-gradient() */
+    bool repeating = false;
     /* {{{ linear : in radians, or the corner it goes to (cornerX is 0 without one) */
     float angle       = 0;
     int8_t cornerX = 0, cornerY = 0;

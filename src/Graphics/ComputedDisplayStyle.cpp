@@ -784,6 +784,7 @@ static const struct
     { "flex-shrink", ComputedValues::kLayoutPart },
     { "flex-basis", ComputedValues::kLayoutPart },
     { "align-self", ComputedValues::kLayoutPart },
+    { "order", ComputedValues::kOtherPart },
     { "visibility", ComputedValues::kPaintPart | ComputedValues::kTextPart },
     { "background-color", ComputedValues::kPaintPart | ComputedValues::kOtherPart },
     { "background-image", ComputedValues::kPaintPart | ComputedValues::kOtherPart },
@@ -899,6 +900,7 @@ std::shared_ptr<const DisplayStyle> DisplayStyleFromComputed(std::shared_ptr<con
                    : inlineLevel ? DisplayStyle::kInlineBlock : DisplayStyle::kBlock;
     out->outOfFlow = style.position == "absolute" || style.position == "fixed";
     out->row       = style.flex && style[ComputedValues::kFlexDirection].rfind("column", 0) != 0;
+    out->order     = static_cast<int>(strtol(style[ComputedValues::kOrder].c_str(), nullptr, 10));
     out->scrollX   = style.scrollX;
     out->scrollY   = style.scrollY;
 

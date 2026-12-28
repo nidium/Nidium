@@ -922,7 +922,8 @@ void DisplayNode::setStyle(std::shared_ptr<const DisplayStyle> style, bool told)
     if (m_Parent) {
         const bool inlines = m_InlineLevel || wasInlineLevel;
 
-        if (!old || wasOutOfFlow != m_OutOfFlow || wasInlineLevel != m_InlineLevel || wasInline != m_Inline
+        if (!old || old->order != now.order || wasOutOfFlow != m_OutOfFlow
+            || wasInlineLevel != m_InlineLevel || wasInline != m_Inline
             || (inlines && (kind || text || placed)) || ((m_Inline || m_Span) && behind)) {
             if (placed && m_PartOf) {
                 /* The place its text keeps for it is another one */
@@ -2532,7 +2533,23 @@ void DisplayTree::syncChildren(DisplayNode *box)
     }
 
     std::vector<DisplayItem *> &list = pen.list;
-    DisplayRun *own                  = nullptr;
+
+    if (flex) {
+        /* What is laid out, drawn and under the mouse follows the order of the canvases */
+        auto before = [](const DisplayItem *a, const DisplayItem *b) {
+            auto order = [](const DisplayItem *item) {
+                return item->m_IsRun ? 0 : static_cast<const DisplayNode *>(item)->m_Style->order;
+            };
+
+            return order(a) < order(b);
+        };
+
+        if (!std::is_sorted(list.begin(), list.end(), before)) {
+            std::stable_sort(list.begin(), list.end(), before);
+        }
+    }
+
+    DisplayRun *own = nullptr;
 
     /* A box that only has text is the canvas of that text, unless the canvas is painted by somebody else */
     if (list.size() == 1 && list[0]->m_IsRun && !flex && style && style->ownsText && !box->m_Foreign) {

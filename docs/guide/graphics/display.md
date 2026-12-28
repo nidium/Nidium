@@ -90,7 +90,7 @@ card.computed("background-color");     // "rgb(238, 238, 255)", once a frame sty
   color.
 - Set `node.leaf = true` to keep the children of an element from being displayed.
 - Media queries and viewport units (`vw`, `vh`) refer to the window, and follow its size.
-- `background-image` takes `linear-gradient()` and `radial-gradient()`, with the other `background-*` properties. To show
+- `background-image` takes `linear-gradient()`, `radial-gradient()` and their `repeating-` variants, with the other `background-*` properties. To show
   a picture, set `node.image` to a loaded `Image`: `object-fit` and `object-position` place it in the box.
 - Not supported: `url()` in `background-image`, and anything the nidium DOM doesn't support (flexbox
   only).

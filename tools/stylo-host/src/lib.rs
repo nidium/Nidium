@@ -1362,7 +1362,7 @@ fn struct_bit(name: &str) -> u32 {
         "box-sizing" | "flex-direction" | "flex-wrap" | "justify-content" | "align-items" | "align-content"
         | "align-self" | "row-gap" | "column-gap" | "width" | "height" | "min-width" | "min-height" | "max-width"
         | "max-height" | "aspect-ratio" | "top" | "right" | "bottom" | "left" | "flex-grow" | "flex-shrink"
-        | "flex-basis" | "object-fit" | "object-position" => 16,
+        | "flex-basis" | "order" | "object-fit" | "object-position" => 16,
         "text-decoration-line" | "text-decoration-style" | "text-decoration-color" | "text-overflow" => 19,
         _ => 31,
     };

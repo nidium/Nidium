@@ -43,7 +43,7 @@ Layout is done by Yoga (flexbox), so it differs from CSS layout:
 
 - **A flex container** (`display: flex` or `inline-flex`) works as in CSS, with `flex-direction`, `flex-wrap`,
   `justify-content` (including `space-evenly`), `align-items`, `align-content` and `gap`. Its items support
-  `flex-grow`, `flex-shrink`, `flex-basis` and `align-self`. `order` is ignored.
+  `flex-grow`, `flex-shrink`, `flex-basis`, `align-self` and `order` (not for the children of a `display: contents` item).
   As in CSS, an item isn't shrunk below its content (its longest word, its boxes, the size of its image) unless you set
   `min-width: 0` (`min-height: 0` in a column) or hide its overflow.
 - **A block** is a column: its children are stacked and stretched to its width, and it's as high as its content.
@@ -193,7 +193,7 @@ Behind its content, a box draws, in this order: its outer shadows, its backgroun
 `background-image` (last layer first), its inner shadows and its borders. Its outline is then drawn around it.
 
 - **Backgrounds**: a color, and any number of layers (`linear-gradient()`, `radial-gradient()` with circles and
-  ellipses, `url()`), each with `background-size` (`cover`, `contain`, lengths, `auto`), `background-position`,
+  ellipses, their `repeating-` variants, `url()`), each with `background-size` (`cover`, `contain`, lengths, `auto`), `background-position`,
   `background-repeat` (per axis), `background-origin`, `background-clip`, clipped to the round corners.
 - **The window**: the background of the root element, or else of the body, fills the whole window.
 - **Borders**: widths and colors per side, drawn along the round corners; every style but `none`/`hidden` is
@@ -206,7 +206,7 @@ Behind its content, a box draws, in this order: its outer shadows, its backgroun
 - **`opacity`**: applied to the box and its content.
 - `visibility: hidden` hides the background, borders and text of the box.
 
-Not supported: `conic-gradient()`, `repeating-*-gradient()` (drawn once), `background-attachment`, `border-image`,
+Not supported: `conic-gradient()`, `background-attachment`, `border-image`,
 `filter`, `mask`, `clip-path`, one radius per corner, dashed or dotted borders.
 
 ## Images

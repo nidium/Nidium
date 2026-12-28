@@ -65,6 +65,9 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
   cheap. White space is collapsed there, as `white-space` says, across the text nodes of the run.
   - A box that only has text is the canvas of its run: its paddings are added by Yoga. Otherwise a
     run has its own canvas, in the order of the document among the blocks.
+  - `order` (2026-12-28): `syncChildren()` sorts the items of a flex container, so its canvases are in this order and the layout, what is
+    over what and the mouse follow. The one of Yoga isn't used: it only lays out. The children of a `display: contents` item aren't sorted
+    (their canvases are in the one of this item).
   - An inline box without padding, border nor margin is a span: no canvas, a style pushed in the paragraph of
     the box it's in, through any number of spans. Its
     `text-decoration` goes to the text of its children, its `background-color` is the one of its text. The mouse
@@ -117,6 +120,8 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
   - A layer is a tile (a `linear-gradient()`, a `radial-gradient()`, a `url()`) with its `background-size`
     (`cover`, `contain`, lengths, `auto`), `background-position`, `background-repeat` (repeated or not, on each
     axis), `background-origin` and `background-clip`, clipped to the round corners of the box.
+  - A gradient that repeats (2026-12-28) is the same shader with `kRepeat`, on a line made to go from its first color to its last one
+    (`BoxLayer::shader()`); circles are a conical gradient whose first one can be out of the center. Without a length: its last color.
   - Pictures: the tree gives each URL of a `background-image` it had in no style once (`tree.takePictures()`, asked
     by `Display.place()`), `display.js` loads it (`images.js`) and gives it (`tree.setPicture()`), and the
     boxes that have it are painted again. The styles with the same URL share one `BoxPicture`, forgotten with the
@@ -139,7 +144,7 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
     `width` and `height` are the attributes, and the size of the image without them (not the one of its box).
     `new Image(width, height)` makes an `<img>`, as in HTML (`standard.js`): the `Image` class of nidium, which
     `images.js` loads the pictures with, isn't a global of a standard application.
-  - Not done: `conic-gradient()`, gradients that repeat (drawn once), `background-attachment`, `border-image`,
+  - Not done: `conic-gradient()`, `background-attachment`, `border-image`,
     `srcset`/`<picture>`, `loading="lazy"`, one radius per corner, `filter`, `mask`, `clip-path`.
 - `<canvas>` (`HTMLCanvasElement` in `dom/html.js`): `getContext("2d")`, `getContext("webgl")` and
   `getContext("webgpu")` (see [webgpu.md](webgpu.md)) give the
