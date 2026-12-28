@@ -80,6 +80,10 @@ second library of Rust brings its standard library again: the linker of Apple ke
 configure there (what Stylo's build does, `objcopy --keep-global-symbol`, would have to be done for it too). Needs
 CMake 3.27 (`$<COMPILE_ONLY>`). The names of the modules are for the plugin of Vite too (`nativeModules`), which
 otherwise bundles what is imported.
+`nidium_module()` also makes `nidium-module-<name>-shared` (2026-12-28; not on iOS nor Windows): the module as a shared
+library, only built when asked for, next to its `CMakeLists.txt`, with `-Os`, without dead code, local symbols nor debug map (`-Wl,-S`: `-g` leaves 65 KB of it).
+Box3D is built with `-Os -flto` on Apple's platforms: `libbox3d.dylib` goes from 686 KB (`-O2`, not stripped) to 495, at
+the same speed (5000 boxes that never sleep, one worker: 3.2 ms a step; `-Oz`: 414 KB, but 5.0 ms). Not tried on Linux.
 An application for iOS (2026-12-19): `-DNIDIUM_APP=<dir>` (and `NIDIUM_APP_NML`, `index.nml` by default) makes the
 bundle that application. The configure reads its NML (`<identifier>`, which has to be one of a bundle: it's
 `CFBundleIdentifier`, and the one of the entitlements; `<title>`, `CFBundleName` and `CFBundleDisplayName`) and adds

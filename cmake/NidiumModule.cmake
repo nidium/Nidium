@@ -38,6 +38,29 @@ function(nidium_module name)
     target_link_libraries(nidium-module-${name} INTERFACE ${arg_LIBRARIES})
 
     set_property(GLOBAL APPEND PROPERTY NIDIUM_LINKED_MODULES nidium-module-${name})
+
+    # The same module as a shared library, imported by its path : only built when it's asked for
+    # (--target nidium-module-<name>-shared), next to its CMakeLists.txt. What it uses of nidium and of V8
+    # is in the executable that imports it. Not on iOS nor on Windows, where nidium doesn't load them
+    if(NIDIUM_IOS OR WIN32)
+        return()
+    endif()
+
+    set(shared nidium-module-${name}-shared)
+    add_library(${shared} MODULE EXCLUDE_FROM_ALL ${arg_SOURCES})
+    target_link_libraries(${shared} PRIVATE $<COMPILE_ONLY:nidiumcore-frontend> ${arg_LIBRARIES})
+    set_target_properties(${shared} PROPERTIES
+        OUTPUT_NAME ${name} PREFIX lib LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    # Small : for size, without what nothing calls nor the names of the local symbols, nor the map of the debug information
+    target_compile_options(${shared} PRIVATE $<$<NOT:$<CONFIG:Debug>>:-Os>)
+    if(APPLE)
+        set_target_properties(${shared} PROPERTIES SUFFIX .dylib)
+        target_link_options(${shared} PRIVATE -undefined dynamic_lookup
+            $<$<NOT:$<CONFIG:Debug>>:-Wl,-dead_strip> $<$<NOT:$<CONFIG:Debug>>:-Wl,-x>
+            $<$<NOT:$<CONFIG:Debug>>:-Wl,-S>)
+    else()
+        target_link_options(${shared} PRIVATE $<$<NOT:$<CONFIG:Debug>>:-Wl,--gc-sections> $<$<NOT:$<CONFIG:Debug>>:-s>)
+    endif()
 endfunction()
 
 # nidium_cargo_library(<name> MANIFEST <Cargo.toml> LIB <name of the lib of the crate> [FEATURES <features>])

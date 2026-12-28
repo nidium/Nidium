@@ -231,15 +231,22 @@ Always pass the length of the array to the library, and never more: C writes pas
 
 ## As a shared library
 
-On macOS and Linux (not on Windows yet), the same source built as a shared library (without `nidium_module()`, so without
-`NIDIUM_LINKED_MODULE`) is imported by its path, without rebuilding nidium:
+On macOS and Linux (not on Windows yet), the same module can be built as a shared library, which a nidium that wasn't
+built with it imports by its path. `nidium_module()` has a target for it, `nidium-module-<name>-shared`, only built when
+you ask for it. It writes the library next to the module's `CMakeLists.txt`:
+
+```sh
+cmake --preset release -DNIDIUM_MODULES="$PWD/../myapp/greeter"
+cmake --build --preset release --target nidium-module-greeter-shared    # libgreeter.dylib, or libgreeter.so
+```
 
 ```js
 import { greet } from "./libgreeter.dylib";
 ```
 
-Build it against the versions of nidium and V8 that will run it, with their headers and definitions, and without
-linking the libraries nidium already contains (on macOS: `-undefined dynamic_lookup`). See
+Build it against the versions of nidium and V8 that will run it. With another build system, use their headers and
+definitions, don't define `NIDIUM_LINKED_MODULE`, and don't link the libraries nidium already contains (on macOS:
+`-undefined dynamic_lookup`). See
 [Modules](../system/modules.md#shared-libraries).
 
 ## With or without a module

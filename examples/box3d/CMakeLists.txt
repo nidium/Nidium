@@ -20,6 +20,14 @@ get_target_property(definitions box3d COMPILE_DEFINITIONS)
 list(FILTER definitions EXCLUDE REGEX B3_ENABLE_ASSERT)
 set_target_properties(box3d PROPERTIES COMPILE_DEFINITIONS "${definitions}" INTERFACE_COMPILE_DEFINITIONS "")
 
+# For the module as a shared library too (nidium-module-box3d-shared)
+set_target_properties(box3d PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# Smaller, and as fast (5000 boxes that never sleep, on an Apple Silicon Mac : 3.2 ms a step as with -O2 ; -Oz takes 5.0)
+if(APPLE)
+    target_compile_options(box3d PRIVATE $<$<NOT:$<CONFIG:Debug>>:-Os> $<$<NOT:$<CONFIG:Debug>>:-flto>)
+endif()
+
 nidium_module(box3d
     SOURCES box3d.cpp
     LIBRARIES box3d)

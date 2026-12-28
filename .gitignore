@@ -22,3 +22,6 @@ tests/webgl/gen
 # What is planned, ours (CLAUDE.md, "Keeping this up to date"): never pushed, copied between machines with the work
 /ROADMAP.md
 /examples/**/node_modules/
+# Native modules built as shared libraries (nidium-module-<name>-shared)
+/examples/*/lib*.dylib
+/examples/*/lib*.so

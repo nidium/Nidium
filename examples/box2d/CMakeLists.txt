@@ -20,6 +20,9 @@ get_target_property(definitions box2d COMPILE_DEFINITIONS)
 list(FILTER definitions EXCLUDE REGEX B2_ENABLE_ASSERT)
 set_target_properties(box2d PROPERTIES COMPILE_DEFINITIONS "${definitions}" INTERFACE_COMPILE_DEFINITIONS "")
 
+# For the module as a shared library too (nidium-module-box2d-shared)
+set_target_properties(box2d PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 nidium_module(box2d
     SOURCES box2d.cpp
     LIBRARIES box2d)

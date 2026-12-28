@@ -38,6 +38,20 @@ cmake --build --preset release
 
 The module stays in the builds that follow, until `-DNIDIUM_MODULES=` empties the list.
 
+## As a shared library
+
+To ship the module apart from nidium (macOS and Linux), once configured as above:
+
+```sh
+cmake --build --preset release --target nidium-module-box3d-shared    # examples/box3d/libbox3d.dylib (.so on Linux)
+```
+
+```js
+import { World } from "./libbox3d.dylib";
+```
+
+It has to be built against the versions of nidium and V8 that run it.
+
 ## The files
 
 | | |
