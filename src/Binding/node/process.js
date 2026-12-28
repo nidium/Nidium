@@ -378,7 +378,7 @@ const members = {
         const name = id.replace(/^node:/, '');
 
         return ['buffer', 'child_process', 'events', 'fs', 'fs/promises', 'os', 'path', 'path/posix', 'path/win32', 'process',
-                'stream', 'stream/promises', 'string_decoder'].includes(name) ? require(name) : undefined;
+                'stream', 'stream/promises', 'string_decoder', 'zlib'].includes(name) ? require(name) : undefined;
     }
 };
 

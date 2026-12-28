@@ -60,7 +60,7 @@ public:
     void onMessage(const Core::SharedMessages::Message &msg) override;
     void onMessageLost(const Core::SharedMessages::Message &msg) override;
 
-    class FileTask;
+    class NodeTask;
 
 private:
     friend struct JSNodeNatives;
@@ -93,7 +93,7 @@ private:
     std::unordered_map<uint32_t, std::unique_ptr<Core::PipeWriter>> m_Writers;
     std::unordered_map<uint32_t, std::unique_ptr<Core::FileWatcher>> m_Watchers;
     std::unordered_set<int> m_Signals;
-    std::unordered_set<FileTask *> m_Tasks;
+    std::unordered_set<NodeTask *> m_Tasks;
 };
 
 } // namespace Binding

@@ -127,6 +127,8 @@ const messages = {
 
         return `${isMessage ? name : `The value of "${name}" is out of range.`} It must be ${range}. Received ${text}`;
     },
+    ERR_BROTLI_INVALID_PARAM: (param) => `${param} is not a valid Brotli parameter`,
+    ERR_BUFFER_TOO_LARGE: (size) => `Cannot create a Buffer larger than ${size} bytes`,
     ERR_BUFFER_OUT_OF_BOUNDS: (name) => (name ? `"${name}" is outside of buffer bounds`
         : 'Attempt to access memory outside buffer bounds'),
     ERR_INVALID_BUFFER_SIZE: (size) => `Buffer size must be a multiple of ${size}`,
@@ -154,11 +156,12 @@ const messages = {
     ERR_MISSING_ARGS: (name) => `The "${name}" argument must be specified`,
     ERR_METHOD_NOT_IMPLEMENTED: (name) => `The ${name} method is not implemented`,
     ERR_STREAM_DESTROYED: (name) => `Cannot call ${name} after a stream was destroyed`,
+    ERR_TRAILING_JUNK_AFTER_STREAM_END: () => 'Trailing junk found after the end of the compressed stream',
     ERR_USE_AFTER_CLOSE: (name) => `${name} was closed`
 };
 
 // Which class each is of : TypeError unless it's here
-const ranges = new Set(['ERR_OUT_OF_RANGE', 'ERR_BUFFER_OUT_OF_BOUNDS', 'ERR_INVALID_BUFFER_SIZE', 'ERR_FS_FILE_TOO_LARGE',
+const ranges = new Set(['ERR_OUT_OF_RANGE', 'ERR_BROTLI_INVALID_PARAM', 'ERR_BUFFER_TOO_LARGE', 'ERR_BUFFER_OUT_OF_BOUNDS', 'ERR_INVALID_BUFFER_SIZE', 'ERR_FS_FILE_TOO_LARGE',
                         'ERR_CHILD_PROCESS_STDIO_MAXBUFFER']);
 const plain = new Set(['ERR_UNHANDLED_ERROR', 'ERR_DIR_CLOSED', 'ERR_DIR_CONCURRENT_OPERATION', 'ERR_METHOD_NOT_IMPLEMENTED',
                        'ERR_STREAM_DESTROYED', 'ERR_USE_AFTER_CLOSE']);

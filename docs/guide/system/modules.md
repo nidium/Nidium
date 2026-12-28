@@ -88,6 +88,7 @@ nidium has these modules of Node.js, which work the same as there. The page of e
 | [`node:events`](../../api/node-events.md) | `EventEmitter` |
 | [`node:buffer`](../../api/node-buffer.md), `node:string_decoder` | bytes and text |
 | [`node:stream`](../../api/node-stream.md), `node:stream/promises` | streams |
+| [`node:zlib`](../../api/node-zlib.md) | gzip and deflate, and brotli to decompress |
 
 `import fs from "fs"` is the same as `import fs from "node:fs"`. A module is only loaded when something imports it. The other modules
 of Node.js (`node:http`, `node:crypto`, `node:util`...) don't exist: use `fetch()` or [`HTTP`](../../api/http.md), and

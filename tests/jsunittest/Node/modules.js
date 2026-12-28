@@ -8,7 +8,7 @@ import * as bare from "fs";
 import fs, { readFileSync } from "node:fs";
 
 const names = ["os", "process", "path", "path/posix", "path/win32", "child_process", "events", "fs", "fs/promises",
-               "buffer", "string_decoder", "stream", "stream/promises"];
+               "buffer", "string_decoder", "stream", "stream/promises", "zlib"];
 
 Tests.registerAsync("Node.modules, with node: and without", function(next) {
     Promise.all(names.map(async (name) => {

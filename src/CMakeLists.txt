@@ -85,6 +85,7 @@ set(core_sources
     Binding/ThreadLocalContext.cpp
 
     Core/ChildProcess.cpp
+    Core/Compressor.cpp
     Core/Context.cpp
     Core/DB.cpp
     Core/FileSystem.cpp

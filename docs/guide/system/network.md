@@ -455,4 +455,5 @@ unreachable server ends with an error after about 10 seconds.
   sends a string as UTF-8: send binary data as an `ArrayBuffer` or a typed array.
 - Messages sent with `WebSocket.send()` before `onopen` are lost. The client has no `readyState` or `onerror`.
 - No HTTPS or WSS server, no IPv6, no HTTP/2, no cookie handling, no zstd. `HTTPServer` doesn't
-  compress its responses, nor decompress requests.
+  compress its responses, nor decompress requests: [`node:zlib`](../../api/node-zlib.md) does it, with the
+  `Content-Encoding` header.

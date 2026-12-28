@@ -88,7 +88,8 @@ NOT_CLASSES = {"HTTPRequest", "Animation"}
 # What has the members of a page of the reference, when it isn't what has its title
 # The modules of Node.js, by the page that says what they have: each name they export is in its text
 NODE = {"node:fs": ["fs", "fs/promises"], "node:path": ["path"], "node:os": ["os"], "node:child_process": ["child_process"],
-        "node:events": ["events"], "node:buffer": ["buffer", "string_decoder"], "node:stream": ["stream", "stream/promises"]}
+        "node:events": ["events"], "node:buffer": ["buffer", "string_decoder"], "node:stream": ["stream", "stream/promises"],
+        "node:zlib": ["zlib"]}
 
 RUNTIME = {"VM": "module VM", "DB": "module DB", "Events": "JSEvent"}
 
@@ -145,7 +146,7 @@ for (const name of ["VM", "DB"]) {
     const value = (await import(name)).default;
     members[`module ${name}`] = [...names(value), ...(value.prototype ? names(value.prototype) : [])];
 }
-for (const name of ["fs", "fs/promises", "path", "os", "child_process", "events", "buffer", "string_decoder", "stream", "stream/promises"]) {
+for (const name of ["fs", "fs/promises", "path", "os", "child_process", "events", "buffer", "string_decoder", "stream", "stream/promises", "zlib"]) {
     members[`node ${name}`] = Object.keys(await import(`node:${name}`)).filter((key) => key != "default" && key[0] != "_");
 }
 if (globalThis.Canvas) {

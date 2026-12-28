@@ -27,6 +27,7 @@
 
 #include "Binding/JSModuleLoader.h"
 #include "Binding/JSUtils.h"
+#include "Core/Compressor.h"
 #include "Core/FileSystem.h"
 #include "Core/Files.h"
 #include "Core/Path.h"
@@ -43,6 +44,7 @@
 #endif
 
 using Nidium::Core::ChildProcess;
+using Nidium::Core::Compressor;
 using Nidium::Core::FileWatcher;
 using Nidium::Core::PipeReader;
 using Nidium::Core::PipeWriter;
@@ -204,6 +206,15 @@ static v8::Local<v8::Value> CopyToUint8Array(v8::Isolate *cx, const void *data, 
 }
 // }}}
 
+/* What a thread does for JS : run() there, then result() in the thread of JS */
+struct Work
+{
+    virtual ~Work() = default;
+
+    virtual void run()                                  = 0;
+    virtual v8::Local<v8::Value> result(v8::Isolate *cx) = 0;
+};
+
 // {{{ Files
 /* The operations of |native.files|, in this order */
 enum FileOp
@@ -252,7 +263,7 @@ static const char *const kFileOps[kFile_Count] = {
     "readFile", "writeFile"
 };
 
-struct FileWork
+struct FileWork : Work
 {
     int op     = 0;
     /* A descriptor instead of a path, for the ones that take both */
@@ -269,8 +280,8 @@ struct FileWork
     std::vector<Files::Entry> entries;
     std::vector<uint8_t> data;
 
-    void run();
-    v8::Local<v8::Value> result(v8::Isolate *cx);
+    void run() override;
+    v8::Local<v8::Value> result(v8::Isolate *cx) override;
 };
 
 void FileWork::run()
@@ -461,14 +472,14 @@ v8::Local<v8::Value> FileWork::result(v8::Isolate *cx)
 }
 
 /* One by operation : the ones of an object run one after the other, these don't wait for each other */
-class JSNode::FileTask : public Core::Managed
+class JSNode::NodeTask : public Core::Managed
 {
 public:
-    FileTask(JSNode *node, uint32_t id, FileWork &&work) : m_Node(node), m_Id(id), m_Work(std::move(work))
+    NodeTask(JSNode *node, uint32_t id, std::unique_ptr<Work> &&work) : m_Node(node), m_Id(id), m_Work(std::move(work))
     {
     }
 
-    ~FileTask() override
+    ~NodeTask() override
     {
         this->cancelTasks();
         this->cleanupMessages();
@@ -479,9 +490,9 @@ public:
         Task *task = new Task();
 
         task->setFunction([](Task *t) {
-            FileTask *self = static_cast<FileTask *>(t->getObject());
+            NodeTask *self = static_cast<NodeTask *>(t->getObject());
 
-            self->m_Work.run();
+            self->m_Work->run();
             self->postMessage(static_cast<void *>(nullptr), kMessage_FileDone);
         });
         this->addTask(task);
@@ -493,7 +504,7 @@ public:
         v8::Isolate *cx = node->m_Cx;
         v8::HandleScope scope(cx);
         v8::Local<v8::Value> args[3] = { v8::Integer::New(cx, kEvent_File), v8::Integer::NewFromUnsigned(cx, m_Id),
-                                         m_Work.result(cx) };
+                                         m_Work->result(cx) };
 
         node->m_Tasks.erase(this);
         delete this;
@@ -504,7 +515,58 @@ public:
 private:
     JSNode *m_Node;
     uint32_t m_Id;
-    FileWork m_Work;
+    std::unique_ptr<Work> m_Work;
+};
+// }}}
+
+// {{{ Compression
+/* A step of a Compressor (zlib.js) */
+struct CompressWork : Work
+{
+    /* The memory of |owner| is the Compressor */
+    std::shared_ptr<v8::BackingStore> owner;
+    Bytes input;
+    int flush    = 0;
+    size_t limit = 0;
+
+    bool done   = false;
+    size_t left = 0;
+    std::vector<uint8_t> output;
+
+    Compressor *compressor() const
+    {
+        return static_cast<Compressor *>(owner->Data());
+    }
+
+    void run() override
+    {
+        left = input.size;
+        done = this->compressor()->run(input.data, &left, flush, limit, &output);
+
+        /* Its room was a guess */
+        if (output.capacity() > output.size() + output.size() / 4 + 64) {
+            output.shrink_to_fit();
+        }
+    }
+
+    /* [bytes, what is left to read, true at the end of the data], or [error, code, message] */
+    v8::Local<v8::Value> result(v8::Isolate *cx) override
+    {
+        Compressor *c = this->compressor();
+        v8::Local<v8::Value> values[3];
+
+        if (done) {
+            values[0] = ToUint8Array(cx, std::move(output));
+            values[1] = v8::Number::New(cx, static_cast<double>(left));
+            values[2] = v8::Boolean::New(cx, c->ended());
+        } else {
+            values[0] = v8::Integer::New(cx, c->error());
+            values[1] = ToJSString(cx, c->errorCode());
+            values[2] = ToJSString(cx, c->errorMessage());
+        }
+
+        return v8::Array::New(cx, values, 3);
+    }
 };
 // }}}
 
@@ -592,10 +654,16 @@ struct JSNodeNatives
     static bool hrtime(v8::Isolate *cx, JSCallArgs &args);
     static bool exit(v8::Isolate *cx, JSCallArgs &args);
     static bool flush(v8::Isolate *cx, JSCallArgs &args);
+    static bool compressor(v8::Isolate *cx, JSCallArgs &args);
+    static bool compress(v8::Isolate *cx, JSCallArgs &args);
+    static bool setCompressor(v8::Isolate *cx, JSCallArgs &args);
+    static bool crc32(v8::Isolate *cx, JSCallArgs &args);
 
     static v8::Local<v8::Object> constants(v8::Isolate *cx);
 
 private:
+    /* |id| : the event that has the result */
+    static void Start(JSNode *node, uint32_t id, std::unique_ptr<Work> &&work);
     static uint32_t addReader(JSNode *node, Core::PipeHandle handle, bool owned);
 };
 
@@ -640,14 +708,106 @@ bool JSNodeNatives::files(v8::Isolate *cx, JSCallArgs &args)
     if (id == 0) {
         work.run();
         args.rval().set(work.result(cx));
-
-        return true;
+    } else {
+        Start(node, id, std::make_unique<FileWork>(std::move(work)));
     }
 
-    JSNode::FileTask *task = new JSNode::FileTask(node, id, std::move(work));
+    return true;
+}
+
+void JSNodeNatives::Start(JSNode *node, uint32_t id, std::unique_ptr<Work> &&work)
+{
+    JSNode::NodeTask *task = new JSNode::NodeTask(node, id, std::move(work));
 
     node->m_Tasks.insert(task);
     task->start();
+}
+
+/*
+    compressor(mode, windowBits, level, memLevel, strategy, dictionary, [param, value...], several). What it gives
+    is an ArrayBuffer whose memory is the Compressor : it goes with it, or with the thread that uses it, whichever is last.
+    An application never sees it (zlib.js)
+*/
+bool JSNodeNatives::compressor(v8::Isolate *cx, JSCallArgs &args)
+{
+    const Bytes dictionary = Bytes::Of(args[5]);
+    Compressor::Options options;
+
+    options.mode       = static_cast<Compressor::Mode>(ToInt(cx, args[0]));
+    options.windowBits = static_cast<int>(ToInt(cx, args[1]));
+    options.level      = static_cast<int>(ToInt(cx, args[2]));
+    options.memLevel   = static_cast<int>(ToInt(cx, args[3]));
+    options.strategy   = static_cast<int>(ToInt(cx, args[4]));
+    options.dictionary.assign(dictionary.data, dictionary.data + dictionary.size);
+
+    options.several    = args[7]->IsTrue();
+
+    if (args[6]->IsArray()) {
+        v8::Local<v8::Array> list = args[6].As<v8::Array>();
+
+        for (uint32_t i = 0; i + 1 < list->Length(); i += 2) {
+            v8::Local<v8::Value> param, value;
+
+            if (list->Get(cx->GetCurrentContext(), i).ToLocal(&param)
+                && list->Get(cx->GetCurrentContext(), i + 1).ToLocal(&value)) {
+                options.params.emplace_back(static_cast<int>(ToInt(cx, param)), static_cast<uint32_t>(ToInt(cx, value)));
+            }
+        }
+    }
+
+    Compressor *compressor = new Compressor(std::move(options));
+
+    args.rval().set(v8::ArrayBuffer::New(
+        cx, v8::ArrayBuffer::NewBackingStore(
+                compressor, sizeof(Compressor),
+                [](void *data, size_t, void *) { delete static_cast<Compressor *>(data); }, nullptr)));
+
+    return true;
+}
+
+/* compress(id, compressor, bytes, flush, limit). |id| as for files() */
+bool JSNodeNatives::compress(v8::Isolate *cx, JSCallArgs &args)
+{
+    const uint32_t id                   = static_cast<uint32_t>(ToInt(cx, args[0]));
+    std::unique_ptr<CompressWork> work = std::make_unique<CompressWork>();
+
+    work->owner = args[1].As<v8::ArrayBuffer>()->GetBackingStore();
+    work->input = Bytes::Of(args[2]);
+    work->flush = static_cast<int>(ToInt(cx, args[3]));
+    work->limit = static_cast<size_t>(ToInt(cx, args[4]));
+
+    if (id == 0) {
+        work->run();
+        args.rval().set(work->result(cx));
+    } else {
+        Start(JSNode::Get(cx), id, std::move(work));
+    }
+
+    return true;
+}
+
+/* setCompressor(compressor[, level, strategy]) : other parameters, or as if nothing was given yet */
+bool JSNodeNatives::setCompressor(v8::Isolate *cx, JSCallArgs &args)
+{
+    Compressor *compressor = static_cast<Compressor *>(args[0].As<v8::ArrayBuffer>()->Data());
+
+    if (!args[1]->IsNumber()) {
+        compressor->reset();
+        return true;
+    }
+
+    args.rval().set(v8::Boolean::New(cx, compressor->setParams(static_cast<int>(ToInt(cx, args[1])),
+                                                               static_cast<int>(ToInt(cx, args[2])))));
+
+    return true;
+}
+
+bool JSNodeNatives::crc32(v8::Isolate *cx, JSCallArgs &args)
+{
+    const Bytes bytes = Bytes::Of(args[0]);
+
+    args.rval().set(v8::Integer::NewFromUnsigned(
+        cx, static_cast<uint32_t>(::crc32_z(static_cast<uLong>(ToInt(cx, args[1])), bytes.data, bytes.size))));
 
     return true;
 }
@@ -1601,7 +1761,7 @@ JSNode::~JSNode()
     for (int signal : m_Signals) {
         System::StopSignal(signal);
     }
-    for (FileTask *task : m_Tasks) {
+    for (NodeTask *task : m_Tasks) {
         delete task;
     }
 
@@ -1651,7 +1811,9 @@ bool JSNode::init()
         NIDIUM_NATIVE(read), NIDIUM_NATIVE(write), NIDIUM_NATIVE(end), NIDIUM_NATIVE(closePipe),
         NIDIUM_NATIVE(watch), NIDIUM_NATIVE(unwatch), NIDIUM_NATIVE(signal), NIDIUM_NATIVE(system),
         NIDIUM_NATIVE(priority), NIDIUM_NATIVE(process), NIDIUM_NATIVE(ids), NIDIUM_NATIVE(terminal),
-        NIDIUM_NATIVE(hrtime), NIDIUM_NATIVE(exit), NIDIUM_NATIVE(flush), JS_FS_END
+        NIDIUM_NATIVE(hrtime), NIDIUM_NATIVE(exit), NIDIUM_NATIVE(flush),
+        NIDIUM_NATIVE(compressor), NIDIUM_NATIVE(compress), NIDIUM_NATIVE(setCompressor), NIDIUM_NATIVE(crc32),
+        JS_FS_END
     };
 #undef NIDIUM_NATIVE
     v8::HandleScope scope(m_Cx);
@@ -1738,7 +1900,8 @@ v8::Local<v8::Object> JSNode::LoadModule(v8::Isolate *cx, const char *name)
     V("process")                                                                                                       \
     V("stream")                                                                                                        \
     V("stream/promises")                                                                                               \
-    V("string_decoder")
+    V("string_decoder")                                                                                                \
+    V("zlib")
 
 void JSNode::RegisterModules()
 {

@@ -92,6 +92,7 @@ if (args["file"]) {
         'Node/process.js',
         'Node/fs.js',
         'Node/child_process.js',
+        'Node/zlib.js',
         'HTTP/HTTPServer.js',
         'HTTP/HTTPClient.js',
         'HTTP/HTTPStream.js',

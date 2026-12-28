@@ -147,8 +147,8 @@ nidium only has ES modules: there is no `require()`, `module.exports` or CommonJ
   `import.meta.dirname`, JSON modules (`import data from "./x.json"`) and top-level `await` are supported.
 - **nidium's own modules** are imported by name: `import DB from "DB"`, `import VM from "VM"`. The default export is the module object, and each of its own properties, methods included,
   is also a named export: `import VM, { run } from "VM"`.
-- **The ones of Node.js**: `node:fs`, `node:path`, `node:os`, `node:process`, `node:child_process`, `node:events`, `node:buffer` and
-  `node:stream`, with or without `node:` ([the list](modules.md#the-modules-of-nodejs)).
+- **The ones of Node.js**: `node:fs`, `node:path`, `node:os`, `node:process`, `node:child_process`, `node:events`, `node:buffer`,
+  `node:stream` and `node:zlib`, with or without `node:` ([the list](modules.md#the-modules-of-nodejs)).
 - **Specifiers**: `./x.js` and `../x.js` are relative to the importing file; `/x.js`, `http://...`, `embed://...`
   are locations; for a missing extension, nidium tries `.js`, `.mjs` and `.json`; a directory goes through its
   `package.json` or `index.js`.

@@ -73,8 +73,8 @@ tests/dom/run.sh wpt|interact|display|styles|targets|reload|dev    # the DOM (se
 tests/webgl/run.sh [--version 2]                        # WebGL conformance (see tests/webgl/README.md)
 ```
 
-Expected on macOS: the 308 server tests, and 664 of the 666 frontend ones (`Canvas.fillRect` and `Canvas.left`
-need `skdiff`, which isn't built). On Linux: 308, and all but 3 (`skdiff`, and a font). On Windows: 633 of 636. On an iPhone the
+Expected on macOS: the 315 server tests, and 671 of the 673 frontend ones (`Canvas.fillRect` and `Canvas.left`
+need `skdiff`, which isn't built). On Linux: 315, and all but 3 (`skdiff`, and a font). On Windows: 640 of 643. On an iPhone the
 frontend: 431 of 433 (`notes/tests.md` says how). C++ tests (`-DNIDIUM_UNIT_TESTS=ON`): 150
 and 100 (99 on Linux; 150 and 91 on Windows: `cmake --preset windows`, `notes/build.md`). The other counts are in `notes/tests.md` and in the note of each area.
 
@@ -169,7 +169,7 @@ Releases and documentation:
 | Style, benchmark, tracing frames, profiling natives and JS | `tests/bench`, `Binding/NativeProfile.h` | `notes/tools.md` |
 | Tasks, messages between threads, the event loop, timers | `src/Core`, `src/libapenetwork` (C) | `notes/core.md` |
 | Streams, HTTP client and server, TLS, DNS | `src/IO`, `src/Net` | `notes/network.md` |
-| The modules of Node.js (`node:fs`, `path`, `os`, `process`, `child_process`, `events`, `stream`) | `src/Binding/node`, `Binding/JSNode.*`, `Core/Files.*`, `ChildProcess.*` | `notes/node.md` |
+| The modules of Node.js (`node:fs`, `path`, `os`, `process`, `child_process`, `events`, `stream`, `zlib`) | `src/Binding/node`, `Binding/JSNode.*`, `Core/Files.*`, `ChildProcess.*`, `Compressor.*` | `notes/node.md` |
 | Web Crypto (`crypto.subtle`, on OpenSSL) | `Binding/JSCrypto*` | `notes/crypto.md` |
 | Bindings (`ClassMapper`, typed natives), ES modules, V8 and its rules, the GC, iOS's V8 | `src/Binding`, `tools/v8` | `notes/bindings.md` |
 | Canvases, records, CSS boxes, the display tree, frames, partial redraw | `src/Graphics`, `src/Frontend` | `notes/graphics.md` |

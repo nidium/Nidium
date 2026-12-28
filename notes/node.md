@@ -6,7 +6,7 @@ without libuv). `docs/api/node-*.md` and `docs/api/process.md` are what applicat
 ## What there is
 
 `fs`, `fs/promises`, `path`, `path/posix`, `path/win32`, `os`, `process`, `child_process`, `events`, and what they need: `buffer`,
-`string_decoder`, `stream`, `stream/promises`. With `node:` or without; `process` is also the global. The names, the arguments, the errors
+`string_decoder`, `stream`, `stream/promises`. `zlib` since 2026-12-28. With `node:` or without; `process` is also the global. The names, the arguments, the errors
 (`code`, `errno`, `syscall`, `path`, the text) are the ones of Node.js 26.
 
 There is still no `require()` for applications (`tests/jsunittest/Node/modules.js` checks it): the files of `src/Binding/node` are wrapped in a
@@ -17,6 +17,7 @@ function whose parameter has that name, given to them only.
 | | |
 |---|---|
 | `src/Core/Files.*`, `ChildProcess.*`, `FileWatcher.*`, `System.*` | the system, for macOS, iOS, Linux and Windows. No JS; an error is `-errno`, on Windows too |
+| `src/Core/Compressor.*` | gzip, deflate and the decoder of brotli, for `zlib`. No JS |
 | `src/Binding/JSNode.*` | the natives over them, one object per main context: a table of operations for files, and small functions |
 | `src/Binding/node/*.js` | the modules. `bootstrap.js` loads them, has the queue of `nextTick()` and gives what comes from the threads |
 | `readable-stream` (`cmake/Dependencies.cmake`) | `stream`: the package Node.js makes of its own streams |
@@ -24,7 +25,7 @@ function whose parameter has that name, given to them only.
 
 - A function of `fs` is written once (`work` in `fs.js`): it returns a `call()`, or a generator that yields some. `runSync()`, `run()` (callback) and
   `promised()` run it. So the three forms can't differ.
-- An asynchronous operation is a `FileTask` on the threads of the tasks (`Core::Managed`), each on its own: they run in parallel. What it
+- An asynchronous operation is a `NodeTask`, with its `Work`, on the threads of the tasks (`Core::Managed`), each on its own: they run in parallel. What it
   finds comes back as a message.
 - `child_process`: `posix_spawn()` or `fork()`/`exec()` as the options ask, a thread reads each pipe. On Windows `CreateProcessW()`, with the
   quoting and the look-up in `PATH` of libuv written again.
@@ -46,6 +47,23 @@ function whose parameter has that name, given to them only.
 - No `glob()`, `matchesGlob()`, `openAsBlob()`; the listeners of an `EventTarget` aren't counted; not in a `Thread`.
 - `fs` also takes `private://`, `user://` and `system://` (`kOurSchemes`): they are places of the disk. The server has none.
 - The global `fs` and its `readDir()` are gone.
+- `zlib` has no compression with brotli nor zstd (nothing for them is linked) and no zip archives (experimental in Node.js, since 26.8): what
+  isn't there isn't exported, so that a package that looks finds out. `gzip(null, callback)` throws, Node.js never calls back.
+
+## zlib
+
+`Core/Compressor` has the state of zlib or of the decoder of brotli, made with the first bytes. For JS it's an `ArrayBuffer` whose memory is
+the object (`JSNodeNatives::compressor()`): it's freed with it, or when the thread that works for it is done, without a table to keep. zlib.js
+never gives it (`#compressor`): writing in it would be writing in the object. `HTTPDecoder` is apart: it's as lenient as browsers are, this
+one as Node.js is.
+
+- What takes a callback is one step in a thread, for all the data. A stream does one step per `chunkSize` of what comes out, as Node.js.
+- `deflateParams()` refuses to have no room for its output, though there is nothing to write after the flush: it gets some, and it's an error if it
+  uses it.
+- Compared with Node.js 26.12 by running one script in both (2026-12-28, not kept): 1200 damaged files, cut ones, what follows
+  the end, dictionaries, flushes: the same results and errors. The sizes differ by a few bytes: Node.js has the zlib of Chromium.
+- 21.6 MB of JS (macOS, arm64, 2026-12-28; Node.js in brackets): `gzipSync()` 281 ms (172), `gunzipSync()` 21 (16), a stream of
+  `createGunzip()` 45 (26), 5000 small `gzip()` 17 (42).
 
 ## Measured (macOS, arm64, 2026-12-27)
 
