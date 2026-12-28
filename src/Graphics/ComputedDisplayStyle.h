@@ -22,8 +22,7 @@ namespace Graphics {
 */
 struct ComputedValues
 {
-    enum Property
-    {
+    enum Property {
         kDisplay,
         kPosition,
         kColor,
@@ -123,6 +122,7 @@ struct ComputedValues
         kOverscrollX,
         kOverscrollY,
         kPointerEvents,
+        kWillChange,
         kCount
     };
 

@@ -744,11 +744,13 @@ static const struct
     { "position", ComputedValues::kLayoutPart | ComputedValues::kOtherPart },
     { "color", ComputedValues::kPaintPart | ComputedValues::kTextPart },
     { "box-sizing", ComputedValues::kLayoutPart },
-    { "flex-direction", ComputedValues::kLayoutPart | ComputedValues::kOtherPart },
+    { "flex-direction",
+      ComputedValues::kLayoutPart | ComputedValues::kOtherPart },
     { "flex-wrap", ComputedValues::kLayoutPart },
     { "justify-content", ComputedValues::kLayoutPart },
     { "align-items", ComputedValues::kLayoutPart },
-    { "align-content", ComputedValues::kLayoutPart | ComputedValues::kOtherPart },
+    { "align-content",
+      ComputedValues::kLayoutPart | ComputedValues::kOtherPart },
     { "row-gap", ComputedValues::kLayoutPart },
     { "column-gap", ComputedValues::kLayoutPart },
     { "width", ComputedValues::kLayoutPart },
@@ -759,26 +761,48 @@ static const struct
     { "max-height", ComputedValues::kLayoutPart },
     { "aspect-ratio", ComputedValues::kLayoutPart },
     { "margin-top", ComputedValues::kLayoutPart | ComputedValues::kOtherPart },
-    { "margin-right", ComputedValues::kLayoutPart | ComputedValues::kOtherPart },
-    { "margin-bottom", ComputedValues::kLayoutPart | ComputedValues::kOtherPart },
+    { "margin-right",
+      ComputedValues::kLayoutPart | ComputedValues::kOtherPart },
+    { "margin-bottom",
+      ComputedValues::kLayoutPart | ComputedValues::kOtherPart },
     { "margin-left", ComputedValues::kLayoutPart | ComputedValues::kOtherPart },
     { "padding-top", ComputedValues::kLayoutPart | ComputedValues::kOtherPart },
-    { "padding-right", ComputedValues::kLayoutPart | ComputedValues::kOtherPart },
-    { "padding-bottom", ComputedValues::kLayoutPart | ComputedValues::kOtherPart },
-    { "padding-left", ComputedValues::kLayoutPart | ComputedValues::kOtherPart },
-    { "border-top-style", ComputedValues::kLayoutPart | ComputedValues::kPaintPart | ComputedValues::kOtherPart },
-    { "border-right-style", ComputedValues::kLayoutPart | ComputedValues::kPaintPart | ComputedValues::kOtherPart },
-    { "border-bottom-style", ComputedValues::kLayoutPart | ComputedValues::kPaintPart | ComputedValues::kOtherPart },
-    { "border-left-style", ComputedValues::kLayoutPart | ComputedValues::kPaintPart | ComputedValues::kOtherPart },
-    { "border-top-width", ComputedValues::kLayoutPart | ComputedValues::kPaintPart | ComputedValues::kOtherPart },
-    { "border-right-width", ComputedValues::kLayoutPart | ComputedValues::kPaintPart | ComputedValues::kOtherPart },
-    { "border-bottom-width", ComputedValues::kLayoutPart | ComputedValues::kPaintPart | ComputedValues::kOtherPart },
-    { "border-left-width", ComputedValues::kLayoutPart | ComputedValues::kPaintPart | ComputedValues::kOtherPart },
+    { "padding-right",
+      ComputedValues::kLayoutPart | ComputedValues::kOtherPart },
+    { "padding-bottom",
+      ComputedValues::kLayoutPart | ComputedValues::kOtherPart },
+    { "padding-left",
+      ComputedValues::kLayoutPart | ComputedValues::kOtherPart },
+    { "border-top-style", ComputedValues::kLayoutPart
+                              | ComputedValues::kPaintPart
+                              | ComputedValues::kOtherPart },
+    { "border-right-style", ComputedValues::kLayoutPart
+                                | ComputedValues::kPaintPart
+                                | ComputedValues::kOtherPart },
+    { "border-bottom-style", ComputedValues::kLayoutPart
+                                 | ComputedValues::kPaintPart
+                                 | ComputedValues::kOtherPart },
+    { "border-left-style", ComputedValues::kLayoutPart
+                               | ComputedValues::kPaintPart
+                               | ComputedValues::kOtherPart },
+    { "border-top-width", ComputedValues::kLayoutPart
+                              | ComputedValues::kPaintPart
+                              | ComputedValues::kOtherPart },
+    { "border-right-width", ComputedValues::kLayoutPart
+                                | ComputedValues::kPaintPart
+                                | ComputedValues::kOtherPart },
+    { "border-bottom-width", ComputedValues::kLayoutPart
+                                 | ComputedValues::kPaintPart
+                                 | ComputedValues::kOtherPart },
+    { "border-left-width", ComputedValues::kLayoutPart
+                               | ComputedValues::kPaintPart
+                               | ComputedValues::kOtherPart },
     { "top", ComputedValues::kLayoutPart },
     { "right", ComputedValues::kLayoutPart },
     { "bottom", ComputedValues::kLayoutPart },
     { "left", ComputedValues::kLayoutPart },
-    { "overflow-x", ComputedValues::kLayoutPart | ComputedValues::kTextPart | ComputedValues::kOtherPart },
+    { "overflow-x", ComputedValues::kLayoutPart | ComputedValues::kTextPart
+                        | ComputedValues::kOtherPart },
     { "overflow-y", ComputedValues::kLayoutPart | ComputedValues::kOtherPart },
     { "flex-grow", ComputedValues::kLayoutPart },
     { "flex-shrink", ComputedValues::kLayoutPart },
@@ -786,8 +810,10 @@ static const struct
     { "align-self", ComputedValues::kLayoutPart },
     { "order", ComputedValues::kOtherPart },
     { "visibility", ComputedValues::kPaintPart | ComputedValues::kTextPart },
-    { "background-color", ComputedValues::kPaintPart | ComputedValues::kOtherPart },
-    { "background-image", ComputedValues::kPaintPart | ComputedValues::kOtherPart },
+    { "background-color",
+      ComputedValues::kPaintPart | ComputedValues::kOtherPart },
+    { "background-image",
+      ComputedValues::kPaintPart | ComputedValues::kOtherPart },
     { "background-size", ComputedValues::kPaintPart },
     { "background-position-x", ComputedValues::kPaintPart },
     { "background-position-y", ComputedValues::kPaintPart },
@@ -799,12 +825,16 @@ static const struct
     { "border-bottom-color", ComputedValues::kPaintPart },
     { "border-left-color", ComputedValues::kPaintPart },
     { "border-top-left-radius", ComputedValues::kPaintPart },
-    { "outline-style", ComputedValues::kPaintPart | ComputedValues::kOtherPart },
-    { "outline-width", ComputedValues::kPaintPart | ComputedValues::kOtherPart },
-    { "outline-color", ComputedValues::kPaintPart | ComputedValues::kOtherPart },
+    { "outline-style",
+      ComputedValues::kPaintPart | ComputedValues::kOtherPart },
+    { "outline-width",
+      ComputedValues::kPaintPart | ComputedValues::kOtherPart },
+    { "outline-color",
+      ComputedValues::kPaintPart | ComputedValues::kOtherPart },
     { "outline-offset", ComputedValues::kPaintPart },
     { "box-shadow", ComputedValues::kPaintPart | ComputedValues::kOtherPart },
-    { "backdrop-filter", ComputedValues::kPaintPart | ComputedValues::kOtherPart },
+    { "backdrop-filter",
+      ComputedValues::kPaintPart | ComputedValues::kOtherPart },
     { "object-fit", ComputedValues::kPaintPart },
     { "object-position", ComputedValues::kPaintPart },
     { "font-size", ComputedValues::kTextPart },
@@ -836,7 +866,8 @@ static const struct
     { "--nidium-overflow-anchor", ComputedValues::kOtherPart },
     { "overscroll-behavior-x", ComputedValues::kOtherPart },
     { "overscroll-behavior-y", ComputedValues::kOtherPart },
-    { "pointer-events", ComputedValues::kOtherPart }
+    { "pointer-events", ComputedValues::kOtherPart },
+    { "will-change", ComputedValues::kOtherPart }
 };
 
 const char *ComputedValues::Name(int property)
@@ -847,6 +878,23 @@ const char *ComputedValues::Name(int property)
 uint32_t ComputedValues::Parts(int property)
 {
     return kProperties[property].parts;
+}
+
+/* |name| is one of the words of |value|, "a, b" */
+static bool Lists(const std::string &value, const std::string &name)
+{
+    for (size_t from = 0; from < value.size();) {
+        const size_t end   = std::min(value.find(',', from), value.size());
+        const size_t first = value.find_first_not_of(' ', from);
+
+        if (first < end && value.compare(first, end - first, name) == 0) {
+            return true;
+        }
+
+        from = end + 1;
+    }
+
+    return false;
 }
 
 /* The layout of a box, made when it's first asked for what the box is in its parent */
@@ -911,6 +959,9 @@ std::shared_ptr<const DisplayStyle> DisplayStyleFromComputed(std::shared_ptr<con
 
     /* (inherited by Stylo : what is computed says it for the element) */
     out->pointer = style[ComputedValues::kPointerEvents] != "none";
+
+    /* (not a word of another property : "transform-style") */
+    out->kept = Lists(style[ComputedValues::kWillChange], "transform");
 
     out->whole    = style[ComputedValues::kContentVisibility] == "visible";
     out->noAnchor = style[ComputedValues::kOverflowAnchor] == "none";

@@ -170,6 +170,8 @@ struct DisplayStyle
     int8_t drag = -1;
     /* The mouse finds it (1), or what is under it (0), or does what its parent says (-1) : pointer-events */
     int8_t pointer = -1;
+    /* It's drawn from a texture while it moves (KeptTextures) : will-change: transform */
+    bool kept = false;
     /* The style of its Yoga node for each Item (none : the one of kInBlock) */
     std::shared_ptr<const DisplayLayouts> layouts;
 

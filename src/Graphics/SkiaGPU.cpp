@@ -16,11 +16,17 @@
 namespace Nidium {
 namespace Graphics {
 
-sk_sp<SkSurface> MakeGPUSurface(SkiaGPU *gpu, const SkImageInfo &info, bool budgeted, bool bottomUp,
-                                const SkSurfaceProps *props)
+sk_sp<SkSurface> MakeGPUSurface(SkiaGPU *gpu,
+                                const SkImageInfo &info,
+                                bool budgeted,
+                                bool bottomUp,
+                                const SkSurfaceProps *props,
+                                bool mipmapped)
 {
-    return SkSurfaces::RenderTarget(gpu, budgeted ? skgpu::Budgeted::kYes : skgpu::Budgeted::kNo, info, 0,
-                                    bottomUp ? kBottomLeft_GrSurfaceOrigin : kTopLeft_GrSurfaceOrigin, props);
+    return SkSurfaces::RenderTarget(
+        gpu, budgeted ? skgpu::Budgeted::kYes : skgpu::Budgeted::kNo, info, 0,
+        bottomUp ? kBottomLeft_GrSurfaceOrigin : kTopLeft_GrSurfaceOrigin,
+        props, mipmapped);
 }
 
 sk_sp<SkImage> ImageOfSurface(SkSurface *surface)

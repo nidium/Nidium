@@ -81,6 +81,8 @@ CSS transitions work as in a browser, with their events (`transitionrun`, `trans
 `transitioncancel`), and so do [`@keyframes` animations](css.md#animations). No JavaScript runs while a value changes. `opacity` and the transforms are the cheapest: the
 element is neither styled nor laid out again until the end. To move something that has many elements in it, such as a
 page or a dialog, use a transform and the opacity: its content is [drawn only once](../concepts/performance.md#moving-a-large-panel).
+For a board of many pages that pans and zooms, add [`will-change: transform`](../concepts/performance.md#a-board-that-pans-and-zooms)
+to the pages.
 
 ```css
 .panel { opacity: 1; transition: opacity 200ms ease-out, transform 200ms ease-out; }

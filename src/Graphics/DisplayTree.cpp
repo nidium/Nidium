@@ -843,10 +843,13 @@ void DisplayNode::applyTransform()
     transform.style = matrix;
     m_Canvas->setTransform(transform);
 
-    if (YGNodeGetAlwaysFormsContainingBlock(node) != matrix.set) {
+    /* will-change says it as the transform does */
+    const bool contains = matrix.set || (m_Style && m_Style->kept);
+
+    if (YGNodeGetAlwaysFormsContainingBlock(node) != contains) {
         const YGPositionType position = YGNodeStyleGetPositionType(node);
 
-        YGNodeSetAlwaysFormsContainingBlock(node, matrix.set);
+        YGNodeSetAlwaysFormsContainingBlock(node, contains);
 
         if (position == YGPositionTypeStatic) {
             /* What is absolute in it is placed from another box : Yoga only lays out again for another style */
@@ -946,7 +949,8 @@ void DisplayNode::setStyle(std::shared_ptr<const DisplayStyle> style, bool told)
         DisplayTree::Paints(this);
     }
 
-    if (old ? old->matrix != now.matrix : now.matrix.set) {
+    if (old ? old->matrix != now.matrix || old->kept != now.kept
+            : now.matrix.set || now.kept) {
         this->applyTransform();
     }
 
@@ -954,7 +958,8 @@ void DisplayNode::setStyle(std::shared_ptr<const DisplayStyle> style, bool told)
         DisplayTree::Wake(this);
     }
 
-    if (!old || old->drag != now.drag || old->pointer != now.pointer) {
+    if (!old || old->drag != now.drag || old->pointer != now.pointer
+        || old->kept != now.kept) {
         DisplayTree::Styles(this);
     }
 
@@ -2377,6 +2382,7 @@ void DisplayTree::Styles(DisplayNode *box)
 
     box->m_Canvas->setPointerEvents(pointer < 0 ? CanvasHandler::kPointerEvents_Inherit
                                     : pointer ? CanvasHandler::kPointerEvents_Auto : CanvasHandler::kPointerEvents_None);
+    box->m_Canvas->setKept(box->m_Style->kept);
 }
 
 void DisplayTree::Paints(DisplayNode *box)

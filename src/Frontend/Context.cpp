@@ -36,6 +36,7 @@
 
 #include "Graphics/CanvasHandler.h"
 #include "Graphics/FontFaces.h"
+#include "Graphics/KeptTextures.h"
 #include "Graphics/NodeMemory.h"
 #include "Graphics/SkiaContext.h"
 #include "Graphics/GLHeader.h"
@@ -351,6 +352,11 @@ void Context::endWhole(int group, int unit, size_t end)
     }
 }
 
+uint64_t Context::getKeptCount() const
+{
+    return m_KeptTextures->made();
+}
+
 bool Context::canKeep(float width, float height) const
 {
     return width > 0 && height > 0
@@ -455,6 +461,7 @@ Context::Context(ape_global *net)
       m_UI(NULL), m_NML(NULL), m_GLState(NULL),
       m_JSWindow(NULL), m_SizeDirty(false)
 {
+    m_KeptTextures = std::make_unique<Graphics::KeptTextures>();
     this->requestFrame();
 
     Binding::NidiumLocalContext *nlc = Binding::NidiumLocalContext::Get();
@@ -571,6 +578,7 @@ void Context::deviceLost()
 {
 #ifdef NIDIUM_GRAPHITE
     m_Moving.clear();
+    m_KeptTextures->forget();
     m_VerifySurface.reset();
 
     SkiaGPU *gpu = SkiaContext::ReplaceGrContext(this);
@@ -603,6 +611,7 @@ void Context::pixelRatioChanged()
     const float ratio = Interface::SystemInterface::GetInstance()->backingStorePixelRatio();
 
     m_Moving.clear();
+    m_KeptTextures->forget();
     CanvasHandler::SetLayoutRatio(ratio);
     Graphics::CanvasContext::PixelRatioChanged();
 
@@ -1090,6 +1099,8 @@ struct Context::Composed
     SkIRect bounds = SkIRect::MakeEmpty();
     /* Nothing of it is in its clip */
     bool hidden = false;
+    /* An image that has more pixels than what it's drawn on, and the levels for that */
+    bool smaller = false;
     /* A record that draws nothing over itself */
     bool flat = false;
     /* A context that has nothing to show yet */
@@ -1316,6 +1327,9 @@ bool Context::frame(bool draw)
     m_Placement++;
     m_Walking = true;
     m_UnderButtons = m_WindowBackground;
+    m_KeptTextures->startFrame(
+        m_FrameCount,
+        Interface::SystemInterface::GetInstance()->backingStorePixelRatio());
     m_RootHandler->layerize(ctx, compList, draw, getCurrentFrame());
     m_Walking = false;
 
@@ -1390,15 +1404,16 @@ bool Context::frame(bool draw)
         /* Everything below is where the layout puts it, but for the bounds */
         SkMatrix toWindow;
         /* The image kept of a record has the pixels of its size : it's drawn again when it's shown larger */
-        bool larger = false;
+        bool larger = com.inKept;
 
         if (com.scope) {
             key.transform = com.scope->id;
             toWindow      = InPixels(com.scope->toWindow, ratio);
-            larger        = com.scope->toWindow.getMaxScale() > 1.001f;
+            larger = larger || com.scope->toWindow.getMaxScale() > 1.001f;
         }
 
-        if (const float corner = com.handler->innerCorner(); corner > 0) {
+        if (const float corner = com.kept ? 0 : com.handler->innerCorner();
+            corner > 0) {
             const float coating = com.handler->p_Coating;
 
             key.corner   = corner;
@@ -1408,12 +1423,50 @@ bool Context::frame(bool draw)
                 corner * ratio, corner * ratio);
         }
 
-        if (!canvasctx) {
+        if (com.kept) {
+            const KeptTexture &kept = *com.kept;
+
+            key.kind |= 16;
+            key.content = kept.image->uniqueID();
+            item.image  = kept.image;
+            item.src
+                = SkRect::MakeIWH(kept.image->width(), kept.image->height());
+            item.dst = SkRect::MakeXYWH((com.left + kept.bounds.left()) * ratio,
+                                        (com.top + kept.bounds.top()) * ratio,
+                                        kept.bounds.width() * ratio,
+                                        kept.bounds.height() * ratio);
+
+            const float scale = com.scope ? toWindow.getMaxScale() : 1;
+
+            item.smaller = kept.scale > scale * ratio * 1.01f;
+
+            if (!item.smaller && kept.scale > scale * ratio * 0.9999f
+                && toWindow.isScaleTranslate() && scale > 0) {
+                /* A pixel of it for each of the window, on them : a text stays as sharp as it is */
+                const SkPoint at
+                    = toWindow.mapPoint({ item.dst.left(), item.dst.top() });
+
+                item.dst.offset(
+                    (roundf(at.x()) - at.x()) / toWindow.getScaleX(),
+                    (roundf(at.y()) - at.y()) / toWindow.getScaleY());
+            }
+
+            area = item.dst;
+
+            if (com.needClip && !com.scope) {
+                item.clipped = !item.clip.contains(area);
+
+                if (!area.intersect(item.clip)) {
+                    area.setEmpty();
+                }
+            }
+        } else if (!canvasctx) {
             /* Only an effect, or the "paint" listener of another canvas took it away (setBox(null)) */
             item.empty  = true;
             key.kind   |= 8;
             key.content = 1;
-        } else if ((item.picture = canvasctx->composePicture(translucent ? 0.5 : 1, &item.flat, larger))) {
+        } else if ((item.picture = canvasctx->composePicture(
+                        translucent ? 0.5 : 1, &item.flat, larger))) {
             /* Another record each time something is drawn */
             key.kind |= 2;
             key.content = item.picture->uniqueID();
@@ -1516,7 +1569,8 @@ bool Context::frame(bool draw)
             key.bounds[3] = item.bounds.bottom();
         }
 
-        if (const BackgroundEffect *effect = com.handler->getBackgroundEffect()) {
+        if (const BackgroundEffect *effect
+            = com.kept ? nullptr : com.handler->getBackgroundEffect()) {
             const SkRect box = SkRect::MakeXYWH((com.left + com.handler->p_Coating) * ratio,
                                                 (com.top + com.handler->p_Coating) * ratio,
                                                 com.handler->getComputedWidth() * ratio,
@@ -1566,7 +1620,10 @@ bool Context::frame(bool draw)
     if (!m_Groups.empty()) {
         /* What reads the window, or draws on it by itself, can't be in a layer : each has the opacity, all the way up */
         for (size_t i = 0; i < compList.size(); i++) {
-            const BackgroundEffect *effect = compList[i].group >= 0 ? compList[i].handler->getBackgroundEffect() : nullptr;
+            const BackgroundEffect *effect
+                = compList[i].group >= 0 && !compList[i].kept
+                      ? compList[i].handler->getBackgroundEffect()
+                      : nullptr;
 
             if (compList[i].group >= 0
                 && ((effect && effect->readsBackdrop()) || (!composed[i].picture && !composed[i].image && !composed[i].empty))) {
@@ -2440,7 +2497,7 @@ bool Context::frame(bool draw)
                     }
 
                     /* (a set of images has no clip of its own for each) */
-                    if (com.scope || !item.rounded.isEmpty()) {
+                    if (com.scope || com.kept || !item.rounded.isEmpty()) {
                         SkPaint paint;
 
                         paint.setAntiAlias(true);
@@ -2451,15 +2508,20 @@ bool Context::frame(bool draw)
                         EnterScope(canvas, com.scope, ratio, item.clippedAround);
 
                         if (item.clipped) {
-                            canvas->clipRect(item.clip, true);
+                            canvas->clipRect(item.clip, com.scope != nullptr);
                         }
 
                         if (!item.rounded.isEmpty()) {
                             canvas->clipRRect(item.rounded, true);
                         }
 
-                        canvas->drawImageRect(item.image, item.src, item.dst, SkSamplingOptions(SkFilterMode::kLinear), &paint,
-                                              SkCanvas::kFast_SrcRectConstraint);
+                        canvas->drawImageRect(
+                            item.image, item.src, item.dst,
+                            SkSamplingOptions(SkFilterMode::kLinear,
+                                              item.smaller
+                                                  ? SkMipmapMode::kLinear
+                                                  : SkMipmapMode::kNone),
+                            &paint, SkCanvas::kFast_SrcRectConstraint);
                         canvas->restore();
 
                         continue;
@@ -2603,6 +2665,12 @@ bool Context::frame(bool draw)
             }
         }
 #endif
+    }
+
+    if (draw
+        && m_KeptTextures->finishFrame(
+            rootctx->getSkiaContext()->getCanvas()->imageInfo())) {
+        this->requestFrame();
     }
 
     this->triggerEvents();

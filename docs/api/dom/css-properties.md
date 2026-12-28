@@ -59,6 +59,7 @@ The logical names work too: `margin-inline`, `padding-block-start`, `inline-size
 | `transform` | `translate()`, `scale()`, `rotate()`, `skew()`, `matrix()` and their variants. 3D functions are drawn flat, without perspective |
 | `translate`, `rotate`, `scale` | as in CSS, applied before `transform` |
 | `transform-origin` | lengths, percentages, `left`, `center`... Default: the middle of the box |
+| `will-change` | `transform`: the element is drawn from a texture while it moves, or while an element around it does. For [the pages of a board](../../guide/concepts/performance.md#a-board-that-pans-and-zooms). Other names have no effect |
 
 They have no effect on inline text (a `<span>`): use `display: inline-block`. See [Transforms](../../guide/dom/css.md#transforms).
 
@@ -140,4 +141,4 @@ The element receives the [events of its animations](event.md#animationevent). Se
 | `list-style` | a text in the item |
 | `user-select`, `appearance`, `accent-color`, `resize` | style the controls with other CSS properties |
 | `text-indent`, `hyphens`, `tab-size`, `writing-mode`, `font-variant`, `font-feature-settings` | |
-| `will-change`, `isolation`, `zoom`, `scroll-behavior`, `scroll-snap-type` | |
+| `isolation`, `zoom`, `scroll-behavior`, `scroll-snap-type` | |

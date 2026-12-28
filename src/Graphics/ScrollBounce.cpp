@@ -131,6 +131,8 @@ void CanvasHandler::stopBounce()
     m_Bounce.reset();
     m_NidiumContext->bouncing(this, false);
 
+    this->touched();
+
     if (m_Overflow) {
         this->spilled();
     }
@@ -147,6 +149,8 @@ void CanvasHandler::releaseBounce()
 bool CanvasHandler::stepBounce(uint64_t now)
 {
     const bool goes = m_Bounce && m_Bounce->step(now);
+
+    this->touched();
 
     if (m_Overflow) {
         /* What a canvas that doesn't clip has goes out of it */

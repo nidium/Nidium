@@ -55,9 +55,13 @@ namespace Graphics {
 */
 SkSurfaceProps TextSurfaceProps(uint32_t flags = 0);
 
-/* |props| : TextSurfaceProps() when there are none */
-sk_sp<SkSurface> MakeGPUSurface(SkiaGPU *gpu, const SkImageInfo &info, bool budgeted, bool bottomUp,
-                                const SkSurfaceProps *props = nullptr);
+/* |props| : TextSurfaceProps() when there are none. |mipmapped| : it's shown smaller, Skia makes the levels itself */
+sk_sp<SkSurface> MakeGPUSurface(SkiaGPU *gpu,
+                                const SkImageInfo &info,
+                                bool budgeted,
+                                bool bottomUp,
+                                const SkSurfaceProps *props = nullptr,
+                                bool mipmapped              = false);
 
 /*
     What was drawn on |surface|, for a surface nothing draws on while the image is used : never a copy.

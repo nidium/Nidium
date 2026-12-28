@@ -328,6 +328,7 @@ add_library(nidiumfrontend STATIC EXCLUDE_FROM_ALL
     Graphics/Animation.cpp
     Graphics/BackgroundEffect.cpp
     Graphics/BoxContext.cpp
+    Graphics/KeptTextures.cpp
     Graphics/BoxLayers.cpp
     Graphics/ComputedDisplayStyle.cpp
     Graphics/DisplayRows.cpp

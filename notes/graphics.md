@@ -490,6 +490,40 @@ the texture, Chrome 1.6); that fades: 0.93 (3.5, 0.8); with one that spins while
 `NIDIUM_NO_MOVING_TEXTURE=1` to compare, `getFrameStats().moving` counts the textures drawn. Tests: the last
 section of `tests/dom/display`; with that variable only the ones that count textures fail (the picture is the same).
 
+## What is kept as a texture (`will-change: transform`, `Graphics/KeptTextures.*`, 2026-12-29)
+
+For a board of hundreds of pages in a parent that is panned and zoomed (asked by sick: 429 pages, 43,000 elements). `movesAsOne()` can't do
+it: the board is larger than any texture. The page says which elements are worth keeping, `DisplayStyle::kept` →
+`CanvasHandler::setKept()`. `Context::m_KeptTextures` has a `Kept` for each.
+
+- At rest everything is drawn as usual. When the matrix of one changes, the walk asks `textureFor()` and doesn't go into the canvas
+  (`DrawnKept` in `layerize()`): one item of the list, `ComposeContext::kept`. It still goes in when the mouse is over it or when it has something
+  that drags the window, then replaces what was listed. 100 ms without a move and they go back to the usual drawing, 1,500 canvases a
+  frame (`kSettleCost`): all at once was a frame of 40 ms, too late for a move that starts again.
+- The textures are made after the frame is drawn (`finishFrame()`): 3 ms or 1.5 windows of pixels a frame, one while something moves, the ones of the
+  window first, the others by their distance to it. `sharp` has the scale it's shown at, `small` 24k pixels, for a zoom out and what
+  is out of the window. No sharp one is made while the scale changes (`m_ScaledAt`), for any of them: it would be of a scale that is gone. A
+  texture less sharp than 0.7 of what is needed isn't used while the frame has the time to draw the canvas (`kDirectCost`).
+- They have mipmaps: a texture shrunk without them flickers. When the scale is the exact one they are snapped to the pixels.
+- What changes: `touched()`, called by `spilled()`, `invalidate()`, the scroll, the opacity (told to the parent: its own opacity and transform
+  aren't in the texture). The flag of Yoga for a new layout isn't enough: it's also set for what is next to something that
+  changed, and all the pages were made again; `LayoutOf()` compares the places. A 2D context, WebGL or an effect of
+  the application draws without a word: a signature of their content is compared at each frame (`foreign`).
+- More than 4 changes, each within 10 frames of the one before: drawn as usual until 300 ms without one. Only that one.
+- Refused: less than 8 canvases, its own backdrop filter, one in it unless the element is opaque and clips (it can only read the element then), a zoom,
+  a canvas placed in the window, a program of OpenGL.
+- Budget: 8 windows of pixels, from 64 to 256 MB. `makeRoom()` drops the sharp ones that left the window first, then the small ones.
+- In a kept element no record is put in a texture of its own (`ComposeContext::inKept`): these textures were left at each move and made again after, 13 to 17 ms
+  a few frames into a move. So its shadows are drawn again when it's shown smaller, where elsewhere their texture is shrunk without mipmaps: the only
+  difference of pixels at rest (1 of 255 at 100%, from the rounding), and it's the sharper one. Drawing them again everywhere costs 35% more without the property (the board at 2%: 18.4 → 25 ms).
+- It forms a containing block, as in CSS (`applyTransform()`).
+
+Measured on that document (M5 Max, hidden window 1440x900 @2x, 120 Hz, animations off, only the transform of the board set at each frame), without /
+with the property. Pan at 2%: median 18.4 / 8.3 ms, 95% 19.4 / 10.3, processor 99% / 33%. Zoom around 3%: 22 / 8.3, 32 / 10.2, 98% / 28%.
+Pan at 19%: 8.3 / 8.3, processor 57% / 36%. No frame above 11 ms, but one of
+20 to 35 ms 10 s after the start: the collection of V8 that compacts, not this. Five minutes of pans and zooms: the memory of the process stays at 1.27 GB. `getFrameStats().kept` counts the textures made, `NIDIUM_NO_KEPT_TEXTURE=1` to compare. Tests: the last
+section of `tests/dom/display`.
+
 ## An element as an image (`Graphics/Capture.*`, 2026-12-26)
 
 `node.toImage()` (and `element.toImage()`, `dom/geometry.js`) draws a canvas and all it has on a surface of its own, at any

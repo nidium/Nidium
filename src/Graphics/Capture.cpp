@@ -111,8 +111,13 @@ static bool ReadsUnder(const CanvasHandler *canvas)
     What the two do the same way is in the functions they share (isDrawn(), takeSize(), imageRect()...) : a rule about how
     a canvas is drawn goes there. tests/dom/display compares the pixels of the two.
 */
-void CanvasHandler::drawTo(SkCanvas *canvas, SkSurface *surface, float scale, float opacity, bool itself)
+void CanvasHandler::drawTo(SkCanvas *canvas,
+                           SkSurface *surface,
+                           float scale,
+                           float opacity,
+                           DrawTo which)
 {
+    const bool itself = which != kDrawTo_Inside;
     float width, height, left, top;
 
     /* What is placed in the window isn't a part of what it's in */
@@ -139,7 +144,9 @@ void CanvasHandler::drawTo(SkCanvas *canvas, SkSurface *surface, float scale, fl
         canvas->translate(left, top);
     }
 
-    opacity *= p_Opacity;
+    if (which != kDrawTo_Kept) {
+        opacity *= p_Opacity;
+    }
 
     if (opacity < 1 && !ReadsUnder(this)) {
         /* Of it and all it has, at once */
@@ -219,7 +226,7 @@ void CanvasHandler::drawTo(SkCanvas *canvas, SkSurface *surface, float scale, fl
             canvas->translate(-scrolledLeft, -scrolledTop);
         }
 
-        child->drawTo(canvas, surface, scale, opacity, false);
+        child->drawTo(canvas, surface, scale, opacity, kDrawTo_Inside);
     }
 }
 
@@ -260,7 +267,8 @@ sk_sp<SkData> Capture::make(CanvasHandler *canvas, const char **error)
 
     surface->getCanvas()->clear(background);
     surface->getCanvas()->scale(scale, scale);
-    canvas->drawTo(surface->getCanvas(), surface.get(), scale, 1, true);
+    canvas->drawTo(surface->getCanvas(), surface.get(), scale, 1,
+                   CanvasHandler::kDrawTo_Captured);
 
     if (!pixels.tryAllocPixels(SkImageInfo::Make(width, height, kRGBA_8888_SkColorType, kPremul_SkAlphaType))
         || !ReadGPUPixels(gpu, surface.get(), pixels.info(), pixels.getPixels(), pixels.rowBytes(), 0, 0)) {

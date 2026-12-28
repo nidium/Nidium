@@ -59,6 +59,9 @@ struct AnimatedTrack;
 class DisplayTree;
 struct BoxStyle;
 struct BoxContent;
+struct Kept;
+struct KeptTexture;
+class KeptTextures;
 
 struct ComposeContext
 {
@@ -76,6 +79,10 @@ struct ComposeContext
     bool whole;
     bool clippedInside;
     Rect inside;
+    /* It's drawn from this texture, with all it has (KeptTextures). |left| and |top| are its corner then, without its coating */
+    const KeptTexture *kept = nullptr;
+    /* In one that is kept : its record isn't put in a texture of its own, which would be left as soon as something moves */
+    bool inKept = false;
 };
 
 struct LayerizeContext
@@ -98,6 +105,8 @@ struct LayerizeContext
     bool m_Whole         = false;
     bool m_ClippedInside = false;
     Rect m_Inside        = {};
+    /* See ComposeContext::inKept */
+    bool m_InKept = false;
 
     void reset()
     {
@@ -110,6 +119,7 @@ struct LayerizeContext
         m_Pointer    = true;
         m_Scope      = nullptr;
         m_Whole      = m_ClippedInside = false;
+        m_InKept                       = false;
     }
 };
 
@@ -266,6 +276,7 @@ public:
     friend class SkiaContext;
     friend class Animation;
     friend class AnimatedSetter;
+    friend class KeptTextures;
     friend class Nidium::Frontend::Context;
     friend class Binding::JSCanvas;
     friend class Binding::Canvas2DContext;
@@ -643,9 +654,10 @@ public:
     void place();
     /*
         Something that the layout doesn't tell changed where it, or what it
-        has, can be drawn : the walk goes through its parents again.
+        has, can be drawn : the walk goes through its parents again. Not |inside| : it's
+        another place for all of it, and what is in it is the same.
     */
-    void spilled();
+    void spilled(bool inside = true);
     /* How far around its box something of it is drawn : a shadow, an effect behind it */
     float reach() const;
     /*
@@ -942,7 +954,11 @@ public:
     void invalidate()
     {
         m_NeedPaint = true;
+        this->touched();
     }
+
+    /* What it draws is another : what keeps it in a texture is told. spilled() and invalidate() do it */
+    void touched();
 
     CanvasHandler *getParent() const
     {
@@ -974,10 +990,18 @@ public:
     void layerize(LayerizeContext &layerContext,
         std::vector<ComposeContext> &compList, bool draw, uint64_t frame);
     /*
-        It and what it has, out of the window (Capture). |opacity| : the one of what it's in, when that isn't drawn as a
-        whole. |itself| : it's what is captured, wherever it's placed
+        It and what it has, out of the window (Capture, KeptTextures). |opacity| : the one of what it's in, when that isn't
+        drawn as a whole. |which| : what is captured is drawn wherever it's placed, what is kept without its own opacity too
     */
-    void drawTo(SkCanvas *canvas, SkSurface *surface, float scale, float opacity, bool itself);
+    enum DrawTo { kDrawTo_Inside, kDrawTo_Captured, kDrawTo_Kept };
+    void drawTo(SkCanvas *canvas,
+                SkSurface *surface,
+                float scale,
+                float opacity,
+                DrawTo which);
+
+    /* It's drawn from a texture while it moves, see KeptTextures (will-change: transform) */
+    void setKept(bool kept);
 
     /* {{{ What the window (layerize(), then Context::frame()) and a capture (drawTo()) both follow */
     /* Something of it, or of what it has, can show : wherever it's placed, and there */
@@ -1159,6 +1183,17 @@ private:
     DisplayNode *m_DisplayNode = nullptr;
     /* Its properties that are animated, most have none (Graphics/Animation.h) */
     AnimatedTrack *m_AnimatedTracks = nullptr;
+    /* Null for most, see setKept() */
+    Kept *m_Kept = nullptr;
+    /* Most of what the last walk found in it is kept : it isn't put in a texture of its own when it moves */
+    bool m_MostlyKept = false;
+    class DrawnKept;
+    /* What it has gets the size the layout gave, without a walk */
+    void takeLayout();
+    /* From the window, in points, whatever clips it. False when it's not displayed */
+    bool distanceToWindow(float *distance);
+    /* The places the window is dragged from, and what is under its buttons */
+    void tellWindow(const LayerizeContext &layerContext, bool drag);
     /* Its transform at the last walk (TransformScope::id), and how many canvases were drawn in it, and its opacity */
     uint64_t m_ScopeId    = 0;
     size_t m_ScopeContent = 0;

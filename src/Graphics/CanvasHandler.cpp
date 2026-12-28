@@ -21,7 +21,9 @@
 #include "Binding/JSCanvas2DContext.h"
 #include "Graphics/Animation.h"
 #include "Graphics/BoxContext.h"
+#include "Graphics/BoxLayers.h"
 #include "Graphics/DisplayTree.h"
+#include "Graphics/KeptTextures.h"
 #include "Graphics/NodeMemory.h"
 #include "Graphics/Paragraph.h"
 
@@ -483,6 +485,10 @@ void CanvasHandler::setScrollLeft(double value)
         this->spilled();
     }
 
+    if (value != m_Content.scrollLeft) {
+        this->touched();
+    }
+
     m_Content.scrollLeft = value;
 }
 
@@ -492,6 +498,10 @@ void CanvasHandler::setScrollTop(double value)
 
     if (m_Overflow && value != m_Content.scrollTop) {
         this->spilled();
+    }
+
+    if (value != m_Content.scrollTop) {
+        this->touched();
     }
 
     m_Content.scrollTop = value;
@@ -694,9 +704,14 @@ public:
         }
 
         /* (in something that moves already, it's in the texture of that one, with its transform) */
-        if (!context.m_Whole && (transformed || faded || m_Group >= 0) && nidium->movesAsOne(canvas, moved || faded, faded || m_Group >= 0, canvas->m_ScopeContent)
-                   /* (what the last walk found, close enough : its real size is looked at when it's composed) */
-                   && nidium->canKeep(width + canvas->m_InkLeft + canvas->m_InkRight, height + canvas->m_InkTop + canvas->m_InkBottom)) {
+        if (!context.m_Whole && !canvas->m_MostlyKept
+            && (transformed || faded || m_Group >= 0)
+            && nidium->movesAsOne(canvas, moved || faded, faded || m_Group >= 0,
+                                  canvas->m_ScopeContent)
+            /* (what the last walk found, close enough : its real size is looked at when it's composed) */
+            && nidium->canKeep(width + canvas->m_InkLeft + canvas->m_InkRight,
+                               height + canvas->m_InkTop
+                                   + canvas->m_InkBottom)) {
             context.m_Whole         = true;
             context.m_ClippedInside = false;
             m_Unit = nidium->addUnit(canvas, context.m_Scope, transformed ? nullptr : context.m_Clip, m_Group, outer, list.size());
@@ -704,6 +719,8 @@ public:
 
         m_Counts                = transformed || m_Group >= 0 || m_Unit >= 0;
         m_From                  = list.size();
+        m_KeptBefore            = nidium->keptTextures().cost();
+        m_SkippedBefore         = nidium->keptTextures().skipped();
         canvas->m_ScopeId       = scope;
         canvas->m_LastOpacity   = opacity;
         canvas->m_ScopeContent  = 0;
@@ -712,7 +729,19 @@ public:
     ~Whole()
     {
         if (m_Counts) {
-            m_Canvas->m_ScopeContent = m_List.size() - m_From;
+            const KeptTextures &textures
+                = m_Canvas->m_NidiumContext->keptTextures();
+            const size_t kept = textures.cost() - m_KeptBefore;
+
+            m_Canvas->m_ScopeContent
+                = m_List.size() - m_From + textures.skipped() - m_SkippedBefore;
+
+            if (m_Canvas->m_ScopeContent > 0) {
+                /* (it is itself, when it's kept) */
+                m_Canvas->m_MostlyKept
+                    = kept * 2 >= m_Canvas->m_ScopeContent && kept > 0;
+            }
+
             m_Canvas->m_NidiumContext->endWhole(m_Group, m_Unit, m_List.size());
         }
     }
@@ -728,7 +757,7 @@ public:
 private:
     CanvasHandler *m_Canvas;
     const std::vector<ComposeContext> &m_List;
-    size_t m_From = 0;
+    size_t m_From = 0, m_KeptBefore = 0, m_SkippedBefore = 0;
     int m_Group = -1, m_Unit = -1;
     bool m_Counts = false;
 };
@@ -807,6 +836,172 @@ bool CanvasHandler::drawsInside(const SkPicture *picture, bool now)
     return m_Inside;
 }
 
+void CanvasHandler::tellWindow(const LayerizeContext &layerContext, bool drag)
+{
+    if (m_NidiumContext->tracksDragRegions()
+        || m_NidiumContext->hasWindowButtons()) {
+        Rect seen;
+
+        seen.m_fLeft   = p_Left.getCachedValue();
+        seen.m_fTop    = p_Top.getCachedValue();
+        seen.m_fRight  = p_Width.getCachedValue() + seen.m_fLeft;
+        seen.m_fBottom = p_Height.getCachedValue() + seen.m_fTop;
+
+        /* What shows of it, as for the events of the mouse */
+        if (!layerContext.m_Clip
+            || seen.intersect(layerContext.m_Clip->m_fLeft,
+                              layerContext.m_Clip->m_fTop,
+                              layerContext.m_Clip->m_fRight,
+                              layerContext.m_Clip->m_fBottom)) {
+            if (layerContext.m_Scope) {
+                /* The rectangle around it, once it's turned */
+                const SkRect around = layerContext.m_Scope->toWindow.mapRect(
+                    SkRect::MakeLTRB(seen.m_fLeft, seen.m_fTop, seen.m_fRight,
+                                     seen.m_fBottom));
+
+                seen.m_fLeft   = around.left();
+                seen.m_fTop    = around.top();
+                seen.m_fRight  = around.right();
+                seen.m_fBottom = around.bottom();
+            }
+
+            if (m_NidiumContext->tracksDragRegions()) {
+                m_NidiumContext->addDragRegion(seen, drag);
+            }
+
+            if (const BoxStyle *style = this->boxStyle();
+                style && p_Opacity >= 0.5) {
+                m_NidiumContext->paintedUnderButtons(seen, style->mainColor());
+            }
+        }
+    }
+}
+
+/*
+    A canvas that is drawn from its texture (KeptTextures) : the walk doesn't go into it, or what it finds there is only for the
+    mouse and for the window. The list has one item for all of it.
+*/
+class CanvasHandler::DrawnKept
+{
+public:
+    DrawnKept(CanvasHandler *canvas, std::vector<ComposeContext> &list)
+        : m_Canvas(canvas), m_List(list)
+    {
+    }
+
+    ~DrawnKept()
+    {
+        if (m_Item.kept) {
+            m_List.resize(m_From, m_Item);
+            m_Canvas->m_NidiumContext->leaveInside(m_Groups);
+            m_List.push_back(m_Item);
+        }
+    }
+
+    DrawnKept(const DrawnKept &)            = delete;
+    DrawnKept &operator=(const DrawnKept &) = delete;
+
+    /* True when there is nothing to walk for */
+    bool start(LayerizeContext &context, float left, float top, bool pointer)
+    {
+        Frontend::Context *nidium = m_Canvas->m_NidiumContext;
+        KeptTextures &textures    = nidium->keptTextures();
+        Kept *kept                = m_Canvas->m_Kept;
+
+        if (!context.m_Whole) {
+            const SkRect box = SkRect::MakeXYWH(
+                left, top, m_Canvas->p_Width.getCachedValue(),
+                m_Canvas->p_Height.getCachedValue());
+            const float around = m_Canvas->reach();
+            SkRect ink         = box.makeOutset(around, around);
+
+            if (kept->small.image && m_Canvas->m_Overflow) {
+                ink.join(kept->small.bounds.makeOffset(left, top));
+            }
+
+            if (!context.m_Clip
+                || context.m_Clip->checkIntersect(ink.left(), ink.top(),
+                                                  ink.right(), ink.bottom())) {
+                m_Item.kept = textures.textureFor(
+                    kept,
+                    context.m_Scope ? context.m_Scope->toWindow : SkMatrix::I(),
+                    left, top);
+            }
+        }
+
+        textures.count(kept, m_Item.kept != nullptr);
+        context.m_InKept = context.m_InKept || textures.isStill(kept);
+
+        if (!m_Item.kept) {
+            return false;
+        }
+
+        m_From   = m_List.size();
+        m_Groups = nidium->groupsInside();
+
+        m_Item.handler  = m_Canvas;
+        m_Item.left     = left;
+        m_Item.top      = top;
+        m_Item.opacity  = m_Canvas->p_Opacity;
+        m_Item.needClip = context.m_Clip != nullptr;
+        m_Item.clip     = context.m_Clip ? *context.m_Clip : Rect();
+        m_Item.scope    = context.m_Scope;
+        m_Item.group    = context.m_Group;
+
+        if ((kept->saysDrag && nidium->tracksDragRegions())
+            || (nidium->hasWindowButtons() && this->isUnderButtons(context))
+            || (pointer && !nidium->getInputHandler()->getEvents()->empty()
+                && this->isPointed(context))) {
+            /* All of it is walked, but nothing in it is on its own */
+            context.m_Whole = true;
+
+            return false;
+        }
+
+        return true;
+    }
+
+private:
+    bool isUnderButtons(const LayerizeContext &context) const
+    {
+        const SkRect ink
+            = m_Item.kept->bounds.makeOffset(m_Item.left, m_Item.top);
+        const float left
+            = m_Canvas->m_NidiumContext->getRootHandler()
+                  ->p_Width.getCachedValue()
+              - BoxWindowButtons::kWidth * BoxWindowButtons::kCount;
+
+        return (context.m_Scope ? context.m_Scope->toWindow.mapRect(ink) : ink)
+            .intersects(SkRect::MakeXYWH(
+                left, 0, BoxWindowButtons::kWidth * BoxWindowButtons::kCount,
+                BoxWindowButtons::kHeight));
+    }
+
+    /* The mouse, or a finger, is on it */
+    bool isPointed(const LayerizeContext &context) const
+    {
+        const SkRect ink
+            = m_Item.kept->bounds.makeOffset(m_Item.left, m_Item.top);
+
+        for (const InputEvent &event :
+             *m_Canvas->m_NidiumContext->getInputHandler()->getEvents()) {
+            double x = event.m_x, y = event.m_y;
+
+            if ((!context.m_Scope || context.m_Scope->fromWindow(&x, &y))
+                && ink.contains(x, y)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    CanvasHandler *m_Canvas;
+    std::vector<ComposeContext> &m_List;
+    ComposeContext m_Item = {};
+    size_t m_From = 0, m_Groups = 0;
+};
+
 void CanvasHandler::layerize(LayerizeContext &layerContext,
     std::vector<ComposeContext> &compList, bool draw, uint64_t frame)
 {
@@ -877,6 +1072,26 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
         layerContext.m_Scope = scope;
     }
 
+    DrawnKept drawnKept(this, compList);
+
+    if (m_Kept && draw && layerContext.m_Layer
+        && m_CoordPosition != COORD_ABSOLUTE) {
+        const float left = layerContext.m_pLeft + tmpLeft,
+                    top  = layerContext.m_pTop + tmpTop;
+
+        if (drawnKept.start(layerContext, left, top, pointer)) {
+            p_Left.setCachedValue(left);
+            p_Top.setCachedValue(top);
+            this->tellWindow(layerContext, drag);
+
+            if (pointer) {
+                this->dispatchMouseEvents(layerContext);
+            }
+
+            return;
+        }
+    }
+
     /* What the canvases it has make with it, whatever returns from here */
     Whole whole(this, layerContext, compList, nwidth, nheight);
 
@@ -920,19 +1135,22 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
 
         if (draw && willDraw) {
 
-            ComposeContext compctx = {
-                .handler  = this,
-                .left     = p_Left.getCachedValue() - p_Coating,
-                .top      = p_Top.getCachedValue() - p_Coating,
-                .opacity  = whole.group() >= 0 ? 1. : p_Opacity,
-                .needClip = (m_CoordPosition != COORD_ABSOLUTE && layerContext.m_Clip),
-                .clip     = layerContext.m_Clip ? *layerContext.m_Clip : Rect(),
-                .scope    = layerContext.m_Scope,
-                .group    = layerContext.m_Group,
-                .whole    = layerContext.m_Whole && m_CoordPosition != COORD_ABSOLUTE,
-                .clippedInside = layerContext.m_ClippedInside,
-                .inside        = layerContext.m_Inside
-            };
+            ComposeContext compctx
+                = { .handler  = this,
+                    .left     = p_Left.getCachedValue() - p_Coating,
+                    .top      = p_Top.getCachedValue() - p_Coating,
+                    .opacity  = whole.group() >= 0 ? 1. : p_Opacity,
+                    .needClip = (m_CoordPosition != COORD_ABSOLUTE
+                                 && layerContext.m_Clip),
+                    .clip = layerContext.m_Clip ? *layerContext.m_Clip : Rect(),
+                    .scope = layerContext.m_Scope,
+                    .group = layerContext.m_Group,
+                    .whole
+                    = layerContext.m_Whole && m_CoordPosition != COORD_ABSOLUTE,
+                    .clippedInside = layerContext.m_ClippedInside,
+                    .inside        = layerContext.m_Inside,
+                    .kept          = nullptr,
+                    .inKept        = layerContext.m_InKept };
 
             if (m_Context) {
                 m_Context->markFrame(frame);
@@ -943,38 +1161,7 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                 drawn on it : it still gets the mouse events, and the paint
                 event during which its context can be created.
             */
-            if (m_NidiumContext->tracksDragRegions() || m_NidiumContext->hasWindowButtons()) {
-                Rect seen;
-
-                seen.m_fLeft   = p_Left.getCachedValue();
-                seen.m_fTop    = p_Top.getCachedValue();
-                seen.m_fRight  = p_Width.getCachedValue() + seen.m_fLeft;
-                seen.m_fBottom = p_Height.getCachedValue() + seen.m_fTop;
-
-                /* What shows of it, as for the events of the mouse */
-                if (!layerContext.m_Clip
-                    || seen.intersect(layerContext.m_Clip->m_fLeft, layerContext.m_Clip->m_fTop,
-                                      layerContext.m_Clip->m_fRight, layerContext.m_Clip->m_fBottom)) {
-                    if (layerContext.m_Scope) {
-                        /* The rectangle around it, once it's turned */
-                        const SkRect around = layerContext.m_Scope->toWindow.mapRect(
-                            SkRect::MakeLTRB(seen.m_fLeft, seen.m_fTop, seen.m_fRight, seen.m_fBottom));
-
-                        seen.m_fLeft   = around.left();
-                        seen.m_fTop    = around.top();
-                        seen.m_fRight  = around.right();
-                        seen.m_fBottom = around.bottom();
-                    }
-
-                    if (m_NidiumContext->tracksDragRegions()) {
-                        m_NidiumContext->addDragRegion(seen, drag);
-                    }
-
-                    if (const BoxStyle *style = this->boxStyle(); style && p_Opacity >= 0.5) {
-                        m_NidiumContext->paintedUnderButtons(seen, style->mainColor());
-                    }
-                }
-            }
+            this->tellWindow(layerContext, drag);
 
             if (pointer) {
                 this->dispatchMouseEvents(layerContext);
@@ -1151,17 +1338,18 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
             }
 
             struct LayerizeContext ctx
-                = {.m_Layer      = layerContext.m_Layer,
-                   .m_pLeft      = tmpLeft + layerContext.m_pLeft + offsetLeft,
-                   .m_pTop       = tmpTop  + layerContext.m_pTop  + offsetTop,
-                   .m_Group      = layerContext.m_Group,
-                   .m_Clip       = layerContext.m_Clip,
-                   .m_Drag       = drag,
-                   .m_Pointer    = pointer,
-                   .m_Scope      = layerContext.m_Scope,
-                   .m_Whole      = layerContext.m_Whole,
-                   .m_ClippedInside = layerContext.m_ClippedInside,
-                   .m_Inside     = layerContext.m_Inside};
+                = { .m_Layer   = layerContext.m_Layer,
+                    .m_pLeft   = tmpLeft + layerContext.m_pLeft + offsetLeft,
+                    .m_pTop    = tmpTop + layerContext.m_pTop + offsetTop,
+                    .m_Group   = layerContext.m_Group,
+                    .m_Clip    = layerContext.m_Clip,
+                    .m_Drag    = drag,
+                    .m_Pointer = pointer,
+                    .m_Scope   = layerContext.m_Scope,
+                    .m_Whole   = layerContext.m_Whole,
+                    .m_ClippedInside = layerContext.m_ClippedInside,
+                    .m_Inside        = layerContext.m_Inside,
+                    .m_InKept        = layerContext.m_InKept };
 
             cur->layerize(ctx, compList, draw, frame);
 
@@ -1276,8 +1464,95 @@ void CanvasHandler::place()
     m_ChildrenScrollTop  = -this->shownScroll(true);
 }
 
-void CanvasHandler::spilled()
+void CanvasHandler::touched()
 {
+    KeptTextures::Touched(this);
+}
+
+void CanvasHandler::setKept(bool kept)
+{
+    if (kept == (m_Kept != nullptr)) {
+        return;
+    }
+
+    if (kept) {
+        m_NidiumContext->keptTextures().add(this);
+    } else {
+        m_NidiumContext->keptTextures().remove(this);
+    }
+
+    m_NidiumContext->requestFrame();
+}
+
+void CanvasHandler::takeLayout()
+{
+    float width, height, left, top;
+
+    if (!this->hasInk() || !this->getDimensions(&width, &height, &left, &top)) {
+        return;
+    }
+
+    this->takeSize(width, height);
+
+    if (m_Kept) {
+        /* What the walk knew of it is of another layout */
+        YGNodeSetHasNewLayout(m_YogaRef, false);
+        m_InkKnown = false;
+    }
+
+    for (CanvasHandler *child = m_Children; child; child = child->m_Next) {
+        child->takeLayout();
+    }
+}
+
+bool CanvasHandler::distanceToWindow(float *distance)
+{
+    const Rect place = this->getPlacedRect();
+    SkRect rect = SkRect::MakeLTRB(place.m_fLeft, place.m_fTop, place.m_fRight,
+                                   place.m_fBottom);
+    const CanvasHandler *root = m_NidiumContext->getRootHandler();
+
+    for (CanvasHandler *cur = this;; cur = cur->m_Parent) {
+        if (!cur || !cur->isDrawn()) {
+            return false;
+        }
+
+        if (cur == root) {
+            break;
+        }
+
+        if (cur->isTransformed()) {
+            const Rect at = cur->getPlacedRect();
+
+            rect = cur->transformMatrix(at.m_fLeft, at.m_fTop,
+                                        YGNodeLayoutGetWidth(cur->m_YogaRef),
+                                        YGNodeLayoutGetHeight(cur->m_YogaRef))
+                       .mapRect(rect);
+        }
+    }
+
+    const float across
+        = nidium_max(nidium_max(-rect.right(),
+                                rect.left() - root->p_Width.getCachedValue()),
+                     0.f),
+        down
+        = nidium_max(nidium_max(-rect.bottom(),
+                                rect.top() - root->p_Height.getCachedValue()),
+                     0.f);
+
+    *distance = across + down;
+
+    return !rect.isEmpty() && std::isfinite(*distance);
+}
+
+void CanvasHandler::spilled(bool inside)
+{
+    if (inside) {
+        this->touched();
+    } else if (m_Parent) {
+        m_Parent->touched();
+    }
+
     /*
         All of them : one that is hidden was left as it was by the walk,
         which says nothing of the ones above it
@@ -1871,6 +2146,11 @@ void CanvasHandler::setPropOpacity(float val)
         this->spilled();
     }
 
+    if (val != p_Opacity && m_Parent) {
+        /* (its own is the one its texture is drawn with) */
+        m_Parent->touched();
+    }
+
     p_Opacity = val;
 }
 
@@ -1906,7 +2186,7 @@ void CanvasHandler::setTransform(const CanvasTransform &transform)
         s_Transforms--;
     }
 
-    this->spilled();
+    this->spilled(false);
 }
 
 SkMatrix CanvasHandler::transformMatrix(float left, float top, float width, float height) const
@@ -2266,6 +2546,7 @@ CanvasHandler::~CanvasHandler()
     NodeMemory::Add(-NodeMemory::kCanvas);
     Animation::Forget(this);
     m_NidiumContext->bouncing(this, false);
+    this->setKept(false);
 
     if (m_Transform) {
         s_Transforms--;

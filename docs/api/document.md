@@ -77,6 +77,8 @@ getFrameStats(): {
   backdrops: number
   /** How many times something that moves was drawn in a texture, with everything in it */
   moving: number
+  /** How many textures were made for the elements with `will-change: transform` */
+  kept: number
   /** With `NIDIUM_VERIFY_REDRAW=1`: the frames whose result differed from a full redraw */
   mismatches: number
 }

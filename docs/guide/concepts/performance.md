@@ -121,6 +121,42 @@ You have nothing to turn on, and the texture is freed when the panel stops. Thes
 - the panel is larger than twice the window;
 - the panel moves with `left` or `top` rather than with a transform.
 
+### A board that pans and zooms
+
+A design tool, a map of notes or a graph shows hundreds of pages on a board that has a transform. The board is too large
+for one texture, so tell nidium which elements to keep, with `will-change: transform` on each page:
+
+```css
+.board { transform-origin: 0 0; }
+.page { position: absolute; overflow: hidden; background: #fff; will-change: transform; }
+```
+
+```js
+board.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
+```
+
+nidium draws each page in a texture, a few at each frame, the ones in the window first. While the board moves, a frame only
+draws these textures:
+
+- **When the board stops**, the pages are drawn as usual: text and images are as sharp as without the property.
+- **During a zoom**, the textures are stretched. The pages are sharp again about 100 ms after the scale stops changing.
+- **When a page changes**, only its own texture is made again. A page that changes at each frame, for example because it has
+  an animation, is drawn as usual, and the others keep their textures.
+- **The memory is limited**: the textures take 64 to 256 MB, depending on the size of the window. Beyond that, the pages out of
+  the window only keep a small texture, or none.
+
+Put the property on the pages, not on the board, nor on each small element: an element with fewer than 8 canvases in it is
+drawn as usual. These are drawn as usual too:
+
+- a page with a `backdrop-filter`. When the filter is on an element inside, the page is kept if it has an opaque background
+  and `overflow: hidden`: the filter then only reads the page;
+- with OpenGL, a page with a WebGL canvas.
+
+A page that takes more than twice the area of the window on the display, because the board is zoomed in, is also drawn as
+usual. As with a transform, what is `position: absolute` in the element is placed from it.
+
+`document.getFrameStats().kept` counts the textures made: it shouldn't grow while the board only moves.
+
 **Where JavaScript can't be compiled.** iOS doesn't let an application generate machine code, so V8 runs there
 without its JIT, with its interpreter (Ignition). `NIDIUM_V8_FLAGS=--jitless` runs nidium that way on a desktop, so
 that you can measure the cost of your application. Native code costs the same with or without the JIT: styles
@@ -292,7 +328,7 @@ See [Network](../system/network.md), [Files and storage](../system/files.md), [G
 
 ## Measuring
 
-- `document.getFrameStats()`: `{frames, drawn, partial, pixels, backdrops, moving, mismatches}`. Sample it twice and
+- `document.getFrameStats()`: `{frames, drawn, partial, pixels, backdrops, moving, kept, mismatches}`. Sample it twice and
   compare the number of frames run, frames drawn and pixels drawn.
 - Timestamps passed to `requestAnimationFrame()` callbacks: the interval between frames (8.3 ms at 120 Hz). Count
   intervals over 1.5× the median to find missed refreshes, as `tests/bench/main.js` does.

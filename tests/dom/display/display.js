@@ -4547,6 +4547,217 @@ window.addEventListener("load", async () => {
             style.remove();
         }
         /* }}} */
+
+        /* {{{ will-change: transform : drawn from a texture while it moves, and as usual when it doesn't (Graphics/KeptTextures.h) */
+        {
+            const host = document.createElement("div"), kept = () => document.getFrameStats().kept;
+            const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+            const style = document.createElement("style");
+
+            style.textContent = `.k-host { position: fixed; left: 0; top: 0; width: 400px; height: 400px; overflow: hidden; background: rgb(200, 210, 220) }
+                .k-board { position: absolute; left: 0; top: 0; width: 100px; height: 100px; transform-origin: 0 0 }
+                .k-page { position: absolute; top: 10px; width: 100px; height: 150px; overflow: hidden; background: rgb(255, 255, 255); box-shadow: 0 2px 8px rgb(0 0 0 / 40%) }
+                .on .k-page { will-change: transform }
+                .k-line { height: 12px; margin: 4px; background: rgb(0, 120, 200); color: rgb(255, 255, 255); font-size: 9px; border-radius: 3px }
+                .k-first { height: 20px; margin: 0; background: rgb(255, 0, 0) }`;
+            document.head.append(style);
+            host.className = "k-host";
+            document.body.append(host);
+
+            const page = (left, more = "") => `<div class="k-page" style="left: ${left}px"><div class="k-first"></div>${more}`
+                                              + Array.from({ length: 12 }, (_, i) => `<div class="k-line">line ${i}</div>`).join("") + "</div>";
+            const board = () => host.firstChild, pages = () => [...host.querySelectorAll(".k-page")];
+            const fill = async (more, count = 3) => {
+                host.innerHTML = `<div class="k-board on">${Array.from({ length: count }, (_, i) => page(10 + i * 130, i === 1 ? more : "")).join("")}</div>`;
+                await wait(300);
+            };
+            const at = (x, y, scale = 1) => { board().style.transform = `translate(${x}px, ${y}px) scale(${scale})`; };
+            /* The pixels that aren't the ones of |other|, by more than |by| */
+            const differ = (other, by) => {
+                let count = 0;
+
+                for (let i = 0; i < screen.data.length; i += 4) {
+                    count += Math.max(Math.abs(screen.data[i] - other.data[i]), Math.abs(screen.data[i + 1] - other.data[i + 1]), Math.abs(screen.data[i + 2] - other.data[i + 2])) > by;
+                }
+
+                return count;
+            };
+            /* What shows now, and without the property */
+            const without = async (by) => {
+                const now = screen;
+
+                board().classList.remove("on");
+                await draw();
+
+                const count = differ(now, by);
+
+                board().classList.add("on");
+
+                return count;
+            };
+
+            let before = kept();
+
+            await fill("", 5);
+            check("will-change : the textures are made before it moves, out of the window too", kept() - before >= 5, true);
+
+            before = kept();
+            at(20, 40);
+            await draw();
+            check("will-change : what moves", `${pixel(35, 55)} ${pixel(395, 395)} ${pixel(165, 55)}`, "255,0,0 200,210,220 255,0,0");
+            check("will-change : the pixels it would have", await without(2), 0);
+            await wait(250);
+            before = kept();
+
+            for (let i = 0; i < 12; i++) {
+                at(20 + i, 40);
+                await frames(1);
+            }
+
+            check("will-change : nothing is made again by a move", kept() - before, 0);
+
+            /* A zoom : stretched, then as sharp as without */
+            for (let i = 0; i < 6; i++) {
+                at(20.3, 40.6, 1 + i * 0.07);
+                await frames(1);
+            }
+
+            await draw();
+            check("will-change : what is scaled", pixel(20.3 + 60 * 1.35, 40.6 + 20 * 1.35), "255,0,0");
+            await wait(300);
+            await draw();
+            check("will-change : once it's still, the pixels it would have", await without(0), 0);
+            at(5, 5, 0.31);
+            await wait(300);
+            await draw();
+            /*
+                (without the shadows : a record that is expensive is kept in a texture of its size, which is shrunk, but not
+                in an element that is kept, where it's drawn again and is sharper)
+            */
+            pages().forEach((page) => { page.style.boxShadow = "none"; });
+            await wait(300);
+            await draw();
+            check("will-change : and smaller", await without(0), 0);
+            pages().forEach((page) => { page.style.boxShadow = ""; });
+            at(5, 5, 6);
+            await wait(300);
+            at(7, 5, 6);
+            await draw();
+            check("will-change : too large for a texture", pixel(7 + 6 * 15, 5 + 6 * 15), "255,0,0");
+
+            /* What changes in it while it moves is shown, and only its own texture is another */
+            const inside = `<div class="k-box" style="position: absolute; left: 10px; top: 30px; width: 80px; height: 60px; overflow: auto; background: rgb(255, 255, 0)">
+                <div class="k-in" style="width: 40px; height: 30px; background: rgb(0, 255, 0)"></div><div style="height: 200px; background: rgb(0, 0, 0)"></div></div>`;
+            const changes = {
+                "a color": (box, one) => { one.style.background = "rgb(255, 0, 255)"; },
+                "a text": (box, one) => { one.textContent = "MMMM"; },
+                "an element that is added": (box) => { box.insertAdjacentHTML("afterbegin", '<div style="width: 20px; height: 20px; background: rgb(255, 0, 0)"></div>'); },
+                "an element that is removed": (box, one) => { one.remove(); },
+                "a size": (box, one) => { one.style.width = "70px"; },
+                "display: none": (box, one) => { one.style.display = "none"; },
+                "visibility: hidden": (box, one) => { one.style.visibility = "hidden"; },
+                "an opacity": (box, one) => { one.style.opacity = "0.3"; },
+                "a transform": (box, one) => { one.style.transform = "translateX(30px)"; },
+                "what is scrolled": (box) => { box.scrollTop = 25; },
+                "a <canvas>": (box) => { const context = box.querySelector("canvas").getContext("2d"); context.fillStyle = "rgb(1, 2, 250)"; context.fillRect(0, 0, 20, 10); },
+                "its own background": (box) => { box.parentNode.style.background = "rgb(120, 0, 0)"; },
+                "its own opacity": (box) => { box.parentNode.style.opacity = "0.4"; },
+                "its own transform": (box) => { box.parentNode.style.transform = "translateY(20px)"; }
+            };
+
+            for (const [name, change] of Object.entries(changes)) {
+                await fill(name === "a <canvas>" ? inside.replace("</div><div", '</div><canvas width="30" height="20" style="display: block"></canvas><div') : inside);
+                at(3, 5);
+                await draw();
+
+                const shown = screen;
+
+                before = kept();
+                change(host.querySelector(".k-box"), host.querySelector(".k-in"));
+                at(3, 5);
+                await draw();
+
+                const seen = differ(shown, 40) > 20;
+
+                at(4, 5);
+                await draw();
+                check(`will-change : ${name}, while it moves`, `${seen} ${await without(40)} ${kept() - before <= (/^its own (opacity|transform)/.test(name) ? 0 : 2)}`, "true 0 true");
+            }
+
+            /* One that changes all the time is drawn as usual, the others aren't made again */
+            await fill(inside);
+            at(3, 5);
+            await draw();
+            before = kept();
+
+            for (let i = 0; i < 40; i++) {
+                host.querySelector(".k-in").style.background = i % 2 ? "rgb(255, 0, 255)" : "rgb(0, 255, 255)";
+                at(3 + i % 5, 5);
+                await frames(1);
+            }
+
+            check("will-change : one changes at each frame", kept() - before < 12, true);
+            await draw();
+            check("will-change : and is what it is now", await without(40), 0);
+
+            /* What reads what is under it finds the page, when nothing shows through that one */
+            const glass = '<div style="position: absolute; left: 0; top: 0; width: 60px; height: 40px; backdrop-filter: invert(1)"></div>';
+
+            await fill(glass);
+            before = kept();
+            at(2, 3);
+            await draw();
+            check("will-change : a backdrop-filter in it", `${pixel(2 + 150, 3 + 15)} ${kept() - before}`, "0,255,255 0");
+            pages()[1].style.background = "none";
+            await wait(300);
+            at(4, 3);
+            await draw();
+            /* (a shadow kept in a texture is rounded another way than one that is drawn : 1 of 255) */
+            check("will-change : one that has no background", `${pixel(4 + 150, 3 + 15)} ${await without(1)}`, "0,255,255 0");
+
+            /* What clips it, what is over it, and what is found there */
+            await fill("");
+            host.insertAdjacentHTML("beforeend", '<div style="position: absolute; left: 0; top: 60px; width: 400px; height: 10px; background: rgb(9, 9, 9)"></div>');
+            host.style.width = "200px";
+            at(3, 5);
+            await draw();
+            check("will-change : what is over it, and what clips it", `${pixel(60, 65)} ${pixel(190, 20)} ${pixel(230, 20) !== "255,0,0"}`, "9,9,9 255,0,0 true");
+            at(30, 5);
+            await frames(2);
+            check("will-change : where its elements are", pages()[0].firstChild.getBoundingClientRect().left, 40);
+            host.style.width = "";
+
+            /* As a transform, it's what the absolute boxes in it are placed from */
+            host.insertAdjacentHTML("beforeend", '<div class="k-off" style="margin: 50px 0 0 70px; width: 50px; height: 50px"><div style="position: absolute; left: 5px; top: 6px; width: 10px; height: 10px"></div></div>');
+            await frames(3);
+
+            const off = host.querySelector(".k-off"), from = () => {
+                const a = off.getBoundingClientRect(), b = off.firstChild.getBoundingClientRect();
+
+                return `${b.left - a.left},${b.top - a.top}`;
+            };
+            const placed = [from()];
+
+            for (const value of ["transform", "auto"]) {
+                off.style.willChange = value;
+                await frames(3);
+                placed.push(from());
+            }
+
+            check("will-change : where an absolute box is", `${placed[0] === placed[2]} ${placed[0] !== placed[1]} ${placed[1]}`, "true true 5,6");
+            off.remove();
+
+            /* It goes while it moves */
+            at(33, 5);
+            await frames(1);
+            pages()[0].remove();
+            await draw();
+            check("will-change : one that goes", `${pixel(60, 25)} ${pixel(180, 25)}`, "200,210,220 255,0,0");
+            host.remove();
+            style.remove();
+            await frames(3);
+        }
+        /* }}} */
     } catch (e) {
         console.log(`  FAIL ${e} ${e.stack}`);
     }

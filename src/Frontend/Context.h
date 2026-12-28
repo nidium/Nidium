@@ -46,6 +46,7 @@ class UIInterface;
 namespace Graphics {
 class SkiaContext;
 class CanvasHandler;
+class KeptTextures;
 class CanvasContext;
 class DisplayTree;
 class GLState;
@@ -191,6 +192,7 @@ public:
 
     /* How many times what is under a canvas was filtered for its background effect */
     /* The textures that were drawn of what moves as a whole */
+    uint64_t getKeptCount() const;
     uint64_t getMovingCount() const
     {
         return m_MovingCount;
@@ -351,6 +353,20 @@ public:
     int addUnit(const Graphics::CanvasHandler *canvas, const Graphics::TransformScope *scope, const Graphics::Rect *clip,
                 int group, int outer, size_t first);
     void endWhole(int group, int unit, size_t end);
+    /* What is drawn from a texture as soon as it moves (will-change: transform) */
+    Graphics::KeptTextures &keptTextures()
+    {
+        return *m_KeptTextures;
+    }
+    /* What the walk found in a canvas isn't drawn on its own : the groups are the ones there were */
+    size_t groupsInside() const
+    {
+        return m_Groups.size();
+    }
+    void leaveInside(size_t groups)
+    {
+        m_Groups.resize(groups);
+    }
     /* A texture can be made of what has this size, in points */
     bool canKeep(float width, float height) const;
     /* A canvas is shown past the end of what it scrolls : each frame moves it, until it's back */
@@ -523,6 +539,7 @@ private:
     std::vector<Graphics::CanvasHandler *> m_Bouncing;
     std::vector<Unit> m_Units;
     uint64_t m_MovingCount = 0;
+    std::unique_ptr<Graphics::KeptTextures> m_KeptTextures;
     /* Of the last walk. They don't move : the list of the canvases points to them */
     std::deque<Graphics::TransformScope> m_Scopes;
     /* Frames drawn with m_Drawn */
