@@ -19,8 +19,8 @@ What tells how far the DOM of nidium (`src/Embed`) is from what the frameworks o
 
   `apps/three-scene` is three.js with its WebGPU renderer in a `<canvas>`: 9 stages (load, backend, render, pixels,
   lights, texture, pictures, animation, resize) that read what the window shows. "backend" checks that three.js
-  really draws with WebGPU: it tries WebGL 2 without saying so when something is missing. Skipped by a build
-  without WebGPU.
+  really draws with WebGPU: it tries WebGL 2 without saying so when something is missing. In a build
+  without WebGPU (Linux) it checks WebGL 2 instead, and it's skipped when there is neither.
 - **bench** (`apps/rows`): rows created, updated, swapped and removed with the DOM API alone. `index.html` runs the
   same file in a browser, to compare.
 

@@ -4,7 +4,8 @@ WebGL has two implementations, chosen when building (`NIDIUM_WEBGL_ANGLE`, on by
 has nothing else). Both must keep building and working until the second one is removed: build and test it too after
 changing what they share (`Canvas3DContext`, the canvases; the `build/gl` directory of [skia.md](skia.md)).
 
-- On: WebGL 1 and WebGL 2. A context is a context of ANGLE with the validation of WebGL, drawing with Metal
+- On: WebGL 1 and WebGL 2. A context is a context of ANGLE with the validation of WebGL, drawing with Metal, with Direct3D 11
+  on Windows and with the OpenGL ES of the system on Linux (their sections are below; the rest of this point is macOS)
   (`Graphics::ANGLEContext`): OpenGL ES 2.0 for `"webgl"`, OpenGL ES 3.0 for `"webgl2"`. Its framebuffer 0 is an IOSurface (with what the context attributes ask for) that Skia composes
   as an image (`Canvas3DContext::composeImage()`: a texture of Metal, or a rectangle texture of its OpenGL
   context). The functions are the `GL_Xxx()` entry points of ANGLE, called through `GL_CALL()`
