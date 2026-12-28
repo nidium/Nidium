@@ -402,6 +402,35 @@ fn nth_child_of() {
     assert_eq!(color(&mut doc, third), RED);
 }
 
+/// Another element of the list, or one less, before or after : by a class, an id, an attribute, a state
+#[test]
+fn nth_child_of_follows_the_siblings() {
+    let checked = unsafe { capi::nstylo_state_bit("checked".as_ptr(), 7) };
+    let changes: [(&str, fn(&mut Doc, u32, bool, u64)); 4] = [
+        (".a", |doc, node, on, _| doc.set_classes(node, if on { "b a" } else { "b" })),
+        ("#a", |doc, node, on, _| doc.set_id(node, if on { "a" } else { "" })),
+        ("[title]", |doc, node, on, _| doc.set_attribute(node, "title", on.then_some("x"))),
+        (":checked", |doc, node, on, bit| doc.set_state(node, if on { bit } else { 0 })),
+    ];
+
+    for (what, change) in changes {
+        for from in ["nth-child", "nth-last-child"] {
+            let mut doc = doc(&format!("p:{from}(2 of {what}) {{ color: red }}"));
+            let root = add(&mut doc, 0, "div", "");
+            let nodes = [0; 4].map(|_| add(&mut doc, root, "p", ""));
+            /* The one that is looked at, then one before it in the order of the rule */
+            let (last, first) = if from == "nth-child" { (nodes[3], nodes[0]) } else { (nodes[0], nodes[3]) };
+
+            change(&mut doc, last, true, checked);
+            assert_eq!(color(&mut doc, last), BLACK, "{from} of {what}");
+            change(&mut doc, first, true, checked);
+            assert_eq!(color(&mut doc, last), RED, "{from} of {what}, one more");
+            change(&mut doc, first, false, checked);
+            assert_eq!(color(&mut doc, last), BLACK, "{from} of {what}, one less");
+        }
+    }
+}
+
 #[test]
 fn scope_is_from_its_root_to_its_limit() {
     let mut doc = doc("@scope (.card) to (.hole) { p { color: red } } \

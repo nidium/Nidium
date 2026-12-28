@@ -75,7 +75,7 @@ use style::values::CssUrl;
 use style::values::embedder_effects::{self, EffectDefinition, EffectParameter, EffectUnit};
 use style_traits::ParsingMode;
 use cssparser::{Parser, SourceLocation};
-use style::stylist::Stylist;
+use style::stylist::{CascadeData, Stylist};
 use style::thread_state::{self, ThreadState};
 use style::traversal::{DomTraversal, recalc_style_at};
 use style::traversal_flags::TraversalFlags;
@@ -2317,6 +2317,39 @@ impl Doc {
         self.mark_ancestors_dirty(index);
     }
 
+    /// Something of |index| changed, that the list of a ":nth-child(2 of .a)" may be about (|concerned|) : its siblings
+    /// aren't counted the same anymore. Stylo only follows what |index| itself matches.
+    fn nth_changed(&self, index: u32, concerned: impl Fn(&CascadeData) -> bool) {
+        let node = &self.nodes[index as usize];
+
+        if node.parent == NONE {
+            return;
+        }
+
+        let parent = &self.nodes[node.parent as usize];
+        let flags = parent.flags.get();
+
+        if !flags.contains(ElementSelectorFlags::HAS_SLOW_SELECTOR_NTH_OF) {
+            return;
+        }
+
+        let mut found = false;
+
+        self.stylist.for_each_cascade_data_with_scope(N(node), |data, _| found |= concerned(data));
+
+        if !found {
+            return;
+        }
+
+        /* From the end, the ones before are concerned too */
+        let mut at = if flags.contains(ElementSelectorFlags::HAS_SLOW_SELECTOR) { parent.first } else { node.next };
+
+        while at != NONE {
+            self.hint(at, RestyleHint::restyle_subtree());
+            at = self.nodes[at as usize].next;
+        }
+    }
+
     /// Something of |index| changed, that a ":has()" may be about : |concerned| is given what the rules of a
     /// stylesheet depend on, and says whether it is (see join())
     fn has_changed(&self, index: u32, concerned: impl Fn(&InvalidationMap) -> Option<bool>) {
@@ -2666,6 +2699,14 @@ impl Doc {
         let new: Vec<Atom> = classes.split_ascii_whitespace().map(Atom::from).collect();
         let old = std::mem::replace(&mut self.nodes[index as usize].classes, new);
 
+        self.nth_changed(index, |data| {
+            let new = &self.nodes[index as usize].classes;
+
+            old.iter().filter(|class| !new.contains(class)).chain(new.iter().filter(|class| !old.contains(class)))
+                .any(|class| data.might_have_nth_of_class_dependency(class))
+                || data.might_have_nth_of_attribute_dependency(GenericAtomIdent::cast(&local_name!("class")))
+        });
+
         if self.has.used {
             let new = &self.nodes[index as usize].classes;
             let changed = old.iter().filter(|class| !new.contains(class)).chain(new.iter().filter(|class| !old.contains(class)));
@@ -2692,10 +2733,14 @@ impl Doc {
 
         let new = if id.is_empty() { None } else { Some(Atom::from(id)) };
         let old = std::mem::replace(&mut self.nodes[index as usize].id, new);
+        let ids = [old, self.nodes[index as usize].id.clone()];
+
+        self.nth_changed(index, |data| {
+            ids.iter().flatten().any(|id| data.might_have_nth_of_id_dependency(id))
+                || data.might_have_nth_of_attribute_dependency(GenericAtomIdent::cast(&local_name!("id")))
+        });
 
         if self.has.used {
-            let ids = [old, self.nodes[index as usize].id.clone()];
-
             self.has_changed(index, |map| {
                 let mut found = None;
 
@@ -2773,6 +2818,7 @@ impl Doc {
             }
 
             self.keep_attribute(index, &name, value.filter(|text| !text.is_empty()));
+            self.nth_changed(index, |data| data.might_have_nth_of_attribute_dependency(GenericAtomIdent::cast(&name)));
 
             if self.has.used {
                 self.has_changed(index, |map| of_attribute(map, &name));
@@ -2799,6 +2845,7 @@ impl Doc {
         self.snapshot(index, Some(&name));
 
         self.keep_attribute(index, &name, value);
+        self.nth_changed(index, |data| data.might_have_nth_of_attribute_dependency(GenericAtomIdent::cast(&name)));
 
         if name == local_name!("lang") {
             /* What is in it speaks it too */
@@ -2826,9 +2873,11 @@ impl Doc {
             self.mark_ancestors_dirty(index);
             self.nodes[index as usize].state = state;
 
-            if self.has.used {
-                let changed = old.symmetric_difference(state);
+            let changed = old.symmetric_difference(state);
 
+            self.nth_changed(index, |data| data.has_nth_of_state_dependency(changed));
+
+            if self.has.used {
                 self.has_changed(index, |map| {
                     let mut found = None;
 

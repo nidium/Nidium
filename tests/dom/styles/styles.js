@@ -31,7 +31,7 @@ const properties = {
 const names = Object.keys(properties);
 const tags = ["div", "span", "p", "ul", "li", "a", "input", "textarea", "select", "option", "button", "fieldset"];
 const classes = ["a", "b", "c", "a-b"];
-const nth = ["odd", "2", "3n+1", "-n+2", "2 of .a", "even of .b, li"];
+const nth = ["odd", "2", "3n+1", "-n+2", "2 of .a", "even of .b, li", "2 of [title]", "odd of :checked, #i1"];
 const states = [":first-child", ":last-child", ":only-child", ":empty", ":not(:empty)", ":first-of-type", ":last-of-type",
                 ":only-of-type", ":checked", ":disabled", ":enabled", ":required", ":optional", ":read-only", ":read-write",
                 ":placeholder-shown", ":indeterminate", ":default", ":link", ":any-link", ":lang(fr)", ":lang(en)",
@@ -48,7 +48,7 @@ function simple() {
 
 function pseudo(depth) {
     const functions = [
-        () => `:nth-child(${pick(nth)})`, () => `:nth-last-child(${pick(["odd", "2", "n+2"])})`,
+        () => `:nth-child(${pick(nth)})`, () => `:nth-last-child(${pick(["odd", "2", "n+2", "2 of .a"])})`,
         () => `:nth-of-type(${pick(["odd", "2"])})`, () => `:not(${complex(depth + 1)})`,
         () => `:is(${complex(depth + 1)}, ${simple()})`, () => `:where(${complex(depth + 1)})`
     ];
