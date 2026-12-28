@@ -10,6 +10,7 @@ any Mac. The command only needs the tools that come with macOS, and Xcode's comm
 
 - [The command](#the-command)
 - [The application](#the-application)
+- [Its documents](#its-documents)
 - [Building it](#building-it)
 - [Distributing it](#distributing-it)
 - [What it is](#what-it-is)
@@ -90,6 +91,38 @@ it: they need nothing more with a Developer ID, but they need that option with t
 Every file in the directory goes in the application, except hidden files (`.git`, `.env`, `.vscode`...),
 `node_modules`, `native/`, and the applications `nidium build` made there. `--exclude <pattern>` leaves out other
 files, and `--include <pattern>` keeps a hidden file the application reads.
+
+## Its documents
+
+If your application has documents, declare them in the `<meta>`, one `<document>` per extension. The Finder then shows
+them with their name and icon, and opens them with your application:
+
+```xml
+<meta>
+    ...
+    <document extension="notes" name="Notes Document" icon="document.png"/>
+    <document extension="png" type="public.png"/>
+</meta>
+```
+
+| Attribute | |
+|---|---|
+| `extension` | The extension, without its dot |
+| `name` | What the Finder calls these files. Default: the name of the application, then "Document" |
+| `icon` | Their icon: a square picture of 1024 × 1024 pixels, or an `.icns`. Without it, macOS makes one from the icon of the application |
+| `type` | The type of the file, when it isn't yours: `public.png`, `com.adobe.pdf`... Leave it out for a format of your application, which then opens these files by default |
+
+The application gets the paths with the [`openfiles`](../../api/window.md#openfiles) event of `window`: for a double click in the
+Finder, "Open With", or files dropped on its icon in the Dock. When a file starts the application, the event waits for
+your listener:
+
+```js
+window.addEventListener("openfiles", (event) => {
+    for (const path of event.files) openDocument(path);
+});
+```
+
+To ask the user where to save a document, see [`saveFileDialog()`](../../api/window.md#savefiledialog).
 
 ## Building it
 

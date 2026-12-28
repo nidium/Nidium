@@ -167,6 +167,18 @@ On macOS the file dialogs are sheets: the loop keeps running and the callback is
 Linux (GTK) they are modal, and block the loop. On iOS there is no file dialog yet (the callback gets an empty array, or
 `null` for `saveFileDialog()`), `alert()` only writes to the log, and `exec()` doesn't exist.
 
+## Documents opened with the application
+
+On macOS, an application [built with `nidium build`](../getting-started/macos.md#its-documents) can open documents
+from the Finder. Their paths come with the `openfiles` event, whether they start the application or it's already
+running:
+
+```js
+window.addEventListener("openfiles", (event) => {
+    for (const path of event.files) console.log(path);
+});
+```
+
 ## Files dropped on the window
 
 When files are dragged from the Finder onto the window, nidium calls these functions if they exist (macOS only; Windows and

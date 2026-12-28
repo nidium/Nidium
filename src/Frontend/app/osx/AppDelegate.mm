@@ -40,6 +40,7 @@ static NSString *BundledApplication()
 
 - (void)dealloc
 {
+    [openedFiles release];
     [super dealloc];
 }
 
@@ -183,6 +184,7 @@ NSMenu *subMenu = [[[NSMenu alloc] initWithTitle:@"Testing!"] autorelease];
 
     self->UI = nUI;
     self->isRunning = YES;
+    [self giveOpenedFiles];
 #if NIDIUM_DISPATCH_MAINTHREAD
     dispatch_async(dispatch_get_main_queue(), ^{
 #endif
@@ -212,22 +214,60 @@ NSMenu *subMenu = [[[NSMenu alloc] initWithTitle:@"Testing!"] autorelease];
 #endif
 }
 
-- (BOOL)application:(NSApplication *)theApplication openFile:(NSString *)filename
+/*
+    From the Finder (a double click, "Open With"), the Dock (files dropped on the icon) or open(1). The ones that
+    start the application come before applicationDidFinishLaunching:
+*/
+- (void)application:(NSApplication *)theApplication openFiles:(NSArray *)filenames
 {
-    NSLog(@"[Cocoa] application:openFile: <%@>", filename);
+    NSMutableArray *documents = [NSMutableArray arrayWithCapacity:filenames.count];
+    NSString *application     = nil;
 
-    /* A built application only runs its own */
-    if (BundledApplication()) {
-        return NO;
+    for (NSString *filename in filenames) {
+        NSString *extension = [[filename pathExtension] lowercaseString];
+
+        /* What nidium itself runs. A built application only runs its own */
+        if (!BundledApplication() && ([extension isEqualToString:@"nml"] || [extension isEqualToString:@"npa"])) {
+            application = filename;
+        } else {
+            [documents addObject:filename];
+        }
     }
 
-    self.appfile = filename;
+    if (application) {
+        self.appfile = application;
 
-    if (self->isRunning) {
-        self->UI->restartApplication([filename UTF8String]);
+        if (self->isRunning) {
+            self->UI->restartApplication([application UTF8String]);
+        }
     }
 
-    return true;
+    if (documents.count > 0) {
+        if (!self->openedFiles) {
+            self->openedFiles = [[NSMutableArray alloc] init];
+        }
+        [self->openedFiles addObjectsFromArray:documents];
+
+        if (self->isRunning) {
+            [self giveOpenedFiles];
+        }
+    }
+
+    [theApplication replyToOpenOrPrint:NSApplicationDelegateReplySuccess];
+}
+
+- (void)giveOpenedFiles
+{
+    std::vector<std::string> files;
+
+    for (NSString *filename in self->openedFiles) {
+        files.push_back([filename UTF8String]);
+    }
+    [self->openedFiles removeAllObjects];
+
+    if (!files.empty()) {
+        self->UI->openFiles(files);
+    }
 }
 
 #ifdef NIDIUM_ENABLE_CRASHREPORTER

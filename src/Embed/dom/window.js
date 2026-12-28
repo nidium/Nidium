@@ -251,6 +251,27 @@ function install(doc) {
         globalThis[name] = EventTarget.prototype[name];
     }
 
+    /*
+        Documents the system asked to open : nidium keeps them until somebody listens to its own event, which has to
+        wait for a listener of the document then
+    */
+    const { addEventListener } = EventTarget.prototype;
+    let openFiles = false;
+
+    globalThis.addEventListener = function(type, ...args) {
+        addEventListener.call(this, type, ...args);
+
+        if (type == "openfiles" && !openFiles) {
+            openFiles = true;
+            listen.call(globalThis, "openfiles", (native) => {
+                const event = new Event("openfiles");
+
+                Object.defineProperty(event, "files", { value: native.files, enumerable: true });
+                fire(globalThis, event);
+            });
+        }
+    };
+
     /* The system became dark, or light : the media queries of the scripts are asked again (prefers-color-scheme) */
     listen.call(globalThis, "colorschemechange", () => {
         hooks.media();

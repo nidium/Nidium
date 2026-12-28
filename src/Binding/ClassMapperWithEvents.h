@@ -83,8 +83,14 @@ public:
         JSAutoByteString cname(cx, name);
 
         this->addJSEventListener(cname.ptr(), args[1]);
+        this->onListenerAdded(cname.ptr());
 
         return true;
+    }
+
+    /* JS listens to |name| : for what waits until somebody does */
+    virtual void onListenerAdded(const char *name)
+    {
     }
 
     bool JS_removeEventListener(v8::Isolate *cx, JSCallArgs &args)

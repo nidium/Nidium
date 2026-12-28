@@ -21,6 +21,7 @@ class UICocoaInterface;
     NSString *appfile;
     Nidium::Interface::UICocoaInterface *UI;
     BOOL isRunning;
+    NSMutableArray *openedFiles;
 #ifdef NIDIUM_ENABLE_CRASHREPORTER
     BreakpadRef breakpad;
 #endif

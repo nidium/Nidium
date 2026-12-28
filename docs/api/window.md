@@ -737,6 +737,26 @@ addEventListener("safeareachange", (event: {
 
 Fired when the areas the system covers at the edges of the window change (when the phone is turned). The event contains the new `safeAreaInsets`. In a document, it's a plain `Event` on `window`: read `window.safeAreaInsets`.
 
+### openfiles
+
+```ts
+addEventListener("openfiles", (event: { files: string[] }) => void)
+```
+
+Fired when the user opens documents with your application, on macOS: a double click in the Finder, "Open With", or files dropped on its icon in the Dock. `files` contains their absolute paths.
+
+The files that start the application, and the ones that come before you listen, are kept: you get them once you add the listener. Only a listener does this, not an `onopenfiles` property.
+
+```js
+import { readFile } from "node:fs/promises";
+
+window.addEventListener("openfiles", async (event) => {
+    for (const path of event.files) open(path, await readFile(path));
+});
+```
+
+To declare the documents your application opens, see [An application for macOS](../guide/getting-started/macos.md#its-documents).
+
 ### keyboardchange
 
 ```ts

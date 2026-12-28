@@ -157,6 +157,12 @@ versions, `NidiumApplication`, without the document types, the URL scheme and th
 It refuses a bundle without `NidiumEmbedded` in its `Info.plist` (a build without `NIDIUM_EMBED`, which reads
 `src/Embed` from the source tree relative to the bundle: a copy elsewhere had no DOM).
 
+Each `<document extension name icon type>` of the `<meta>` gives a `CFBundleDocumentTypes`, by its type
+(`LSItemContentTypes`). Without `type`, it's the application's own: `<identifier>.<extension>`, exported
+(`UTExportedTypeDeclarations`) with the rank `Owner`. An application that would export a type for `.png` takes these files from the
+whole Mac, so an extension for which macOS has a `public.*` or `com.apple.*` type is refused without `type` (asked with
+`osascript`, there is no tool for it). The icons are `Resources/Document-<extension>.icns`.
+
 At run time a bundle with `NidiumApplication` (as on iOS) opens it, never another NML nor a CLI command; it doesn't
 claim `nidium://`, has no menu of nidium (refresh, console) and its menus are renamed (`AppDelegate.mm`). Its
 `private://` is `~/Library/Application Support/<identifier>/` (`SystemInterface::getDataDirectory()`), its cache
@@ -164,6 +170,6 @@ claim `nidium://`, has no menu of nidium (refresh, console) and its menus are re
 
 `publish`: build (Developer ID), dmg (signed), notarize the image (which notarizes what it has), staple the image
 and the application, verify (`codesign --verify --deep --strict`, the runtime flag, `stapler validate`, `spctl`).
-`tests/cli/macos.sh [nidium.app]` runs it end to end with ad hoc signatures (67 checks; the CI runs it), with a build that embeds
+`tests/cli/macos.sh [nidium.app]` runs it end to end with ad hoc signatures (83 checks; the CI runs it), with a build that embeds
 (`cmake --preset release -B build/embed -DNIDIUM_EMBED=ON -DNIDIUM_SERVER=OFF -DNIDIUM_BIN_DIR=$PWD/bin-embed`). Not
 run yet: a Developer ID signature and a notarization (this Mac has no Developer ID certificate, 2026-12-20).

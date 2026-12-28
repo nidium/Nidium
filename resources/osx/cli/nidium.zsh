@@ -154,6 +154,12 @@ What it is comes from the <meta> of its NML, or the options:
                              application: only an ad hoc signature needs it for them
   --nml <file>               The NML in the directory, if it isn't index.nml
 
+The documents it opens are only in the <meta>, one element per extension:
+  <document extension="notes" name="Notes Document" icon="document.png"/>
+The Finder then opens them with it: the application gets their paths with the
+"openfiles" event of its window. type="public.png" for a type that macOS or another
+application has already.
+
 How:
   --output <directory>       Where the .app goes. Default: ./build
   --sign <identity>          Sign with this identity of the keychain ("Developer ID
@@ -356,6 +362,47 @@ check_nml() {
         local why="$(xmllint --noout "$1" 2>&1 | head -3)"
         die "$1 isn't valid XML" "$why" "An NML file is XML: every tag closed, & written &amp;."
     }
+}
+
+# An icon has to be a square sips can read (or an .icns)
+check_icon() {
+    [[ "$1" == *.icns ]] && return
+    local width="$(sips -g pixelWidth "$1" 2>/dev/null | awk '/pixelWidth/ {print $2}')"
+    local height="$(sips -g pixelHeight "$1" 2>/dev/null | awk '/pixelHeight/ {print $2}')"
+    [[ "$width" == <-> && "$height" == <-> ]] || die "$1 isn't a picture sips can read"
+    (( width == height )) || die "the icon isn't a square ($width x $height)" "1024 x 1024 pixels: $1"
+    (( width >= 1024 )) || warn "the icon ${1:t} is $width pixels wide: 1024 makes it sharp everywhere"
+}
+
+# make_icns <picture or .icns> <output .icns> <work directory>
+make_icns() {
+    if [[ "$1" == *.icns ]]; then
+        cp -X "$1" "$2" || die "can't copy $1"
+        return
+    fi
+
+    local iconset="$3/${2:t:r}.iconset" size
+    mkdir -p "$iconset"
+    for size in 16 32 128 256 512; do
+        sips -s format png -z $size $size "$1" --out "$iconset/icon_${size}x${size}.png" >/dev/null \
+            && sips -s format png -z $((size * 2)) $((size * 2)) "$1" \
+                    --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null \
+            || die "sips can't resize $1"
+    done
+    iconutil -c icns "$iconset" -o "$2" || die "iconutil failed on $1"
+}
+
+# The type of the system for an extension (public.png), nothing when it has none
+system_type() {
+    osascript -l JavaScript - "$1" 2>/dev/null <<'EOF'
+// The framework of UTType can't be imported by its name : AppKit loads it
+ObjC.import("AppKit");
+function run(args) {
+    const type = $.NSClassFromString("UTType").typeWithFilenameExtension(args[0]);
+    const name = type.isNil() ? "" : ObjC.unwrap(type.identifier);
+    return /^(public|com\.apple|com\.adobe\.pdf)\b/.test(name) ? name : "";
+}
+EOF
 }
 
 # An identity of the keychain, as codesign takes it
@@ -673,13 +720,38 @@ cmd_build() {
         fi
     fi
     [[ -z "$icon" || -f "$icon" ]] || die "the icon $icon isn't there"
-    if [[ -n "$icon" && "$icon" != *.icns ]]; then
-        local width="$(sips -g pixelWidth "$icon" 2>/dev/null | awk '/pixelWidth/ {print $2}')"
-        local height="$(sips -g pixelHeight "$icon" 2>/dev/null | awk '/pixelHeight/ {print $2}')"
-        [[ "$width" == <-> && "$height" == <-> ]] || die "$icon isn't a picture sips can read"
-        (( width == height )) || die "the icon isn't a square ($width x $height)" "1024 x 1024 pixels: $icon"
-        (( width >= 1024 )) || warn "the icon is $width pixels wide: 1024 makes it sharp everywhere"
-    fi
+    [[ -z "$icon" ]] || check_icon "$icon"
+
+    # The documents it opens : <document extension="sick" name="Sick Document" icon="document.png"/>
+    local -a document_extensions document_names document_icons document_types
+    local documents="$(xmllint --xpath 'count(/application/meta/document)' "$nml" 2>/dev/null)" n
+    for (( n = 1; n <= ${documents:-0}; n++ )); do
+        local extension="$(nml_meta "$nml" "document[$n]/@extension")"
+        local document_icon="$(nml_meta "$nml" "document[$n]/@icon")"
+        local document_name="$(nml_meta "$nml" "document[$n]/@name")"
+        local document_type="$(nml_meta "$nml" "document[$n]/@type")"
+
+        extension="${extension#.}"
+        [[ "$extension" =~ '^[A-Za-z0-9_-]+$' ]] \
+            || die "a <document> of ${nml:t} has no extension, or one that isn't: \"$extension\"" \
+                   "<document extension=\"notes\" name=\"Notes Document\"/>"
+        (( ! ${document_extensions[(Ie)$extension]} )) || die "${nml:t} has two <document> for .$extension"
+        [[ -z "$document_type" || "$document_type" =~ '^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$' ]] \
+            || die "\"$document_type\" isn't a type of macOS" "A <document> has type=\"public.png\", or none for a type of the application."
+        if [[ -z "$document_type" ]]; then
+            local known="$(system_type "$extension")"
+            [[ -z "$known" ]] || die "macOS has a type for .$extension already ($known)" \
+                "The application opens these files, they aren't its own: add type=\"$known\" to its <document>."
+        fi
+        [[ -z "$document_icon" || "$document_icon" == /* ]] || document_icon="$source/$document_icon"
+        [[ -z "$document_icon" || -f "$document_icon" ]] || die "the icon $document_icon isn't there"
+        [[ -z "$document_icon" ]] || check_icon "$document_icon"
+
+        document_extensions+=("$extension")
+        document_names+=("${document_name:-$name Document}")
+        document_icons+=("$document_icon")
+        document_types+=("$document_type")
+    done
 
     # What an executable and a file name can have
     local executable="$(print -r -- "$name" | sed -E 's#[/:]+#-#g')"
@@ -768,21 +840,38 @@ cmd_build() {
     if [[ -z "$icon" ]]; then
         warn "no icon.png next to the NML, nor --icon: it has nidium's"
         cp -X "$NIDIUM_BUNDLE/Contents/Resources/nidium.icns" "$app/Contents/Resources/AppIcon.icns"
-    elif [[ "$icon" == *.icns ]]; then
-        cp -X "$icon" "$app/Contents/Resources/AppIcon.icns"
     else
-        local iconset="$work/icon.iconset" size
-        mkdir -p "$iconset"
-        for size in 16 32 128 256 512; do
-            sips -s format png -z $size $size "$icon" --out "$iconset/icon_${size}x${size}.png" >/dev/null \
-                && sips -s format png -z $((size * 2)) $((size * 2)) "$icon" \
-                        --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null \
-                || die "sips can't resize $icon"
-        done
-        iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns" || die "iconutil failed on $icon"
+        make_icns "$icon" "$app/Contents/Resources/AppIcon.icns" "$work"
     fi
     plutil -replace CFBundleIconFile -string "AppIcon" "$plist"
     plutil -remove CFBundleIconName "$plist" 2>/dev/null
+
+    (( ${#document_extensions} )) && plutil -insert CFBundleDocumentTypes -json '[]' "$plist"
+    local exported=0
+    for (( n = 1; n <= ${#document_extensions}; n++ )); do
+        local entry="CFBundleDocumentTypes.$((n - 1))" type="${document_types[n]}" rank=Alternate
+        local extension="${document_extensions[n]}" icon_name=""
+
+        if [[ -n "${document_icons[n]}" ]]; then
+            icon_name="Document-$extension"
+            make_icns "${document_icons[n]}" "$app/Contents/Resources/$icon_name.icns" "$work"
+        fi
+        # A type of its own : the application says to the system what it is
+        if [[ -z "$type" ]]; then
+            local declared="UTExportedTypeDeclarations.$exported"
+            type="$identifier.${extension:l}" rank=Owner
+            (( exported++ )) || plutil -insert UTExportedTypeDeclarations -json '[]' "$plist"
+            plutil -insert "$declared" -json "{\"UTTypeIdentifier\": \"$type\", \"UTTypeConformsTo\": [\"public.data\", \"public.content\"],
+                \"UTTypeTagSpecification\": {\"public.filename-extension\": [\"$extension\"]}}" "$plist" \
+                && plutil -insert "$declared.UTTypeDescription" -string "${document_names[n]}" "$plist" \
+                || die "can't declare the type of .$extension"
+            [[ -z "$icon_name" ]] || plutil -insert "$declared.UTTypeIconFile" -string "$icon_name" "$plist"
+        fi
+        plutil -insert "$entry" -json "{\"CFBundleTypeRole\": \"Editor\", \"LSHandlerRank\": \"$rank\", \"LSItemContentTypes\": [\"$type\"]}" "$plist" \
+            && plutil -insert "$entry.CFBundleTypeName" -string "${document_names[n]}" "$plist" \
+            || die "can't declare the documents .$extension"
+        [[ -z "$icon_name" ]] || plutil -insert "$entry.CFBundleTypeIconFile" -string "$icon_name" "$plist"
+    done
 
     step "Signing ($(identity_name "$signer"))"
     local entitlements="$work/entitlements"

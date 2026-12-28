@@ -1243,6 +1243,34 @@ void UIInterface::refreshApplication(bool clearConsole)
     this->restartApplication();
 }
 
+void UIInterface::openFiles(const std::vector<std::string> &files)
+{
+    m_OpenedFiles.insert(m_OpenedFiles.end(), files.begin(), files.end());
+    this->giveOpenedFiles();
+}
+
+void UIInterface::giveOpenedFiles()
+{
+    if (!m_OpenedFiles.empty()) {
+        APE_timer_create(m_Gnet, 0, UIInterface::GiveOpenedFiles, this);
+    }
+}
+
+int UIInterface::GiveOpenedFiles(void *arg)
+{
+    UIInterface *ui  = static_cast<UIInterface *>(arg);
+    JSWindow *window = ui->eventWindow();
+
+    if (!ui->m_OpenedFiles.empty() && window && window->hasJSEventListener("openfiles")) {
+        std::vector<std::string> files;
+
+        files.swap(ui->m_OpenedFiles);
+        window->openFiles(files);
+    }
+
+    return 0;
+}
+
 std::string UIInterface::WithExtension(const std::string &path, const std::vector<std::string> &types)
 {
     const size_t name = path.find_last_of("/\\") + 1;

@@ -206,6 +206,16 @@ again calls nothing. With `NIDIUM_HIDDEN_WINDOW` nobody can answer: null, withou
   `WAYLAND_DISPLAY`, so under Xvfb it needs `GDK_BACKEND=x11` too (OrbStack shows its windows on the Mac), and
   `xdotool windowfocus`, since nothing gives the focus there. The dialog of Windows was only compiled.
 
+## Documents given by the system (`openfiles`, macOS)
+
+`AppDelegate` gets them (`application:openFiles:`, before `applicationDidFinishLaunching:` for the ones that start the
+application), `UIInterface::openFiles()` keeps them until the window has a listener, and gives them at the next turn of the
+loop: nothing of JS runs inside of the event of the system. `ClassMapperWithEvents::onListenerAdded()` tells when JS
+listens. With a DOM, `window.addEventListener()` is its own: `dom/window.js` only listens to the native event once the
+document has a listener for it, so that there is one place where files wait. In `nidium.app` itself, `.nml` and `.npa` are
+applications, as before, and any other file goes to the one that runs. `nidium build` writes the types
+(`notes/release.md`). Windows and Linux: not done, a path arrives in `process.argv`.
+
 ## Loading again (Cmd+R, Ctrl+R, SIGHUP, `document.run()`)
 
 The process, its window and what draws in it stay; the isolate, the `Frontend::Context` and all the application made go

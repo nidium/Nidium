@@ -450,6 +450,13 @@ public:
     {
         done(nullptr);
     }
+    /*
+        Documents the system asks the application to open (absolute paths). They wait for the application to
+        listen to "openfiles" : the ones that start it come before its JS runs
+    */
+    void openFiles(const std::vector<std::string> &files);
+    /* Gives the ones that wait, at the next turn of the loop, if somebody listens */
+    void giveOpenedFiles();
     /* |path| with the extension it has to have : what a system that doesn't add it has to ask about */
     static std::string WithExtension(const std::string &path, const std::vector<std::string> &types);
 
@@ -938,6 +945,8 @@ protected:
     /* One turn of the loop, which waits |next| ns at most. Returns what the next one can wait */
     virtual int64_t loopTurn(int64_t next);
     /* APE_loop_run(), with loopTurn() */
+    std::vector<std::string> m_OpenedFiles;
+    static int GiveOpenedFiles(void *arg);
     void runTurns();
 
     int m_IdleTicks        = 0;

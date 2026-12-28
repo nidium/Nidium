@@ -39,10 +39,13 @@ check() {
 
 cleanup() {
     cd /
+    [[ -d "$WORK/build/Documents.app" ]] && "$LSREGISTER" -u "$WORK/build/Documents.app"
+    rm -rf "$DATA.documents" "$CACHE.documents"
     rm -rf "$WORK" "$DATA" "$CACHE"
     rm -rf "$DATA.files" "$DATA.shown" "$CACHE.files" "$CACHE.shown"
 }
 trap cleanup EXIT
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
 [[ -x "$NIDIUM" ]] || { print "No nidium at $NIDIUM"; exit 1; }
 
@@ -169,6 +172,56 @@ check "its data directory" test -d "$DATA"
 check "its cache directory" test -d "$CACHE"
 check "running it leaves its signature whole" codesign --verify --deep --strict "$APP"
 # }}}
+
+# {{{ The documents an application opens
+"$NIDIUM" init documents --name Documents --identifier "$IDENTIFIER.documents" >/dev/null
+cp app/icon.png documents/document.png
+EXTENSION="nidiumtest$$"
+sed -i '' "s#</meta>#<document extension=\"$EXTENSION\" name=\"Test \&amp; Document\" icon=\"document.png\"/><document extension=\"png\" type=\"public.png\"/></meta>#" documents/index.nml
+# Listens late : what started it waits. Ends at the third file
+cat > documents/main.js <<'EOF'
+import { appendFileSync } from "node:fs";
+const log = (line) => appendFileSync(process.env.TEST_LOG, line + "\n");
+let count = 0;
+log("started");
+setTimeout(() => {
+    window.addEventListener("openfiles", (e) => {
+        log(e.type + " " + JSON.stringify(e.files));
+        if ((count += e.files.length) >= 3) setTimeout(() => process.exit(0), 50);
+    });
+    log("listens");
+}, 300);
+setTimeout(() => process.exit(1), 12000);
+EOF
+check "build: with documents" "$NIDIUM" build documents
+APP="$WORK/build/Documents.app"
+check "documents: the name" test "$(plist CFBundleDocumentTypes:0:CFBundleTypeName)" = "Test & Document"
+check "documents: a type of its own" test "$(plist CFBundleDocumentTypes:0:LSItemContentTypes:0)" = "$IDENTIFIER.documents.$EXTENSION"
+check "documents: it's exported" test "$(plist UTExportedTypeDeclarations:0:UTTypeIdentifier)" = "$IDENTIFIER.documents.$EXTENSION"
+check "documents: its extension" test "$(plist UTExportedTypeDeclarations:0:UTTypeTagSpecification:public.filename-extension:0)" = "$EXTENSION"
+check "documents: its icon" test -s "$APP/Contents/Resources/$(plist CFBundleDocumentTypes:0:CFBundleTypeIconFile).icns"
+check "documents: a type of the system" test "$(plist CFBundleDocumentTypes:1:LSItemContentTypes:0)" = "public.png"
+check "documents: which isn't exported" test -z "$(plist UTExportedTypeDeclarations:1)"
+check "documents: signed, whole" codesign --verify --deep --strict "$APP"
+touch "Été.$EXTENSION" "b c.$EXTENSION" "d.$EXTENSION"
+LOG="$WORK/documents.log"
+real="${WORK:A}"
+print -l started listens "openfiles [\"$real/Été.$EXTENSION\"]" "openfiles [\"$real/b c.$EXTENSION\",\"$real/d.$EXTENSION\"]" > expected.log
+wait_for() { local i; for (( i = 0; i < 100; i++ )); do [[ "$(grep -c "$1" "$LOG" 2>/dev/null)" -ge "$2" ]] && return; sleep 0.1; done; return 1; }
+documents_open() { open -g -a "$APP" --env TEST_LOG="$LOG" --env NIDIUM_MUTE=1 --env NIDIUM_HIDDEN_WINDOW=1 "$@"; }
+documents_open "$PWD/Été.$EXTENSION"
+check "documents: the one that starts it waits for the listener" wait_for openfiles 1
+sleep 1
+documents_open "$PWD/b c.$EXTENSION" "$PWD/d.$EXTENSION"
+check "documents: several, while it's running (at rest)" wait_for openfiles 2
+check "documents: what it got" zsh -c "test \"\$(iconv -f UTF-8-MAC -t UTF-8 '$LOG')\" = \"\$(cat '$WORK/expected.log')\""
+sed 's# type="public.png"##' documents/index.nml > documents/bad.nml
+check "build: a type that macOS has" zsh -c "'$NIDIUM' build documents --nml bad.nml --output other 2>&1 | grep -q 'type=\"public.png\"'"
+sed "s#extension=\"$EXTENSION\"##" documents/index.nml > documents/bad.nml
+check "build: a document without extension" zsh -c "'$NIDIUM' build documents --nml bad.nml --output other 2>&1 | grep -q 'has no extension'"
+# }}}
+
+APP="$WORK/build/CLI Test.app"
 
 # {{{ dmg, sign, verify, notarize
 check "dmg" "$NIDIUM" dmg "$APP"

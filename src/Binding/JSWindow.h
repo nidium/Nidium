@@ -12,6 +12,7 @@
 #include "Binding/JSGlobal.h"
 
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace Nidium {
@@ -61,6 +62,9 @@ public:
     /* The system became dark, or light : "colorschemechange" */
     void colorSchemeChanged(bool dark);
     void windowBlur();
+    /* Documents the system asked the application to open : "openfiles" */
+    void openFiles(const std::vector<std::string> &files);
+    void onListenerAdded(const char *name) override;
     void windowMouseLeave();
     void resized(int width, int height);
     void mouseWheel(double xrel, double yrel, int x, int y);

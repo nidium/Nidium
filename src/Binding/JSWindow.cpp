@@ -237,6 +237,38 @@ void JSWindow::colorSchemeChanged(bool dark)
     this->fireJSEvent("colorschemechange", evVal);
 }
 
+/* The "openfiles" event : { files : their absolute paths } */
+void JSWindow::openFiles(const std::vector<std::string> &files)
+{
+    v8::Local<v8::Object> obje = JSEvents::CreateEventObject(m_Cx);
+
+    if (obje.IsEmpty()) {
+        return;
+    }
+
+    v8::Local<v8::Object> paths = JSUtils::NewArray(m_Cx, files.size());
+
+    for (size_t i = 0; i < files.size(); i++) {
+        JSUtils::SetElement(m_Cx, paths, i,
+                            JSUtils::NewStringWithEncoding(m_Cx, files[i].data(), files[i].size(), "utf8"));
+    }
+
+    JSObjectBuilder obj(m_Cx, obje);
+
+    obj.set("files", paths);
+
+    v8::Local<v8::Value> evVal = obj.jsval();
+
+    this->fireJSEvent("openfiles", evVal);
+}
+
+void JSWindow::onListenerAdded(const char *name)
+{
+    if (strcmp(name, "openfiles") == 0) {
+        Context::GetObject<Frontend::Context>(m_Cx)->getUI()->giveOpenedFiles();
+    }
+}
+
 /* The mouse left the window : the "_onmouseleave" function of the window, if it has one */
 void JSWindow::windowMouseLeave()
 {
