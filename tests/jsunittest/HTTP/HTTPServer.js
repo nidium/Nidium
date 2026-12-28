@@ -540,6 +540,16 @@ function slowReader(server) {
     return http;
 }
 
+// One big write isn't enough to make a response wait : Windows can take all of
+// it at once, whatever its size. What comes after waits.
+async function writeUntilOver(res) {
+    var chunk = new Uint8Array(MB);
+
+    do {
+        res.write(chunk);
+    } while (await res.drained());
+}
+
 Tests.registerAsync("HTTPServer drained() when nothing waits", function(next) {
     var server = serve(async function(req, res) {
         Assert.equal(res.bufferedAmount, 0);
@@ -639,11 +649,13 @@ Tests.registerAsync("HTTPServer drained() of a client that leaves", function(nex
     var closed = false, http;
     var server = serve(async function(req, res) {
         res.onclose = () => { closed = true; };
-        res.write(new Uint8Array(32 * MB));
+        setTimeout(function() {
+            Assert(res.bufferedAmount > 0, "Nothing waits");
+            http.stop();
+        }, 50);
 
-        setTimeout(() => http.stop(), 50);
+        await writeUntilOver(res);
 
-        Assert.equal(await res.drained(), false);
         Assert.equal(closed, true);
         Assert.equal(res.bufferedAmount, 0);
         Assert.equal(res.write("more"), false);
@@ -660,11 +672,12 @@ Tests.registerAsync("HTTPServer drained(), the response ended or the server stop
     var server = serve(async function(req, res) {
         var second = ++count == 2;
 
-        res.write(new Uint8Array(32 * MB));
+        setTimeout(function() {
+            Assert(res.bufferedAmount > 0, "Nothing waits");
+            second ? server.stop() : res.end();
+        }, 20);
 
-        setTimeout(() => second ? server.stop() : res.end(), 20);
-
-        Assert.equal(await res.drained(), false);
+        await writeUntilOver(res);
 
         if (second) {
             clients.forEach((http) => http.stop());

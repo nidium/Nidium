@@ -60,6 +60,8 @@ they would pass for headers), and has the limits (64 KB of headers, 512 of them,
   queue the promise resolves immediately. What is corked (a handler's writes, 64 KB at most) isn't counted, nor would a queued
   `sendfile` be. `onRelease()` resolves it to false: every way a response ends goes there, `server.stop()` included, which doesn't
   call `onclose`. At the end of the engine it finds `m_Instance` null, and touches neither the promise nor JS.
+  On Windows one send takes the whole buffer it's given, whatever its size, unless what was sent before still fills the socket: 32 MB
+  written at once don't wait for a client that doesn't read, the next write does (a test has to write until it waits).
   A client that never reads keeps its response waiting: nothing times it out (ROADMAP, "slow on purpose").
 - Tests: `tests/gunittest/http.cpp` (the parser fed any number of bytes at a time, the limits, the URLs, the
   request line), and `tests/jsunittest/HTTP`: the client against servers that are sockets, which answer exact
