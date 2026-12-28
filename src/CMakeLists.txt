@@ -369,9 +369,6 @@ if(NIDIUM_WEBGL)
 
     # Without it, WebGL uses a context of the OpenGL of the system
     if(NIDIUM_WEBGL_ANGLE)
-        if(NOT APPLE AND NOT WIN32 AND NOT NIDIUM_VULKAN)
-            message(FATAL_ERROR "NIDIUM_WEBGL_ANGLE : on Linux, what ANGLE draws is shared with Vulkan (NIDIUM_VULKAN)")
-        endif()
         if(NOT WIN32) # (which has it whether there is WebGL or not)
             target_sources(nidiumfrontend PRIVATE Graphics/ANGLEContext.cpp)
         endif()

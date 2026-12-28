@@ -1,0 +1,418 @@
+WebGL on Linux, in a window drawn with OpenGL: the native context of ANGLE shares its objects with the one of the window
+(ANGLE_NidiumShareWith(), before the display is made), its pbuffers are framebuffers of that context, and the driver's
+name of a texture can be taken (ANGLE_NidiumTakeTexture()): Skia draws it, and deletes it.
+
+--- a/src/libANGLE/renderer/gl/BlitGL.cpp
++++ b/src/libANGLE/renderer/gl/BlitGL.cpp
+@@ -262,7 +262,8 @@
+                                              const gl::FramebufferAttachment *attachment,
+                                              bool *needsClearInit)
+ {
+-    if (attachment->initState() == gl::InitState::Initialized)
++    // A surface clears its depth and its stencil together, and can have only one of them
++    if (attachment == nullptr || attachment->initState() == gl::InitState::Initialized)
+     {
+         *needsClearInit = false;
+         return angle::Result::Continue;
+@@ -488,7 +489,7 @@
+ 
+     // Blit the framebuffer to the first scratch texture
+     const FramebufferGL *sourceFramebufferGL = GetImplAs<FramebufferGL>(source);
+-    mStateManager->bindFramebuffer(GL_FRAMEBUFFER, sourceFramebufferGL->getFramebufferID());
++    mStateManager->bindFramebuffer(GL_FRAMEBUFFER, sourceFramebufferGL->getFramebufferIDToRead());
+ 
+     GLenum readFormat = source->getImplementationColorReadFormat(context);
+     GLenum readType   = source->getImplementationColorReadType(context);
+@@ -716,7 +717,7 @@
+         nativegl::CopyTexImageImageFormat copyTexImageFormat = nativegl::GetCopyTexImageImageFormat(
+             mFunctions, mFeatures, sourceInternalFormat.internalFormat, sourceInternalFormat.type);
+         const FramebufferGL *sourceGL = GetImplAs<FramebufferGL>(source);
+-        mStateManager->bindFramebuffer(GL_READ_FRAMEBUFFER, sourceGL->getFramebufferID());
++        mStateManager->bindFramebuffer(GL_READ_FRAMEBUFFER, sourceGL->getFramebufferIDToRead());
+         mStateManager->bindTexture(gl::TextureType::_2D, textureId);
+ 
+         ANGLE_GL_TRY_ALWAYS_CHECK(
+--- a/src/libANGLE/renderer/gl/egl/DisplayEGL.cpp
++++ b/src/libANGLE/renderer/gl/egl/DisplayEGL.cpp
+@@ -16,6 +16,9 @@
+ #include "libANGLE/Surface.h"
+ #include "libANGLE/renderer/driver_utils.h"
+ #include "libANGLE/renderer/gl/ContextGL.h"
++#include "libANGLE/renderer/gl/FunctionsGL.h"
++#include "libANGLE/renderer/gl/StateManagerGL.h"
++#include "libANGLE/renderer/gl/FramebufferGL.h"
+ #include "libANGLE/renderer/gl/RendererGL.h"
+ #include "libANGLE/renderer/gl/egl/ContextEGL.h"
+ #include "libANGLE/renderer/gl/egl/DeviceEGL.h"
+@@ -83,6 +86,8 @@
+ }
+ }  // namespace
+ 
++extern EGLContext gNidiumNativeContext;
++
+ namespace rx
+ {
+ 
+@@ -369,7 +374,7 @@
+         }
+     }
+ 
+-    ANGLE_TRY(createRenderer(EGL_NO_CONTEXT, true, false, &mRenderer));
++    ANGLE_TRY(createRenderer(gNidiumNativeContext, true, false, &mRenderer));
+ 
+     const gl::Version &maxVersion = mRenderer->getMaxSupportedESVersion();
+     if (maxVersion < gl::Version(2, 0))
+@@ -436,9 +441,183 @@
+     return new WindowSurfaceEGL(state, mEGL, config, window);
+ }
+ 
++// A pbuffer that is a framebuffer of the native context, made of renderbuffers (what PbufferSurfaceCGL is on macOS) :
++// a context of ANGLE goes from one to another without eglMakeCurrent(), and nothing is asked of the pbuffers of the
++// driver (a flush in one crashes in Mesa 26.2 with Wayland and its software renderer)
++class NidiumFramebufferSurface : public SurfaceEGL
++{
++  public:
++    NidiumFramebufferSurface(const egl::SurfaceState &state,
++                             const FunctionsEGL *egl,
++                             std::shared_ptr<RendererEGL> renderer)
++        : SurfaceEGL(state, egl, EGL_NO_CONFIG_KHR),
++          mRenderer(std::move(renderer)),
++          mWidth(state.attributes.getAsInt(EGL_WIDTH, 0)),
++          mHeight(state.attributes.getAsInt(EGL_HEIGHT, 0))
++    {}
++
++    ~NidiumFramebufferSurface() override
++    {
++        if (mFramebuffer == 0)
++        {
++            return;
++        }
++
++        // A surface is destroyed when no context has it : there can be none at all
++        const bool none = mEGL->getCurrentContext() == EGL_NO_CONTEXT;
++        if (none)
++        {
++            mEGL->makeCurrent(EGL_NO_SURFACE, mRenderer->getContext());
++        }
++
++        StateManagerGL *stateManager = mRenderer->getStateManager();
++        stateManager->deleteFramebuffer(mFramebuffer);
++        stateManager->deleteFramebuffer(mResolved);
++        stateManager->deleteRenderbuffer(mColor);
++        stateManager->deleteRenderbuffer(mResolvedColor);
++        stateManager->deleteRenderbuffer(mDepthStencil);
++
++        if (none)
++        {
++            mEGL->makeCurrent(EGL_NO_SURFACE, EGL_NO_CONTEXT);
++        }
++    }
++
++    egl::Error initialize(const egl::ThreadSafeDisplay *display) override { return egl::NoError(); }
++    egl::Error makeCurrent(const gl::Context *context) override { return egl::NoError(); }
++    egl::Error swap(const gl::Context *context, SurfaceSwapFeedback *feedback) override
++    {
++        return egl::NoError();
++    }
++    EGLint getSwapBehavior() const override { return EGL_BUFFER_PRESERVED; }
++    gl::Extents getSize() const final { return gl::Extents(mWidth, mHeight, 1); }
++    egl::Error getUserSize(const egl::ThreadSafeDisplay *display,
++                           EGLint *width,
++                           EGLint *height) const final
++    {
++        if (width != nullptr)
++        {
++            *width = mWidth;
++        }
++        if (height != nullptr)
++        {
++            *height = mHeight;
++        }
++        return egl::NoError();
++    }
++
++    void attachToFramebuffer(const gl::Context *context, gl::Framebuffer *framebuffer) override
++    {
++        if (mFramebuffer == 0)
++        {
++            create();
++        }
++        FramebufferGL *framebufferGL = GetImplAs<FramebufferGL>(framebuffer);
++        framebufferGL->setFramebufferID(mFramebuffer);
++        if (mState.config->samples > 1)
++        {
++            framebufferGL->setResolve([this] { return resolve(); });
++        }
++    }
++
++    void detachFromFramebuffer(gl::Framebuffer *framebuffer) override
++    {
++        FramebufferGL *framebufferGL = GetImplAs<FramebufferGL>(framebuffer);
++        framebufferGL->setFramebufferID(0);
++        framebufferGL->setResolve(nullptr);
++    }
++
++  private:
++    // What a driver does by itself when a pbuffer that has samples is read
++    GLuint resolve()
++    {
++        const FunctionsGL *functions = mRenderer->getFunctions();
++        StateManagerGL *stateManager = mRenderer->getStateManager();
++
++        if (mResolved == 0)
++        {
++            mResolvedColor = makeRenderbuffer(mState.config->alphaSize > 0 ? GL_RGBA8 : GL_RGB8, 0);
++            functions->genFramebuffers(1, &mResolved);
++            stateManager->bindFramebuffer(GL_FRAMEBUFFER, mResolved);
++            functions->framebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER,
++                                               mResolvedColor);
++        }
++
++        stateManager->bindFramebuffer(GL_READ_FRAMEBUFFER, mFramebuffer);
++        stateManager->bindFramebuffer(GL_DRAW_FRAMEBUFFER, mResolved);
++        stateManager->setScissorTestEnabled(false);
++        functions->blitFramebuffer(0, 0, mWidth, mHeight, 0, 0, mWidth, mHeight, GL_COLOR_BUFFER_BIT,
++                                   GL_NEAREST);
++        return mResolved;
++    }
++
++    GLuint makeRenderbuffer(GLenum format, GLsizei samples)
++    {
++        const FunctionsGL *functions = mRenderer->getFunctions();
++        GLuint renderbuffer          = 0;
++
++        functions->genRenderbuffers(1, &renderbuffer);
++        mRenderer->getStateManager()->bindRenderbuffer(GL_RENDERBUFFER, renderbuffer);
++        if (samples > 1)
++        {
++            functions->renderbufferStorageMultisample(GL_RENDERBUFFER, samples, format, mWidth, mHeight);
++        }
++        else
++        {
++            functions->renderbufferStorage(GL_RENDERBUFFER, format, mWidth, mHeight);
++        }
++        return renderbuffer;
++    }
++
++    void create()
++    {
++        const FunctionsGL *functions = mRenderer->getFunctions();
++        const egl::Config *config    = mState.config;
++
++        mColor = makeRenderbuffer(config->alphaSize > 0 ? GL_RGBA8 : GL_RGB8, config->samples);
++        if (config->depthSize > 0 || config->stencilSize > 0)
++        {
++            mDepthStencil = makeRenderbuffer(config->stencilSize == 0 ? GL_DEPTH_COMPONENT24
++                                             : config->depthSize == 0 ? GL_STENCIL_INDEX8
++                                                                      : GL_DEPTH24_STENCIL8,
++                                             config->samples);
++        }
++
++        functions->genFramebuffers(1, &mFramebuffer);
++        mRenderer->getStateManager()->bindFramebuffer(GL_FRAMEBUFFER, mFramebuffer);
++        functions->framebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, mColor);
++        if (config->depthSize > 0)
++        {
++            functions->framebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER,
++                                               mDepthStencil);
++        }
++        if (config->stencilSize > 0)
++        {
++            functions->framebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER,
++                                               mDepthStencil);
++        }
++    }
++
++    const std::shared_ptr<RendererEGL> mRenderer;
++    const int mWidth;
++    const int mHeight;
++    GLuint mFramebuffer  = 0;
++    GLuint mColor        = 0;
++    GLuint mDepthStencil = 0;
++    // One sample per pixel, made when it's first read
++    GLuint mResolved      = 0;
++    GLuint mResolvedColor = 0;
++};
++
+ SurfaceImpl *DisplayEGL::createPbufferSurface(const egl::SurfaceState &state,
+                                               const egl::AttributeMap &attribs)
+ {
++    if (gNidiumNativeContext != EGL_NO_CONTEXT && mSupportsSurfaceless &&
++        mRenderer->getMaxSupportedESVersion() >= gl::Version(3, 0))
++    {
++        return new NidiumFramebufferSurface(state, mEGL, mRenderer);
++    }
++
+     EGLConfig config;
+     EGLint numConfig;
+     EGLBoolean success;
+--- a/src/libANGLE/renderer/gl/egl/FunctionsEGL.cpp
++++ b/src/libANGLE/renderer/gl/egl/FunctionsEGL.cpp
+@@ -54,6 +54,16 @@
+ 
+ }  // namespace
+ 
++// The display and the context of nidium's window : what ANGLE draws in is shared with it
++EGLDisplay gNidiumNativeDisplay = EGL_NO_DISPLAY;
++EGLContext gNidiumNativeContext = EGL_NO_CONTEXT;
++
++extern "C" void ANGLE_NidiumShareWith(void *display, void *context)
++{
++    gNidiumNativeDisplay = static_cast<EGLDisplay>(display);
++    gNidiumNativeContext = static_cast<EGLContext>(context);
++}
++
+ namespace rx
+ {
+ 
+@@ -252,6 +262,8 @@
+     // extensions once the display is created and initialized.
+     queryExtensions();
+ 
++    mEGLDisplay = gNidiumNativeDisplay;
++
+ #if defined(ANGLE_USE_WAYLAND)
+     if (platformType == EGL_PLATFORM_WAYLAND_EXT)
+     {
+--- a/src/libANGLE/renderer/gl/FramebufferGL.cpp
++++ b/src/libANGLE/renderer/gl/FramebufferGL.cpp
+@@ -957,7 +957,7 @@
+         GLenum framebufferTarget = stateManager->getHasSeparateFramebufferBindings()
+                                        ? GL_READ_FRAMEBUFFER
+                                        : GL_FRAMEBUFFER;
+-        stateManager->bindFramebuffer(framebufferTarget, mFramebufferID);
++        stateManager->bindFramebuffer(framebufferTarget, getFramebufferIDToRead());
+     }
+ 
+     if (result == angle::Result::Continue)
+--- a/src/libANGLE/renderer/gl/FramebufferGL.h
++++ b/src/libANGLE/renderer/gl/FramebufferGL.h
+@@ -10,6 +10,8 @@
+ #define LIBANGLE_RENDERER_GL_FRAMEBUFFERGL_H_
+ 
+ #include "libANGLE/Context.h"
++#include <functional>
++
+ #include "libANGLE/renderer/FramebufferImpl.h"
+ 
+ namespace gl
+@@ -113,6 +115,9 @@
+ 
+     void setFramebufferID(GLuint id) { mFramebufferID = id; }
+     GLuint getFramebufferID() const { return mFramebufferID; }
++    // The one to read the pixels of : one that has samples can't be, |resolve| gives another that has what they make
++    GLuint getFramebufferIDToRead() const { return mResolve ? mResolve() : mFramebufferID; }
++    void setResolve(std::function<GLuint()> resolve) { mResolve = std::move(resolve); }
+ 
+   private:
+     void syncClearState(const gl::Context *context, GLbitfield mask);
+@@ -166,6 +171,7 @@
+                                 gl::Rectangle *newDestArea);
+ 
+     GLuint mFramebufferID;
++    std::function<GLuint()> mResolve;
+     bool mHasEmulatedAlphaAttachment;
+     bool mHasSyncedAttachments;
+     gl::DrawBufferMask mAppliedEnabledDrawBuffers;
+--- a/src/libANGLE/renderer/gl/StateManagerGL.cpp
++++ b/src/libANGLE/renderer/gl/StateManagerGL.cpp
+@@ -1686,7 +1686,7 @@
+     }
+ }
+ 
+-void StateManagerGL::deleteTexture(GLuint texture)
++void StateManagerGL::deleteTexture(GLuint texture, bool onlyUnbind)
+ {
+     if (texture != 0)
+     {
+@@ -1712,7 +1712,10 @@
+             }
+         }
+ 
+-        mFunctions->deleteTextures(1, &texture);
++        if (!onlyUnbind)
++        {
++            mFunctions->deleteTextures(1, &texture);
++        }
+     }
+ }
+ 
+--- a/src/libANGLE/renderer/gl/StateManagerGL.h
++++ b/src/libANGLE/renderer/gl/StateManagerGL.h
+@@ -241,7 +241,7 @@
+ 
+     void deleteProgram(GLuint program);
+     void deleteVertexArray(GLuint vao);
+-    void deleteTexture(GLuint texture);
++    void deleteTexture(GLuint texture, bool onlyUnbind = false);
+     void deleteSampler(GLuint sampler);
+     // clientSpecifiedSize may be 0 for internally-allocated scratch buffers.
+     void deleteBuffer(GLuint buffer, size_t clientSpecifiedSize, bool isHardenedContext);
+--- a/src/libANGLE/renderer/gl/TextureGL.cpp
++++ b/src/libANGLE/renderer/gl/TextureGL.cpp
+@@ -271,7 +271,7 @@
+         stateManager->flushQueriesIfNecessary();
+     }
+     clearVirtualLevels(context);
+-    stateManager->deleteTexture(mTextureID);
++    stateManager->deleteTexture(mTextureID, mGivenAway);
+     mTextureID = 0;
+ }
+ 
+@@ -2525,7 +2525,7 @@
+         {
+             ASSERT(nativegl::UseTexImage2D(bindType));
+             stateManager->bindFramebuffer(GL_READ_FRAMEBUFFER,
+-                                          sourceFramebufferGL->getFramebufferID());
++                                          sourceFramebufferGL->getFramebufferIDToRead());
+             const gl::InternalFormat &sourceFormatInfo = *readBuffer->getFormat().info;
+             if ((features.emulateCopyTexImage2DFromRenderbuffers.enabled && readBuffer &&
+                  readBuffer->type() == GL_RENDERBUFFER) ||
+@@ -2627,7 +2627,7 @@
+     stateManager->bindTexture(bindType, nlt.textureID);
+     GLenum framebufferTarget =
+         stateManager->getHasSeparateFramebufferBindings() ? GL_READ_FRAMEBUFFER : GL_FRAMEBUFFER;
+-    stateManager->bindFramebuffer(framebufferTarget, sourceFramebufferGL->getFramebufferID());
++    stateManager->bindFramebuffer(framebufferTarget, sourceFramebufferGL->getFramebufferIDToRead());
+ 
+     const LevelInfoGL &levelInfo = getLevelInfo(target, level);
+     if (levelInfo.lumaWorkaround.enabled)
+@@ -4917,3 +4917,20 @@
+ }
+ 
+ }  // namespace rx
++
++// The texture of the driver that is |texture| of the current context. Who asks deletes it from now on
++extern "C" GLuint ANGLE_NidiumTakeTexture(GLuint texture)
++{
++    gl::Context *context = gl::gCurrentValidContext;
++    gl::Texture *object  = context ? context->getTexture(gl::TextureID{texture}) : nullptr;
++
++    if (!object)
++    {
++        return 0;
++    }
++
++    rx::TextureGL *textureGL = rx::GetImplAs<rx::TextureGL>(object);
++    textureGL->giveAway();
++
++    return textureGL->getTextureID();
++}
+--- a/src/libANGLE/renderer/gl/TextureGL.h
++++ b/src/libANGLE/renderer/gl/TextureGL.h
+@@ -197,6 +197,7 @@
+                                     egl::Image *image) override;
+ 
+     GLuint getTextureID() const { return mTextureID; }
++    void giveAway() { mGivenAway = true; }
+ 
+     gl::TextureType getType() const;
+ 
+@@ -476,6 +477,7 @@
+     GLenum mAppliedDepthStencilTextureMode;
+ 
+     GLuint mTextureID;
++    bool mGivenAway = false;
+ };
+ }  // namespace rx
+ 

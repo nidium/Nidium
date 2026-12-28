@@ -37,6 +37,9 @@ on a surface (its `main.js` says how it's run): what is painted again when rows 
 pictures, clips...), `animate/` a page of the DOM that moves without a script (transitions, and a large panel). Their
 `.js` says the options.
 
+`webgl/` draws a few scenes with WebGL 1 (many objects, many triangles, a heavy shader, uploads, uniforms, many canvases) and gives the
+median time of a frame, until the GPU is done, for each: to compare two builds (its `main.js` says what is measured).
+
 `dom/run.py` counts what some things a script does with the DOM cost (rectangles read after a change, the mouse, a list that gets
 rows, animations...: the cases of its `main.js`), in time and in instructions of the whole process, with one build or several.
 A build reads `src/Embed` next to its directory: to keep one to compare with, copy `bin/nidium.app` and `src/Embed` in a

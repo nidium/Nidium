@@ -11,7 +11,7 @@
 
 #ifndef __linux__
 #include "Graphics/SharedImage.h"
-#else
+#elif defined(NIDIUM_VULKAN)
 #include "Graphics/VulkanContext.h"
 #endif
 
@@ -34,15 +34,23 @@ namespace Graphics {
     them, which nidium resolves in the image when it's shown (present(), or
     flush() when the drawing buffer is preserved).
 
-    On Linux ANGLE draws with the OpenGL ES of the system, without a window
-    (the "surfaceless" display of Mesa), and nidium with Vulkan : what the
-    two share is an image of Vulkan exported as a dma-buf
-    (VulkanContext::SharedImage). ANGLE can't have it as its framebuffer 0,
+    On Linux ANGLE draws with the OpenGL ES of the system. When nidium draws
+    the window with OpenGL, the context ANGLE has of the driver shares its
+    objects with the one of the window, on the same display of EGL
+    (patch/angle_linux_share.patch) : what the two share is a texture. Only
+    one of the two is the current one of the driver, see TakeDriver().
+
+    When nidium draws with Vulkan, ANGLE has no window (the "surfaceless"
+    display of Mesa), and the two share an image of Vulkan exported as a
+    dma-buf (VulkanContext::SharedImage).
+
+    In both cases ANGLE can't have it as its framebuffer 0,
     which is a pbuffer (with the samples, the depth and the stencil) : what
     was drawn is copied to the image when it's shown (present(), or flush()
     when the drawing buffer is preserved), which is also what resolves the
     samples. One image is enough, the pbuffer is the buffer that is drawn in.
-    Nothing waits : the kernel orders what the two APIs do with the memory.
+    Nothing waits : the kernel orders what the two APIs do with the memory,
+    the driver what two contexts that share do with a texture.
 */
 class ANGLEContext
 {
@@ -89,6 +97,22 @@ public:
 
     /* To call before any GL_Xxx() function */
     bool makeCurrent();
+
+#if defined(__linux__) && !defined(NIDIUM_VULKAN)
+    /*
+        The driver has one current context per thread, and SDL and ANGLE each
+        remember the one they made current : each has to give it back before
+        the other takes it. GiveDriverBack() is called before a context of the
+        window is made current (SDLUIInterface), that's before each call of
+        OpenGL : nothing but a test most of the time.
+    */
+    static void GiveDriverBack()
+    {
+        if (s_HasDriver) {
+            LeaveDriver();
+        }
+    }
+#endif
 
     /*
         A new IOSurface : what was drawn is lost, the objects and the state of
@@ -154,6 +178,14 @@ public:
 private:
     ANGLEContext() = default;
 
+#if defined(__linux__) && !defined(NIDIUM_VULKAN)
+    static bool s_HasDriver;
+
+    static void LeaveDriver();
+#endif
+    /* To call before any function of ANGLE that isn't after makeCurrent() */
+    static void TakeDriver();
+
     bool createSurface(int width, int height);
     void destroySurface();
 
@@ -180,11 +212,20 @@ private:
     void resolve();
 #endif
 #else
+    /* False when the image can't be made. The context is current, the texture is bound */
+    bool createImage(int alpha);
+
+#ifdef NIDIUM_VULKAN
     /* The image that is shown : ours until Skia has it (m_Image), then its own */
     VulkanContext::SharedImage m_Shared;
+    /* The same memory for ANGLE : an EGLImage, that m_Texture is */
+    void *m_SharedImage = nullptr;
+#else
+    /* The texture has an alpha */
+    bool m_TextureAlpha = false;
+#endif
     sk_sp<SkImage> m_Image;
-    /* The same memory for ANGLE : an EGLImage, the texture that is it, a framebuffer to draw in it */
-    void *m_SharedImage    = nullptr;
+    /* What is shown, as a texture of ANGLE, and a framebuffer to draw in it */
     uint32_t m_Texture     = 0;
     uint32_t m_Framebuffer = 0;
     /* The extensions resolve() needs were asked */

@@ -10,7 +10,7 @@ WebGL 2, as on the web: the context returned by `Canvas.getContext("webgl2")`, w
 
 It uses the WebGL 1 objects, plus `WebGLQuery`, `WebGLSampler`, `WebGLSync`, `WebGLTransformFeedback` and `WebGLVertexArrayObject`. `getSupportedExtensions()` doesn't list the WebGL 1 extensions that are part of WebGL 2 (vertex array objects, instances, several draw buffers, float textures...).
 
-A canvas has one context: `getContext("webgl2")` returns `null` if the canvas has a WebGL 1 context. It also returns `null` when nidium is built without ANGLE (`NIDIUM_WEBGL_ANGLE=OFF`, the case on Linux).
+A canvas has one context: `getContext("webgl2")` returns `null` if the canvas has a WebGL 1 context. It also returns `null` when nidium is built without ANGLE (`NIDIUM_WEBGL_ANGLE=OFF`), and on Linux when the driver doesn't have OpenGL ES 3.
 
 The points specific to nidium listed in `WebGLRenderingContext` apply here, and:
 

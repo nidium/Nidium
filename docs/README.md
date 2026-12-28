@@ -140,4 +140,4 @@ The framework of 2016 (elements that were canvases, NSS styles, `.nc` components
 This documentation describes nidium as of December 2026: V8 15.9, Skia m159, ANGLE and Dawn from Chrome 159, Yoga
 3.2, HarfBuzz 13, SDL 3.4, FFmpeg 9.1, OpenSSL 4.1. macOS on arm64 is the main platform; Windows 11 (x64) draws with
 Direct3D, with WebGL 1 and 2 and WebGPU; Linux builds and runs with
-OpenGL (no WebGPU, WebGL 1 only).
+OpenGL, with WebGL 1 and 2 (no WebGPU).

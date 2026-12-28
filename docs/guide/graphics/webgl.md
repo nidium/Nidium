@@ -26,20 +26,20 @@ browser documentation applies; only what is specific to nidium is covered here.
 
 There are two implementations, chosen when nidium is built:
 
-| | macOS (default build), Windows | Linux, and macOS builds with `NIDIUM_WEBGL_ANGLE=OFF` |
+| | macOS, Windows, Linux | macOS and Linux builds with `NIDIUM_WEBGL_ANGLE=OFF` |
 |---|---|---|
-| Drawn by | ANGLE (the GLES implementation of Chrome) on Metal or Direct3D 11 | the system's OpenGL |
+| Drawn by | ANGLE (the GLES implementation of Chrome) on Metal, Direct3D 11, or the system's OpenGL ES (Linux) | the system's OpenGL |
 | `getContext("webgl")` | WebGL 1 (OpenGL ES 2.0) | WebGL 1, an older binding |
 | `getContext("webgl2")` | WebGL 2 (OpenGL ES 3.0) | `null` |
 | Binding | generated from the Khronos IDL: arguments converted and checked following Web IDL | written by hand, loose conversions |
 | Extensions | 38 for WebGL 1, 37 for WebGL 2 (listed below) | none: `getExtension()` always returns `null` |
 | Context attributes | honored, `getContextAttributes()` reports them | ignored; no `getContextAttributes()`, no `getSupportedExtensions()`, no `drawingBufferWidth`/`Height` |
-| Khronos conformance pages passing every check | 903 of 940 (WebGL 1), 1932 of 2072 (WebGL 2); on Windows 907 and 1958 | 205 (WebGL 1), with crashes |
+| Khronos conformance pages passing every check | 903 of 940 (WebGL 1), 1932 of 2072 (WebGL 2); on Windows 907 and 1958; on Linux 901 and 1951 (Mesa) | 205 (WebGL 1), with crashes |
 
-The rest of this page describes the ANGLE implementation. On Linux, write for WebGL 1 and detect the features you use:
+The rest of this page describes the ANGLE implementation. On Linux, WebGL needs EGL, and `getContext("webgl2")` is `null` when the driver doesn't have OpenGL ES 3. Detect what you use:
 
 ```javascript
-const gl2 = canvas.getContext("webgl2");          // null on Linux
+const gl2 = canvas.getContext("webgl2");          // null without OpenGL ES 3 (Linux)
 const hasExtensions = typeof gl.getSupportedExtensions === "function";
 ```
 
@@ -156,7 +156,7 @@ shows the buffer.
   samples: twice the memory of a preserved buffer.
 - A context and its surfaces are released when the canvas is collected.
 
-With the OpenGL builds (Linux), nidium draws the canvas with its own GL program and can't detect
+In a build without ANGLE, nidium draws the canvas with its own GL program and can't detect
 whether it changed. The whole window is therefore drawn again at every frame that runs while a WebGL canvas is
 displayed.
 
@@ -339,7 +339,7 @@ simple scene was tried, so check the features you use.
 
 ## Pitfalls
 
-- `getContext("webgl2")` is `null` on Linux and in OpenGL builds; there, `getExtension()` is always `null` and
+- In a build without ANGLE, `getContext("webgl2")` is `null`, `getExtension()` is always `null` and
   `getSupportedExtensions()`, `getContextAttributes()` and `drawingBufferWidth` don't exist.
 - `gl.viewport()` is in points on a native `Canvas` (and an `autosize` `<canvas>`), in pixels on a plain DOM
   `<canvas>` and in a framebuffer you made. `gl.scissor()` and `readPixels()` are always in pixels.

@@ -195,7 +195,7 @@ with them. Don't create and drop big objects every frame (an `ImageData`, a new 
 | | macOS (arm64) | Windows 11 (x64) | Linux (arm64, x86_64) |
 |---|---|---|---|
 | Window drawing | Skia on Metal, partial redraw | Skia on Direct3D 11, partial redraw | Skia on OpenGL 3.2 core, whole window each frame |
-| WebGL | WebGL 1 and 2 through ANGLE on Metal | WebGL 1 and 2 through ANGLE on Direct3D 11 | WebGL 1 only (the older binding) |
+| WebGL | WebGL 1 and 2 through ANGLE on Metal | WebGL 1 and 2 through ANGLE on Direct3D 11 | WebGL 1 and 2 through ANGLE on the system's OpenGL ES |
 | WebGPU | Dawn on Metal | Dawn on Direct3D 12, without `shader-f16` and `subgroups` | not available |
 | Video decoding | VideoToolbox (hardware), frames stay on the GPU | Direct3D 11 (hardware), frames stay on the GPU | FFmpeg on the CPU (several threads) |
 | Window system | Cocoa | Win32 | X11 first, then Wayland (`SDL_VIDEODRIVER=wayland`) |

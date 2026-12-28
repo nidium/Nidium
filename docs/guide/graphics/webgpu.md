@@ -284,5 +284,5 @@ Install it with npm: see [npm packages](../system/modules.md#npm-packages).
 - A device lost because of the system (GPU removed, driver failure) was never tested: `device.lost` should
   resolve, and its canvases keep showing their last frame.
 - Don't keep the texture returned by `getCurrentTexture()` across frames: it's destroyed once shown.
-- Code that falls back to WebGL when WebGPU is missing (three.js) gets WebGL 2 on macOS and Windows, not on Linux; see
+- Code that falls back to WebGL when WebGPU is missing (three.js) gets WebGL 2, on Linux too; see
   [WebGL](webgl.md).

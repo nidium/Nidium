@@ -51,7 +51,7 @@ nidium's features still change, and it isn't ready for production yet. macOS on 
 |---|---|
 | macOS (Apple silicon) | Everything |
 | Windows 11 (x64) | Everything but notifications, the tray icon and dropping files on the window |
-| Linux (x86_64) | No WebGPU, WebGL 1 only |
+| Linux (x86_64) | No WebGPU |
 | Linux (arm64) | The same, but there is no download yet: build it from the sources |
 | iOS | Runs, built from the sources |
 | Android | Not supported yet |
@@ -104,7 +104,7 @@ Options (`cmake --preset release -DNIDIUM_EMBED=ON`):
 | `NIDIUM_FRONTEND`, `NIDIUM_SERVER` | `ON` | The products to build |
 | `NIDIUM_AUDIO`, `NIDIUM_WEBGL`, `NIDIUM_UI_CONSOLE` | `ON` | Features of the frontend |
 | `NIDIUM_METAL` | `ON` on macOS | Draw with Metal. `OFF`: with OpenGL, as on Linux. Windows always draws with Direct3D |
-| `NIDIUM_WEBGL_ANGLE` | `ON` on macOS and Windows | WebGL through ANGLE, on Metal or Direct3D. `OFF` (not on Windows): on the OpenGL of the system (`NIDIUM_METAL` is then `OFF` by default) |
+| `NIDIUM_WEBGL_ANGLE` | `ON` | WebGL through ANGLE, on Metal, Direct3D, or the OpenGL ES of the system (Linux). `OFF` (not on Windows): on the OpenGL of the system (`NIDIUM_METAL` is then `OFF` by default) |
 | `NIDIUM_WEBGPU` | `ON` on macOS and Windows | WebGPU, through Dawn (macOS, iOS and Windows) |
 | `NIDIUM_VULKAN` | `OFF` | Draw with Vulkan instead of OpenGL (Linux only; WebGL then needs `NIDIUM_WEBGL_ANGLE`) |
 | `NIDIUM_EMBED` | `OFF` (`ON` on iOS) | Package the framework (`src/Embed`) in the executable. It is read from the sources otherwise |

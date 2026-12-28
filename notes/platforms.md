@@ -14,13 +14,16 @@ executables in `bin-linux/` (inside the tree: they find `src/Embed` from where t
 -DCMAKE_BUILD_TYPE=RelWithDebInfo -DNIDIUM_DEPS_DIR=$HOME/nidium-deps -DNIDIUM_BIN_DIR=$SRC/bin-linux`
 (`$SRC` is this checkout, by its path on the Mac; `env.sh` puts `~/.cargo/bin` first in the `PATH` and sets `CC=clang CXX=clang++`). An edit made on the Mac
 doesn't always make ninja configure again there (the times of the files through the mount): run `cmake
-~/nidium-build/release` after changing a CMake file. The frontend runs under Xvfb (no display in the machine):
-`xvfb-run -a -s "-screen 0 1600x1000x24" bin-linux/nidium ...`, with the OpenGL of Mesa. The tests server of
+~/nidium-build/release` after changing a CMake file. The machine has a display since OrbStack 2.3 (Wayland and X11, windows
+on the Mac; Wayland by default, `SDL_VIDEODRIVER`) and a GPU (zink on Venus: `eglinfo -B`; its Vulkan driver refuses what `NIDIUM_VULKAN` asks, 2026-12-28).
+For what the CI has, llvmpipe under Xvfb: `unset WAYLAND_DISPLAY SDL_VIDEODRIVER MESA_LOADER_DRIVER_OVERRIDE; export LIBGL_ALWAYS_SOFTWARE=1
+GALLIUM_DRIVER=llvmpipe`, then `xvfb-run -a -s "-screen 0 1600x1000x24" bin-linux/nidium ...`, with the OpenGL of Mesa. Its ports are
+forwarded to the Mac: no suite there while one runs on the Mac. The tests server of
 the Mac is `host.orb.internal` from there: give `--tests-server host.orb.internal` to the suites (and
 `--tests-server-port`, `--tests-server-secure-port` when it doesn't listen on 8888 and 8443), their default
 is 127.0.0.1. Expected (2026-12-25): the 239 server tests, 547 of the 558 frontend ones
 (`ROADMAP.md` has the others), and `tests/dom/run.sh` with `NIDIUM=bin-linux/nidium`: the same counts as on macOS for
-`wpt`, `interact`, `styles` and the targets (three-scene is skipped; `react-todo` and `vue-sfc` are built on the Mac, the machine has no node), 686 of 690 for `display` (2026-12-26: fonts, a pixel of rounding, and the pointer of Xvfb, which is over the window before the first event; a build of the day before stopped at 293, a video test timing out). On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
+`wpt`, `interact`, `styles` and the targets (`react-todo` and `vue-sfc` are built on the Mac, the machine has no node), 701 of 704 for `display` (2026-12-28: fonts, a pixel of rounding, and the pointer of Xvfb, which is over the window before the first event; a build of the day before stopped at 293, a video test timing out). On Linux the cache (`private://`) is `$XDG_CACHE_HOME/nidium/`.
 
 ## The Linux of a release
 

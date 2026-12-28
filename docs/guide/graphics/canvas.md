@@ -687,7 +687,7 @@ displayed (no frame skipping).
   place a child inside its parent. In `setLayout()`, `"absolute"` has its CSS meaning.
 - Don't mix the layout properties and `setLayout()` on the same canvas: `setLayout()` replaces the whole
   style.
-- With OpenGL (Linux), a canvas with a shader or a WebGL context that is turned is clipped by the rectangle around the turned
+- With OpenGL (Linux), a canvas with a shader that is turned is clipped by the rectangle around the turned
   clip of its parents, not by its exact shape.
 - A transparent canvas without a context still takes the mouse events of the canvases under it. There is no
   `click` event.

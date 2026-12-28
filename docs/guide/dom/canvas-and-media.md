@@ -98,8 +98,8 @@ and `ctx.drawParagraph()` ([Text](../graphics/text.md)).
 
 ## WebGL
 
-`getContext("webgl")` returns a WebGL 1 context, and `getContext("webgl2")` a WebGL 2 context (through ANGLE, on
-macOS and Windows; Linux only supports WebGL 1, and `"webgl2"` returns null). The context attributes are the standard ones
+`getContext("webgl")` returns a WebGL 1 context, and `getContext("webgl2")` a WebGL 2 context (through ANGLE; on
+Linux `"webgl2"` returns null when the driver doesn't have OpenGL ES 3). The context attributes are the standard ones
 (`alpha`, `depth`, `stencil`, `antialias`, `premultipliedAlpha`, `preserveDrawingBuffer`).
 
 - **`preserveDrawingBuffer` is false by default** for a `<canvas>` (the web default): the drawing buffer is cleared

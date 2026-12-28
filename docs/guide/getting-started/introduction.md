@@ -88,8 +88,7 @@ nidium isn't a browser: it doesn't aim to display web pages. Its DOM and its CSS
 made with frameworks such as React and Vue. There is no grid, and the markup is XML.
 [Coming from the browser](from-the-browser.md) lists the differences, and what to use instead.
 
-It's also a work in progress. macOS on Apple Silicon is the main platform. Windows 11 has the same graphics, audio and video, but no notifications, tray icon or file drops yet. Linux supports less (no WebGPU, WebGL 1
-only). Phones are the goal: [iPhones and iPads](ios.md) work today, Android doesn't yet.
+It's also a work in progress. macOS on Apple Silicon is the main platform. Windows 11 has the same graphics, audio and video, but no notifications, tray icon or file drops yet. Linux supports less (no WebGPU). Phones are the goal: [iPhones and iPads](ios.md) work today, Android doesn't yet.
 
 ## With an agent
 

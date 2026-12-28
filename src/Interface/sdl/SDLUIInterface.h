@@ -59,6 +59,7 @@ public:
     bool makeMainGLCurrent() override;
     bool makeGLCurrent(NativeGLContext ctx) override;
     NativeGLContext getCurrentGLContext() override;
+    bool getEGL(void **display, void **context) override;
     NativeGLContext createSharedContext(bool webgl = false) override;
     void deleteGLContext(NativeGLContext ctx) override;
     void *getGLProcAddress(const char *name) override;

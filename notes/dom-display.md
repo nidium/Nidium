@@ -171,7 +171,7 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
   - The rounded corners of the element cut its surface, as they do an `<img>` (2026-12-28): `addSurface()` marks the canvas
     (`CanvasHandler::setInBox()`), `innerCorner()` is the radius inside the borders, and what draws it clips to it (`Context::frame()`, the
     textures of what moves, `drawTo()`). A box that paints nothing has no `BoxStyle`: the radius comes from
-    `DisplayStyle::content`, by `setCorners()`. Not with the WebGL of 2016 (Linux, `build/gl`): `preComposeOn()` draws it with a
+    `DisplayStyle::content`, by `setCorners()`. Not with the WebGL of 2016 (`build/gl`): `preComposeOn()` draws it with a
     program of OpenGL.
   - Mouse events have `offsetX`/`offsetY` (from the inside of the borders of the target, `Display.fire()`).
   - `toDataURL()` gives the bitmap as a PNG (`canvas.toDataURL()` of nidium, native: `JSCanvas::Snapshot()`

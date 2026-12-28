@@ -17,7 +17,7 @@ Specific to nidium:
 - `texImage2D()` and `texSubImage2D()` take an `Image`, a canvas, or pixels in the format of an `ImageData` (an object with `data`, `width` and `height`).
 - Set `NIDIUM_WEBGL_DEBUG=1` in the environment to print each WebGL error as it happens, with its reason.
 
-On Linux, WebGL 1 is an older binding, without extensions, context attributes or `drawingBufferWidth`. See [Which build has what](../guide/graphics/webgl.md#which-build-has-what).
+A build without ANGLE (`NIDIUM_WEBGL_ANGLE=OFF`) has an older binding, without extensions, context attributes or `drawingBufferWidth`. See [Which build has what](../guide/graphics/webgl.md#which-build-has-what).
 
 The guide covers more: the extensions, lost contexts, unsupported features. See [WebGL](../guide/graphics/webgl.md).
 

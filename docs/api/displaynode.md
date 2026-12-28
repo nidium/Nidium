@@ -354,7 +354,7 @@ The node is drawn again at the scale you ask for, so text and shapes stay sharp.
 - Returns: the image, or null if the node has no box
 - Throws if the image would be larger than 16384 pixels on a side, or than 64 million pixels, or in a `paint` event
 
-On Linux, a canvas with a shader or WebGL isn't drawn.
+On Linux, a canvas with a shader isn't drawn.
 
 ### getOffset()
 

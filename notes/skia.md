@@ -36,10 +36,10 @@ interface `Graphics::WindowRenderer`, for another backend to have it: what is th
 drawn with OpenGL is under `#ifdef NIDIUM_WINDOW_RENDERER`, what is about Metal, IOSurfaces or ANGLE on Metal
 (`ShaderLayer`) under `#ifdef NIDIUM_METAL`.
 
-OpenGL is what Linux has by default, so it must keep building and working on macOS too. After changing what draws, also
+OpenGL is what Linux draws the window with by default, so it must keep building and working on macOS too. After changing what draws, also
 build and run the frontend tests of the OpenGL one, next to the default build: `cmake --preset release -B build/gl
--DNIDIUM_WEBGL_ANGLE=OFF -DNIDIUM_SERVER=OFF -DNIDIUM_BIN_DIR=$PWD/bin-gl` (everything on the OpenGL of the system,
-as on Linux: `NIDIUM_METAL` is then off by default), and the one with `-DNIDIUM_METAL=OFF` alone (Skia on OpenGL,
+-DNIDIUM_WEBGL_ANGLE=OFF -DNIDIUM_SERVER=OFF -DNIDIUM_BIN_DIR=$PWD/bin-gl` (everything on the OpenGL of the system:
+`NIDIUM_METAL` is then off by default), and the one with `-DNIDIUM_METAL=OFF` alone (Skia on OpenGL,
 WebGL through ANGLE). A build directory configured before Metal was the default keeps `NIDIUM_METAL=OFF`
 in its cache: `cmake --preset release -UNIDIUM_METAL`.
 
@@ -250,7 +250,7 @@ smoothed", which wants 8 samples), every suite of `tests/dom/run.sh` but `dev`, 
 
 ## Vulkan (`NIDIUM_VULKAN`)
 
-`NIDIUM_VULKAN` (Linux only, off by default, with `-DNIDIUM_WEBGL_ANGLE=ON` or `-DNIDIUM_WEBGL=OFF`) builds a frontend that draws with Vulkan 1.1:
+`NIDIUM_VULKAN` (Linux only, off by default) builds a frontend that draws with Vulkan 1.1:
 for a GPU without OpenGL 3.2, and to draw only what changed. `Graphics::VulkanContext` is its `WindowRenderer`. Skia
 draws in an image of ours and `present()` copies what changed in it to the next image of the swapchain, which
 keeps what it had (`clipped` is false): an image of the swapchain can't be read once presented

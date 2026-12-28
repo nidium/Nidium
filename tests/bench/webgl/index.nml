@@ -1,0 +1,9 @@
+<application dom="none">
+    <meta>
+        <title>nidium WebGL bench</title>
+        <viewport>1280x800</viewport>
+        <identifier>org.nidium.bench.webgl</identifier>
+    </meta>
+    <assets><script src="main.js"></script></assets>
+    <layout></layout>
+</application>

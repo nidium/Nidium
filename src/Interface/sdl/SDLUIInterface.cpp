@@ -30,6 +30,11 @@
 #ifdef _WIN32
 #include "Graphics/D3D11Context.h"
 #endif
+#if defined(__linux__) && defined(NIDIUM_WEBGL_ANGLE) && !defined(NIDIUM_VULKAN)
+/* The context of the window and the ones of ANGLE share their textures, and the thread */
+#define NIDIUM_ANGLE_SHARES
+#include "Graphics/ANGLEContext.h"
+#endif
 #include "Interface/sdl/SDL_keycode_translate.h"
 
 #define NIDIUM_VSYNC 1
@@ -97,6 +102,10 @@ bool SDLUIInterface::createWindow(int width, int height)
         */
         SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11,wayland");
 #endif
+#ifdef NIDIUM_ANGLE_SHARES
+        /* With X11 too, where SDL prefers GLX : what WebGL draws is shared through EGL. SDL_VIDEO_FORCE_EGL=0 for GLX */
+        SDL_SetHint(SDL_HINT_VIDEO_FORCE_EGL, "1");
+#endif
 
         /* A finger is given as it is : UIInterface::finger() makes the mouse of the first one */
         SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
@@ -161,6 +170,15 @@ bool SDLUIInterface::createWindow(int width, int height)
                                  SDL_WINDOW_OPENGL
                                      | SDL_WINDOW_HIGH_PIXEL_DENSITY | hidden);
 #endif
+#endif
+
+#ifdef NIDIUM_ANGLE_SHARES
+        if (m_Win == NULL) {
+            /* A system without EGL : GLX, and no WebGL */
+            ndm_logf(NDM_LOG_ERROR, "UIInterface", "Can't create a window with EGL : %s", SDL_GetError());
+            SDL_SetHintWithPriority(SDL_HINT_VIDEO_FORCE_EGL, "0", SDL_HINT_OVERRIDE);
+            m_Win = SDL_CreateWindow("nidium", width, height, SDL_WINDOW_OPENGL | hidden);
+        }
 #endif
 
         if (m_Win == NULL) {
@@ -559,6 +577,9 @@ void SDLUIInterface::shutdownWindowSystem()
 bool SDLUIInterface::makeMainGLCurrent()
 {
     if (!m_MainGLCtx) return false;
+#ifdef NIDIUM_ANGLE_SHARES
+    Graphics::ANGLEContext::GiveDriverBack();
+#endif
     return SDL_GL_MakeCurrent(this->m_Win,
                               reinterpret_cast<SDL_GLContext>(m_MainGLCtx));
 }
@@ -568,8 +589,21 @@ NativeGLContext SDLUIInterface::getCurrentGLContext()
     return reinterpret_cast<NativeGLContext>(SDL_GL_GetCurrentContext());
 }
 
+bool SDLUIInterface::getEGL(void **display, void **context)
+{
+    /* Null with GLX */
+    *display = SDL_EGL_GetCurrentDisplay();
+    /* What a context of SDL is with EGL */
+    *context = m_MainGLCtx;
+
+    return *display != nullptr && *context != nullptr;
+}
+
 bool SDLUIInterface::makeGLCurrent(NativeGLContext ctx)
 {
+#ifdef NIDIUM_ANGLE_SHARES
+    Graphics::ANGLEContext::GiveDriverBack();
+#endif
     return SDL_GL_MakeCurrent(this->m_Win,
                               reinterpret_cast<SDL_GLContext>(ctx));
 }

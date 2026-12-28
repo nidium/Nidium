@@ -633,6 +633,11 @@ public:
         return nullptr;
     }
     virtual void deleteGLContext(NativeGLContext ctx) {};
+    /* The display and the main context, when they are ones of EGL : what ANGLE shares its textures with (Linux) */
+    virtual bool getEGL(void **display, void **context)
+    {
+        return false;
+    }
     /* A function of OpenGL for the current context, null if it has none of that name */
     virtual void *getGLProcAddress(const char *name)
     {

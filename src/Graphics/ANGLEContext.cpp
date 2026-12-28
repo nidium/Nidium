@@ -33,9 +33,28 @@
 
 #include "Graphics/GLContext.h"
 #include "Graphics/GLState.h"
+#elif defined(__linux__) && !defined(NIDIUM_VULKAN)
+#include "include/gpu/ganesh/gl/GrGLBackendSurface.h"
+#include "include/gpu/ganesh/gl/GrGLTypes.h"
+
+#include "Interface/UIInterface.h"
 #endif
 
 #include <angle_entry_points.h>
+
+#if defined(__linux__) && !defined(NIDIUM_VULKAN)
+/* What patch/angle_linux_share.patch adds */
+extern "C" void ANGLE_NidiumShareWith(void *display, void *context);
+extern "C" GLuint ANGLE_NidiumTakeTexture(GLuint texture);
+/* GL_EXT_texture_storage, which <angle_entry_points.h> doesn't have */
+extern "C" void GL_TexStorage2DEXT(GLenum target, GLsizei levels, GLenum format, GLsizei width, GLsizei height);
+
+namespace Nidium {
+namespace Interface {
+extern UIInterface *__NidiumUI;
+}
+}
+#endif
 
 #ifdef _WIN32
 #include <d3d11.h>
@@ -50,6 +69,36 @@ namespace Graphics {
 
 /* The context of ANGLE that is current (they are only used by the main thread) */
 static ANGLEContext *g_Current = nullptr;
+
+#if defined(__linux__) && !defined(NIDIUM_VULKAN)
+bool ANGLEContext::s_HasDriver = false;
+/* The display of ANGLE, once there is one */
+static EGLDisplay g_Display = EGL_NO_DISPLAY;
+
+void ANGLEContext::TakeDriver()
+{
+    if (!s_HasDriver) {
+        /* SDL has none anymore, and knows it */
+        Interface::__NidiumUI->makeGLCurrent(nullptr);
+        s_HasDriver = true;
+    }
+}
+
+void ANGLEContext::LeaveDriver()
+{
+    /* First : what ANGLE does here can't come back */
+    s_HasDriver = false;
+    g_Current   = nullptr;
+
+    if (g_Display != EGL_NO_DISPLAY) {
+        EGL_MakeCurrent(g_Display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+    }
+}
+#else
+void ANGLEContext::TakeDriver()
+{
+}
+#endif
 
 static EGLDisplay Display()
 {
@@ -86,7 +135,20 @@ static EGLDisplay Display()
         EGL_NONE
     };
 #elif defined(__linux__)
-    /* The OpenGL ES of the system, through its EGL, without a window nor a display server */
+#ifndef NIDIUM_VULKAN
+    void *nativeDisplay = nullptr, *nativeContext = nullptr;
+
+    if (!Interface::__NidiumUI->getEGL(&nativeDisplay, &nativeContext)) {
+        ndm_log(NDM_LOG_ERROR, "ANGLE", "The OpenGL context of the window isn't one of EGL : no WebGL");
+        return EGL_NO_DISPLAY;
+    }
+
+    ANGLE_NidiumShareWith(nativeDisplay, nativeContext);
+#endif
+    /*
+        The OpenGL ES of the system, through its EGL, without a window nor a display server. With
+        OpenGL the display is the one of the window, whatever is asked here
+    */
     const EGLAttrib displayAttributes[] = {
         EGL_PLATFORM_ANGLE_TYPE_ANGLE, EGL_PLATFORM_ANGLE_TYPE_OPENGLES_ANGLE,
         EGL_PLATFORM_ANGLE_NATIVE_PLATFORM_TYPE_ANGLE, EGL_PLATFORM_SURFACELESS_MESA,
@@ -113,6 +175,9 @@ static EGLDisplay Display()
     }
 
     display = dpy;
+#if defined(__linux__) && !defined(NIDIUM_VULKAN)
+    g_Display = dpy;
+#endif
 
     return display;
 }
@@ -214,8 +279,9 @@ int ANGLEContext::MaxSize()
     static int size = 0;
 
     if (size == 0) {
+        TakeDriver();
+
         EGLDisplay display    = Display();
-        VulkanContext *vulkan = VulkanContext::Get();
         EGLConfig config      = display != EGL_NO_DISPLAY ? ConfigFor(display, Attributes()) : nullptr;
         EGLint width = 4096, height = 4096;
 
@@ -224,8 +290,14 @@ int ANGLEContext::MaxSize()
             EGL_GetConfigAttrib(display, config, EGL_MAX_PBUFFER_HEIGHT, &height);
         }
 
-        int image = vulkan ? vulkan->maxImageSize() : 4096;
-        int side  = nidium_min(width, height);
+#ifdef NIDIUM_VULKAN
+        VulkanContext *vulkan = VulkanContext::Get();
+        int image             = vulkan ? vulkan->maxImageSize() : 4096;
+#else
+        GrDirectContext *skia = SkiaContext::GetGrContext();
+        int image             = skia ? skia->maxTextureSize() : 4096;
+#endif
+        int side = nidium_min(width, height);
 
         size = nidium_max(nidium_min(side, image), 64);
     }
@@ -250,6 +322,8 @@ ANGLEContext *ANGLEContext::Create(int width, int height, bool plain)
 
 ANGLEContext *ANGLEContext::Create(int width, int height, const Attributes &attributes)
 {
+    TakeDriver();
+
     EGLDisplay display = Display();
 
     if (display == EGL_NO_DISPLAY) {
@@ -299,6 +373,8 @@ ANGLEContext *ANGLEContext::Create(int width, int height, const Attributes &attr
 
 ANGLEContext::~ANGLEContext()
 {
+    TakeDriver();
+
     EGLDisplay display = static_cast<EGLDisplay>(m_Display);
 
 #ifdef NIDIUM_NO_OPENGL
@@ -311,6 +387,8 @@ ANGLEContext::~ANGLEContext()
     this->destroySurface();
 
     if (m_Context) {
+        /* Skia released the image above, and took the driver : the objects of the context would be deleted in its own */
+        TakeDriver();
         EGL_DestroyContext(display, static_cast<EGLContext>(m_Context));
     }
 }
@@ -545,60 +623,23 @@ sk_sp<SkImage> ANGLEContext::image()
 }
 
 #else
+#ifdef NIDIUM_VULKAN
 /* DRM_FORMAT_ABGR8888 and DRM_FORMAT_XBGR8888 : the bytes are R, G, B, then A or nothing */
 static const EGLint kFourCCWithAlpha = 0x34324241, kFourCCWithoutAlpha = 0x34324258;
 
-bool ANGLEContext::createSurface(int width, int height)
+bool ANGLEContext::createImage(int alpha)
 {
-    EGLDisplay display     = static_cast<EGLDisplay>(m_Display);
-    EGLConfig config       = static_cast<EGLConfig>(m_Config);
-    VulkanContext *vulkan  = VulkanContext::Get();
-    GrDirectContext *skia  = SkiaContext::GetGrContext();
+    EGLDisplay display    = static_cast<EGLDisplay>(m_Display);
+    VulkanContext *vulkan = VulkanContext::Get();
+    const int width = m_Width, height = m_Height;
 
-    width  = nidium_max(width, 1);
-    height = nidium_max(height, 1);
-
-    if (!vulkan || !vulkan->hasSharedImages() || !skia) {
+    if (!vulkan || !vulkan->hasSharedImages() || !SkiaContext::GetGrContext()) {
         ndm_log(NDM_LOG_ERROR, "ANGLE", "The device of the window can't share an image");
         return false;
     }
 
-    /* What is drawn in : the framebuffer 0 of the context */
-    const EGLint surfaceAttributes[] = { EGL_WIDTH, width, EGL_HEIGHT, height, EGL_NONE };
-
-    m_Surfaces[0] = EGL_CreatePbufferSurface(display, config, surfaceAttributes);
-
-    if (m_Surfaces[0] == EGL_NO_SURFACE) {
-        ndm_logf(NDM_LOG_ERROR, "ANGLE", "Can't create a surface of %dx%d (EGL error 0x%x)", width, height,
-                 EGL_GetError());
-        m_Surfaces[0] = nullptr;
-        return false;
-    }
-
-    m_Back   = 0;
-    m_Front  = 0;
-    m_Width  = width;
-    m_Height = height;
-
-    g_Current = nullptr;
-
-    if (!this->makeCurrent()) {
-        this->destroySurface();
-        return false;
-    }
-
-    if (!m_Prepared) {
-        /* A context of WebGL starts without extensions : the ones resolve() uses, which WebGL doesn't have */
-        GL_RequestExtensionANGLE("GL_OES_EGL_image");
-        GL_RequestExtensionANGLE("GL_ANGLE_framebuffer_blit");
-
-        m_Prepared = true;
-    }
-
     /* What is shown : an image of Vulkan, in a layout of memory the OpenGL ES of the system can draw in */
-    EGLint alpha = 0, count = 0;
-
-    EGL_GetConfigAttrib(display, config, EGL_ALPHA_SIZE, &alpha);
+    EGLint count = 0;
 
     const EGLint fourcc = alpha > 0 ? kFourCCWithAlpha : kFourCCWithoutAlpha;
 
@@ -628,7 +669,6 @@ bool ANGLEContext::createSurface(int width, int height)
     }
 
     if (!vulkan->createSharedImage(width, height, usable, &m_Shared)) {
-        this->destroySurface();
         return false;
     }
 
@@ -653,11 +693,80 @@ bool ANGLEContext::createSurface(int width, int height)
     if (image == EGL_NO_IMAGE) {
         ndm_logf(NDM_LOG_ERROR, "ANGLE", "Can't use a shared image of %dx%d (EGL error 0x%x)", width, height,
                  EGL_GetError());
-        this->destroySurface();
         return false;
     }
 
     m_SharedImage = image;
+    GL_EGLImageTargetTexture2DOES(GL_TEXTURE_2D, image);
+
+    return true;
+}
+#else
+bool ANGLEContext::createImage(int alpha)
+{
+    /* The format of the framebuffer 0 : samples are only resolved to the same one */
+    m_TextureAlpha = alpha > 0;
+
+    /* Neither the buffer nor the rows the application unpacks its pixels from count here */
+    GL_TexStorage2DEXT(GL_TEXTURE_2D, 1, m_TextureAlpha ? GL_RGBA8 : GL_RGB8, m_Width, m_Height);
+
+    GLint width = 0;
+
+    GL_GetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_IMMUTABLE_FORMAT, &width);
+
+    return width != 0;
+}
+#endif
+
+bool ANGLEContext::createSurface(int width, int height)
+{
+    EGLDisplay display = static_cast<EGLDisplay>(m_Display);
+    EGLConfig config   = static_cast<EGLConfig>(m_Config);
+
+    width  = nidium_max(width, 1);
+    height = nidium_max(height, 1);
+
+    TakeDriver();
+
+    /* What is drawn in : the framebuffer 0 of the context */
+    const EGLint surfaceAttributes[] = { EGL_WIDTH, width, EGL_HEIGHT, height, EGL_NONE };
+
+    m_Surfaces[0] = EGL_CreatePbufferSurface(display, config, surfaceAttributes);
+
+    if (m_Surfaces[0] == EGL_NO_SURFACE) {
+        ndm_logf(NDM_LOG_ERROR, "ANGLE", "Can't create a surface of %dx%d (EGL error 0x%x)", width, height,
+                 EGL_GetError());
+        m_Surfaces[0] = nullptr;
+        return false;
+    }
+
+    m_Back   = 0;
+    m_Front  = 0;
+    m_Width  = width;
+    m_Height = height;
+
+    g_Current = nullptr;
+
+    if (!this->makeCurrent()) {
+        this->destroySurface();
+        return false;
+    }
+
+    if (!m_Prepared) {
+        /* A context of WebGL starts without extensions : the ones resolve() uses, which WebGL doesn't have */
+#ifdef NIDIUM_VULKAN
+        GL_RequestExtensionANGLE("GL_OES_EGL_image");
+#else
+        GL_RequestExtensionANGLE("GL_EXT_texture_storage");
+#endif
+        GL_RequestExtensionANGLE("GL_ANGLE_framebuffer_blit");
+
+        m_Prepared = true;
+    }
+
+    EGLint alpha = 0;
+
+    EGL_GetConfigAttrib(display, config, EGL_ALPHA_SIZE, &alpha);
 
     /* The state belongs to the application : what is bound is bound again */
     GLint texture = 0, draw = 0, read = 0;
@@ -668,8 +777,15 @@ bool ANGLEContext::createSurface(int width, int height)
 
     GL_GenTextures(1, &m_Texture);
     GL_BindTexture(GL_TEXTURE_2D, m_Texture);
-    GL_EGLImageTargetTexture2DOES(GL_TEXTURE_2D, image);
+
+    bool made = this->createImage(alpha);
+
     GL_BindTexture(GL_TEXTURE_2D, static_cast<GLuint>(texture));
+
+    if (!made) {
+        this->destroySurface();
+        return false;
+    }
 
     GL_GenFramebuffers(1, &m_Framebuffer);
     GL_BindFramebuffer(GL_FRAMEBUFFER, m_Framebuffer);
@@ -693,6 +809,8 @@ void ANGLEContext::destroySurface()
 {
     EGLDisplay display = static_cast<EGLDisplay>(m_Display);
 
+    TakeDriver();
+
     if ((m_Texture || m_Framebuffer) && this->makeCurrent()) {
         GL_DeleteFramebuffers(1, &m_Framebuffer);
         GL_DeleteTextures(1, &m_Texture);
@@ -706,10 +824,12 @@ void ANGLEContext::destroySurface()
         g_Current = nullptr;
     }
 
+#ifdef NIDIUM_VULKAN
     if (m_SharedImage) {
         EGL_DestroyImage(display, static_cast<EGLImage>(m_SharedImage));
         m_SharedImage = nullptr;
     }
+#endif
 
     if (m_Surfaces[0]) {
         EGL_DestroySurface(display, static_cast<EGLSurface>(m_Surfaces[0]));
@@ -719,6 +839,7 @@ void ANGLEContext::destroySurface()
     /* Skia releases the image it was given, once what it draws with it is done */
     m_Image.reset();
 
+#ifdef NIDIUM_VULKAN
     if (m_Shared.m_Image != VK_NULL_HANDLE) {
         if (VulkanContext *vulkan = VulkanContext::Get()) {
             vulkan->destroySharedImage(&m_Shared);
@@ -726,6 +847,7 @@ void ANGLEContext::destroySurface()
 
         m_Shared = VulkanContext::SharedImage();
     }
+#endif
 }
 
 bool ANGLEContext::makeCurrent()
@@ -733,6 +855,8 @@ bool ANGLEContext::makeCurrent()
     if (g_Current == this) {
         return true;
     }
+
+    TakeDriver();
 
     EGLSurface surface = static_cast<EGLSurface>(m_Surfaces[0]);
 
@@ -813,6 +937,7 @@ bool ANGLEContext::present()
 
 sk_sp<SkImage> ANGLEContext::image()
 {
+#ifdef NIDIUM_VULKAN
     if (!m_Image && m_Shared.m_Image != VK_NULL_HANDLE) {
         VulkanContext *vulkan = VulkanContext::Get();
         GrDirectContext *skia = SkiaContext::GetGrContext();
@@ -824,6 +949,35 @@ sk_sp<SkImage> ANGLEContext::image()
             m_Shared = VulkanContext::SharedImage();
         }
     }
+#else
+    GrDirectContext *skia = SkiaContext::GetGrContext();
+
+    if (!m_Image && m_Texture && skia && this->makeCurrent()) {
+        GrGLTextureInfo info;
+
+        info.fTarget = GL_TEXTURE_2D;
+        info.fID     = ANGLE_NidiumTakeTexture(m_Texture);
+        info.fFormat = m_TextureAlpha ? GL_RGBA8 : GL_RGB8;
+
+        if (info.fID == 0) {
+            return nullptr;
+        }
+
+        /*
+            It's Skia's from now on : deleted once nothing draws with it, by the context of the
+            window. ANGLE only has a name of it, for resolve()
+        */
+        m_Image = SkImages::AdoptTextureFrom(
+            skia, GrBackendTextures::MakeGL(m_Width, m_Height, skgpu::Mipmapped::kNo, info),
+            kBottomLeft_GrSurfaceOrigin, m_Attributes.alpha ? kRGBA_8888_SkColorType : kRGB_888x_SkColorType,
+            !m_Attributes.alpha ? kOpaque_SkAlphaType
+                                : (m_Attributes.premultipliedAlpha ? kPremul_SkAlphaType : kUnpremul_SkAlphaType));
+
+        if (!m_Image) {
+            ndm_logf(NDM_LOG_ERROR, "ANGLE", "Skia refuses a texture of %dx%d", m_Width, m_Height);
+        }
+    }
+#endif
 
     return m_Image;
 }

@@ -1,7 +1,7 @@
 # WebGL
 
-WebGL has two implementations, chosen when building (`NIDIUM_WEBGL_ANGLE`, on by default on macOS and Windows,
-which has nothing else). Both must keep building and working: Linux only has the second one, so build and test it too after
+WebGL has two implementations, chosen when building (`NIDIUM_WEBGL_ANGLE`, on by default; Windows
+has nothing else). Both must keep building and working until the second one is removed: build and test it too after
 changing what they share (`Canvas3DContext`, the canvases; the `build/gl` directory of [skia.md](skia.md)).
 
 - On: WebGL 1 and WebGL 2. A context is a context of ANGLE with the validation of WebGL, drawing with Metal
@@ -170,6 +170,44 @@ The binding of the ANGLE implementation (`Binding/JSWebGL.{h,cpp}` and what is g
   what the others miss); `CTS_VERSION=2` runs a page alone on a WebGL 2 context. A page alone, with what it prints:
   `CTS_PAGE=conformance/... CTS_VERBOSE=1 bin/nidium.app/Contents/MacOS/nidium tests/webgl/cts.nml`
   (with `NIDIUM_HIDDEN_WINDOW=1 NIDIUM_MUTE=1`).
+
+## On Linux, in a window drawn with OpenGL (2026-12-28)
+
+ANGLE draws with the OpenGL ES of the system, through EGL, as in the Vulkan build ([skia.md](skia.md)), but what it draws reaches
+Skia another way, that needs nothing of the driver (no dma-buf: llvmpipe, which the CI has, works):
+
+- The window has a context of EGL with X11 too (`SDL_HINT_VIDEO_FORCE_EGL`; SDL prefers GLX). Without EGL it's GLX, and
+  `getContext("webgl")` is null, with a message (`SDL_VIDEO_FORCE_EGL=0` to try).
+- ANGLE has one context of the driver for all of its own. `patch/angle_linux_share.patch` makes it on the display of the window,
+  sharing its objects with the context of the window (`ANGLE_NidiumShareWith()`). `ANGLEContext::resolve()` copies what was drawn to a texture
+  of ANGLE, whose name for the driver `ANGLE_NidiumTakeTexture()` gives: Skia adopts it, and deletes it once nothing draws with it.
+- **The driver has one current context per thread, and SDL and ANGLE each remember theirs**: each gives it back before the other takes
+  it (`TakeDriver()`, `GiveDriverBack()`, called by `SDLUIInterface::makeGLCurrent()`). Any `EGL_Xxx()` or `GL_Xxx()` of ANGLE has to come after
+  `makeCurrent()` or `TakeDriver()`. Releasing an image of Skia takes the driver for Skia: a context of ANGLE destroyed after that deleted the
+  framebuffers of Skia that had the same numbers, and nothing was drawn anymore.
+- The surfaces of ANGLE are framebuffers of its context (`NidiumFramebufferSurface`, in the patch), not pbuffers of EGL. With pbuffers going from a
+  canvas to another is an `eglMakeCurrent()` (32 canvases: 2.6 ms of calls per frame instead of 0.3), and a flush crashes in Mesa 26.2 on
+  Wayland with llvmpipe. A driver resolves the samples of a pbuffer when it's read, not the ones of a framebuffer: what reads one in ANGLE
+  asks `getFramebufferIDToRead()`. Without OpenGL ES 3 they are pbuffers.
+- The patch also has a fix of ANGLE: a surface with a depth buffer and no stencil crashed when it was cleared (`invalidateSubFramebuffer()`).
+
+Conformance in the `ubuntu` machine of OrbStack: 901 of the 940 pages of WebGL 1 (205 with the binding of 2016) and 1951 of the 2072 of WebGL 2. On
+its virtual GPU (Mesa's zink on Venus, which stops the process, `libvulkan_virtio.so`) 25 pages of WebGL 2 crash (3D textures of half floats given as
+floats, transform feedback...) that pass with llvmpipe. `khr-parallel-shader-compile` makes bigger shaders until one takes half a second: too long there.
+
+Measured against the binding of 2016 with `tests/bench/webgl` (milliseconds per frame, until the GPU is done and the window drawn; M5 Max through
+OrbStack, and llvmpipe). No GPU driven by a native Linux driver was measured:
+
+| | GPU: ANGLE | GPU: 2016 | llvmpipe: ANGLE | llvmpipe: 2016 |
+|---|---|---|---|---|
+| 20000 small objects | 8.1 | 8.3 | 441 | 341 |
+| 60 objects of 40000 triangles | 3.1 | 3.2 | 305 | 211 |
+| a heavy shader on every pixel | 1.8 | 1.9 | 18 | 20 |
+| 1.2 MB of vertices, 4 MB of texture | 1.5 | 1.6 | 5.3 | 6.5 |
+| 100000 uniforms | 4.8 | 4.7 | 7.5 | 7.3 |
+| 32 canvases that change | 6.2 | 9.7 | 8.7 | 15 |
+
+Many triangles are slower with llvmpipe only (2 frames measured, not looked into). The executable is 3.7 MB bigger (85.2, arm64, stripped).
 
 ## On Windows (2026-12-25)
 

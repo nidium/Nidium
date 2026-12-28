@@ -74,7 +74,7 @@ tests/webgl/run.sh [--version 2]                        # WebGL conformance (see
 ```
 
 Expected on macOS: the 308 server tests, and 663 of the 665 frontend ones (`Canvas.fillRect` and `Canvas.left`
-need `skdiff`, which isn't built). On Linux: 308, and 628 of 639. On Windows: 632 of 635. On an iPhone the
+need `skdiff`, which isn't built). On Linux: 308, and all but 3 (`skdiff`, and a font). On Windows: 632 of 635. On an iPhone the
 frontend: 431 of 433 (`notes/tests.md` says how). C++ tests (`-DNIDIUM_UNIT_TESTS=ON`): 150
 and 100 (99 on Linux; 150 and 91 on Windows: `cmake --preset windows`, `notes/build.md`). The other counts are in `notes/tests.md` and in the note of each area.
 
@@ -104,7 +104,7 @@ For any change:
 
 - `nidium.com` and its subdomains don't belong to the project anymore: nothing (test, example, link) may use them.
 - OpenGL (Ganesh) is what Linux has, Metal (Graphite) is the default on macOS: both paths must keep building and working, and so must
-  the two implementations of WebGL (ANGLE, and the binding of 2016 that Linux has by default).
+  the two implementations of WebGL (ANGLE, the default everywhere, and the binding of 2016).
 - A process never ends with `exit()` nor by returning from `main()` once the JS engine runs: `Core::Utils::Exit()`.
 - There is no `require()` and no CommonJS: ES modules only (`import`, native modules included).
   One exception: the embedded modules of Node.js (`src/Binding/node`, `readable-stream`) have a private `require()`
