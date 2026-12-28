@@ -12,6 +12,7 @@
 #include <string.h>
 #include <stdlib.h>
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -432,6 +433,25 @@ public:
                    void *arg,
                    int flags = 0)
         = 0;
+
+    struct SaveFileOptions
+    {
+        /* What the dialog suggests, and where it opens. Empty : the choice of the system */
+        std::string name;
+        std::string directory;
+        /* Extensions, without their dot. The first one is added to a name that has none of them */
+        std::vector<std::string> types;
+    };
+    /*
+        Asks where to save a file, which isn't made. |done| gets its path, null when there is none :
+        before this returns, where the dialog has a loop of its own, or later
+    */
+    virtual void saveFileDialog(const SaveFileOptions &options, std::function<void(const char *path)> done)
+    {
+        done(nullptr);
+    }
+    /* |path| with the extension it has to have : what a system that doesn't add it has to ask about */
+    static std::string WithExtension(const std::string &path, const std::vector<std::string> &types);
 
     virtual void getScreenSize(int *width, int *height)
     {

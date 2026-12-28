@@ -167,7 +167,7 @@ decompressed from gzip, deflate and brotli, not zstd. `HTTP` adds progress event
 | IndexedDB | `DB` (LevelDB): a key-value store, without indexes or transactions |
 | Cache API, files the application downloads | `File` on `private://` |
 | Downloads, "Save as" | `File` on `user://Downloads/...` or any path |
-| `<input type="file">`, File System Access | the paths themselves, with `File`; `window.openFileDialog()` for a native dialog (see [Window and input](../graphics/window.md)) |
+| `<input type="file">`, File System Access | the paths themselves, with `File`; `window.openFileDialog()` and `window.saveFileDialog()` for the native dialogs (see [Window and input](../graphics/window.md)) |
 | cookies | headers you set on `HTTP` requests yourself |
 
 ```javascript

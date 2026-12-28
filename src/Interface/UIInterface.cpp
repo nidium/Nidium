@@ -1243,6 +1243,23 @@ void UIInterface::refreshApplication(bool clearConsole)
     this->restartApplication();
 }
 
+std::string UIInterface::WithExtension(const std::string &path, const std::vector<std::string> &types)
+{
+    const size_t name = path.find_last_of("/\\") + 1;
+
+    for (const std::string &type : types) {
+        const size_t size = type.size() + 1;
+
+        /* (".sick" alone is a name) */
+        if (path.size() - name > size && path[path.size() - size] == '.'
+            && strcasecmp(path.c_str() + path.size() - type.size(), type.c_str()) == 0) {
+            return path;
+        }
+    }
+
+    return types.empty() ? path : path + "." + types[0];
+}
+
 bool UIInterface::runApplication(const char *path)
 {
     if (path != this->m_FilePath) {

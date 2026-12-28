@@ -137,6 +137,7 @@ protected:
     NIDIUM_DECL_JSCALL(cancelAnimationFrame);
     NIDIUM_DECL_JSCALL(openFileDialog);
     NIDIUM_DECL_JSCALL(openDirDialog);
+    bool JS_saveFileDialog(v8::Isolate *cx, v8::Local<v8::Value> options, v8::Local<v8::Value> callback);
     NIDIUM_DECL_JSCALL(setSize);
     NIDIUM_DECL_JSCALL(center);
     NIDIUM_DECL_JSCALL(setPosition);
@@ -222,6 +223,18 @@ private:
     std::vector<std::unique_ptr<FrameCallback>> *m_RunningFrameCallbacks = nullptr;
     uint64_t m_IdleEntries = 0;
     uint32_t m_LastFrameCallbackId = 0;
+
+    /* saveFileDialog() : what waits for its answer. It goes with the application, a dialog can stay after it */
+    struct SaveDialog
+    {
+        JSPersistent<v8::Function> m_Cb;
+        std::string m_Path;
+        bool m_Chosen = false;
+    };
+
+    static int SaveDialogDone(void *arg);
+
+    std::vector<std::shared_ptr<SaveDialog>> m_SaveDialogs;
 
     bool m_Dragging;
     JSHeap<v8::Object> m_DraggedFiles;

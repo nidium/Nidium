@@ -1563,6 +1563,143 @@ bool JSWindow::JS_openDirDialog(v8::Isolate *cx, JSCallArgs &args)
     return true;
 }
 
+static bool ReadSaveOptions(v8::Isolate *cx, v8::Local<v8::Value> value, UIInterface::SaveFileOptions *options)
+{
+    if (value->IsNullOrUndefined()) {
+        return true;
+    }
+    if (!value->IsObject()) {
+        JSUtils::ReportError(cx, "The options must be an object or null");
+        return false;
+    }
+
+    v8::Local<v8::Object> obj = value.As<v8::Object>();
+    v8::Local<v8::Value> types;
+
+    const std::pair<const char *, std::string *> strings[]
+        = { { "name", &options->name }, { "directory", &options->directory } };
+
+    for (const auto &entry : strings) {
+        v8::Local<v8::Value> str;
+
+        if (!JSUtils::GetProperty(cx, obj, entry.first, &str)) {
+            return false;
+        }
+        if (str->IsNullOrUndefined()) {
+            continue;
+        }
+        if (!str->IsString()) {
+            JSUtils::ReportError(cx, (std::string("options.") + entry.first + " must be a string").c_str());
+            return false;
+        }
+
+        *entry.second = JSAutoByteString(cx, str.As<v8::String>()).ptr();
+    }
+
+    if (!JSUtils::GetProperty(cx, obj, "types", &types)) {
+        return false;
+    }
+    if (types->IsNullOrUndefined()) {
+        return true;
+    }
+    if (!types->IsArray()) {
+        JSUtils::ReportError(cx, "options.types must be an array of extensions");
+        return false;
+    }
+
+    for (uint32_t i = 0; i < types.As<v8::Array>()->Length(); i++) {
+        v8::Local<v8::Value> type;
+
+        if (!JSUtils::GetElement(cx, types.As<v8::Object>(), i, &type)) {
+            return false;
+        }
+
+        std::string extension = type->IsString() ? JSAutoByteString(cx, type.As<v8::String>()).ptr() : "";
+
+        /* ".sick" is accepted too */
+        extension.erase(0, extension.find_first_not_of('.'));
+
+        if (extension.empty()) {
+            JSUtils::ReportError(cx, "options.types must be an array of extensions");
+            return false;
+        }
+
+        options->types.push_back(extension);
+    }
+
+    return true;
+}
+
+/* At the next turn of the loop, on every system : the dialog can have a loop of its own, or be a sheet */
+int JSWindow::SaveDialogDone(void *arg)
+{
+    std::unique_ptr<std::weak_ptr<SaveDialog>> ref(static_cast<std::weak_ptr<SaveDialog> *>(arg));
+    std::shared_ptr<SaveDialog> dialog = ref->lock();
+
+    if (!dialog) {
+        /* The application ended, or was loaded again */
+        return 0;
+    }
+
+    v8::Isolate *cx  = v8::Isolate::GetCurrent();
+    JSWindow *window = JSWindow::GetObject(cx);
+    v8::HandleScope scope(cx);
+    v8::Local<v8::Function> cb = dialog->m_Cb;
+    v8::Local<v8::Value> path  = v8::Null(cx), rval;
+
+    if (dialog->m_Chosen) {
+        path = JSUtils::NewStringWithEncoding(cx, dialog->m_Path.data(), dialog->m_Path.size(), "utf8");
+    }
+
+    window->m_SaveDialogs.erase(std::find(window->m_SaveDialogs.begin(), window->m_SaveDialogs.end(), dialog));
+
+    JSUtils::CallFunctionValue(cx, cx->GetCurrentContext()->Global(), cb, JSCallValues(&path, 1), &rval);
+
+    return 0;
+}
+
+bool JSWindow::JS_saveFileDialog(v8::Isolate *cx, v8::Local<v8::Value> options, v8::Local<v8::Value> callback)
+{
+    UIInterface::SaveFileOptions what;
+
+    if (!ReadSaveOptions(cx, options, &what)) {
+        return false;
+    }
+    if (!callback->IsFunction()) {
+        JSUtils::ReportError(cx, "The callback must be a function");
+        return false;
+    }
+
+    std::shared_ptr<SaveDialog> dialog = std::make_shared<SaveDialog>();
+    std::weak_ptr<SaveDialog> ref      = dialog;
+
+    dialog->m_Cb = callback.As<v8::Function>();
+    m_SaveDialogs.push_back(dialog);
+    dialog.reset();
+
+    const auto done = [ref](const char *path) {
+        std::shared_ptr<SaveDialog> dialog = ref.lock();
+
+        if (!dialog) {
+            return;
+        }
+
+        dialog->m_Chosen = path != nullptr;
+        dialog->m_Path   = path ? path : "";
+
+        APE_timer_create(NidiumJS::GetNet(), 0, SaveDialogDone, new std::weak_ptr<SaveDialog>(ref));
+    };
+
+    if (SystemInterface::HidesWindow()) {
+        /* Nobody is there to answer */
+        done(nullptr);
+    } else {
+        Context::GetObject<Frontend::Context>(cx)->getUI()->saveFileDialog(what, done);
+    }
+
+    return true;
+}
+
 /* TODO: leak if the user click "cancel" */
 bool JSWindow::JS_openFileDialog(v8::Isolate *cx, JSCallArgs &args)
 {
@@ -2211,6 +2348,7 @@ JSFunctionSpec *JSWindow::ListMethods()
         = { CLASSMAPPER_FN(JSWindow, requestAnimationFrame, 1),
             CLASSMAPPER_FN(JSWindow, cancelAnimationFrame, 1),
             CLASSMAPPER_FN(JSWindow, openFileDialog, 2),
+            CLASSMAPPER_FN_TYPED(JSWindow, saveFileDialog),
             CLASSMAPPER_FN(JSWindow, openDirDialog, 1),
             CLASSMAPPER_FN(JSWindow, setSize, 2),
             CLASSMAPPER_FN(JSWindow, center, 0),

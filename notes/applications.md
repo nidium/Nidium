@@ -189,6 +189,23 @@ framework and don't run anymore).
   window; with `--stay` it says what changes, for a script that sends messages to the window.
 - `fontFamily` of the native contexts also accepts the fonts installed on the system ("Menlo", "Hiragino Sans").
 
+## Asking where to save (`window.saveFileDialog()`)
+
+`UIInterface::saveFileDialog()` gives one path, or null; `JSWindow` calls the application at the next turn of the loop on
+every system, whether the dialog has a loop of its own (Windows, GTK) or is a sheet (macOS). The callback of JS belongs to
+the window (`m_SaveDialogs`), the dialog only has a weak reference: a sheet that ends after the application was loaded
+again calls nothing. With `NIDIUM_HIDDEN_WINDOW` nobody can answer: null, without a dialog.
+
+- **The extension** is added by the system on macOS, which then asks about the right file. GTK adds none, and Windows
+  leaves a known one that isn't in the list (`notes.txt` for `["sick"]`): `UIInterface::WithExtension()` adds it, and
+  nidium asks itself before replacing the file of that name, since the system asked about another one.
+- **On macOS a path of the panel is decomposed** ("É" is two characters), as the system gives it: APFS finds the file with
+  either form, but a comparison in JS doesn't.
+- **Trying it** (2026-12-28): the panel is drawn by another process, and `-[NSSavePanel ok:]` isn't implemented: from inside,
+  a sheet can only be ended with an answer (`endSheet:returnCode:`). GTK goes to the Wayland of `XDG_RUNTIME_DIR` even without
+  `WAYLAND_DISPLAY`, so under Xvfb it needs `GDK_BACKEND=x11` too (OrbStack shows its windows on the Mac), and
+  `xdotool windowfocus`, since nothing gives the focus there. The dialog of Windows was only compiled.
+
 ## Loading again (Cmd+R, Ctrl+R, SIGHUP, `document.run()`)
 
 The process, its window and what draws in it stay; the isolate, the `Frontend::Context` and all the application made go

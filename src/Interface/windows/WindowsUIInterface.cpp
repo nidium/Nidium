@@ -12,6 +12,7 @@
 #include <windowsx.h>
 #include <wrl/client.h>
 
+#include <algorithm>
 #include <atomic>
 #include <condition_variable>
 #include <mutex>
@@ -785,6 +786,79 @@ intptr_t WindowsUIInterface::TitleBarProc(void *window, unsigned int message, ui
     return result;
 }
 // }}}
+
+/* As openFileDialog() : the application waits for it */
+void WindowsUIInterface::saveFileDialog(const SaveFileOptions &options, std::function<void(const char *path)> done)
+{
+    std::string chosen;
+    ComPtr<IFileSaveDialog> dialog;
+    HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+
+    if (SUCCEEDED(CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)))) {
+        FILEOPENDIALOGOPTIONS flags = 0;
+        std::wstring patterns;
+
+        dialog->GetOptions(&flags);
+        dialog->SetOptions(flags | FOS_FORCEFILESYSTEM | FOS_OVERWRITEPROMPT | FOS_PATHMUSTEXIST);
+
+        for (const std::string &type : options.types) {
+            patterns += (patterns.empty() ? L"*." : L";*.") + ToWide(type.c_str());
+        }
+
+        if (!patterns.empty()) {
+            COMDLG_FILTERSPEC filter = { patterns.c_str(), patterns.c_str() };
+
+            dialog->SetFileTypes(1, &filter);
+            dialog->SetDefaultExtension(ToWide(options.types[0].c_str()).c_str());
+        }
+        if (!options.name.empty()) {
+            dialog->SetFileName(ToWide(options.name.c_str()).c_str());
+        }
+        if (!options.directory.empty()) {
+            std::wstring directory = ToWide(options.directory.c_str());
+            ComPtr<IShellItem> folder;
+
+            /* The shell only knows this one */
+            std::replace(directory.begin(), directory.end(), L'/', L'\\');
+
+            if (SUCCEEDED(SHCreateItemFromParsingName(directory.c_str(), nullptr, IID_PPV_ARGS(&folder)))) {
+                dialog->SetFolder(folder.Get());
+            }
+        }
+
+        while (chosen.empty() && SUCCEEDED(dialog->Show(WindowOf(m_Win)))) {
+            ComPtr<IShellItem> item;
+            wchar_t *name = nullptr;
+
+            if (FAILED(dialog->GetResult(&item)) || FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &name))) {
+                break;
+            }
+
+            const std::string typed = PathOf(name);
+
+            CoTaskMemFree(name);
+            chosen = WithExtension(typed, options.types);
+
+            /* A name with another extension keeps it there : what is asked about is the one it gets */
+            if (chosen != typed && GetFileAttributesW(ToWide(chosen.c_str()).c_str()) != INVALID_FILE_ATTRIBUTES) {
+                const std::wstring text = ToWide(chosen.c_str()) + L" already exists.\nDo you want to replace it?";
+
+                if (MessageBoxW(WindowOf(m_Win), text.c_str(), L"Save As", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2)
+                    != IDYES) {
+                    chosen.clear();
+                }
+            }
+        }
+    }
+
+    dialog.Reset();
+
+    if (SUCCEEDED(com)) {
+        CoUninitialize();
+    }
+
+    done(chosen.empty() ? nullptr : chosen.c_str());
+}
 
 /* The dialog of the system. It runs its own loop : the application waits for it */
 void WindowsUIInterface::openFileDialog(const char *files[],

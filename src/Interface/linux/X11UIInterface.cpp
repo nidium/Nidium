@@ -162,6 +162,93 @@ void UIX11Interface::openFileDialog(const char *files[],
     free(lst);
 }
 
+/* The name the file will have isn't the one that was typed : GTK would ask about the wrong one */
+static GtkFileChooserConfirmation ConfirmOverwrite(GtkFileChooser *chooser, gpointer arg)
+{
+    const auto types = static_cast<const std::vector<std::string> *>(arg);
+    char *path       = gtk_file_chooser_get_filename(chooser);
+    const bool same  = !path || UIInterface::WithExtension(path, *types) == path;
+
+    g_free(path);
+
+    return same ? GTK_FILE_CHOOSER_CONFIRMATION_CONFIRM : GTK_FILE_CHOOSER_CONFIRMATION_ACCEPT_FILENAME;
+}
+
+static bool AskToReplace(GtkWidget *parent, const std::string &path)
+{
+    char *name        = g_filename_display_basename(path.c_str());
+    GtkWidget *dialog = gtk_message_dialog_new(GTK_WINDOW(parent), GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION,
+                                               GTK_BUTTONS_NONE, "\"%s\" already exists. Do you want to replace it?", name);
+
+    gtk_dialog_add_buttons(GTK_DIALOG(dialog), "_Cancel", GTK_RESPONSE_CANCEL, "_Replace", GTK_RESPONSE_ACCEPT, nullptr);
+
+    const bool replace = gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT;
+
+    gtk_widget_destroy(dialog);
+    g_free(name);
+
+    return replace;
+}
+
+void UIX11Interface::saveFileDialog(const SaveFileOptions &options, std::function<void(const char *path)> done)
+{
+    if (!SystemUIReady()) {
+        done(nullptr);
+        return;
+    }
+
+    GtkWidget *dialog = gtk_file_chooser_dialog_new("Save File", nullptr, GTK_FILE_CHOOSER_ACTION_SAVE, "_Cancel",
+                                                    GTK_RESPONSE_CANCEL, "_Save", GTK_RESPONSE_ACCEPT, nullptr);
+    GtkFileChooser *chooser = GTK_FILE_CHOOSER(dialog);
+    std::string chosen;
+
+    gtk_file_chooser_set_do_overwrite_confirmation(chooser, TRUE);
+    g_signal_connect(dialog, "confirm-overwrite", G_CALLBACK(ConfirmOverwrite),
+                     const_cast<std::vector<std::string> *>(&options.types));
+
+    if (!options.types.empty()) {
+        GtkFileFilter *filter = gtk_file_filter_new();
+        std::string names;
+
+        for (const std::string &type : options.types) {
+            const std::string pattern = "*." + type;
+
+            gtk_file_filter_add_pattern(filter, pattern.c_str());
+            names += (names.empty() ? "" : " ") + pattern;
+        }
+
+        gtk_file_filter_set_name(filter, names.c_str());
+        gtk_file_chooser_add_filter(chooser, filter);
+    }
+    if (!options.directory.empty()) {
+        gtk_file_chooser_set_current_folder(chooser, options.directory.c_str());
+    }
+    if (!options.name.empty()) {
+        gtk_file_chooser_set_current_name(chooser, options.name.c_str());
+    }
+
+    while (chosen.empty() && gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
+        char *typed = gtk_file_chooser_get_filename(chooser);
+
+        if (!typed) {
+            break;
+        }
+
+        chosen = WithExtension(typed, options.types);
+
+        if (chosen != typed && g_file_test(chosen.c_str(), G_FILE_TEST_EXISTS) && !AskToReplace(dialog, chosen)) {
+            chosen.clear();
+        }
+
+        g_free(typed);
+    }
+
+    gtk_widget_destroy(dialog);
+    this->processGtkPendingEvents();
+
+    done(chosen.empty() ? nullptr : chosen.c_str());
+}
+
 static int ProcessSystemLoop(void *arg)
 {
     /*

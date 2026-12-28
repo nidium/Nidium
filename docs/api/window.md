@@ -424,6 +424,35 @@ window.openFileDialog(["png", "jpg"], (files) => {
 });
 ```
 
+### saveFileDialog()
+
+```ts
+saveFileDialog(options: {
+    name?: string;
+    directory?: string;
+    types?: string[];
+} | null, fn: (path: string | null) => void): void
+```
+
+Asks the user where to save a file. The file isn't created nor written: do it with [`node:fs`](node-fs.md).
+
+- `options`: What the dialog shows, or null
+  - `name`: The suggested name
+  - `directory`: The path of the directory it opens in. By default, the system chooses
+  - `types`: The extensions the file can have. The first one is added to a name that has none of them
+- `fn`: Called with the choice, after `saveFileDialog()` returned
+  - `path`: The absolute path of the file, or null when the user cancels. Always null on iOS, which has no file dialog yet
+
+The system asks before it gives the path of a file that exists: writing to it replaces it.
+
+```js
+import { writeFile } from "node:fs/promises";
+
+window.saveFileDialog({ name: "Drawing.json", types: ["json"] }, async (path) => {
+    if (path) await writeFile(path, JSON.stringify(drawing));
+});
+```
+
 ### openURL()
 
 ```ts

@@ -238,7 +238,7 @@ the lists of the system. A key is its `UIKey`: the letters and digits are the on
   the `HandleEvents` timer from running frames: the GPU can't be used there. Measured in the simulator: 0% of the
   processor there, and the window drawn again when the application comes back. A memory warning runs the GC and
   empties the caches of Skia (its textures, its glyphs).
-- **The rest** of `UIInterface`: the clipboard is `UIPasteboard`, `openFileDialog()` gives nothing (TODO: a
+- **The rest** of `UIInterface`: the clipboard is `UIPasteboard`, `openFileDialog()` and `saveFileDialog()` give nothing (TODO: a
   document picker), `quitApplication()` ends the process (only tests ask for it), alerts are logged. The cache is
   `Library/Caches/nidium`, the user directory `Documents`.
 - **The application run** is the NML given as the first argument (relative to `Documents` if it isn't absolute

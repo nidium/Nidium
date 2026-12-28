@@ -666,6 +666,44 @@ test("sheets by their number, what they import, and what CSS says", async ({ tre
                  "the longhands of CSS");
 });
 
+Tests.register("Window.saveFileDialog (what it refuses)", () => {
+    const throws = (message, ...args) => {
+        let error = null;
+
+        try {
+            window.saveFileDialog(...args);
+        } catch (e) {
+            error = e;
+        }
+
+        Assert(error !== null, "should have thrown : " + message);
+        Assert(error.message.includes(message), error.message);
+    };
+    const fn = () => Assert(false, "called");
+
+    throws("options must be an object", 5, fn);
+    throws("options.name must be a string", { name: 5 }, fn);
+    throws("options.directory must be a string", { directory: {} }, fn);
+    throws("options.types must be an array", { types: "sick" }, fn);
+    throws("options.types must be an array", { types: ["sick", ""] }, fn);
+    throws("callback must be a function", null, null);
+    throws("mine", { get types() { throw new Error("mine"); } }, fn);
+});
+
+/* Shows a dialog otherwise */
+if (process.env.NIDIUM_HIDDEN_WINDOW) {
+    Tests.registerAsync("Window.saveFileDialog (nobody to answer)", (next) => {
+        let returned = false;
+
+        window.saveFileDialog({ name: "Été.sick", types: ["sick"] }, (path) => {
+            Assert.strictEqual(path, null);
+            Assert(returned, "called before saveFileDialog() returned");
+            next();
+        });
+        returned = true;
+    }, 2000);
+}
+
 /* What the system covers at the edges : nothing on a desktop, the same values as env() in CSS */
 Tests.register("Window.safeAreaInsets", () => {
     const area = window.safeAreaInsets;

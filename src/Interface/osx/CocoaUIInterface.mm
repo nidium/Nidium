@@ -785,6 +785,37 @@ void UICocoaInterface::openFileDialog(const char *files[],
     this->makeMainGLCurrent();
 }
 
+void UICocoaInterface::saveFileDialog(const SaveFileOptions &options, std::function<void(const char *path)> done)
+{
+    NSWindow *window   = NidiumCocoaWindow(m_Win);
+    NSSavePanel *panel = [NSSavePanel savePanel];
+
+    if (!options.types.empty()) {
+        NSMutableArray *types = [NSMutableArray arrayWithCapacity:options.types.size()];
+
+        for (const std::string &type : options.types) {
+            [types addObject:[NSString stringWithUTF8String:type.c_str()]];
+        }
+        /* The panel adds the first one, and asks about the name it then has */
+        [panel setAllowedFileTypes:types];
+    }
+    if (!options.name.empty()) {
+        [panel setNameFieldStringValue:[NSString stringWithUTF8String:options.name.c_str()]];
+    }
+    if (!options.directory.empty()) {
+        [panel setDirectoryURL:[NSURL fileURLWithPath:[NSString stringWithUTF8String:options.directory.c_str()]
+                                          isDirectory:YES]];
+    }
+    [panel setCanCreateDirectories:YES];
+    [panel setExtensionHidden:NO];
+
+    [panel beginSheetModalForWindow:window completionHandler:^(NSModalResponse result) {
+        done(result == NSModalResponseOK ? [[[panel URL] path] UTF8String] : nullptr);
+    }];
+
+    this->makeMainGLCurrent();
+}
+
 static void LogException(NSException *exception, const char *what)
 {
     fprintf(stderr, "%s : %s: %s\n%s\n", what, [exception.name UTF8String],
