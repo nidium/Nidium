@@ -168,6 +168,11 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
     loaded for standard applications too) puts a fragment shader over what a 2D context drew.
   - The surface is the only child of the canvas of the box, in its flow: out of the flow Yoga would place it
     in the closest parent that is positioned, which isn't its box.
+  - The rounded corners of the element cut its surface, as they do an `<img>` (2026-12-28): `addSurface()` marks the canvas
+    (`CanvasHandler::setInBox()`), `innerCorner()` is the radius inside the borders, and what draws it clips to it (`Context::frame()`, the
+    textures of what moves, `drawTo()`). A box that paints nothing has no `BoxStyle`: the radius comes from
+    `DisplayStyle::content`, by `setCorners()`. Not with the WebGL of 2016 (Linux, `build/gl`): `preComposeOn()` draws it with a
+    program of OpenGL.
   - Mouse events have `offsetX`/`offsetY` (from the inside of the borders of the target, `Display.fire()`).
   - `toDataURL()` gives the bitmap as a PNG (`canvas.toDataURL()` of nidium, native: `JSCanvas::Snapshot()`
     makes an image of what a 2D or a WebGL context has, the latter read by the CPU ; any other type asked

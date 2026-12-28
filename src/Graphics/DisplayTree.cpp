@@ -937,7 +937,10 @@ void DisplayNode::setStyle(std::shared_ptr<const DisplayStyle> style, bool told)
         this->applyOpacity(now.opacity);
     }
 
-    if (!old || old->box != now.box
+    /* (what a <canvas> shows is cut by corners its box may not paint) */
+    const bool corners = m_Foreign && (!old || old->content.radius != now.content.radius || old->content.radiusPercent != now.content.radiusPercent);
+
+    if (!old || old->box != now.box || corners
         || (m_Image && (old->hidden != now.hidden || !old->content.samePlace(now.content)))) {
         DisplayTree::Paints(this);
     }
@@ -2375,6 +2378,7 @@ void DisplayTree::Paints(DisplayNode *box)
     if (box->m_Foreign) {
         /* Painted by who gave the canvas */
         box->m_Canvas->wearBox(box->boxStyle());
+        box->m_Canvas->setCorners(box->m_Style ? box->m_Style->content.radius : 0, box->m_Style && box->m_Style->content.radiusPercent);
         box->m_Canvas->invalidate();
 
         return;

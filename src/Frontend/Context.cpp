@@ -61,6 +61,7 @@
 #include "IO/SystemStream.h"
 #include "Interface/UIInterface.h"
 #include <unordered_set>
+#include "include/core/SkRRect.h"
 #include "include/core/SkRegion.h"
 #include "include/core/SkSurface.h"
 #include "include/core/SkPicture.h"
@@ -1044,6 +1045,8 @@ struct Context::Composed
     bool clipped = false, clippedAround = false;
     /* A record whose drawing is all in its canvas : not clipped to it either */
     bool inside = false;
+    /* The rounded box it fills, that cuts its corners. Empty for most */
+    SkRRect rounded;
     /* The pixels of the window it can change */
     SkIRect bounds = SkIRect::MakeEmpty();
     /* Nothing of it is in its clip */
@@ -1354,6 +1357,16 @@ bool Context::frame(bool draw)
             key.transform = com.scope->id;
             toWindow      = InPixels(com.scope->toWindow, ratio);
             larger        = com.scope->toWindow.getMaxScale() > 1.001f;
+        }
+
+        if (const float corner = com.handler->innerCorner(); corner > 0) {
+            const float coating = com.handler->p_Coating;
+
+            key.corner   = corner;
+            item.rounded = SkRRect::MakeRectXY(
+                SkRect::MakeXYWH((com.left + coating) * ratio, (com.top + coating) * ratio,
+                                 com.handler->getComputedWidth() * ratio, com.handler->getComputedHeight() * ratio),
+                corner * ratio, corner * ratio);
         }
 
         if (!canvasctx) {
@@ -1773,7 +1786,8 @@ bool Context::frame(bool draw)
             under = mix(under, static_cast<uint64_t>(before.x) << 32 | static_cast<uint32_t>(before.y));
 
             for (float value : { before.left, before.top, before.opacity, before.clip[0], before.clip[1], before.clip[2],
-                                 before.clip[3], before.stretchWidth, before.stretchHeight }) {
+                                 before.clip[3], before.stretchWidth, before.stretchHeight,
+                                 before.corner }) {
                 under = mixFloat(under, value);
             }
         }
@@ -2133,6 +2147,10 @@ bool Context::frame(bool draw)
                     canvas->clipRect(InsideClip(com.inside, ratio), true);
                 }
 
+                if (!item.rounded.isEmpty()) {
+                    canvas->clipRRect(item.rounded, true);
+                }
+
                 if (item.picture) {
                     canvas->translate(com.left * ratio, com.top * ratio);
 
@@ -2309,7 +2327,7 @@ bool Context::frame(bool draw)
                     canvas->restore();
                 }
 
-                if (item.picture && com.opacity < 1.0 && item.flat) {
+                if (item.picture && com.opacity < 1.0 && item.flat && item.rounded.isEmpty()) {
                     /*
                         One shape of a translucent canvas : its opacity is given
                         to its paint. A layer for each such canvas is what costs
@@ -2358,6 +2376,10 @@ bool Context::frame(bool draw)
                         canvas->clipRect(item.clip, com.scope != nullptr);
                     }
 
+                    if (!item.rounded.isEmpty()) {
+                        canvas->clipRRect(item.rounded, true);
+                    }
+
                     canvas->translate(com.left * ratio, com.top * ratio);
                     /* Nothing out of the surface it would have */
                     if (!item.inside) {
@@ -2384,7 +2406,8 @@ bool Context::frame(bool draw)
                         continue;
                     }
 
-                    if (com.scope) {
+                    /* (a set of images has no clip of its own for each) */
+                    if (com.scope || !item.rounded.isEmpty()) {
                         SkPaint paint;
 
                         paint.setAntiAlias(true);
@@ -2396,6 +2419,10 @@ bool Context::frame(bool draw)
 
                         if (item.clipped) {
                             canvas->clipRect(item.clip, true);
+                        }
+
+                        if (!item.rounded.isEmpty()) {
+                            canvas->clipRRect(item.rounded, true);
                         }
 
                         canvas->drawImageRect(item.image, item.src, item.dst, SkSamplingOptions(SkFilterMode::kLinear), &paint,

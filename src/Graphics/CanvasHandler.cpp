@@ -2118,6 +2118,37 @@ double CanvasHandler::getBackgroundRadius() const
     return effect ? effect->cornersOf(width, height, own) : 0;
 }
 
+void CanvasHandler::setInBox(bool in)
+{
+    if (in != m_InBox) {
+        m_InBox = in;
+        this->invalidate();
+    }
+}
+
+void CanvasHandler::setCorners(double radius, bool percent)
+{
+    if (radius != m_Radius || percent != m_RadiusPercent) {
+        m_Radius        = radius;
+        m_RadiusPercent = percent;
+        this->invalidate();
+    }
+}
+
+float CanvasHandler::innerCorner() const
+{
+    if (!m_InBox || !m_Parent || m_Parent->m_Radius <= 0) {
+        return 0;
+    }
+
+    const double width = m_Parent->getComputedWidth(), height = m_Parent->getComputedHeight();
+    const double radius = m_Parent->m_RadiusPercent ? std::min(width, height) * m_Parent->m_Radius / 100 : m_Parent->m_Radius;
+
+    /* (as for an image, BoxLayers.cpp) */
+    return static_cast<float>(
+        std::max(std::min({ radius, width / 2, height / 2 }) - m_Parent->getInsets().left, 0.));
+}
+
 CanvasHandler::Insets CanvasHandler::getInsets() const
 {
     auto inset = [this](YGEdge edge) {

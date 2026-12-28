@@ -1012,6 +1012,82 @@ window.addEventListener("load", async () => {
             await draw();
         }
 
+        /*
+            The rounded corners of a <canvas> cut what it shows, however it's drawn : a surface, a record, WebGL, on the
+            window, in a transform, translucent, or in the texture of what moves
+        */
+        {
+            const holder = document.createElement("div");
+
+            holder.style.cssText = "position: absolute; left: 10px; top: 400px; width: 380px; height: 100px; background: rgb(255, 255, 255)";
+            document.body.appendChild(holder);
+
+            const at = (node) => {
+                const box = node.getBoundingClientRect(), white = (x, y) => (pixel(box.left + x, box.top + y) === "255,255,255" ? "." : "#");
+
+                return `${white(2, 2)}${white(37, 2)}${white(2, 37)}${white(37, 37)}${white(20, 2)}${white(2, 20)}${white(20, 20)}`;
+            };
+            const results = [], both = [];
+
+            const kinds = [["2d", {}], ["2d", { record: true }]];
+
+            /* (without ANGLE, WebGL is drawn on the window by a program of OpenGL, which isn't clipped) */
+            if (document.createElement("canvas").getContext("webgl2") !== null) {
+                kinds.push(["webgl", {}]);
+            }
+
+            for (const [kind, options] of kinds) {
+                for (const style of ["", "opacity: 0.6", "transform: translateX(0.5px) scale(1.001)", "border-radius: 50%", "border-radius: 0",
+                                     "border: 4px solid rgb(0, 0, 255)", "width: 30px; height: 30px; padding: 5px"]) {
+                    const canvas = document.createElement("canvas");
+
+                    canvas.width = canvas.height = 80;
+                    canvas.style.cssText = `position: absolute; left: 20px; top: 20px; width: 40px; height: 40px; box-sizing: ${style.includes("border:") ? "border-box" : "content-box"}; border-radius: 14px; ${style}`;
+                    holder.appendChild(canvas);
+
+                    const ctx = canvas.getContext(kind, options);
+
+                    if (kind === "2d") {
+                        ctx.fillStyle = "rgb(200, 0, 0)";
+                        ctx.fillRect(0, 0, 80, 80);
+                    } else {
+                        ctx.clearColor(0.8, 0, 0, 1);
+                        ctx.clear(ctx.COLOR_BUFFER_BIT);
+                    }
+
+                    await draw();
+                    results.push(at(canvas));
+
+                    if (style === "") {
+                        /* Its radius alone changes */
+                        canvas.style.borderRadius = "0";
+                        await draw();
+                        both.push(at(canvas));
+                        canvas.style.borderRadius = "14px";
+                        await draw();
+                        both.push(at(canvas));
+
+                        /* What moves as a whole */
+                        const moves = holder.animate([{ transform: "translateY(0px)" }, { transform: "translateY(0.01px)" }], { duration: 5000 });
+
+                        await frames(12);
+                        await draw();
+                        both.push(at(canvas));
+                        moves.cancel();
+                    }
+
+                    canvas.remove();
+                }
+            }
+
+            const cut = "....###", whole = "#######";
+
+            check("the corners of a <canvas> are cut", results.join(" "),
+                  Array(kinds.length).fill([cut, cut, cut, cut, whole, cut, "......#"].join(" ")).join(" "));
+            check("... again when they change, and in what moves", both.join(" "), Array(kinds.length).fill(`${whole} ${cut} ${cut}`).join(" "));
+            holder.remove();
+        }
+
         /* An <svg> : drawn from its markup at the size of its box, again when what it has changes */
         {
             const holder = document.createElement("div");
@@ -1052,6 +1128,21 @@ window.addEventListener("load", async () => {
             dot.remove();
             await draw();
             check("or removed", pixel(where.aleft + 5, where.atop + 5), "0,255,0");
+
+            /* A translucent color, however it's written : over the red of the first shape */
+            {
+                const half = [];
+
+                inside.setAttribute("fill", "rgb(255, 0, 0)");
+
+                for (const color of ["rgba(0, 0, 255, 0.6)", "rgb(0 0 255 / 60%)", "color(srgb 0 0 1 / 0.6)"]) {
+                    holder.style.color = color;
+                    await draw();
+                    half.push(pixel(where.aleft + 20, where.atop + 20));
+                }
+
+                check("currentColor with an alpha", half.join(" "), "102,0,153 102,0,153 102,0,153");
+            }
 
             /* A file of SVG is an image as another */
             const picture = document.createElement("img");
@@ -1298,6 +1389,22 @@ window.addEventListener("load", async () => {
             check("toImage() : its own transform doesn't matter", (await picture({ scale: 1 }, shot)).at(5, 5), "255,255,0,255");
             away.remove();
             check("toImage() : what isn't displayed", shot.toImage(), null);
+
+            {
+                const canvas = document.createElement("canvas");
+
+                canvas.width = canvas.height = 40;
+                canvas.style.cssText = "position: absolute; left: 20px; top: 420px; border-radius: 12px";
+                canvas.getContext("2d").fillRect(0, 0, 40, 40);
+                document.body.appendChild(canvas);
+                await draw();
+
+                const cut = await picture({ scale: 1 }, canvas);
+
+                check("toImage() : the corners of a <canvas>", `${cut.at(1, 1)} ${cut.at(38, 38)} ${cut.at(20, 1)} ${cut.at(20, 20)}`,
+                      "0,0,0,0 0,0,0,0 0,0,0,255 0,0,0,255");
+                canvas.remove();
+            }
 
             /*
                 The window and toImage() have their own walk (CanvasHandler::layerize() with Context::frame(), and drawTo()) :

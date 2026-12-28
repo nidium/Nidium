@@ -25,6 +25,7 @@
 #include "include/core/SkCanvas.h"
 #include "include/core/SkImage.h"
 #include "include/core/SkPicture.h"
+#include "include/core/SkRRect.h"
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 
@@ -172,6 +173,10 @@ void CanvasHandler::drawTo(SkCanvas *canvas, SkSurface *surface, float scale, fl
         bool flat;
 
         SkAutoCanvasRestore own(canvas, true);
+
+        if (const float corner = this->innerCorner(); corner > 0) {
+            canvas->clipRRect(SkRRect::MakeRectXY(SkRect::MakeWH(width, height), corner, corner), true);
+        }
 
         /* In its pixels, from the corner of its coating */
         canvas->translate(-p_Coating, -p_Coating);

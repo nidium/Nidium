@@ -598,6 +598,15 @@ public:
     /* The corners it has, in points, for the size of the canvas */
     double getBackgroundRadius() const;
 
+    /*
+        What a <canvas> shows : it fills the inside of the box of its parent, whose rounded corners cut it as they do
+        an image. innerCorner() : their radius in points, 0 when nothing is cut
+    */
+    void setInBox(bool in);
+    /* Of the box of CSS this canvas is, for that : a box that paints nothing has them too */
+    void setCorners(double radius, bool percent);
+    float innerCorner() const;
+
     BackgroundEffect::Backdrop &backdrop()
     {
         return m_Backdrop;
@@ -1140,6 +1149,8 @@ private:
     std::unique_ptr<BoxContext> m_Box;
     /* See wearBox() */
     std::shared_ptr<const BoxStyle> m_Worn;
+    bool m_InBox = false, m_RadiusPercent = false;
+    double m_Radius = 0;
     std::shared_ptr<BackgroundEffect> m_BackgroundEffect;
     BackgroundEffect::Backdrop m_Backdrop;
     DisplayTree *m_DisplayTree = nullptr;

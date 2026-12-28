@@ -424,6 +424,8 @@ private:
         int32_t bounds[4];
         /* The size an image is stretched to, when it's not its own */
         float stretchWidth = 0, stretchHeight = 0;
+        /* The rounded corners of the box it fills (CanvasHandler::innerCorner()) */
+        float corner = 0;
         /*
             What is drawn behind it : its effect, and what that one reads of the window (0 without effect), in pixels
             of its own (|bounds| are the ones of the canvas alone : what changes there doesn't change these)

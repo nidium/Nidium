@@ -936,6 +936,24 @@ bool JSDisplayNode::JS_setCanvas(v8::Isolate *cx, JSCallArgs &args)
     return true;
 }
 
+/*
+    addSurface(canvas) : this canvas, which was added to the one of the element, fills the inside of its box, whose
+    rounded corners cut it (what a <canvas> shows)
+*/
+bool JSDisplayNode::JS_addSurface(v8::Isolate *cx, JSCallArgs &args)
+{
+    JSCanvas *canvas = args.get(0)->IsObject() ? JSCanvas::GetInstance(args[0].As<v8::Object>()) : nullptr;
+
+    if (!canvas) {
+        JSUtils::ReportError(cx, "DisplayNode: a Canvas is expected");
+        return false;
+    }
+
+    canvas->getHandler()->setInBox(true);
+
+    return true;
+}
+
 /* The 2D context a script paints the canvas of a node with */
 static Graphics::SkiaContext *ToSkia(v8::Isolate *cx, v8::Local<v8::Value> value)
 {
@@ -1379,6 +1397,7 @@ JSFunctionSpec *JSDisplayNode::ListMethods()
         CLASSMAPPER_FN(JSDisplayNode, querySelector, 1),
         CLASSMAPPER_FN(JSDisplayNode, querySelectorAll, 1),
         CLASSMAPPER_FN(JSDisplayNode, setCanvas, 1),
+        CLASSMAPPER_FN(JSDisplayNode, addSurface, 1),
         CLASSMAPPER_FN(JSDisplayNode, setIntrinsicSize, 0),
         CLASSMAPPER_FN(JSDisplayNode, getText, 0),
         CLASSMAPPER_FN(JSDisplayNode, paintBox, 1),

@@ -647,7 +647,7 @@ class Display {
         }
 
         /* What "currentColor" is : said once, for all it has */
-        if (getAttr(element, "color") === null && /^rgb\(/.test(color)) {
+        if (getAttr(element, "color") === null && /^rgba?\(/.test(color)) {
             source += ` color="${color}"`;
         }
 
@@ -1370,6 +1370,7 @@ class Display {
 
         if (box.surface !== surface) {
             box.canvas.add(surface);
+            box.node[s_Display].addSurface(surface);
             box.surface = surface;
         }
 
