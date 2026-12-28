@@ -83,7 +83,7 @@ What to run after a change, beyond the suites of what changed:
 | Changed | Also run |
 |---|---|
 | Bindings (`src/Binding`) | the tests with the debug V8 and its stress flags (`NIDIUM_V8_FLAGS`, `notes/bindings.md`) |
-| What draws (canvases, compositor, Skia, WebGL, WebGPU) | the frontend tests of the two OpenGL builds (`build/gl`, and `-DNIDIUM_METAL=OFF`: `notes/skia.md`; they draw with Ganesh), and a run with `NIDIUM_VERIFY_REDRAW=1` |
+| What draws (canvases, compositor, Skia, WebGL, WebGPU) | the frontend tests of the OpenGL build (`build/gl`, `-DNIDIUM_METAL=OFF`: `notes/skia.md`; it draws with Ganesh), and a run with `NIDIUM_VERIFY_REDRAW=1` |
 | Something static, or what lives with the window or the isolate | `tests/dom/run.sh reload` (also with `build/gl` and the debug V8) |
 | `src/AV` | its suites with the other output (`-DNIDIUM_AUDIO_BACKEND=portaudio`: `notes/av.md`) |
 | The display tree, `dom/display.js` | `tests/dom/run.sh interact`, `display`, `styles`, `targets` |
@@ -103,8 +103,7 @@ New graphical tests go in `CanvasPixels.js` (colors of pixels), layout ones in `
 For any change:
 
 - `nidium.com` and its subdomains don't belong to the project anymore: nothing (test, example, link) may use them.
-- OpenGL (Ganesh) is what Linux has, Metal (Graphite) is the default on macOS: both paths must keep building and working, and so must
-  the two implementations of WebGL (ANGLE, the default everywhere, and the binding of 2016).
+- OpenGL (Ganesh) is what Linux has, Metal (Graphite) is the default on macOS: both paths must keep building and working.
 - A process never ends with `exit()` nor by returning from `main()` once the JS engine runs: `Core::Utils::Exit()`.
 - There is no `require()` and no CommonJS: ES modules only (`import`, native modules included).
   One exception: the embedded modules of Node.js (`src/Binding/node`, `readable-stream`) have a private `require()`
@@ -139,7 +138,7 @@ Drawing:
   it changed (Metal). Native code that changes what is displayed without JS calls `Context::requestFrame()`, and
   whatever makes a canvas draw somewhere has to be in its `Composition` and inside its `bounds`
   (`notes/graphics.md`).
-- With OpenGL, Skia and each WebGL canvas have their own context: raw GL calls go through `NIDIUM_GL_CALL*`. With
+- With OpenGL, Skia and ANGLE have their own context: raw GL calls go through `NIDIUM_GL_CALL*`. With
   Metal nothing may call OpenGL.
 
 DOM and applications:
@@ -176,7 +175,7 @@ Releases and documentation:
 | Canvases, records, CSS boxes, the display tree, frames, partial redraw | `src/Graphics`, `src/Frontend` | `notes/graphics.md` |
 | Skia, Metal, Vulkan, OpenGL, images, text (`Paragraph`) | `src/Graphics`, `cmake/skia`, `cmake/angle` | `notes/skia.md` |
 | Stylo and its host | `tools/stylo-host`, `Binding/StyloLibrary.*` | `notes/stylo.md` |
-| WebGL (ANGLE, generated; and the binding of 2016) | `Binding/JSWebGL*`, `tools/webgl`, `tests/webgl` | `notes/webgl.md` |
+| WebGL (ANGLE, generated) | `Binding/JSWebGL*`, `tools/webgl`, `tests/webgl` | `notes/webgl.md` |
 | WebGPU (Dawn, generated) | `Binding/JSWebGPU*`, `tools/webgpu` | `notes/webgpu.md` |
 | Audio graph, video, output, microphone, FFmpeg, HDR | `src/AV` | `notes/av.md` |
 | Applications: NML, scripts, Vite, scrolling, keys, the window | `src/Embed`, `src/Frontend`, `tools/vite-plugin-nidium` | `notes/applications.md` |

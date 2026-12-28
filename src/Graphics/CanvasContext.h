@@ -163,8 +163,6 @@ public:
         return m_GLState->getNidiumGLContext();
     }
 
-    bool validateCurrentFBO();
-
     /*
         Set the appropriate OpenGL state (bind buffers, ...)
     */
@@ -268,7 +266,7 @@ public:
 
     /*
         Draws the texture of the canvas with OpenGL and the program of the
-        context (a shader, deformed vertices, WebGL) : Skia has to be
+        context (a shader, deformed vertices) : Skia has to be
         flushed before, and its state reset after.
     */
     void preComposeOn(Binding::Canvas2DContext *layer,

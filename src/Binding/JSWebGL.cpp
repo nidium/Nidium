@@ -5,8 +5,6 @@
 */
 #include "Binding/JSWebGL.h"
 
-#ifdef NIDIUM_WEBGL_ANGLE
-
 /*
     What isn't generated of the binding of WebGL (see JSWebGL.h) : the
     objects, what the context keeps of the state of OpenGL, and the methods
@@ -35,7 +33,6 @@
 #include "include/core/SkImage.h"
 #include "include/core/SkImageInfo.h"
 #include "include/core/SkSurface.h"
-
 
 /* KHR_debug, for NIDIUM_WEBGL_DEBUG : the headers of the system don't have its callback type */
 extern "C" {
@@ -4166,5 +4163,3 @@ void JSWebGLRenderingContext::RegisterAllObjects(v8::Isolate *cx)
 
 } // namespace Binding
 } // namespace Nidium
-
-#endif

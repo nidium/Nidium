@@ -5,8 +5,6 @@
 */
 #include "Binding/JSWebGL.h"
 
-#ifdef NIDIUM_WEBGL_ANGLE
-
 /*
     What WebGL 2 adds to WebGL 1, written by hand : the methods of
     WebGL2RenderingContext that tools/webgl/generate.py can't pair with a
@@ -1396,5 +1394,3 @@ v8::Local<v8::Object> WebGLContext::getTransformFeedbackVarying(v8::Isolate *cx,
 
 } // namespace Binding
 } // namespace Nidium
-
-#endif

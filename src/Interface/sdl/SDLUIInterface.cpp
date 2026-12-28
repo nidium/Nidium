@@ -30,7 +30,7 @@
 #ifdef _WIN32
 #include "Graphics/D3D11Context.h"
 #endif
-#if defined(__linux__) && defined(NIDIUM_WEBGL_ANGLE) && !defined(NIDIUM_VULKAN)
+#if defined(__linux__) && defined(NIDIUM_WEBGL_ENABLED) && !defined(NIDIUM_VULKAN)
 /* The context of the window and the ones of ANGLE share their textures, and the thread */
 #define NIDIUM_ANGLE_SHARES
 #include "Graphics/ANGLEContext.h"
@@ -584,11 +584,6 @@ bool SDLUIInterface::makeMainGLCurrent()
                               reinterpret_cast<SDL_GLContext>(m_MainGLCtx));
 }
 
-NativeGLContext SDLUIInterface::getCurrentGLContext()
-{
-    return reinterpret_cast<NativeGLContext>(SDL_GL_GetCurrentContext());
-}
-
 bool SDLUIInterface::getEGL(void **display, void **context)
 {
     /* Null with GLX */
@@ -606,18 +601,6 @@ bool SDLUIInterface::makeGLCurrent(NativeGLContext ctx)
 #endif
     return SDL_GL_MakeCurrent(this->m_Win,
                               reinterpret_cast<SDL_GLContext>(ctx));
-}
-
-NativeGLContext SDLUIInterface::createSharedContext(bool webgl)
-{
-    SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1);
-
-    return reinterpret_cast<NativeGLContext>(SDL_GL_CreateContext(this->m_Win));
-}
-
-void SDLUIInterface::deleteGLContext(NativeGLContext ctx)
-{
-    SDL_GL_DestroyContext(reinterpret_cast<SDL_GLContext>(ctx));
 }
 
 void *SDLUIInterface::getGLProcAddress(const char *name)

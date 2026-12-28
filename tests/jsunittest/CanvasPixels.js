@@ -159,12 +159,6 @@ Tests.register("Canvas2D fillStyle that isn't one", function() {
 Tests.registerAsync("WebGL canvas made as big as its pixels were", function(next) {
     var canvas = new Canvas(40, 30), gl = canvas.getContext("webgl");
 
-    if (gl.drawingBufferWidth === undefined) {
-        // The WebGL of 2016 doesn't tell
-        next();
-        return;
-    }
-
     document.canvas.add(canvas);
     requestAnimationFrame(function() {
         Assert.equal(gl.drawingBufferWidth, 40 * RATIO);
@@ -862,13 +856,6 @@ Tests.register("WebGL getParameter", function() {
     Assert.equal(gl.getError(), 0, "Unexpected GL error");
 });
 
-// Message of the exception a call throws
-// What follows is the binding generated from the IDL (the builds with ANGLE) : the one of the OpenGL builds
-// has neither the context attributes nor what reads a context back
-function generatedWebGL() {
-    return typeof WebGLRenderingContext.prototype.readPixels == "function";
-}
-
 function readGL(gl, x, y) {
     var pixel = new Uint8Array(4);
 
@@ -878,11 +865,6 @@ function readGL(gl, x, y) {
 }
 
 Tests.registerAsync("WebGL context attributes", function(next) {
-    if (!generatedWebGL()) {
-        next();
-        return;
-    }
-
     // The defaults of the web
     var gl = new Canvas(10, 10).getContext("webgl"), has = gl.getContextAttributes();
 
@@ -1054,10 +1036,7 @@ Tests.registerAsync("Canvas.toDataURL, and a WebGL canvas drawn on a 2D one", fu
     assertPixel(target, 30, 5, [255, 255, 255, 255], "Nothing out of the picture");
     Assert.equal(gl.getError(), 0);
 
-    if (generatedWebGL()) {
-        // (the binding of 2016 has no isEnabled())
-        Assert.equal(gl.isEnabled(gl.SCISSOR_TEST), true, "The state of the context is left as it is");
-    }
+    Assert.equal(gl.isEnabled(gl.SCISSOR_TEST), true, "The state of the context is left as it is");
 
     var urls = [flatCanvas.toDataURL(), canvas.toDataURL()];
 
@@ -1087,11 +1066,6 @@ Tests.registerAsync("Canvas.toDataURL, and a WebGL canvas drawn on a 2D one", fu
 }, 4000);
 
 Tests.registerAsync("WebGL drawing buffer that isn't preserved", function(next) {
-    if (!generatedWebGL()) {
-        next();
-        return;
-    }
-
     // A canvas of nidium keeps what was drawn in it ; preserveDrawingBuffer: false is the web : what was
     // drawn is shown, and the buffer the application has after that is a new one
     var canvases = [], contexts = [];
@@ -1181,10 +1155,6 @@ Tests.registerAsync("WebGL drawing buffer that isn't preserved", function(next) 
 }, 4000);
 
 Tests.register("WebGL drawing buffer and size of the canvas", function() {
-    if (!generatedWebGL()) {
-        return;
-    }
-
     // A canvas with its own surface (what a <canvas> is) : a new size changes nothing of the state
     var canvas = new Canvas(10, 10);
     var gl = canvas.getContext("webgl", { surfaceSize: { width: 40, height: 20 } }), framebuffer = gl.createFramebuffer();
@@ -1229,10 +1199,6 @@ Tests.register("WebGL drawing buffer and size of the canvas", function() {
 });
 
 Tests.register("WebGL vertex arrays and float textures", function() {
-    if (!generatedWebGL()) {
-        return;
-    }
-
     var gl = new Canvas(10, 10).getContext("webgl"), ext = gl.getExtension("OES_vertex_array_object");
 
     Assert(ext, "OES_vertex_array_object");
@@ -1297,10 +1263,6 @@ Tests.register("WebGL vertex arrays and float textures", function() {
 });
 
 Tests.register("WebGL multi draw and the state of the small extensions", function() {
-    if (!generatedWebGL()) {
-        return;
-    }
-
     var gl = new Canvas(10, 10).getContext("webgl"), program = gl.createProgram();
 
     [[gl.VERTEX_SHADER, "attribute vec2 pos; void main() { gl_Position = vec4(pos, 0.0, 1.0); }"],
@@ -1395,11 +1357,6 @@ Tests.register("WebGL multi draw and the state of the small extensions", functio
 });
 
 Tests.registerAsync("WebGL context that is lost and restored", function(next) {
-    if (!generatedWebGL()) {
-        next();
-        return;
-    }
-
     var canvas = new Canvas(10, 10), gl = canvas.getContext("webgl");
     var ext = gl.getExtension("WEBGL_lose_context"), arrays = gl.getExtension("OES_vertex_array_object");
     var buffer = gl.createBuffer(), events = [];
@@ -1475,8 +1432,7 @@ Tests.registerAsync("WebGL context that is lost and restored", function(next) {
     Assert.equal(gl.getError(), 0, "Nothing is done, nothing is said");
 }, 3000);
 
-// WebGL 2 : the binding generated from the IDL, on a context of OpenGL ES 3. Only with ANGLE : on the OpenGL of
-// the system "webgl2" gives no context (who gets one believes it has WebGL 2)
+// WebGL 2 : the binding generated from the IDL, on a context of OpenGL ES 3
 function programOf2(gl, vertex, fragment, beforeLink) {
     var program = gl.createProgram();
 
@@ -1501,11 +1457,6 @@ function programOf2(gl, vertex, fragment, beforeLink) {
 }
 
 Tests.register("WebGL 2 context, uniform blocks and instances", function() {
-    if (!generatedWebGL()) {
-        Assert.strictEqual(new Canvas(10, 10).getContext("webgl2"), null, "No WebGL 2 on the OpenGL of the system");
-        return;
-    }
-
     var canvas = new Canvas(10, 10), gl = canvas.getContext("webgl2"), other = new Canvas(10, 10);
 
     Assert(gl instanceof WebGL2RenderingContext);
@@ -1629,10 +1580,6 @@ Tests.register("WebGL 2 context, uniform blocks and instances", function() {
 });
 
 Tests.register("WebGL 2 textures, pixel buffers and framebuffers", function() {
-    if (!generatedWebGL()) {
-        return;
-    }
-
     var gl = new Canvas(8, 8).getContext("webgl2");
     var RED = [255, 0, 0, 255], GREEN = [0, 255, 0, 255], BLUE = [0, 0, 255, 255], WHITE = [255, 255, 255, 255];
     var four = [].concat(RED, GREEN, BLUE, WHITE);
@@ -1819,11 +1766,6 @@ Tests.register("WebGL 2 textures, pixel buffers and framebuffers", function() {
 });
 
 Tests.registerAsync("WebGL 2 queries, sync objects, samplers and transform feedback", function(next) {
-    if (!generatedWebGL()) {
-        next();
-        return;
-    }
-
     var gl = new Canvas(4, 4).getContext("webgl2");
 
     // What a vertex shader computes, written in a buffer
@@ -2104,16 +2046,12 @@ Tests.register("WebGL arguments", function() {
     var gl = new Canvas(10, 10).getContext("webgl");
     var program = gl.createProgram(), shader = gl.createShader(gl.VERTEX_SHADER), buffer = gl.createBuffer();
 
-    // The binding generated from the IDL of WebGL (the builds with ANGLE) converts as Web IDL says ; the one
-    // written by hand (the OpenGL of the system) by the types of its C++ parameters
-    var standard = gl.colorMask.length == 4;
-
     Assert(new Canvas(10, 10).getContext("experimental-webgl") instanceof WebGLRenderingContext);
 
     Assert.equal(gl.getError(), 0);
     Assert.equal(gl.isContextLost(), false);
     Assert.equal(gl.clear.length, 1);
-    Assert.equal(gl.colorMask.length, standard ? 4 : 0);
+    Assert.equal(gl.colorMask.length, 4);
 
     // An object of another class isn't accepted
     [() => gl.attachShader({}, shader), () => gl.attachShader(program, program), () => gl.attachShader(program, null),
@@ -2122,11 +2060,7 @@ Tests.register("WebGL arguments", function() {
      () => gl.getProgramParameter(shader, gl.LINK_STATUS), () => gl.getAttribLocation(null, "pos"),
      () => gl.getUniformLocation(undefined, "pos"), () => gl.shaderSource({}, "void main() {}"),
      () => gl.getShaderInfoLog(program)].forEach(function(call) {
-        if (standard) {
-            Assert(/ is not a WebGL/.test(errorOf(call)), String(call) + " : " + errorOf(call));
-        } else {
-            Assert.equal(errorOf(call), "Invalid argument", String(call));
-        }
+        Assert(/ is not a WebGL/.test(errorOf(call)), String(call) + " : " + errorOf(call));
     });
     Assert(/1 (passed|given)/.test(errorOf(() => gl.attachShader(program))), "Missing argument");
 
@@ -2139,7 +2073,7 @@ Tests.register("WebGL arguments", function() {
 
     gl.shaderSource(shader, "attribute vec2 pos; void main() { gl_Position = vec4(pos, 0.0, 1.0); }");
     gl.compileShader(shader);
-    Assert.strictEqual(gl.getShaderParameter(shader, gl.COMPILE_STATUS), standard ? true : 1);
+    Assert.strictEqual(gl.getShaderParameter(shader, gl.COMPILE_STATUS), true);
     Assert.strictEqual(gl.getShaderInfoLog(shader), "");
     gl.attachShader(program, shader);
 
@@ -2159,17 +2093,10 @@ Tests.register("WebGL arguments", function() {
     Assert.equal(typeof gl.getUniformLocation(program, "color"), "object");
     Assert(gl.getUniformLocation(program, "color") !== null, "Location of a uniform");
 
-    if (standard) {
-        // As in WebGL : every argument is required
-        Assert(/4 arguments required/.test(errorOf(() => gl.colorMask(true, false))), "Missing arguments");
-        gl.colorMask(true, false, true, true);
-        Assert.equal(gl.getParameter(gl.COLOR_WRITEMASK).join(), "true,false,true,true");
-    } else {
-        gl.colorMask(true, false);
-        Assert.equal(gl.getParameter(gl.COLOR_WRITEMASK).join(), "true,false,true,true", "What isn't given is written");
-        gl.colorMask();
-        Assert.equal(gl.getParameter(gl.COLOR_WRITEMASK).join(), "true,true,true,true");
-    }
+    // As in WebGL : every argument is required
+    Assert(/4 arguments required/.test(errorOf(() => gl.colorMask(true, false))), "Missing arguments");
+    gl.colorMask(true, false, true, true);
+    Assert.equal(gl.getParameter(gl.COLOR_WRITEMASK).join(), "true,false,true,true");
     Assert.equal(gl.getError(), 0, "Unexpected GL error");
 });
 

@@ -333,7 +333,6 @@ add_library(nidiumfrontend STATIC EXCLUDE_FROM_ALL
     Graphics/DisplayScroll.cpp
     Graphics/DisplayTree.cpp
     Graphics/EffectLibrary.cpp
-    Graphics/Canvas3DContext.cpp
     Graphics/CanvasContext.cpp
     Graphics/Capture.cpp
     Graphics/CanvasEvents.cpp
@@ -365,42 +364,37 @@ if(NOT NIDIUM_IOS)
 endif()
 
 if(NIDIUM_WEBGL)
-    target_compile_definitions(nidiumfrontend PRIVATE NIDIUM_WEBGL_ENABLED)
+    # The window needs it too (Interface/sdl, a source of the executable)
+    target_compile_definitions(nidiumfrontend PUBLIC NIDIUM_WEBGL_ENABLED)
+    target_sources(nidiumfrontend PRIVATE Graphics/Canvas3DContext.cpp)
 
-    # Without it, WebGL uses a context of the OpenGL of the system
-    if(NIDIUM_WEBGL_ANGLE)
-        if(NOT WIN32) # (which has it whether there is WebGL or not)
-            target_sources(nidiumfrontend PRIVATE Graphics/ANGLEContext.cpp)
-        endif()
-        if(APPLE)
-            target_sources(nidiumfrontend PRIVATE Graphics/SharedImage.cpp)
-        endif()
-        target_compile_definitions(nidiumfrontend PUBLIC NIDIUM_WEBGL_ANGLE)
-
-        # The binding is generated from the IDL of WebGL (tools/webgl/idl) and the functions ANGLE
-        # has : see tools/webgl/generate.py, and Binding/JSWebGL.cpp for what is written by hand
-        set(webgl_gen ${CMAKE_CURRENT_BINARY_DIR}/gen)
-        set(webgl_tool ${CMAKE_SOURCE_DIR}/tools/webgl)
-        set(webgl_outputs ${webgl_gen}/Binding/JSWebGLGenerated.cpp ${webgl_gen}/Binding/JSWebGLMethods.inc
-                          ${webgl_gen}/Binding/JSWebGLConstants.h ${webgl_gen}/Binding/JSWebGLEntryPoints.h)
-        add_custom_command(
-            OUTPUT ${webgl_outputs}
-            COMMAND ${Python3_EXECUTABLE} -B ${webgl_tool}/generate.py ${webgl_tool}/idl ${NIDIUM_DEPS_DIR}/angle
-                    ${webgl_gen}/Binding
-            DEPENDS ${webgl_tool}/generate.py ${webgl_tool}/rules.py ${CMAKE_SOURCE_DIR}/tools/webidl/idl.py
-                    ${webgl_tool}/idl/webgl.idl ${webgl_tool}/idl/webgl2.idl ${webgl_tool}/idl/extensions.idl
-            COMMENT "Generating the WebGL bindings"
-            VERBATIM)
-        # Everything that includes Binding/JSWebGL.h needs what is generated
-        add_custom_target(nidium-webgl-bindings DEPENDS ${webgl_outputs})
-        add_dependencies(nidiumfrontend nidium-webgl-bindings)
-        target_sources(nidiumfrontend PRIVATE Binding/JSWebGL.cpp Binding/JSWebGL2.cpp
-                                              ${webgl_gen}/Binding/JSWebGLGenerated.cpp)
-        target_include_directories(nidiumfrontend PRIVATE ${webgl_gen})
-    else()
-        # On the OpenGL of the system : the binding of 2016, written by hand
-        target_sources(nidiumfrontend PRIVATE Binding/JSWebGLLegacy.cpp)
+    if(NOT WIN32) # (which has it whether there is WebGL or not)
+        target_sources(nidiumfrontend PRIVATE Graphics/ANGLEContext.cpp)
     endif()
+    if(APPLE)
+        target_sources(nidiumfrontend PRIVATE Graphics/SharedImage.cpp)
+    endif()
+
+    # The binding is generated from the IDL of WebGL (tools/webgl/idl) and the functions ANGLE
+    # has : see tools/webgl/generate.py, and Binding/JSWebGL.cpp for what is written by hand
+    set(webgl_gen ${CMAKE_CURRENT_BINARY_DIR}/gen)
+    set(webgl_tool ${CMAKE_SOURCE_DIR}/tools/webgl)
+    set(webgl_outputs ${webgl_gen}/Binding/JSWebGLGenerated.cpp ${webgl_gen}/Binding/JSWebGLMethods.inc
+                      ${webgl_gen}/Binding/JSWebGLConstants.h ${webgl_gen}/Binding/JSWebGLEntryPoints.h)
+    add_custom_command(
+        OUTPUT ${webgl_outputs}
+        COMMAND ${Python3_EXECUTABLE} -B ${webgl_tool}/generate.py ${webgl_tool}/idl ${NIDIUM_DEPS_DIR}/angle
+                ${webgl_gen}/Binding
+        DEPENDS ${webgl_tool}/generate.py ${webgl_tool}/rules.py ${CMAKE_SOURCE_DIR}/tools/webidl/idl.py
+                ${webgl_tool}/idl/webgl.idl ${webgl_tool}/idl/webgl2.idl ${webgl_tool}/idl/extensions.idl
+        COMMENT "Generating the WebGL bindings"
+        VERBATIM)
+    # Everything that includes Binding/JSWebGL.h needs what is generated
+    add_custom_target(nidium-webgl-bindings DEPENDS ${webgl_outputs})
+    add_dependencies(nidiumfrontend nidium-webgl-bindings)
+    target_sources(nidiumfrontend PRIVATE Binding/JSWebGL.cpp Binding/JSWebGL2.cpp
+                                          ${webgl_gen}/Binding/JSWebGLGenerated.cpp)
+    target_include_directories(nidiumfrontend PRIVATE ${webgl_gen})
 endif()
 # WebGPU : Dawn
 if(NIDIUM_WEBGPU)
@@ -424,7 +418,7 @@ if(NIDIUM_WEBGPU)
     # What ANGLE draws is given to Skia the same way
     if(WIN32)
         target_sources(nidiumfrontend PRIVATE Graphics/D3D11Interop.cpp)
-    elseif(NOT (NIDIUM_WEBGL AND NIDIUM_WEBGL_ANGLE))
+    elseif(NOT NIDIUM_WEBGL)
         target_sources(nidiumfrontend PRIVATE Graphics/SharedImage.cpp)
     endif()
     target_include_directories(nidiumfrontend PRIVATE ${webgpu_gen})
@@ -450,22 +444,16 @@ if(NIDIUM_METAL)
     if(NOT APPLE)
         message(FATAL_ERROR "NIDIUM_METAL is for macOS")
     endif()
-    if(NIDIUM_WEBGL AND NOT NIDIUM_WEBGL_ANGLE)
-        message(FATAL_ERROR "NIDIUM_METAL : WebGL needs NIDIUM_WEBGL_ANGLE, there is no OpenGL context")
-    endif()
     target_sources(nidiumfrontend PRIVATE Graphics/MetalContext.mm Graphics/ShaderLayer.cpp)
     # NIDIUM_WINDOW_RENDERER : the window isn't drawn with OpenGL (Graphics/WindowRenderer.h)
     target_compile_definitions(nidiumfrontend PUBLIC NIDIUM_METAL NIDIUM_NO_OPENGL NIDIUM_WINDOW_RENDERER)
     # The shader of a 2D canvas is run by ANGLE, whether there is WebGL or not
-    if(NOT (NIDIUM_WEBGL AND NIDIUM_WEBGL_ANGLE))
+    if(NOT NIDIUM_WEBGL)
         target_sources(nidiumfrontend PRIVATE Graphics/ANGLEContext.cpp Graphics/SharedImage.cpp)
     endif()
 endif()
 # Windows : Graphite on Dawn, in a texture of Direct3D 11 that is copied to the window, and ANGLE on the same device
 if(WIN32)
-    if(NIDIUM_WEBGL AND NOT NIDIUM_WEBGL_ANGLE)
-        message(FATAL_ERROR "Windows : WebGL needs NIDIUM_WEBGL_ANGLE, there is no OpenGL context")
-    endif()
     target_sources(nidiumfrontend PRIVATE
         Graphics/ANGLEContext.cpp
         Graphics/D3D11Context.cpp
@@ -478,9 +466,6 @@ endif()
 if(NIDIUM_VULKAN)
     if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
         message(FATAL_ERROR "NIDIUM_VULKAN is for Linux")
-    endif()
-    if(NIDIUM_WEBGL AND NOT NIDIUM_WEBGL_ANGLE)
-        message(FATAL_ERROR "NIDIUM_VULKAN : WebGL needs NIDIUM_WEBGL_ANGLE, there is no OpenGL context (or -DNIDIUM_WEBGL=OFF)")
     endif()
     target_sources(nidiumfrontend PRIVATE Graphics/VulkanContext.cpp)
     target_compile_definitions(nidiumfrontend PUBLIC NIDIUM_VULKAN NIDIUM_WINDOW_RENDERER)

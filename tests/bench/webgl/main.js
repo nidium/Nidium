@@ -1,5 +1,5 @@
 /*
-    What WebGL costs, with WebGL 1 only : what the two bindings have.
+    What WebGL costs, with WebGL 1 only : what any build has.
 
         NIDIUM_MUTE=1 nidium tests/bench/webgl/index.nml [--seconds=2]
 
@@ -180,7 +180,7 @@ function clear() {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 }
 
-/* Every context : the ones of ANGLE are one for the driver, the ones of 2016 aren't */
+/* Every context, for a build where they aren't one for the driver */
 function finish() {
     gl.finish();
     others.forEach((context) => context.finish());

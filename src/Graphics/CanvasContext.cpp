@@ -38,9 +38,8 @@ char *CanvasContext::ProcessMultipleShader(const char *content[],
         = Context::GetObject<Frontend::Context>(NidiumJS::GetObject());
 
     /*
-        Nothing when it's done already : with ANGLE for WebGL next to the OpenGL
-        of the system, its contexts have the same translator, and end it when the
-        last of their shaders goes
+        Nothing when it's done already : the contexts of WebGL have the same
+        translator, and end it when the last of their shaders goes
     */
     sh::Initialize();
 
@@ -550,6 +549,11 @@ void CanvasContext::preComposeOn(Canvas2DContext *layer,
                                  const TransformScope *scope,
                                  const Rect *rclip)
 {
+    if (!m_GLState) {
+        /* WebGL, WebGPU : only drawn as images */
+        return;
+    }
+
     bool revertScissor = false;
     float ratio        = SystemInterface::GetInstance()->backingStorePixelRatio();
 
@@ -617,47 +621,13 @@ void CanvasContext::preComposeOn(Canvas2DContext *layer,
     this->updateMatrix(left * ratio, top * ratio, layerSize.width(),
                        layerSize.height(), layer->m_GLState, scope, ratio);
 
-    /*
-        The shader of a 2D canvas reads nothing out of it. A WebGL canvas has
-        no such shader, and one that is stretched (setSurfaceSize()) would
-        fade on half a pixel of its surface along its sides.
-    */
-    layer->drawTexture(this->getTextureID(), m_Mode == CONTEXT_2D);
+    layer->drawTexture(this->getTextureID());
 
     if (revertScissor) {
         NIDIUM_GL_CALL(layer->m_GLState->getNidiumGLContext(),
                        Disable(GL_SCISSOR_TEST));
     }
 }
-
-bool CanvasContext::validateCurrentFBO()
-{
-    GLenum status;
-    NIDIUM_GL_CALL_RET(m_GLState->getNidiumGLContext(),
-                       CheckFramebufferStatus(GL_FRAMEBUFFER), status);
-
-    switch (status) {
-        // FIXME : GL_FRAMEBUFFER_INCOMPLETE_MULTISAMPLE is not defined for OpenGLES2
-        case GL_FRAMEBUFFER_INCOMPLETE_MULTISAMPLE:
-            ndm_logf(NDM_LOG_DEBUG, "CanvasContext", "fbo %x (incomplete multisample)", status);
-            break;
-        case GL_FRAMEBUFFER_COMPLETE:
-            break;
-        case GL_FRAMEBUFFER_UNSUPPORTED:
-            ndm_log(NDM_LOG_WARN, "CanvasContext", "fbo unsupported");
-            return false;
-        default:
-            ndm_logf(NDM_LOG_ERROR, "CanvasContext", "fbo fatal error %x", status);
-            Core::Utils::Exit(1);
-            return false;
-    }
-
-    return true;
-}
-
-/*
-    TODO: implement
-*/
 
 } // namespace Graphics
 } // namespace Nidium

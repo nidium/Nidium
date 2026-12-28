@@ -104,9 +104,8 @@ Options (`cmake --preset release -DNIDIUM_EMBED=ON`):
 | `NIDIUM_FRONTEND`, `NIDIUM_SERVER` | `ON` | The products to build |
 | `NIDIUM_AUDIO`, `NIDIUM_WEBGL`, `NIDIUM_UI_CONSOLE` | `ON` | Features of the frontend |
 | `NIDIUM_METAL` | `ON` on macOS | Draw with Metal. `OFF`: with OpenGL, as on Linux. Windows always draws with Direct3D |
-| `NIDIUM_WEBGL_ANGLE` | `ON` | WebGL through ANGLE, on Metal, Direct3D, or the OpenGL ES of the system (Linux). `OFF` (not on Windows): on the OpenGL of the system (`NIDIUM_METAL` is then `OFF` by default) |
 | `NIDIUM_WEBGPU` | `ON` on macOS and Windows | WebGPU, through Dawn (macOS, iOS and Windows) |
-| `NIDIUM_VULKAN` | `OFF` | Draw with Vulkan instead of OpenGL (Linux only; WebGL then needs `NIDIUM_WEBGL_ANGLE`) |
+| `NIDIUM_VULKAN` | `OFF` | Draw with Vulkan instead of OpenGL (Linux only) |
 | `NIDIUM_EMBED` | `OFF` (`ON` on iOS) | Package the framework (`src/Embed`) in the executable. It is read from the sources otherwise |
 | `NIDIUM_GL_DEBUG` | `ON` in debug | Check the errors of OpenGL after each call |
 | `NIDIUM_SERVER_NO_FORK` | `OFF` | Run the JS in the main process of the server, to debug it |

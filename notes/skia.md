@@ -38,9 +38,7 @@ drawn with OpenGL is under `#ifdef NIDIUM_WINDOW_RENDERER`, what is about Metal,
 
 OpenGL is what Linux draws the window with by default, so it must keep building and working on macOS too. After changing what draws, also
 build and run the frontend tests of the OpenGL one, next to the default build: `cmake --preset release -B build/gl
--DNIDIUM_WEBGL_ANGLE=OFF -DNIDIUM_SERVER=OFF -DNIDIUM_BIN_DIR=$PWD/bin-gl` (everything on the OpenGL of the system:
-`NIDIUM_METAL` is then off by default), and the one with `-DNIDIUM_METAL=OFF` alone (Skia on OpenGL,
-WebGL through ANGLE). A build directory configured before Metal was the default keeps `NIDIUM_METAL=OFF`
+-DNIDIUM_METAL=OFF -DNIDIUM_SERVER=OFF -DNIDIUM_BIN_DIR=$PWD/bin-gl` (Skia on OpenGL, WebGL through ANGLE on Metal). A build directory configured before Metal was the default keeps `NIDIUM_METAL=OFF`
 in its cache: `cmake --preset release -UNIDIUM_METAL`.
 
 The shader (or the deformed vertices) of a 2D canvas is then a `Graphics::ShaderLayer`: a GLES program run by ANGLE
@@ -265,7 +263,7 @@ kernel and 3 mappings): over `kMaxCopies` (4) rectangles, what holds them all is
 loads the library and gives the functions, nothing links with it. Not there: the shaders and the
 vertices of a 2D canvas (`attachFragmentShader()` throws): `ShaderLayer` is for Metal.
 
-WebGL 1 and 2 are ANGLE there too (`NIDIUM_WEBGL_ANGLE`, the generated bindings), with its OpenGL backend on the
+WebGL 1 and 2 are ANGLE there too (the generated bindings), with its OpenGL backend on the
 OpenGL ES of the system, which `cmake/angle` builds on Linux (`libangle_gl.a`; it loads `libEGL.so.1` when a
 display is made, the "surfaceless" one of Mesa: no window, no X11 nor Wayland). What an IOSurface is on macOS is a
 `VulkanContext::SharedImage` here: an image of the device of the window exported as a dma-buf, in a layout of
@@ -415,28 +413,26 @@ aligned; fontconfig finds one of the same kind by itself.
 - `window.devicePixelRatio` is the ratio of the display (it was always 1): what a standard application sizes the
   bitmap of a `<canvas>` with.
 
-## OpenGL (compositor & WebGL)
+## OpenGL (the compositor)
 
-- With OpenGL, WebGL canvases have their own GL context, and Skia expects its own to be current whenever it's used, GC included.
+- With OpenGL, ANGLE has its own context of the driver on Linux ([webgl.md](webgl.md)), and Skia expects its own to be current whenever it's used, GC included.
   `GLContext::iface()` therefore wraps every GL function given to Skia to first switch the context. The list is in
   `GLInterfaceFunctions.inc`; `GLContext.cpp` doesn't compile if it doesn't match the one of Skia after an update.
 - nidium's own GL calls use `NIDIUM_GL_CALL*`, which switches the context too. After changing the state of the main context,
   call `SkiaContext::resetGrBackendContext()`. `GLState` does when it makes its vertex array and buffers (a canvas with a
-  shader or vertices that move, a WebGL context) and when it moves vertices: Skia drew nothing more in that turn
+  shader or vertices that move) and when it moves vertices: Skia drew nothing more in that turn
   until 2026-12-20 (`CanvasPixels.js`, "changed the GL state").
 - `Graphics/GLHeader.h` only declares the core profile (OpenGL ES 3 with Metal). Set the attributes of the context after `SDL_Init()`, SDL ignores them before.
 - Write the shaders in the GLSL of WebGL and compile them with `CanvasContext::TranslateAndCompileShader()`.
 - ANGLE prefixes what a shader declares with `_u` (`uniform sampler2D texture` is valid in WebGL, `texture` is a function
   for OpenGL). Give the names to OpenGL through `ShaderMappedName()` and translate the ones it returns with
-  `ShaderOriginalName()` (`Graphics/ShaderNames.h`), as `JSWebGLLegacy.cpp` does. A lookup with the plain name returns -1 silently.
+  `ShaderOriginalName()` (`Graphics/ShaderNames.h`). A lookup with the plain name returns -1 silently.
 - The translator only has the 1.50 core and later outputs. To update ANGLE: change the commit in `cmake/Dependencies.cmake`,
   and fix the lists of `cmake/angle/CMakeLists.txt` if CMake complains (they follow the `translator` target of `BUILD.gn`).
-- What WebGL has but not the core profile is emulated in `JSWebGLLegacy.cpp` (luminance & alpha textures, some parameters).
 - A canvas drawn with `preComposeOn()` (`Canvas2DContext::drawTexture()`) is sampled with the parameters of
   its texture: Skia leaves the sampler it last drew with on the unit, which wins over them, so it's unbound
   for the draw and put back after (Skia remembers what it bound). A 2D canvas with a shader has a
-  transparent border (what its shader reads out of the canvas is nothing), a WebGL canvas is clamped to its
-  edge (one that is stretched would fade along its sides). In the shader of a 2D canvas `gl_FragCoord` is
+  transparent border (what its shader reads out of the canvas is nothing). In the shader of a 2D canvas `gl_FragCoord` is
   relative to the canvas, from its bottom left corner, in pixels, as with Metal (`getCoopFragmentShader()`
   defines it; from 2017 to December 2026 it was the one of the window).
 

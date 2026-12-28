@@ -16,34 +16,24 @@
 
 #include "Graphics/GLHeader.h"
 
-#ifdef NIDIUM_WEBGL_ANGLE
 #include <angle_entry_points.h>
-#endif
 
 using Nidium::Interface::UIInterface;
 using Nidium::Interface::SystemInterface;
 
-#ifdef NIDIUM_WEBGL_ANGLE
 /* OES_draw_buffers_indexed, which <angle_entry_points.h> doesn't have */
 extern "C" void GL_ColorMaskiOES(GLuint index, GLboolean r, GLboolean g, GLboolean b, GLboolean a);
-#endif
 
 namespace Nidium {
 namespace Graphics {
 
-#ifdef NIDIUM_WEBGL_ANGLE
-/* GLES of ANGLE : nothing to do with the OpenGL context of nidium */
+/* GLES of ANGLE : nothing to do with the OpenGL context of nidium, when it has one */
 #define GL_CALL(X)              \
     do {                        \
         if (this->useANGLE()) { \
             GL_##X;             \
         }                       \
     } while (false)
-#else
-#define GL_CALL(X) NIDIUM_GL_CALL(m_GLState->getNidiumGLContext(), X)
-#define GL_CALL_RET(X, RET) \
-    NIDIUM_GL_CALL_RET(m_GLState->getNidiumGLContext(), X, RET)
-#endif
 
 /*
     A canvas can be given any size, a drawing buffer can't : past what the GPU
@@ -55,11 +45,7 @@ namespace Graphics {
 */
 static void ClampDrawingBuffer(int *width, int *height)
 {
-#ifdef NIDIUM_WEBGL_ANGLE
     const int kMaxSide = ANGLEContext::MaxSize();
-#else
-    static const int kMaxSide = 16384;
-#endif
     static const int64_t kMaxPixels = 64 * 1024 * 1024;
 
     int w = nidium_max(*width, 0), h = nidium_max(*height, 0);
@@ -75,15 +61,7 @@ static void ClampDrawingBuffer(int *width, int *height)
 
 Canvas3DContext::~Canvas3DContext()
 {
-    this->cleanUp();
-
-#ifdef NIDIUM_WEBGL_ANGLE
     delete m_ANGLE;
-#else
-    if (m_GLObjects.vao) {
-        GL_CALL(DeleteVertexArrays(1, &m_GLObjects.vao));
-    }
-#endif
 
     free(m_CachedPixels.pixels);
 }
@@ -98,14 +76,7 @@ Canvas3DContext::Canvas3DContext(CanvasHandler *handler,
 {
     m_Mode = CONTEXT_WEBGL;
 
-#ifndef NIDIUM_WEBGL_ANGLE
-    /* The framebuffer of createFBO() */
-    m_Attributes         = Attributes();
-    m_Attributes.stencil = true;
-#endif
-
     memset(&m_CachedPixels, 0, sizeof(m_CachedPixels));
-    memset(&m_GLObjects, 0, sizeof(m_GLObjects));
 
     float ratio = this->getPixelRatio();
 
@@ -118,7 +89,6 @@ Canvas3DContext::Canvas3DContext(CanvasHandler *handler,
     this->setPixelBytes(static_cast<size_t>(m_Device.width)
                         * static_cast<size_t>(m_Device.height) * 8);
 }
-
 
 void Canvas3DContext::translate(double x, double y)
 {
@@ -142,8 +112,6 @@ void Canvas3DContext::setSize(float width, float height)
     if (deviceWidth == m_Device.width && deviceHeight == m_Device.height) {
         return;
     }
-
-    this->cleanUp();
 
     m_Device.width  = deviceWidth;
     m_Device.height = deviceHeight;
@@ -205,8 +173,6 @@ void Canvas3DContext::clear(uint32_t color)
     GL_CALL(Clear(GL_COLOR_BUFFER_BIT));
 }
 
-#ifdef NIDIUM_WEBGL_ANGLE
-// {{{ ANGLE (GLES on Metal)
 void Canvas3DContext::flush()
 {
     if (!m_ANGLE || !m_NeedsFlush) {
@@ -271,15 +237,10 @@ sk_sp<SkImage> Canvas3DContext::composeImage(Composed *info)
     return m_ANGLE->image();
 }
 
-/* It's not a texture of the OpenGL context of nidium, see composeImage() */
+/* See composeImage() */
 uint32_t Canvas3DContext::getTextureID() const
 {
     return 0;
-}
-
-void Canvas3DContext::cleanUp()
-{
-    /* The context is kept, createFBO() replaces its surface */
 }
 
 uint8_t *Canvas3DContext::getPixels()
@@ -484,212 +445,6 @@ bool Canvas3DContext::createFBO(int width, int height)
 
     return true;
 }
-// }}}
-#else
-// {{{ OpenGL
-void Canvas3DContext::flush()
-{
-    GLint current;
-
-    GL_CALL(Flush());
-    GL_CALL(GetIntegerv(GL_FRAMEBUFFER_BINDING, &current));
-
-    GL_CALL(BindFramebuffer(GL_READ_FRAMEBUFFER, m_GLObjects.fbo_sampled));
-    GL_CALL(BindFramebuffer(GL_DRAW_FRAMEBUFFER, m_GLObjects.fbo));
-
-    /* The scissor of the application clips a blit too : only its part was copied */
-    GLboolean scissor = GL_FALSE;
-
-    GL_CALL_RET(IsEnabled(GL_SCISSOR_TEST), scissor);
-
-    if (scissor) {
-        GL_CALL(Disable(GL_SCISSOR_TEST));
-    }
-
-    GL_CALL(BlitFramebuffer(0, 0, m_Device.width, m_Device.height, 0, 0,
-                            m_Device.width, m_Device.height,
-                            GL_COLOR_BUFFER_BIT, GL_NEAREST));
-
-    if (scissor) {
-        GL_CALL(Enable(GL_SCISSOR_TEST));
-    }
-
-    /* Could be one created by the application */
-    GL_CALL(BindFramebuffer(GL_FRAMEBUFFER, current));
-}
-
-uint32_t Canvas3DContext::getTextureID() const
-{
-    return m_GLObjects.texture;
-}
-
-void Canvas3DContext::cleanUp()
-{
-
-    if (m_GLObjects.texture) {
-        GL_CALL(DeleteTextures(1, &m_GLObjects.texture));
-        m_GLObjects.texture = 0;
-    }
-
-    if (m_GLObjects.fbo) {
-        GL_CALL(DeleteFramebuffers(1, &m_GLObjects.fbo));
-        m_GLObjects.fbo = 0;
-    }
-
-    if (m_GLObjects.renderbuffer) {
-        GL_CALL(DeleteRenderbuffers(1, &m_GLObjects.renderbuffer));
-        m_GLObjects.renderbuffer = 0;
-    }
-    if (m_GLObjects.colorbuffer) {
-        GL_CALL(DeleteRenderbuffers(1, &m_GLObjects.colorbuffer));
-        m_GLObjects.colorbuffer = 0;
-    }
-
-    if (m_GLObjects.fbo_sampled) {
-        GL_CALL(DeleteFramebuffers(1, &m_GLObjects.fbo_sampled));
-        m_GLObjects.fbo_sampled = 0;
-    }
-
-    GL_CALL(BindTexture(GL_TEXTURE_2D, 0));
-    GL_CALL(BindFramebuffer(GL_FRAMEBUFFER, 0));
-}
-
-uint8_t *Canvas3DContext::getPixels()
-{
-    this->flush();
-
-    if (m_CachedPixels.pixels
-        && (m_CachedPixels.width != m_Device.width
-            || m_CachedPixels.height != m_Device.height)) {
-
-        free(m_CachedPixels.pixels);
-        m_CachedPixels.pixels = NULL;
-    }
-
-    if (!m_CachedPixels.pixels) {
-        m_CachedPixels.width  = m_Device.width;
-        m_CachedPixels.height = m_Device.height;
-
-        m_CachedPixels.pixels = (uint8_t *)malloc(m_CachedPixels.width
-                                                  * m_CachedPixels.height * 4);
-    }
-
-    /* ReadPixels() doesn't work with multisampled framebuffers */
-    GLint current;
-
-    GL_CALL(GetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &current));
-    GL_CALL(BindFramebuffer(GL_READ_FRAMEBUFFER, m_GLObjects.fbo));
-    GL_CALL(ReadPixels(0, 0, m_Device.width, m_Device.height, GL_RGBA,
-                       GL_UNSIGNED_BYTE, m_CachedPixels.pixels));
-    GL_CALL(BindFramebuffer(GL_READ_FRAMEBUFFER, current));
-
-    return m_CachedPixels.pixels;
-}
-
-bool Canvas3DContext::createFBO(int width, int height)
-{
-    /*
-        Create a WebGL context with passthrough program
-    */
-    if (!m_GLState) {
-        m_GLState = new GLState(Interface::__NidiumUI, true, true);
-        m_GLState->setShared(false);
-    }
-
-    GL_CALL(Enable(GL_MULTISAMPLE));
-
-    /*
-        Following call are made on the newly created OpenGL Context
-    */
-    GL_CALL(GenTextures(1, &m_GLObjects.texture));
-    GL_CALL(BindTexture(GL_TEXTURE_2D, m_GLObjects.texture));
-
-    GL_CALL(TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
-                          GL_LINEAR));
-    GL_CALL(TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER,
-                          GL_LINEAR));
-
-    /* Allocate memory for the new texture */
-    GL_CALL(TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0,
-                       GL_RGBA, GL_UNSIGNED_BYTE, NULL));
-
-    GL_CALL(BindTexture(GL_TEXTURE_2D, 0));
-
-    /* Generate the FBO */
-    GL_CALL(GenFramebuffers(1, &m_GLObjects.fbo));
-    GL_CALL(BindFramebuffer(GL_FRAMEBUFFER, m_GLObjects.fbo));
-
-    /* Set the FBO backing store using the new texture */
-    GL_CALL(FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                                 GL_TEXTURE_2D, m_GLObjects.texture, 0));
-
-    if (!validateCurrentFBO()) {
-        ndm_log(NDM_LOG_ERROR, "Canvas3DContext", "Failed on FBO step 1");
-        Core::Utils::Exit(1);
-        return false;
-    }
-
-    GL_CALL(GenFramebuffers(1, &m_GLObjects.fbo_sampled));
-    GL_CALL(BindFramebuffer(GL_FRAMEBUFFER, m_GLObjects.fbo_sampled));
-
-    /* Generate color render buffer */
-    GL_CALL(GenRenderbuffers(1, &m_GLObjects.colorbuffer));
-    GL_CALL(BindRenderbuffer(GL_RENDERBUFFER, m_GLObjects.colorbuffer));
-    GL_CALL(RenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_RGBA8,
-                                           width, height));
-    GL_CALL(FramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                                    GL_RENDERBUFFER,
-                                    m_GLObjects.colorbuffer));
-
-    /* Generate depth render buffer */
-    GL_CALL(GenRenderbuffers(1, &m_GLObjects.renderbuffer));
-    GL_CALL(BindRenderbuffer(GL_RENDERBUFFER, m_GLObjects.renderbuffer));
-    GL_CALL(RenderbufferStorageMultisample(GL_RENDERBUFFER, 4,
-                                           GL_DEPTH24_STENCIL8, width, height));
-    GL_CALL(FramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
-                                    GL_RENDERBUFFER,
-                                    m_GLObjects.renderbuffer));
-    GL_CALL(FramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT,
-                                    GL_RENDERBUFFER,
-                                    m_GLObjects.renderbuffer));
-
-    if (!validateCurrentFBO()) {
-        ndm_log(NDM_LOG_ERROR, "Canvas3DContext", "Failed on FBO step 2");
-        Core::Utils::Exit(1);
-        return false;
-    }
-
-    GL_CALL(BindRenderbuffer(GL_RENDERBUFFER, 0));
-    GL_CALL(ClearColor(0., 0., 0., 0.));
-    /* New buffers have anything in them */
-    GL_CALL(Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT));
-
-    /* As with ANGLE : the viewport of a canvas with its own surface size is the one of the application */
-    if (!m_GLObjects.vao || !m_Handler || !m_Handler->hasSurfaceSize()) {
-        this->resetViewport(width, height);
-    }
-
-    GL_CALL(Enable(GL_PROGRAM_POINT_SIZE));
-
-    /*
-        Vertex Array Buffer are required in GL3.0+. It has the vertex
-        attributes of the application : it's kept when the size changes.
-    */
-    if (!m_GLObjects.vao) {
-        GL_CALL(GenVertexArrays(1, &m_GLObjects.vao));
-        GL_CALL(BindVertexArray(m_GLObjects.vao));
-    }
-
-    GL_CALL(FrontFace(GL_CCW));
-
-    // Cull face is disable by default on WebGL
-    GL_CALL(Disable(GL_CULL_FACE));
-
-    return true;
-}
-
-// }}}
-#endif
 
 /* Returns the size in device pixel */
 void Canvas3DContext::getSize(int *width, int *height) const

@@ -20,44 +20,12 @@ using Nidium::Interface::UIInterface;
 namespace Nidium {
 namespace Graphics {
 
-GLContext::GLContext(UIInterface *ui,
-                     Interface::NativeGLContext wrappedCtx,
-                     bool webgl)
-    : m_NativeGLCtx(wrappedCtx), m_UI(ui), m_Wrapped(wrappedCtx != NULL)
+GLContext::GLContext(UIInterface *ui, Interface::NativeGLContext context) : m_NativeGLCtx(context), m_UI(ui)
 {
-    if (m_Wrapped) {
-        return;
-    }
-
-    Interface::NativeGLContext oldctx = m_UI->getCurrentGLContext();
-
-    /* The new context share with the "main" GL context */
-    if (!m_UI->makeMainGLCurrent()) {
-        ndm_log(NDM_LOG_ERROR, "GLContext", "Can't make main current");
-    }
-
-    m_NativeGLCtx = m_UI->createSharedContext(webgl);
-    if (m_NativeGLCtx == NULL) {
-        ndm_log(NDM_LOG_ERROR, "GLContext", "Can't create context");
-    }
-
-    /* Restore to the old GL Context */
-    if (!m_UI->makeGLCurrent(oldctx)) {
-        ndm_log(NDM_LOG_ERROR, "GLContext", "Can't restore old ctx");
-    }
 }
 
-GLContext::~GLContext()
-{
-    if (!m_Wrapped) {
-        m_UI->makeMainGLCurrent();
-        /*
-            TODO: LEAK :
-            Whenever we try to delete a GL ctx, the screen become black.
-        */
-        // m_UI->deleteGLContext(m_NativeGLCtx);
-    }
-}
+/* Here, where the interface of Skia is a whole type */
+GLContext::~GLContext() = default;
 
 sk_sp<const GrGLInterface> GLContext::iface()
 {
@@ -70,8 +38,8 @@ sk_sp<const GrGLInterface> GLContext::iface()
 
 /*
     Skia assumes that its GL context is always the current one, but it makes GL calls
-    from a lot of places (drawing, resources freed by the GC, ...) while WebGL canvas
-    have their own context. Hence give to Skia functions that first make |this| current.
+    from a lot of places (drawing, resources freed by the GC, ...) while ANGLE, which
+    draws the WebGL canvases, has its own (Linux). Hence give to Skia functions that first make |this| current.
 */
 void GLContext::createInterface()
 {

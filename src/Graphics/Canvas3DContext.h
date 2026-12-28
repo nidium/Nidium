@@ -9,9 +9,7 @@
 #include <stdint.h>
 
 #include "Graphics/CanvasContext.h"
-#ifdef NIDIUM_WEBGL_ANGLE
 #include "Graphics/ANGLEContext.h"
-#endif
 
 namespace Nidium {
 namespace Interface {
@@ -23,8 +21,7 @@ class CanvasHandler;
 
 /*
     The context attributes of WebGL : what getContext("webgl", { ... }) asks
-    for, with the defaults of the web. With ANGLE only : on the OpenGL of the
-    system a context has everything, whatever is asked.
+    for, with the defaults of the web.
 */
 struct WebGLAttributes
 {
@@ -74,8 +71,7 @@ public:
     virtual void flush() override;
     virtual uint32_t getTextureID() const override;
 
-#ifdef NIDIUM_WEBGL_ANGLE
-    /* What was drawn, in the IOSurface of the context (see ANGLEContext) */
+    /* What was drawn (see ANGLEContext) */
     sk_sp<SkImage> composeImage(Composed *info) override;
 
     /*
@@ -94,7 +90,6 @@ public:
     {
         m_Drawn = true;
     }
-#endif
 
     /*
         gl.viewport(). In the drawing buffer the units are the ones of the
@@ -111,7 +106,7 @@ public:
     /* Returns the size in device pixel */
     virtual void getSize(int *width, int *height) const override;
 
-    /* What the context has : what was asked for with ANGLE, everything otherwise */
+    /* What was asked for */
     const Attributes &getAttributes() const
     {
         return m_Attributes;
@@ -122,15 +117,6 @@ public:
         Memory can be modified but not free'd
     */
     virtual uint8_t *getPixels() override;
-
-    /*
-        The framebuffer to draw on. With OpenGL |m_GLObjects.fbo| is only a
-        copy of it (see flush()), with ANGLE it's the one of the surface (0).
-    */
-    uint32_t getFrameBufferID() const
-    {
-        return m_GLObjects.fbo_sampled;
-    }
 
     void setFlag(uint32_t flag)
     {
@@ -172,31 +158,17 @@ public:
     }
 
 protected:
-#ifdef NIDIUM_WEBGL_ANGLE
     /* Another context of OpenGL, as a new one : nothing is left of the state nor of the objects */
     bool recreateContext();
-#endif
 
 private:
     /*
         width and height are in device pixel
     */
     bool createFBO(int width, int height);
-    void cleanUp();
     void applyViewport();
     /* The whole drawing buffer, in device pixel */
     void resetViewport(int width, int height);
-
-    struct
-    {
-        uint32_t fbo;
-        uint32_t texture;
-        uint32_t vao;
-        uint32_t renderbuffer;
-        uint32_t colorbuffer;
-
-        uint32_t fbo_sampled;
-    } m_GLObjects;
 
     struct
     {
@@ -229,7 +201,6 @@ private:
         uint8_t *pixels;
     } m_CachedPixels;
 
-#ifdef NIDIUM_WEBGL_ANGLE
     ANGLEContext *m_ANGLE = nullptr;
     /* A function of ANGLE was called since flush() */
     bool m_NeedsFlush = true;
@@ -247,7 +218,6 @@ protected:
     {
         return false;
     }
-#endif
 };
 
 } // namespace Graphics

@@ -92,11 +92,9 @@ endif()
 if(NIDIUM_AUDIO_BACKEND STREQUAL "audiounit" AND NOT NIDIUM_IOS)
     message(FATAL_ERROR "NIDIUM_AUDIO_BACKEND=audiounit is the one of iOS")
 endif()
-option(NIDIUM_WEBGL_ANGLE "WebGL contexts are GLES contexts of ANGLE : on Metal (macOS), on the OpenGL ES of the system (Linux), on Direct3D 11 (Windows)" ON)
-option(NIDIUM_WEBGL "Frontend: WebGL" ON)
-# The default on macOS. OpenGL (the only choice elsewhere) stays available there : -DNIDIUM_METAL=OFF,
-# and -DNIDIUM_WEBGL_ANGLE=OFF for WebGL on the OpenGL of the system too
-if(APPLE AND (NIDIUM_WEBGL_ANGLE OR NOT NIDIUM_WEBGL))
+option(NIDIUM_WEBGL "Frontend: WebGL, by ANGLE : on Metal (macOS), on the OpenGL ES of the system (Linux), on Direct3D 11 (Windows)" ON)
+# The default on macOS. OpenGL (the only choice elsewhere) stays available there : -DNIDIUM_METAL=OFF
+if(APPLE)
     set(metal ON)
 else()
     set(metal OFF)
@@ -123,7 +121,7 @@ option(NIDIUM_DAWN "Frontend: Graphite draws through Dawn (Windows; on macOS to 
 if(WIN32 AND NOT (NIDIUM_GRAPHITE AND NIDIUM_DAWN))
     message(FATAL_ERROR "Windows : NIDIUM_GRAPHITE and NIDIUM_DAWN, there is nothing else to draw with")
 endif()
-option(NIDIUM_VULKAN "Frontend: draw with Vulkan instead of OpenGL (Linux only; WebGL then needs NIDIUM_WEBGL_ANGLE)" OFF)
+option(NIDIUM_VULKAN "Frontend: draw with Vulkan instead of OpenGL (Linux only)" OFF)
 # WebGPU is Dawn, the implementation of Chrome, on Metal, and on Direct3D 12 on Windows : not on Linux for now (it
 # needs its Vulkan backend, and a way to give its textures to Skia)
 if(APPLE OR WIN32)

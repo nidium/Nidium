@@ -1,22 +1,18 @@
 # WebGL
 
-WebGL has two implementations, chosen when building (`NIDIUM_WEBGL_ANGLE`, on by default; Windows
-has nothing else). Both must keep building and working until the second one is removed: build and test it too after
-changing what they share (`Canvas3DContext`, the canvases; the `build/gl` directory of [skia.md](skia.md)).
+WebGL 1 and WebGL 2 are ANGLE (`NIDIUM_WEBGL`, on by default). A context is a context of ANGLE with the validation of WebGL
+(`Graphics::ANGLEContext`): OpenGL ES 2.0 for `"webgl"`, OpenGL ES 3.0 for `"webgl2"`. It draws with Metal, with Direct3D 11
+on Windows and with the OpenGL ES of the system on Linux (their sections are below; the rest of this paragraph is macOS). Its
+framebuffer 0 is an IOSurface (with what the context attributes ask for) that Skia composes as an image
+(`Canvas3DContext::composeImage()`: a texture of Metal, or a rectangle texture of its OpenGL context). The functions are the
+`GL_Xxx()` entry points of ANGLE, called through `GL_CALL()` (`Binding/JSWebGLCall.h`), which makes the context current
+(`useANGLE()`): the current context of ANGLE has nothing to do with the one of OpenGL. Shaders are given as they are: ANGLE does
+what WebGL has and OpenGL doesn't.
 
-- On: WebGL 1 and WebGL 2. A context is a context of ANGLE with the validation of WebGL, drawing with Metal, with Direct3D 11
-  on Windows and with the OpenGL ES of the system on Linux (their sections are below; the rest of this point is macOS)
-  (`Graphics::ANGLEContext`): OpenGL ES 2.0 for `"webgl"`, OpenGL ES 3.0 for `"webgl2"`. Its framebuffer 0 is an IOSurface (with what the context attributes ask for) that Skia composes
-  as an image (`Canvas3DContext::composeImage()`: a texture of Metal, or a rectangle texture of its OpenGL
-  context). The functions are the `GL_Xxx()` entry points of ANGLE, called through `GL_CALL()`
-  (`Binding/JSWebGLCall.h`), which makes the context current (`useANGLE()`): the current context of ANGLE has
-  nothing to do with the one of OpenGL. Shaders are given as they are: ANGLE does what WebGL has and OpenGL
-  doesn't. **Its binding is generated from the IDL** (below).
-- Off: WebGL 1 only (`"webgl2"` is null). A context of the OpenGL of the system, sharing its objects with the main one, drawn by `preComposeOn()`;
-  shaders are translated by the translator of ANGLE (see OpenGL, in [skia.md](skia.md)). Its binding is the one
-  of 2016, written by hand (`Binding/JSWebGLLegacy.{h,cpp}`): it's only fixed, what is new goes in the other.
+Until 2026-12-28 there was also the binding of 2016, written by hand on the OpenGL of the system (WebGL 1 only, 205 of the 940
+conformance pages), which Linux had. It was removed once ANGLE was measured against it there (below).
 
-The binding of the ANGLE implementation (`Binding/JSWebGL.{h,cpp}` and what is generated):
+The binding (`Binding/JSWebGL.{h,cpp}` and what is generated):
 
 - `tools/webgl/generate.py` writes it when nidium is built, into `build/<preset>/src/gen/Binding`, from the IDL
   of Khronos (`tools/webgl/idl`: `webgl.idl`, `webgl2.idl`, and `extensions.idl`, the IDL of every extension of
@@ -85,7 +81,7 @@ The binding of the ANGLE implementation (`Binding/JSWebGL.{h,cpp}` and what is g
   but with antialiasing it forgets the alpha of the samples, so such a buffer is cleared once when it's made
   (`Canvas3DContext::createFBO()`). Without `premultipliedAlpha` the image given to Skia says its colors
   aren't multiplied (`SharedImage::image(..., straight)`), also when the canvas is the source of a texture
-  or of WebGPU. The binding of 2016 ignores the attributes.
+  or of WebGPU.
 - `preserveDrawingBuffer` is true by default for a canvas of nidium (a buffer keeps what was drawn in it,
   as it always did) and false, the default of the web, for the `<canvas>` of the DOM (`html.js` gives it).
   False is two surfaces (`ANGLEContext::Attributes::preserve`): the one that is drawn in and the one that is
@@ -155,7 +151,7 @@ The binding of the ANGLE implementation (`Binding/JSWebGL.{h,cpp}` and what is g
 - A drawing buffer starts with a depth of one and a stencil of zero, as WebGL says, cleared when it's made
   (`Canvas3DContext::createFBO()`): the surface of ANGLE starts with zeros, and nothing passed the depth test
   until the application cleared.
-- Kept from the binding of 2016: `gl.viewport()` is in the units of the canvas (points for a canvas of nidium
+- Not as on the web: `gl.viewport()` is in the units of the canvas (points for a canvas of nidium
   that follows its layout, see `getPixelRatio()`), `gl.scissor()` in pixels. Only in the drawing buffer: in a
   framebuffer of the application it's in its pixels (a texture has no points: until 2026-12-21 a viewport of 64
   drew 128 pixels wide in it on a Retina display). `Canvas3DContext::setViewport()` keeps what was given, and

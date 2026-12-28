@@ -613,8 +613,8 @@ public:
     virtual void showWindow();
 
     /*
-        The contexts of the OpenGL of the system, in a build where the window is drawn
-        with it (not NIDIUM_WINDOW_RENDERER). The platform makes them.
+        The context of the OpenGL of the system, in a build where the window is drawn
+        with it (not NIDIUM_WINDOW_RENDERER). The platform makes it.
     */
     virtual bool makeMainGLCurrent()
     {
@@ -624,15 +624,6 @@ public:
     {
         return false;
     }
-    virtual NativeGLContext getCurrentGLContext()
-    {
-        return nullptr;
-    }
-    virtual NativeGLContext createSharedContext(bool webgl = false)
-    {
-        return nullptr;
-    }
-    virtual void deleteGLContext(NativeGLContext ctx) {};
     /* The display and the main context, when they are ones of EGL : what ANGLE shares its textures with (Linux) */
     virtual bool getEGL(void **display, void **context)
     {

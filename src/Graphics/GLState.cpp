@@ -26,8 +26,8 @@ namespace Graphics {
 
 /*
     The vertex array, the buffers and the program of a state are objects of
-    the main context, whatever context the state has : they are bound there
-    when they are made or changed. Skia draws with that context and remembers
+    the context of the window : they are bound there when they are made or
+    changed. Skia draws with that context and remembers
     what it bound : it's told to forget it (notes/skia.md). This happens when a
     script asks (a canvas gets a context, a shader, moves its vertices), not
     only where a frame expects it : until 2026-12-20 what Skia drew next in the
@@ -40,12 +40,12 @@ static void MainContextChanged(uint32_t what)
     }
 }
 
-GLState::GLState(UIInterface *ui, bool withProgram, bool webgl) : m_Shared(true)
+GLState::GLState(UIInterface *ui, bool withProgram) : m_Shared(true)
 {
     memset(&m_GLObjects, 0, sizeof(m_GLObjects));
     memset(&m_GLObjects.uniforms, -1, sizeof(m_GLObjects.uniforms));
 
-    m_GLContext = new GLContext(ui, webgl ? NULL : ui->getGLContext(), webgl);
+    m_GLContext = new GLContext(ui, ui->getGLContext());
 
     if (!this->initGLBase(withProgram)) {
         ndm_logf(NDM_LOG_ERROR, "GLState", "Failed to init base GL");
@@ -59,7 +59,7 @@ GLState::GLState(Context *nctx) : m_Shared(true)
     memset(&m_GLObjects, 0, sizeof(m_GLObjects));
     memset(&m_GLObjects.uniforms, -1, sizeof(m_GLObjects.uniforms));
 
-    m_GLContext = new GLContext(ui, ui->getGLContext(), false);
+    m_GLContext = new GLContext(ui, ui->getGLContext());
 }
 
 void GLState::CreateForContext(Context *nctx)
@@ -188,7 +188,7 @@ void GLState::setActive()
 GLState::~GLState()
 {
 #ifndef NIDIUM_METAL
-    /* They were made in the main context, whatever the one of this state : another one may be current */
+    /* The one of ANGLE may be current */
     UIInterface *ui = m_GLContext->getUI();
 
     if (ui->makeGLCurrent(ui->getGLContext())) {

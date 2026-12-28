@@ -1554,7 +1554,7 @@ static const char *getCoopFragmentShader()
         "#define gl_FragCoord _nm_gl_FragCoord\n";
 }
 
-void Canvas2DContext::drawTexture(uint32_t textureID, bool border)
+void Canvas2DContext::drawTexture(uint32_t textureID)
 {
 #ifndef NIDIUM_NO_OPENGL
     NIDIUM_GL_CALL_MAIN(BindTexture(GL_TEXTURE_2D, textureID));
@@ -1570,11 +1570,9 @@ void Canvas2DContext::drawTexture(uint32_t textureID, bool border)
     NIDIUM_GL_CALL_MAIN(GetIntegerv(GL_SAMPLER_BINDING, &sampler));
     NIDIUM_GL_CALL_MAIN(BindSampler(unit - GL_TEXTURE0, 0));
 
-    // FIXME : OpenGLES2 does not define GL_CLAMP_TO_BORDER
-    GLint wrap = border ? GL_CLAMP_TO_BORDER : GL_CLAMP_TO_EDGE;
-
-    NIDIUM_GL_CALL_MAIN(TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap));
-    NIDIUM_GL_CALL_MAIN(TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap));
+    /* A shader reads nothing out of its canvas */
+    NIDIUM_GL_CALL_MAIN(TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER));
+    NIDIUM_GL_CALL_MAIN(TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER));
 
     /* Anti Aliasing */
     NIDIUM_GL_CALL_MAIN(

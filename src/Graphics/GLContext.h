@@ -87,13 +87,8 @@ namespace Graphics {
 class GLContext
 {
 public:
-    /*
-        Wrap |wrappedCtx| or, if NULL, create a new context that shares its
-        resources with the main one
-    */
-    GLContext(Interface::UIInterface *ui,
-              Interface::NativeGLContext wrappedCtx = NULL,
-              bool webgl                            = false);
+    /* |context| is the one of the window, which has it */
+    GLContext(Interface::UIInterface *ui, Interface::NativeGLContext context);
     ~GLContext();
 
     inline Interface::NativeGLContext getGLContext() const
@@ -122,7 +117,6 @@ private:
 
     Interface::NativeGLContext m_NativeGLCtx;
     Interface::UIInterface *m_UI;
-    bool m_Wrapped;
     sk_sp<const GrGLInterface> m_NativeInterface;
     sk_sp<const GrGLInterface> m_Interface;
 };

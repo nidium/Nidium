@@ -178,8 +178,8 @@ aren't written to be read by another thread.
 - A cell is wrapped with nidium's tag (`JSCell::kTag`): `Unwrap()` gives null for an object a module wrapped
   with another tag (where V8 compresses its pointers: not on iOS, where only the internal field tells).
 - **Destructors** run when cppgc sweeps, on the thread of the isolate, in any order: they use no JS and no other
-  native object (one that keeps a plain pointer to another native object is told when that one goes: the
-  resources of the WebGL binding of 2016 and their context, `WebGLResource::release()`).
+  native object (one that keeps a plain pointer to another native object is told when that one goes, as
+  the objects of WebGL and their context).
 - A constructor that roots its object (a server that listens, a request already sent) sets `m_Instance` itself
   first: `AssociateObject()`, which runs after it, keeps that root.
 - **Strings** for the engine are UTF-8: `JSAutoByteString` is UTF-8 (`encodeLatin1()` for binary strings only),

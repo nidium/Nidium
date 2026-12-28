@@ -578,7 +578,7 @@ sk_sp<SkiaGPU> SkiaContext::CreateGrContext(Frontend::Context *fctx)
 #else
     /* The context of the window, as the GLState of the application has it, but it outlives the application */
     static GLContext *window
-        = new GLContext(fctx->getUI(), fctx->getUI()->getGLContext(), false);
+        = new GLContext(fctx->getUI(), fctx->getUI()->getGLContext());
 
     sk_sp<SkiaGPU> context
         = GrDirectContexts::MakeGL(window->iface(), options);

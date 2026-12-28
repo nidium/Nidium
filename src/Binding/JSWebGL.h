@@ -6,11 +6,6 @@
 #ifndef binding_jswebgl_h__
 #define binding_jswebgl_h__
 
-#ifndef NIDIUM_WEBGL_ANGLE
-/* On the OpenGL of the system : the binding of 2016, written by hand */
-#include "Binding/JSWebGLLegacy.h"
-#else
-
 /*
     WebGL on ANGLE, versions 1 and 2. The natives are generated from the IDL
     of the specification (tools/webgl/generate.py) : they convert the
@@ -768,7 +763,5 @@ NIDIUM_WEBGL_CONTEXT_CLASS(JSWebGL2RenderingContext, 2)
 
 } // namespace Binding
 } // namespace Nidium
-
-#endif
 
 #endif

@@ -163,7 +163,7 @@ public:
 
     uint32_t createProgram(const char *data);
 
-    void drawTexture(uint32_t textureID, bool border);
+    void drawTexture(uint32_t textureID);
     void deviceLost() override;
     void pixelRatioChanged() override;
     sk_sp<SkImage> composeImage(Composed *info) override;

@@ -24,26 +24,26 @@ browser documentation applies; only what is specific to nidium is covered here.
 
 ## Which build has what
 
-There are two implementations, chosen when nidium is built:
+WebGL is drawn by ANGLE, Chrome's implementation of OpenGL ES: on Metal (macOS, iOS), Direct3D 11 (Windows) or the
+system's OpenGL ES (Linux). The binding is generated from the Khronos IDL: arguments are converted and checked following
+Web IDL.
 
-| | macOS, Windows, Linux | macOS and Linux builds with `NIDIUM_WEBGL_ANGLE=OFF` |
-|---|---|---|
-| Drawn by | ANGLE (the GLES implementation of Chrome) on Metal, Direct3D 11, or the system's OpenGL ES (Linux) | the system's OpenGL |
-| `getContext("webgl")` | WebGL 1 (OpenGL ES 2.0) | WebGL 1, an older binding |
-| `getContext("webgl2")` | WebGL 2 (OpenGL ES 3.0) | `null` |
-| Binding | generated from the Khronos IDL: arguments converted and checked following Web IDL | written by hand, loose conversions |
-| Extensions | 38 for WebGL 1, 37 for WebGL 2 (listed below) | none: `getExtension()` always returns `null` |
-| Context attributes | honored, `getContextAttributes()` reports them | ignored; no `getContextAttributes()`, no `getSupportedExtensions()`, no `drawingBufferWidth`/`Height` |
-| Khronos conformance pages passing every check | 903 of 940 (WebGL 1), 1932 of 2072 (WebGL 2); on Windows 907 and 1958; on Linux 901 and 1951 (Mesa) | 205 (WebGL 1), with crashes |
+| | |
+|---|---|
+| `getContext("webgl")` | WebGL 1 (OpenGL ES 2.0) |
+| `getContext("webgl2")` | WebGL 2 (OpenGL ES 3.0) |
+| Extensions | 38 for WebGL 1, 37 for WebGL 2 (listed below) |
+| Context attributes | honored, `getContextAttributes()` reports them |
+| Khronos conformance pages passing every check | 903 of 940 (WebGL 1), 1932 of 2072 (WebGL 2); on Windows 907 and 1958; on Linux 901 and 1951 (Mesa) |
 
-The rest of this page describes the ANGLE implementation. On Linux, WebGL needs EGL, and `getContext("webgl2")` is `null` when the driver doesn't have OpenGL ES 3. Detect what you use:
+On Linux, WebGL needs EGL, and `getContext("webgl2")` is `null` when the driver doesn't have OpenGL ES 3:
 
 ```javascript
-const gl2 = canvas.getContext("webgl2");          // null without OpenGL ES 3 (Linux)
-const hasExtensions = typeof gl.getSupportedExtensions === "function";
+const gl = canvas.getContext("webgl2");
+if (!gl) {
+    // use another canvas with "webgl", or a 2D one
+}
 ```
-
-A bad argument in the old binding throws a plain `Error: Invalid argument`, not a `TypeError`.
 
 ## Getting a context
 
@@ -155,10 +155,6 @@ shows the buffer.
 - `preserveDrawingBuffer: false` uses two surfaces (one drawn, one shown), each with its own depth, stencil and
   samples: twice the memory of a preserved buffer.
 - A context and its surfaces are released when the canvas is collected.
-
-In a build without ANGLE, nidium draws the canvas with its own GL program and can't detect
-whether it changed. The whole window is therefore drawn again at every frame that runs while a WebGL canvas is
-displayed.
 
 ## WebGL 2
 
@@ -339,8 +335,7 @@ simple scene was tried, so check the features you use.
 
 ## Pitfalls
 
-- In a build without ANGLE, `getContext("webgl2")` is `null`, `getExtension()` is always `null` and
-  `getSupportedExtensions()`, `getContextAttributes()` and `drawingBufferWidth` don't exist.
+- On Linux, `getContext("webgl2")` is `null` when the driver doesn't have OpenGL ES 3.
 - `gl.viewport()` is in points on a native `Canvas` (and an `autosize` `<canvas>`), in pixels on a plain DOM
   `<canvas>` and in a framebuffer you made. `gl.scissor()` and `readPixels()` are always in pixels.
 - Resizing a DOM `<canvas>` doesn't change the viewport: set it after changing `width`/`height`.

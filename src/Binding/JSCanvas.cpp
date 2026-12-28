@@ -871,10 +871,7 @@ bool JSCanvas::JS_getContext(v8::Isolate *cx, JSCallArgs &args)
 #ifdef NIDIUM_WEBGL_ENABLED
     } else if (strcmp(cmode.ptr(), "webgl") == 0 || strcmp(cmode.ptr(), "experimental-webgl") == 0) {
         ctxmode = CanvasContext::CONTEXT_WEBGL;
-#endif
-#ifdef NIDIUM_WEBGL_ANGLE
     } else if (strcmp(cmode.ptr(), "webgl2") == 0) {
-        /* Only with ANGLE : on the OpenGL of the system it's null, who gets a context believes it has WebGL 2 */
         ctxmode = CanvasContext::CONTEXT_WEBGL;
         version = 2;
 #endif
@@ -1037,7 +1034,6 @@ bool JSCanvas::JS_getContext(v8::Isolate *cx, JSCallArgs &args)
                     }
                 }
 
-#ifdef NIDIUM_WEBGL_ANGLE
                 if (version == 2) {
                     JSWebGL2RenderingContext *ctxWebGL2
                         = new JSWebGL2RenderingContext(m_CanvasHandler, cx, width, height, ui, attributes);
@@ -1055,7 +1051,6 @@ bool JSCanvas::JS_getContext(v8::Isolate *cx, JSCallArgs &args)
 
                     break;
                 }
-#endif
 
                 JSWebGLRenderingContext *ctxWebGL = new JSWebGLRenderingContext(
                     m_CanvasHandler, cx,
@@ -1063,13 +1058,11 @@ bool JSCanvas::JS_getContext(v8::Isolate *cx, JSCallArgs &args)
                     height,
                     ui, attributes);
 
-#ifdef NIDIUM_WEBGL_ANGLE
                 if (!ctxWebGL->useANGLE()) {
                     delete ctxWebGL;
                     args.rval().setNull();
                     return true;
                 }
-#endif
 
                 m_CanvasHandler->setContext(static_cast<Canvas3DContext *>(ctxWebGL));
 

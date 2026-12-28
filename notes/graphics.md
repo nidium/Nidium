@@ -7,7 +7,7 @@
 tree on screen (`Context::frame()`): Skia draws the 2D canvases in the framebuffer of the window, each run of them
 as one set of images (`CanvasContext::composeImage()` gives the texture of a canvas, not a copy; drawing them one
 by one is ten times slower, Skia tries to merge each draw with the previous ones). A canvas with its own OpenGL
-program (a shader, deformed vertices, WebGL) is drawn directly (`preComposeOn()`): Skia is flushed before, and
+program (a shader, deformed vertices) is drawn directly (`preComposeOn()`): Skia is flushed before, and
 its state reset after.
 
 ## Canvases that record (`getContext("2d", { record: true })`)
@@ -257,7 +257,7 @@ null for the second) isn't counted (`JSWindow::idleEntries()`), so a document at
 events it fired can have changed what is displayed after it looked. What identifies the pixels: the id of the record or of the
 snapshot of the surface (Skia changes it when something is drawn), a counter for WebGL through ANGLE (any call) and
 for a `ShaderLayer` (the program ran again). A context that can't tell leaves `Composed::content` to 0 and the window
-is always drawn: the canvases drawn with `preComposeOn()` (shaders and WebGL of the OpenGL builds). With OpenGL the
+is always drawn: the canvases drawn with `preComposeOn()` (the shaders of the OpenGL builds). With OpenGL the
 same picture is drawn twice before frames are skipped (two buffers). What makes the window lose its content calls
 `Context::forceDraw()`. `document.getFrameStats()` counts the frames run and the ones drawn (used by the tests).
 `NIDIUM_NO_FRAME_SKIP=1` draws every frame that is run (what was done before, to compare), and
@@ -311,7 +311,7 @@ for the others, which cost a test.
 - **A clip that is turned costs a lot** (1,000 canvases that turn: 31 million instructions a frame with them, 11.7 without). The ones
   that cut nothing aren't set (`ClippedAround()`), nor the one of a record to its canvas when all it draws is inside: it's
   asked once, at the second frame that draws the same record (`DrawsInside()`).
-- With OpenGL, the canvases drawn by their own program (a shader, the WebGL of 2016) have the matrix in their vertices, and
+- With OpenGL, the canvases drawn by their own program (a shader) have the matrix in their vertices, and
   `n_Untransform` gives the shader its `gl_FragCoord` back. Their clip is a scissor: the rectangle around.
 - The canvas of the window has none. `getVisibleRect()` and `getDimensions()` are before the transforms.
 

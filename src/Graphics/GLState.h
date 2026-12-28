@@ -37,9 +37,7 @@ class GLState
 {
 
 public:
-    GLState(Interface::UIInterface *ui,
-            bool withProgram = true,
-            bool webgl = false);
+    GLState(Interface::UIInterface *ui, bool withProgram = true);
     ~GLState();
 
     bool initGLBase(bool withProgram = true);
