@@ -92,7 +92,7 @@ on Linux x86_64, in a container of Ubuntu 22.04 (see the Linux of a release, in 
 library they test is built for them, not nidium-server), then `tests/tests-server` is started (a venv,
 for the rest of the job), and the frontend runs the suites that decide: the ones of the server list that
 pass with the OpenGL of Mesa, the network ones (`HTTP/`, `Socket/`, `JS_modules.js`) included,
-`Paragraph.js`, `Layout.js`, `ImageFormats.js` and the native module of the tests (one suite per
+`Paragraph.js`, `Layout.js`, `ImageFormats.js`, `WebGL.js` (that WebGL starts and draws: also in each distribution, whose Mesa differ) and the native module of the tests (one suite per
 process, `--file=`: under Xvfb on Linux, with `NIDIUM_HIDDEN_WINDOW=1` on macOS), and `tests/dom/run.sh
 interact` on Linux. Then the whole frontend suite, which doesn't decide (`continue-on-error`: on Linux
 Mesa draws a few pictures its own way, there is no sound card, and macOS has the two `skdiff` ones): what

@@ -710,11 +710,17 @@ bool ANGLEContext::createImage(int alpha)
     /* Neither the buffer nor the rows the application unpacks its pixels from count here */
     GL_TexStorage2DEXT(GL_TEXTURE_2D, 1, m_TextureAlpha ? GL_RGBA8 : GL_RGB8, m_Width, m_Height);
 
-    GLint width = 0;
+    GLint immutable = 0;
 
-    GL_GetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_IMMUTABLE_FORMAT, &width);
+    GL_GetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_IMMUTABLE_FORMAT, &immutable);
 
-    return width != 0;
+    if (!immutable) {
+        ndm_logf(NDM_LOG_ERROR, "ANGLE", "Can't create a texture of %dx%d (GL error 0x%x)", m_Width, m_Height,
+                 GL_GetError());
+        return false;
+    }
+
+    return true;
 }
 #endif
 

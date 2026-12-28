@@ -416,3 +416,14 @@ name of a texture can be taken (ANGLE_NidiumTakeTexture()): Skia draws it, and d
  };
  }  // namespace rx
  
+--- a/src/libANGLE/renderer/gl/renderergl_utils.cpp
++++ b/src/libANGLE/renderer/gl/renderergl_utils.cpp
+@@ -1546,6 +1546,8 @@
+                                         nativegl::SupportsDrawBuffersIndexed(functions);
+     extensions->drawBuffersIndexedOES = extensions->drawBuffersIndexedEXT;
+     extensions->textureStorageEXT     = functions->standard == STANDARD_GL_DESKTOP ||
++                                    // Core there : Mesa 23.2 doesn't list the extension
++                                    functions->isAtLeastGLES(gl::Version(3, 0)) ||
+                                     functions->hasGLESExtension("GL_EXT_texture_storage");
+     extensions->textureFilterAnisotropicEXT =
+         functions->hasGLExtension("GL_EXT_texture_filter_anisotropic") ||

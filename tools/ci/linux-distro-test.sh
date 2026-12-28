@@ -62,7 +62,7 @@ rm -rf /tmp/nidium-tests && mkdir -p /tmp/nidium-tests && cp -R "$TESTS" /tmp/ni
 cd /tmp/nidium-tests/tests/jsunittest || exit 1
 
 failed=0
-for suite in VM.js Thread.js File/File.js Paragraph.js Layout.js ImageFormats.js; do
+for suite in VM.js Thread.js File/File.js Paragraph.js Layout.js ImageFormats.js WebGL.js; do
     NIDIUM_MUTE=1 eval "timeout 300 $DISPLAY_RUN \"\$NIDIUM\" unittests.nml --frontend --file=$suite" \
         > /tmp/suite.log 2>&1
     code=$?

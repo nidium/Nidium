@@ -120,6 +120,7 @@ if (args["file"]) {
             'ImageFormats.js',
             'Canvas.js',
             'CanvasPixels.js',
+            'WebGL.js',
             'Layout.js',
             'Paragraph.js',
             'Box.js',

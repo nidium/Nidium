@@ -178,6 +178,11 @@ Skia another way, that needs nothing of the driver (no dma-buf: llvmpipe, which 
 - ANGLE has one context of the driver for all of its own. `patch/angle_linux_share.patch` makes it on the display of the window,
   sharing its objects with the context of the window (`ANGLE_NidiumShareWith()`). `ANGLEContext::resolve()` copies what was drawn to a texture
   of ANGLE, whose name for the driver `ANGLE_NidiumTakeTexture()` gives: Skia adopts it, and deletes it once nothing draws with it.
+- What a canvas shows is allocated with `glTexStorage2DEXT()`, an extension ANGLE only had when the driver lists `GL_EXT_texture_storage`:
+  Mesa 23.2 (Ubuntu 22.04) doesn't, though it's core in OpenGL ES 3.0, and no canvas of WebGL was made there (2026-12-28: only the CI
+  saw it, in the suite that doesn't decide). The patch asks for ES 3.0 or the extension, and `WebGL.js` decides now. To try an older Mesa
+  with a build of another Linux: its `libEGL_mesa`, `libglapi`, `dri/swrast_dri.so` and what they need (LLVM...) in a directory, given
+  with `LD_LIBRARY_PATH`, `LIBGL_DRIVERS_PATH` and `__EGL_VENDOR_LIBRARY_FILENAMES`.
 - **The driver has one current context per thread, and SDL and ANGLE each remember theirs**: each gives it back before the other takes
   it (`TakeDriver()`, `GiveDriverBack()`, called by `SDLUIInterface::makeGLCurrent()`). Any `EGL_Xxx()` or `GL_Xxx()` of ANGLE has to come after
   `makeCurrent()` or `TakeDriver()`. Releasing an image of Skia takes the driver for Skia: a context of ANGLE destroyed after that deleted the
