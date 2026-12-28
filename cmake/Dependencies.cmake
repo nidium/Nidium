@@ -640,14 +640,16 @@ if(NIDIUM_FRONTEND)
     # safe area (env(safe-area-inset-*) was 0), the embedder gives it now (MediaData::safe_area_insets) ; and
     # a page that doesn't say it can be dark (color-scheme: normal) has the light system colors whatever the
     # system prefers, as in browsers (Stylo followed the preference). backdrop-filter also takes the effects of nidium
-    # (Graphics/EffectLibrary.h), which are told to it.
+    # (Graphics/EffectLibrary.h), which are told to it. And a rule in a @scope whose root isn't around an element is skipped
+    # at once.
     # Cargo builds the crates of this repository from here instead of their git source ([patch], given on
     # its command line : the directory of the dependencies isn't always the same)
     nidium_dependency(stylo VERSION 1660a7f
         URL https://github.com/servo/stylo/archive/1660a7f8b08e3e3f48d1546b88d18b3c4c4011c6.tar.gz
         SHA256 3694a55b79b4e2f00920197ace6436291653430d58c6f4a7a4c993d96e1c182d
         PATCHES ${patches}/stylo_safe_area.patch ${patches}/stylo_color_scheme.patch
-            ${patches}/stylo_animations.patch ${patches}/stylo_effects.patch)
+            ${patches}/stylo_animations.patch ${patches}/stylo_effects.patch
+            ${patches}/stylo_scope.patch)
     set(stylo_patch "")
     foreach(crate
             stylo:style stylo_traits:style_traits stylo_dom:stylo_dom stylo_atoms:stylo_atoms

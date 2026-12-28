@@ -1,0 +1,476 @@
+--- a/selectors/parser.rs
++++ b/selectors/parser.rs
+@@ -779,6 +779,10 @@
+         let mut hashes = [0u32; 4];
+         let mut len = 0;
+         collect_ancestor_hashes(selector.iter(), quirks_mode, &mut hashes, &mut len);
++        Self::pack(hashes, len)
++    }
++
++    fn pack(mut hashes: [u32; 4], len: usize) -> Self {
+         debug_assert!(len <= 4);
+ 
+         // Now, pack the fourth hash (if it exists) into the upper byte of each of
+@@ -793,6 +797,24 @@
+         AncestorHashes {
+             packed_hashes: [hashes[0], hashes[1], hashes[2]],
+         }
++    }
++
++    /// The hashes of the whole selector, the ones of its subject included: what an element has among its ancestors when
++    /// one of them matches it.
++    pub fn with_subject<Impl: SelectorImpl>(
++        selector: &Selector<Impl>,
++        quirks_mode: QuirksMode,
++    ) -> Self {
++        let mut hashes = [0u32; 4];
++        let mut len = 0;
++        collect_selector_hashes(
++            AncestorIter(selector.iter()),
++            quirks_mode,
++            &mut hashes,
++            &mut len,
++            |s| AncestorIter(s.iter()),
++        );
++        Self::pack(hashes, len)
+     }
+ 
+     /// Returns the fourth hash, reassembled from parts.
+--- a/style/bloom.rs
++++ b/style/bloom.rs
+@@ -109,6 +109,20 @@
+ #[inline]
+ pub fn is_attr_name_excluded_from_filter(name: &LocalName) -> bool {
+     *name == local_name!("class") || *name == local_name!("id") || *name == local_name!("style")
++}
++
++/// The hash of an attribute with its value, for the ones that are looked for with it. None for a long value: it's not in
++/// the filter.
++pub fn attr_value_hash(name: &LocalName, value: &str) -> Option<u32> {
++    if value.len() > 64 || is_attr_name_excluded_from_filter(name) {
++        return None;
++    }
++    let start = name.get_hash32() ^ 0x811c9dc5;
++    let hash = value
++        .bytes()
++        .fold(start, |hash, byte| (hash ^ byte as u32).wrapping_mul(0x01000193));
++    // The filter only has the low bits, 0 is none
++    Some((hash ^ (hash >> 15)) | 1)
+ }
+ 
+ /// Gather all relevant hash for fast-reject filters from an element.
+@@ -131,6 +145,12 @@
+             f(name.get_hash32())
+         }
+     });
++
++    element.each_attr_value(|name, value| {
++        if let Some(hash) = attr_value_hash(name, value) {
++            f(hash)
++        }
++    });
+ }
+ 
+ impl<E: TElement> Drop for StyleBloom<E> {
+--- a/style/dom.rs
++++ b/style/dom.rs
+@@ -563,6 +563,12 @@
+     fn each_attr_name<F>(&self, callback: F)
+     where
+         F: FnMut(&LocalName);
++
++    /// Internal iterator for the attributes of this element that have no namespace, with their value. `id`, `class` and
++    /// `style` can be left out.
++    fn each_attr_value<F>(&self, callback: F)
++    where
++        F: FnMut(&LocalName, &str);
+ 
+     /// Internal iterator for the part names that this element exports for a
+     /// given part name.
+--- a/style/sharing/checks.rs
++++ b/style/sharing/checks.rs
+@@ -227,6 +227,9 @@
+     E: TElement,
+ {
+     let stylist = &shared_context.stylist;
++    if stylist.have_same_scope_roots(target.element, candidate.element) {
++        return true;
++    }
+     let for_element = target.scope_revalidation_results(stylist, selector_caches);
+     let for_candidate = candidate.scope_revalidation_results(stylist, selector_caches);
+ 
+--- a/style/stylesheets/scope_rule.rs
++++ b/style/stylesheets/scope_rule.rs
+@@ -14,8 +14,10 @@
+ use crate::shared_lock::{
+     DeepCloneWithLock, Locked, SharedRwLock, SharedRwLockReadGuard, ToCssWithGuard,
+ };
++use crate::selector_map::PrecomputedHashSet;
+ use crate::simple_buckets_map::SimpleBucketsMap;
+ use crate::stylesheets::CssRules;
++use crate::LocalName;
+ use cssparser::{Parser, SourceLocation, ToCss};
+ #[cfg(feature = "gecko")]
+ use malloc_size_of::{
+@@ -288,6 +290,8 @@
+ 
+ /// Collect potential scope roots for a given element and its scope target.
+ /// The check may not pass the ceiling, if specified.
++/// The element itself is only checked with `itself`, and what is around it with `ancestors`: the caller can know that
++/// one of them isn't a root.
+ pub fn collect_scope_roots<E>(
+     element: E,
+     ceiling: Option<OpaqueElement>,
+@@ -295,6 +299,8 @@
+     target: &ScopeTarget,
+     matches_shadow_host: bool,
+     scope_subject_map: &ScopeSubjectMap,
++    itself: bool,
++    ancestors: bool,
+ ) -> Vec<ScopeRootCandidate>
+ where
+     E: TElement,
+@@ -303,7 +309,7 @@
+     let mut parent = Some(element);
+     let mut proximity = 0usize;
+     while let Some(p) = parent {
+-        if target.check(p, ceiling, scope_subject_map, context) {
++        if (itself || proximity > 0) && target.check(p, ceiling, scope_subject_map, context) {
+             result.push(ScopeRootCandidate {
+                 root: p.opaque(),
+                 proximity: ScopeProximity::new(proximity),
+@@ -311,7 +317,7 @@
+             // Note that we can't really break here - we need to consider
+             // ALL scope roots to figure out whch one didn't end.
+         }
+-        if ceiling == Some(p.opaque()) {
++        if !ancestors || ceiling == Some(p.opaque()) {
+             break;
+         }
+         parent = p.parent_element();
+@@ -365,7 +371,10 @@
+ #[derive(Clone, Debug, Default, MallocSizeOf)]
+ pub struct ScopeSubjectMap {
+     buckets: SimpleBucketsMap<()>,
++    attributes: PrecomputedHashSet<LocalName>,
+     any: bool,
++    /// Whether one of the scopes has a `<scope-end>`, which isn't in the map
++    pub has_end: bool,
+ }
+ 
+ impl ScopeSubjectMap {
+@@ -414,6 +423,10 @@
+                         .or_insert(());
+                     false
+                 },
++                Component::AttributeInNoNamespace { local_name, .. } => {
++                    self.attributes.insert(local_name.clone());
++                    false
++                },
+                 Component::Is(list) | Component::Where(list) => {
+                     self.add_selector_list(list, quirks_mode)
+                 },
+@@ -433,11 +446,13 @@
+     /// Clear the map.
+     pub fn clear(&mut self) {
+         self.buckets.clear();
++        self.attributes.clear();
+         self.any = false;
++        self.has_end = false;
+     }
+ 
+     /// Could a given element possibly be a scope root?
+-    fn early_reject<E: TElement>(&self, element: E, quirks_mode: QuirksMode) -> bool {
++    pub fn early_reject<E: TElement>(&self, element: E, quirks_mode: QuirksMode) -> bool {
+         if self.any {
+             return false;
+         }
+@@ -462,7 +477,11 @@
+             return false;
+         }
+ 
+-        true
++        if !self.attributes.is_empty() {
++            element.each_attr_name(|name| found = found || self.attributes.contains(name));
++        }
++
++        !found
+     }
+ }
+ 
+--- a/style/stylist.rs
++++ b/style/stylist.rs
+@@ -47,6 +47,7 @@
+     CascadeLevel, CascadeOrigin, RuleCascadeFlags, RuleTree, StrongRuleNode, StyleSource,
+     StyleSourceBorrow,
+ };
++use crate::bloom::attr_value_hash;
+ use crate::selector_map::{
+     BucketMatches, PrecomputedHashMap, PrecomputedHashSet, SelectorMap, SelectorMapEntry,
+ };
+@@ -80,8 +81,10 @@
+ #[cfg(feature = "gecko")]
+ use malloc_size_of::MallocUnconditionalShallowSizeOf;
+ use malloc_size_of::{MallocShallowSizeOf, MallocSizeOf, MallocSizeOfOps};
+-use selectors::attr::{CaseSensitivity, NamespaceConstraint};
+-use selectors::bloom::BloomFilter;
++use selectors::attr::{
++    AttrSelectorOperator, CaseSensitivity, NamespaceConstraint, ParsedCaseSensitivity,
++};
++use selectors::bloom::{BLOOM_HASH_MASK, BloomFilter};
+ use selectors::matching::{
+     MatchingContext, MatchingMode, NeedsSelectorFlags, SelectorCaches, SubjectOrPseudoElement,
+     matches_complex_selector, matches_selector, selector_may_match,
+@@ -1975,6 +1978,40 @@
+         result
+     }
+ 
++    /// Whether two elements are surely in the same scopes: up to what they are both in, nothing can be the root of one.
++    /// False when it isn't known.
++    pub fn have_same_scope_roots<E: TElement>(&self, element: E, other: E) -> bool {
++        if element.containing_shadow().is_some() || other.containing_shadow().is_some() {
++            return false;
++        }
++        // The end of a scope can be anything.
++        if self
++            .cascade_data
++            .iter_origins()
++            .any(|(data, _)| data.scope_subject_map.has_end)
++        {
++            return false;
++        }
++        let (mut element, mut other) = (element, other);
++        while element != other {
++            for one in [element, other] {
++                if one.is_root()
++                    || !self
++                        .cascade_data
++                        .iter_origins()
++                        .all(|(data, _)| data.scope_subject_map.early_reject(one, self.quirks_mode))
++                {
++                    return false;
++                }
++            }
++            match (element.parent_element(), other.parent_element()) {
++                (Some(a), Some(b)) => (element, other) = (a, b),
++                _ => return false,
++            }
++        }
++        true
++    }
++
+     /// Computes currently active scopes for the given element for revalidation purposes.
+     pub fn revalidate_scopes<E: TElement>(
+         &self,
+@@ -3018,27 +3055,74 @@
+     // TODO(dshin): With replaced parent selectors, these may be unique...
+     #[ignore_malloc_size_of = "Arc"]
+     selectors: SelectorList<SelectorImpl>,
++    /// What is around an element that matches
+     hashes: SmallVec<[AncestorHashes; 1]>,
++    /// The same with the element: what is around the ones it has
++    inside_hashes: SmallVec<[AncestorHashes; 1]>,
++    /// The hash of an attribute of the element and its value, 0 for none
++    inside_values: SmallVec<[u32; 1]>,
+ }
+ 
+ impl ScopeBoundWithHashes {
+     fn new(quirks_mode: QuirksMode, selectors: SelectorList<SelectorImpl>) -> Self {
+         let mut hashes = SmallVec::with_capacity(selectors.len());
++        let mut inside_hashes = SmallVec::with_capacity(selectors.len());
++        let mut inside_values = SmallVec::with_capacity(selectors.len());
+         for selector in selectors.slice() {
+             hashes.push(AncestorHashes::new(selector, quirks_mode));
++            inside_hashes.push(AncestorHashes::with_subject(selector, quirks_mode));
++            inside_values.push(Self::value_hash(selector));
+         }
+-        Self { selectors, hashes }
++        Self {
++            selectors,
++            hashes,
++            inside_hashes,
++            inside_values,
++        }
++    }
++
++    fn value_hash(selector: &Selector<SelectorImpl>) -> u32 {
++        selector
++            .iter()
++            .find_map(|component| match component {
++                Component::AttributeInNoNamespace {
++                    local_name,
++                    operator: AttrSelectorOperator::Equal,
++                    value,
++                    case_sensitivity:
++                        ParsedCaseSensitivity::CaseSensitive
++                        | ParsedCaseSensitivity::ExplicitCaseSensitive,
++                } => attr_value_hash(local_name, value.as_ref()),
++                _ => None,
++            })
++            .unwrap_or(0)
++    }
++
++    /// Whether one of the ancestors that are in the filter may match.
++    fn may_be_around(&self, filter: &BloomFilter) -> bool {
++        self.inside_hashes
++            .iter()
++            .zip(&self.inside_values)
++            .any(|(hashes, value)| {
++                (*value == 0 || filter.might_contain_hash(*value & BLOOM_HASH_MASK))
++                    && selector_may_match(hashes, filter)
++            })
+     }
+ 
+     fn new_no_hash(selectors: SelectorList<SelectorImpl>) -> Self {
+-        let hashes = selectors
++        let hashes: SmallVec<[AncestorHashes; 1]> = selectors
+             .slice()
+             .iter()
+             .map(|_| AncestorHashes {
+                 packed_hashes: [0, 0, 0],
+             })
+             .collect();
+-        Self { selectors, hashes }
++        Self {
++            selectors,
++            inside_hashes: hashes.clone(),
++            inside_values: hashes.iter().map(|_| 0).collect(),
++            hashes,
++        }
+     }
+ }
+ 
+@@ -3101,15 +3185,45 @@
+ 
+         // Given an implicit scope, we are unable to tell if the cousins share the same implicit root.
+         scope_bound_is_trivial(&self.start, false) && scope_bound_is_trivial(&self.end, true)
++    }
++}
++
++/// Whether an element that matches is always in its scope root, never the root itself: the root is in the selector, before
++/// a combinator (`p` in a scope is `:scope p`).
++fn is_inside_scope_root(selector: &Selector<SelectorImpl>) -> bool {
++    // Most of the time: the one that is put before what doesn't say `:scope`, always with a combinator.
++    if matches!(
++        selector.iter_raw_parse_order_from(0).next(),
++        Some(Component::ImplicitScope)
++    ) {
++        return selector.len() > 1;
++    }
++    let mut iter = selector.iter();
++    let mut in_subject = true;
++    loop {
++        for component in &mut iter {
++            if !in_subject && matches!(component, Component::Scope | Component::ImplicitScope) {
++                return true;
++            }
++        }
++        match iter.next_sequence() {
++            Some(Combinator::PseudoElement) => {},
++            Some(combinator) if combinator.is_ancestor() || combinator.is_sibling() => {
++                in_subject = false
++            },
++            _ => return false,
++        }
+     }
+ }
+ 
+ /// Find all scope conditions for a given condition ID, indexing into the given list of scope conditions.
++/// `may_be_root`: whether the element itself can be the root.
+ pub fn scope_root_candidates<E>(
+     scope_conditions: &[ScopeConditionReference],
+     id: ScopeConditionId,
+     element: &E,
+     override_matches_shadow_host_for_part: bool,
++    may_be_root: bool,
+     scope_subject_map: &ScopeSubjectMap,
+     context: &mut MatchingContext<SelectorImpl>,
+ ) -> ScopeRootCandidates
+@@ -3133,6 +3247,7 @@
+         condition_ref.parent,
+         element,
+         override_matches_shadow_host_for_part,
++        /* may_be_root = */ true,
+         scope_subject_map,
+         context,
+     );
+@@ -3143,17 +3258,23 @@
+         return ScopeRootCandidates::empty(is_trivial);
+     }
+ 
++    let mut itself = may_be_root;
++    let mut ancestors = true;
++
+     let (root_target, matches_shadow_host) = if let Some(start) = bounds.start.as_ref() {
+         if let Some(filter) = context.bloom_filter {
+             // Use the bloom filter here. If our ancestors do not have the right hashes,
+             // there's no point in traversing up. Besides, the filter is built for this depth,
+             // so the filter contains more data than it should, the further we go up the ancestor
+             // chain. It wouldn't generate wrong results, but makes the traversal even more pointless.
+-            if !start
+-                .hashes
+-                .iter()
+-                .any(|entry| selector_may_match(entry, filter))
+-            {
++            // The filter has the ancestors: a root that is one of them is in it, with what is around it.
++            itself = itself
++                && start
++                    .hashes
++                    .iter()
++                    .any(|entry| selector_may_match(entry, filter));
++            ancestors = start.may_be_around(filter);
++            if !itself && !ancestors {
+                 return ScopeRootCandidates::empty(is_trivial);
+             }
+         }
+@@ -3185,6 +3306,7 @@
+     // For `::part`, we need to be able to reach the outer tree. Parts without the corresponding
+     // `exportparts` attribute will be rejected at the selector matching time.
+     let matches_shadow_host = override_matches_shadow_host_for_part || matches_shadow_host;
++    let ancestors = ancestors || matches_shadow_host;
+ 
+     let potential_scope_roots = if is_outermost_scope {
+         collect_scope_roots(
+@@ -3194,6 +3316,8 @@
+             &root_target,
+             matches_shadow_host,
+             scope_subject_map,
++            itself,
++            ancestors,
+         )
+     } else {
+         let mut result = vec![];
+@@ -3205,6 +3329,8 @@
+                 &root_target,
+                 matches_shadow_host,
+                 scope_subject_map,
++                itself,
++                ancestors,
+             );
+             result.append(&mut this_result);
+         }
+@@ -3830,6 +3956,7 @@
+             rule.scope_condition_id,
+             &element,
+             rule.selector.is_part(),
++            !is_inside_scope_root(&rule.selector),
+             &self.scope_subject_map,
+             context,
+         );
+@@ -4515,6 +4642,8 @@
+                         self.scope_subject_map
+                             .add_bound_start(&selectors.selectors, quirks_mode);
+                     }
++
++                    self.scope_subject_map.has_end |= replaced.end.is_some();
+ 
+                     let is_trivial = replaced.is_trivial();
+                     self.scope_conditions.push(ScopeConditionReference {
+@@ -4805,6 +4934,7 @@
+                     element,
+                     // This should be ok since we aren't sharing styles across shadow boundaries.
+                     false,
++                    /* may_be_root = */ true,
+                     &self.scope_subject_map,
+                     matching_context,
+                 );

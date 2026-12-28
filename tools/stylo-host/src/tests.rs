@@ -456,6 +456,147 @@ fn scope_is_from_its_root_to_its_limit() {
     assert_eq!(color(&mut doc, inside), RED);
 }
 
+/// What is in the filter of the ancestors, and what isn't : the root is the element itself, around it, in a list, or has no name
+#[test]
+fn scope_roots_are_found_wherever_they_are() {
+    let starts = [".card", "#card", "section", "[data-a]", "[data-a=\"x\"]", ".around > .card", ".around .card", ".before + .card",
+                  ":is(.card)", ":where(.around .card)", ".other, .card", ":not(.x):not(p):not(.around):not(.before):not(:root)"];
+    /* The selector, whether it selects the root, a "p" of it, a "p" deeper */
+    let inside = [(":scope", [true, false, false]), ("p", [false, true, true]), (":scope > p", [false, true, false]),
+                  ("& p", [false, true, true]), (":scope.card", [true, false, false]), (".card", [false, false, false]),
+                  (":is(:scope, p)", [true, true, true]), (".around p", [false, false, false]), (".around :scope", [true, false, false]),
+                  ("p:not(:scope)", [false, true, true]), (".around p:not(:scope)", [false, true, true]),
+                  (":scope p:not(:scope > p)", [false, false, true]), (":where(:scope) p", [false, true, true])];
+
+    for start in starts {
+        for (selector, expected) in inside {
+            let css = format!("* {{ color: black }} @scope ({start}) {{ {selector} {{ color: red }} }}");
+            let mut doc = doc(&css);
+            let html = add(&mut doc, 0, "html", "");
+            let around = add(&mut doc, html, "div", "around");
+            let outside = add(&mut doc, around, "p", "x");
+
+            add(&mut doc, around, "div", "before");
+
+            let card = add(&mut doc, around, "section", "card");
+
+            doc.set_id(card, "card");
+            doc.set_attribute(card, "data-a", Some("x"));
+
+            let near = add(&mut doc, card, "p", "x");
+            let deeper = add(&mut doc, card, "div", "x");
+            let deep = add(&mut doc, deeper, "p", "x");
+            let found = [card, near, deep].map(|one| color(&mut doc, one) == RED);
+
+            assert_eq!(found, expected, "{css}");
+            assert_eq!(color(&mut doc, outside), BLACK, "{css}");
+
+            /* The same when they are styled again, alone */
+            doc.set_classes(deep, "x y");
+            doc.set_classes(card, "card y");
+            assert_eq!([card, near, deep].map(|one| color(&mut doc, one) == RED), expected, "{css}, again");
+        }
+    }
+}
+
+/// A scope in another : the root of the one outside can be the element itself
+#[test]
+fn scopes_in_scopes() {
+    let mut doc = doc("@scope (.a) { @scope (.b) { p { color: red } :scope { color: red } } @scope (:scope) { b { color: red } } }");
+    let a = add(&mut doc, 0, "div", "a");
+    let b = add(&mut doc, a, "div", "b");
+    let (p, bold) = (add(&mut doc, b, "p", ""), add(&mut doc, a, "b", ""));
+    let both = add(&mut doc, 0, "div", "a b");
+    let (in_both, alone) = (add(&mut doc, both, "p", ""), add(&mut doc, 0, "div", "b"));
+    let in_alone = add(&mut doc, alone, "p", "");
+
+    assert_eq!([b, p, bold, in_both].map(|one| color(&mut doc, one)), [RED, RED, RED, BLACK]);
+    assert_eq!([a, both, alone, in_alone].map(|one| color(&mut doc, one)), [BLACK; 4]);
+}
+
+/// Elements that look the same don't share the style of one that is in another scope
+#[test]
+fn scopes_are_not_shared() {
+    for (start, end) in [("[data-s=\"N\"]", ""), ("#rN", ""), (".sN", ""), ("[data-s=\"N\"]", " to (.hole)"), (".a > [data-s=\"N\"]", ""),
+                         ("[data-s^=\"N\"]", ""), (":is([data-s=\"N\"], #none)", "")] {
+        let rule = |n: usize| format!("@scope ({start}){end} {{ p {{ width: {n}px }} :scope {{ height: {n}px }} }}").replace('N', &n.to_string());
+        let mut doc = doc(&(1..8).map(rule).collect::<String>());
+        let a = add(&mut doc, 0, "div", "a");
+        let mut found = Vec::new();
+
+        for n in 0..12 {
+            let root = add(&mut doc, a, "div", if n < 8 { ["", "s1", "s2", "s3", "s4", "s5", "s6", "s7"][n] } else { "" });
+
+            /* (from 8, none is one) */
+            if n < 8 {
+                doc.set_attribute(root, "data-s", Some(&n.to_string()));
+                doc.set_id(root, &format!("r{n}"));
+            }
+
+            let around = add(&mut doc, root, "div", "");
+
+            found.push((n, root, add(&mut doc, root, "p", ""), add(&mut doc, around, "p", ""), add(&mut doc, around, "p", "")));
+        }
+
+        doc.flush();
+
+        for (n, root, p, deep, last) in found {
+            let expected = if (1..8).contains(&n) { format!("{n}px") } else { "auto".to_string() };
+
+            assert_eq!(doc.computed(root, "height"), expected, "{start}{end} {n}");
+            assert_eq!([p, deep, last].map(|one| doc.computed(one, "width")), [&*expected; 3], "{start}{end} {n}");
+        }
+    }
+}
+
+/// Another size of the window : only what counts in vw, or what a media query says, is styled again
+#[test]
+fn a_resize_styles_what_depends_on_it() {
+    let mut doc = doc(".vw { width: 10vw } .var { --w: 20vw } .var p { height: var(--w) } .em { font-size: 1vw } .em p { width: 2em }
+                       .clamp { width: clamp(10px, 50vh, 1000px) } @media (max-width: 500px) { .media { color: red } }");
+    let root = add(&mut doc, 0, "div", "");
+    let vw = add(&mut doc, root, "div", "vw");
+    let (var, em) = (add(&mut doc, root, "div", "var"), add(&mut doc, root, "div", "em"));
+    let (in_var, in_em) = (add(&mut doc, var, "p", ""), add(&mut doc, em, "p", ""));
+    let clamp = add(&mut doc, root, "div", "clamp");
+    let media = add(&mut doc, root, "div", "media");
+
+    for _ in 0..100 {
+        add(&mut doc, root, "p", "");
+    }
+
+    let sizes = |doc: &Doc| [doc.computed(vw, "width"), doc.computed(in_var, "height"), doc.computed(in_em, "width"),
+                             doc.computed(clamp, "width"), doc.computed(media, "color")].join(" ");
+
+    doc.flush();
+    assert_eq!(sizes(&doc), "80px 160px 16px 300px rgb(0, 0, 0)");
+    doc.set_viewport(1000.0, 600.0, 1.0);
+    assert!((1..10).contains(&doc.flush()));
+    assert_eq!(sizes(&doc), "100px 200px 20px 300px rgb(0, 0, 0)");
+    /* Twice before the styles, then only the height */
+    doc.set_viewport(900.0, 600.0, 1.0);
+    doc.set_viewport(600.0, 600.0, 1.0);
+    assert!((1..10).contains(&doc.flush()));
+    assert_eq!(sizes(&doc), "60px 120px 12px 300px rgb(0, 0, 0)");
+    doc.set_viewport(600.0, 400.0, 1.0);
+    assert!((1..10).contains(&doc.flush()));
+    assert_eq!(sizes(&doc), "60px 120px 12px 200px rgb(0, 0, 0)");
+    /* The media query, both ways, and one that comes and goes before the styles */
+    doc.set_viewport(400.0, 400.0, 1.0);
+    doc.flush();
+    assert_eq!(sizes(&doc), "40px 80px 8px 200px rgb(255, 0, 0)");
+    doc.set_viewport(700.0, 400.0, 1.0);
+    doc.set_viewport(450.0, 400.0, 1.0);
+    doc.flush();
+    assert_eq!(sizes(&doc), "45px 90px 9px 200px rgb(255, 0, 0)");
+    doc.set_viewport(800.0, 600.0, 1.0);
+    doc.flush();
+    assert_eq!(sizes(&doc), "80px 160px 16px 300px rgb(0, 0, 0)");
+    /* Another ratio : everything */
+    doc.set_viewport(800.0, 600.0, 2.0);
+    assert!(doc.flush() > 100);
+}
+
 /// What docs/guide/dom/css.md gives to keep the styles of an application out of a part of it
 #[test]
 fn an_island_has_none_of_the_styles_around() {

@@ -676,6 +676,8 @@ public:
         the start to the end) ? True when it isn't known.
     */
     bool mayShow(const std::vector<StyleTransform> &way);
+    /* Can |rect|, in its parent and in the places of the layout, show in the window : through the clips and the transforms */
+    bool mayShowThrough(SkRect rect);
     Rect getVisibleRect();
 
     bool bringToFront();

@@ -3192,6 +3192,53 @@ window.addEventListener("load", async () => {
                 await draw();
                 check("a fade from nothing runs", await run() > 8, true);
 
+                /* On a board that is moved and scaled */
+                const board = (transform, more = "", name = "spin") => {
+                    field.innerHTML = `<div style="position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; transform: ${transform}">
+                        <div class="slot" style="position: absolute; left: 0; top: 0; width: 100px; height: 100px; transform: translate(3000px, 0px); ${more}">
+                            <div class="it ${name}" style="position: absolute; left: 40px; top: 40px"></div></div></div>`;
+                    return field.firstChild;
+                };
+
+                let at = board("scale(1)");
+                check("out of view by a transform of what it's in", await quiet(), true);
+                at.style.transform = "scale(1) translate(-3000px, 0px)";
+                await draw();
+                check("the board moves, it's in view", await run() > 8, true);
+                at.style.transform = "scale(0.01)";
+                await draw();
+                check("the board is far, it's in view", await run() > 8, true);
+                /* (a new one : the end of an iteration runs a few frames) */
+                at = board("scale(0.01)");
+                await draw();
+                at.style.transform = "scale(4)";
+                check("the board is near, it isn't", await quiet(), true);
+                at = board("translate(-3000px, 0px)", "overflow: hidden", "far");
+                check("out of what clips it, on a board", await quiet(), true);
+                at.firstElementChild.style.overflow = "";
+                at.style.transform = "translate(-2400px, 0px)";
+                await draw();
+                check("and not clipped anymore", await run() > 8, true);
+                at = board("translate(-3000px, 0px)", "animation: far 1s linear infinite");
+                await draw();
+                check("in something that moves too, it's not known", await run() > 8, true);
+
+                /* Many parts of the window that change : each one is drawn, not all that is between them */
+                if (document.getFrameStats().partial > 0) {
+                    field.innerHTML = Array.from({ length: 12 }, (_, i) => `<div class="it glow"
+                        style="position: absolute; width: 4px; height: 4px; left: ${(i % 4) * 60}px; top: ${Math.floor(i / 4) * 60}px"></div>`).join("");
+                    await draw();
+                    await wait(50);
+
+                    const before = document.getFrameStats();
+
+                    await wait(200);
+
+                    const after = document.getFrameStats(), pixels = (after.pixels - before.pixels) / (after.drawn - before.drawn);
+
+                    check("twelve that change in a square of 184", pixels < 184 * 184 * devicePixelRatio ** 2 / 4, true);
+                }
+
                 field.style.overflow = "";
                 more.remove();
             }

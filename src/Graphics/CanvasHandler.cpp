@@ -1547,7 +1547,7 @@ bool CanvasHandler::mayShow(const std::vector<StyleTransform> &way)
     }
 
     for (const CanvasHandler *cur = m_Parent; cur; cur = cur->m_Parent) {
-        if (cur->m_Parent && (cur->isTransformed() || cur->isOutOfFlow())) {
+        if (cur->m_Parent && cur->isOutOfFlow()) {
             return true;
         }
     }
@@ -1559,9 +1559,8 @@ bool CanvasHandler::mayShow(const std::vector<StyleTransform> &way)
         return true;
     }
 
-    const Rect clip   = this->getViewport(), place = this->getPlacedRect();
+    const Rect place  = this->getPlacedRect();
     const float width = YGNodeLayoutGetWidth(m_YogaRef), height = YGNodeLayoutGetHeight(m_YogaRef);
-    const SkRect shown = SkRect::MakeLTRB(clip.m_fLeft, clip.m_fTop, clip.m_fRight, clip.m_fBottom).makeOutset(kAround, kAround);
 
     ink.offset(place.m_fLeft, place.m_fTop);
 
@@ -1570,7 +1569,7 @@ bool CanvasHandler::mayShow(const std::vector<StyleTransform> &way)
             ink = this->transformMatrix(place.m_fLeft, place.m_fTop, width, height).mapRect(ink);
         }
 
-        return SkRect::Intersects(ink, shown);
+        return this->mayShowThrough(ink.makeOutset(kAround, kAround));
     }
 
     /* Between two of the places it's known at, it's no further from them than they are from each other */
@@ -1598,7 +1597,33 @@ bool CanvasHandler::mayShow(const std::vector<StyleTransform> &way)
         }
     }
 
-    return SkRect::Intersects(all.makeOutset(step, step), shown);
+    return this->mayShowThrough(all.makeOutset(step + kAround, step + kAround));
+}
+
+bool CanvasHandler::mayShowThrough(SkRect rect)
+{
+    for (CanvasHandler *cur = m_Parent; cur; cur = cur->m_Parent) {
+        const Rect place = cur->getPlacedRect();
+
+        /* What it clips is clipped in its own places, before its transform */
+        if ((!cur->m_Overflow || !cur->m_Parent)
+            && !rect.intersect(SkRect::MakeLTRB(place.m_fLeft, place.m_fTop, place.m_fRight, place.m_fBottom))) {
+            return false;
+        }
+
+        if (cur->isTransformed()) {
+            const SkMatrix matrix = cur->transformMatrix(place.m_fLeft, place.m_fTop, YGNodeLayoutGetWidth(cur->m_YogaRef),
+                                                         YGNodeLayoutGetHeight(cur->m_YogaRef));
+
+            if (matrix.hasPerspective()) {
+                return true;
+            }
+
+            rect = matrix.mapRect(rect);
+        }
+    }
+
+    return true;
 }
 
 Rect CanvasHandler::getVisibleRect()

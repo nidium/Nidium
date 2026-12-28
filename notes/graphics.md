@@ -519,7 +519,9 @@ was and is, `Composition::bounds`; a change of order gives up and draws everythi
 (clip, clear, then only the canvases that touch it, in order), and the rest of the image is left as it is. The
 window has 2 or 3 images used in turn, and the one a frame draws in is 2 or 3 frames old: each image accumulates
 the damage of the frames it missed (`MetalContext::addDamage()`, given back by `nextSurface()`), and is drawn
-entirely the first time and after `damageAll()`. Whatever makes a canvas draw somewhere must therefore be in its
+entirely the first time and after `damageAll()`. There are 8 parts at most (`AddRedrawArea()`): over it, the two whose rectangle adds
+the least are one, again and again (until 2026-12-28 it was one rectangle around all of them: 18 small discs that pulse on a board had
+all of it drawn at each frame, 2.95 million pixels, 0.19 now). Whatever makes a canvas draw somewhere must therefore be in its
 `Composition` (the key that is compared) and inside its `bounds`: something drawn on the window that isn't there
 stays wrong on screen. `NIDIUM_VERIFY_REDRAW=1` checks it: each frame that drew a part of the window is compared,
 pixel by pixel, with the whole window drawn apart, and a difference prints a `[redraw] MISMATCH` line (also

@@ -66,6 +66,11 @@ directory of the dependencies can be another one), and in `tools/stylo-host/.car
 `Cargo.lock` has them without source. Another commit of Stylo: its URL and SHA-256 in `cmake/Dependencies.cmake`,
 the patch made again, and the lock updated (`cargo fetch` without `--locked`, with the same `[patch]`).
 
+**Another window size** (`set_viewport()`, 2026-12-28) only styles again what depends on it: the elements whose style has a length of the
+viewport (`invalidation::viewport_units`, cascaded only), and everything when the result of a media query changed or the ratio did.
+`Stylist::force_stylesheet_origins_dirty()` has the selectors of the whole document matched again even when it's given no origin: it's only
+called with one. Asked at each step of a resize: 43,800 elements with 429 `@scope`, 18 ms (the layout and the walk), 135 to 2,700 before.
+
 Another window size, color scheme or safe area is another `Device` for Stylo, which forgets the font of the root element
 and only tells it again when it changes: `Doc::set_device()` copies it (without it, `rem` counts from 16 px).
 
@@ -122,9 +127,10 @@ they move (M5 Max; `element.animate()` 1 and 19, the style alone 1 and 6).
 one animated box that can be seen, the last one found first. When there is none, the next frame is the one of the next start, iteration or end
 (`Doc::next_step()`), so that the events come on time. Any other frame (a scroll) styles everything at its time, and it's looked at again
 after it. What can wait: colors, the background, the opacity (`painted_in_place()`), and transforms when the whole way of the box is out of
-the clip, with all it draws: `Doc::way()` samples 33 places of it, widened by the longest step between two (`CanvasHandler::mayShow()`).
-Seen when it isn't known: a parent with a transform, a fixed box, more than 64 canvases to look at, two animations that move the
-same box. The way is kept (`Doc::ways`) while its style and its animation are the same: it's asked each time the application goes quiet.
+the clip, with all it draws: `Doc::way()` samples 33 places of it, widened by the longest step between two (`CanvasHandler::mayShow()`),
+through the clips and the transforms of what it's in (`mayShowThrough()`: a board that is moved and scaled).
+Seen when it isn't known: a perspective, a fixed box, more than 64 canvases to look at, two animations that move the
+same box, or one that moves what it's in. The way is kept (`Doc::ways`) while its style and its animation are the same: it's asked each time the application goes quiet.
 Not done: when other things run frames, the ones that aren't seen are still computed.
 `Element.animate()` beside Chrome 159, each in its window at 120 Hz (2026-12-24), ms of processor time a frame, nidium / Chrome. 1,000
 elements, all at 120 fps: transform 4.3 / 6.0, opacity 3.3 / 4.3, `left` 4.5 / 4.7, background 4.6 / 8.5. 5,000: transform 5.4 / 76 (120 fps / 30),
@@ -179,8 +185,23 @@ own sheets could be that, without the DOM of shadow trees.
 - 15,000 elements, 800 rules: the first styles take 15.5 ms with all of them in `@scope (:root)`, 16.3 with a limit, 8.1 without. A
   class that changes costs the same (10 us).
 
+**Many scopes** (`patch/stylo_scope.patch`, 2026-12-28: an application with a `<style>` and a `@scope` for each of its 429 documents, all
+with the same classes, so that each element has hundreds of candidate rules). Stylo went up to the document for each one:
+
+- The filter of the ancestors was only asked for what is *around* the root. It's asked for the root too (`AncestorHashes::with_subject()`),
+  as the root is an ancestor, unless it's the element itself, which is then tried alone. A rule where `:scope` is before a combinator
+  (all but the ones that say `:scope`) never is about the root itself: `is_inside_scope_root()`, not a field of `Rule`, whose
+  size matters (40 bytes, a test of Stylo).
+- The filter has the names of the attributes, not their values: `[data-scope="x"]` was in it for everything. It has both now
+  (`attr_value_hash()`, `each_attr_value()`; not over 64 bytes).
+- To share a style, all the scopes were worked out for both elements, each time, when the root is an id or an attribute.
+  `have_same_scope_roots()` first goes up from both to what they are both in: when nothing on the way can be a root, they are in
+  the same ones. With a limit (`to (...)`) in any scope of the document, it's as before.
+
+43,800 elements, 429 scopes, the first styles: 230 ms whatever the root is; before, 316 with a class, 1,414 with an id, 2,862 with an attribute.
+
 In web-platform-tests, `scope-implicit-constructed-document.html` has 2 checks less than without `@scope`: they expect that a rule
 without a root matches nothing, which was true of a rule that was dropped.
 
-Tests: `scope_is_from_its_root_to_its_limit()` and `an_island_has_none_of_the_styles_around()` in the host, and a third of the rules of
+Tests: `scope_is_from_its_root_to_its_limit()`, `scope_roots_are_found_wherever_they_are()`, `scopes_are_not_shared()` and `an_island_has_none_of_the_styles_around()` in the host, and a third of the rules of
 `tests/dom/styles` are in one, with or without a limit.

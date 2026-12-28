@@ -633,6 +633,15 @@ impl<'a> TElement for N<'a> {
         }
     }
 
+    fn each_attr_value<F>(&self, mut callback: F)
+    where
+        F: FnMut(&StyleLocalName, &str),
+    {
+        for (name, value) in &self.0.attrs {
+            callback(GenericAtomIdent::cast(name), value);
+        }
+    }
+
     fn has_dirty_descendants(&self) -> bool {
         self.0.dirty_descendants.load(Ordering::Relaxed)
     }
@@ -1875,21 +1884,25 @@ impl Doc {
             self.stylist.set_device(device, &guards)
         };
 
-        self.stylist.force_stylesheet_origins_dirty(origins);
+        /* Even for no origin, it has the selectors of everything matched again */
+        if !origins.is_empty() {
+            self.stylist.force_stylesheet_origins_dirty(origins);
+        }
     }
 
     /// The window has another size : the media queries are asked again, and what has a length of the viewport
     /// is styled again. With another ratio everything is: the lines are a whole number of pixels
     pub fn set_viewport(&mut self, width: f32, height: f32, ratio: f32) {
-        let used = self.stylist.device().used_viewport_size()
-            || self.stylist.device().device_pixel_ratio().get() != ratio;
+        let ratio_changed = self.stylist.device().device_pixel_ratio().get() != ratio;
         let safe_area = self.stylist.device().safe_area_insets();
         let scheme = self.stylist.device().color_scheme();
         self.set_device(device(width, height, ratio, safe_area, scheme));
 
-        if used {
-            for root in self.roots() {
+        for root in self.roots() {
+            if ratio_changed {
                 self.hint(root, RestyleHint::recascade_subtree());
+            } else if style::invalidation::viewport_units::invalidate(N(&self.nodes[root as usize])) {
+                self.mark_ancestors_dirty(root);
             }
         }
     }

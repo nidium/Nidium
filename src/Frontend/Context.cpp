@@ -905,10 +905,49 @@ uint64_t Context::nextFrame() const
 
 /*
     A frame that changes little only draws the parts of the window that
-    changed, each one apart. Over this number they are drawn as one part
-    (the rectangle that has them all).
+    changed, each one apart. Over this number the closest ones are drawn
+    as one part.
 */
 #define NIDIUM_MAX_REDRAW_AREAS 8
+
+#ifdef NIDIUM_WINDOW_RENDERER
+/*
+    Adds a part to |areas|. When there are too many, the two whose rectangle
+    has the least of what isn't in them are one.
+*/
+static void AddRedrawArea(std::vector<SkIRect> &areas, const SkIRect &area)
+{
+    auto sizeOf = [](const SkIRect &rect) { return static_cast<int64_t>(rect.width()) * rect.height(); };
+
+    areas.push_back(area);
+
+    if (areas.size() <= NIDIUM_MAX_REDRAW_AREAS) {
+        return;
+    }
+
+    size_t first = 0, second = 1;
+    int64_t least = INT64_MAX;
+
+    for (size_t i = 0; i < areas.size(); i++) {
+        for (size_t j = i + 1; j < areas.size(); j++) {
+            SkIRect both = areas[i];
+
+            both.join(areas[j]);
+
+            const int64_t more = sizeOf(both) - sizeOf(areas[i]) - sizeOf(areas[j]);
+
+            if (more < least) {
+                least  = more;
+                first  = i;
+                second = j;
+            }
+        }
+    }
+
+    areas[first].join(areas[second]);
+    areas.erase(areas.begin() + second);
+}
+#endif
 
 /*
     The scrolls of a gesture that goes on are for the canvas it started on,
@@ -1989,13 +2028,7 @@ bool Context::frame(bool draw)
             redraw.op(window, SkRegion::kIntersect_Op);
 
             for (SkRegion::Iterator it(redraw); !it.done(); it.next()) {
-                areas.push_back(it.rect());
-
-                if (areas.size() > NIDIUM_MAX_REDRAW_AREAS) {
-                    /* As one */
-                    areas.assign(1, redraw.getBounds());
-                    break;
-                }
+                AddRedrawArea(areas, it.rect());
             }
 
             /*

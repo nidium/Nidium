@@ -2174,6 +2174,15 @@ bool DisplayTree::shows(uint32_t index)
         return true;
     }
 
+    for (const DisplayNode *at = node->m_Parent; at; at = at->m_Parent) {
+        const uint32_t moved = Stylo::animated(styler.document, at->m_StyleIndex);
+
+        if (moved == 1 || moved == 3) {
+            /* It goes where what it's in goes too */
+            return true;
+        }
+    }
+
     if (how == 3 && node->m_Canvas) {
         size_t count             = 0;
         const NstyloMoved *moved = Stylo::way(styler.document, index, &count);
