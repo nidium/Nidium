@@ -39,6 +39,14 @@ Not updated: rapidxml 1.13 (without patch since 2026-12-26: a `<script>` or a `<
 sources (swresample resamples). giflib, gperftools, jemalloc, breakpad and the Android SDK aren't dependencies
 anymore (unused or dead recipes), libnotify is the one of the system, loaded when a notification is sent (Linux).
 
+`third-party/` is built with the code, not by cmake: `linenoise` (the REPL of nidium-server, `-i`), `setproctitle` and
+`jnipp`. Its linenoise is a copy of 2016 with an addition of ours, compiled with `LINENOISE_INTERRUPTIBLE`
+(`src/CMakeLists.txt`): a pipe, a mutex and a `poll()` let what another thread prints interrupt the prompt, and
+`linenoiseInit()`, `linenoisePause()` and `linenoiseResume()` -- three of the six functions `Server/REPL.cpp` calls --
+exist only in it. Upstream (antirez/linenoise) has none of that and is 2380 lines against our 1309 (checked 2026-12-29),
+so updating the copy means writing the addition again, not replacing a file: the four warnings of issue 50 were in the
+addition, not in the age of the copy, and a copy taken over as it is brings them back.
+
 ## Yoga, SDL
 
 - Yoga keeps its old mistakes in a new configuration: each thing it corrected is an "errata" that has to be cleared, and percentages
