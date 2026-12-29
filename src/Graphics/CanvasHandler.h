@@ -261,8 +261,6 @@ public:
     CANVAS_DEF_CLASS_PROPERTY(Opacity,      float, 1.0, State::kDefault);
     CANVAS_DEF_CLASS_CARDINAL_PROPERTY(Margin,   float, NAN, State::kDefault);
     CANVAS_DEF_CLASS_CARDINAL_PROPERTY(Padding,  float, NAN, State::kDefault);
-
-    virtual CanvasHandlerBase *getParentBase()=0;
 };
 
 
@@ -345,19 +343,11 @@ public:
 
     struct
     {
-        int width;
-        int height;
         /* On a pixel of the display, which isn't always a whole point */
         double scrollTop;
         double scrollLeft;
-        int _width, _height;
+        int width, height;
     } m_Content;
-
-    struct
-    {
-        int x, y, xrel, yrel;
-        bool consumed;
-    } m_MousePosition;
 
     CanvasContext *getContext() const
     {
@@ -968,11 +958,6 @@ public:
         return m_Parent;
     }
 
-    CanvasHandlerBase *getParentBase() override
-    {
-        return m_Parent;
-    }
-
     CanvasHandler *getFirstChild() const
     {
         return m_Children;
@@ -991,7 +976,8 @@ public:
     }
     class Whole;
     void layerize(LayerizeContext &layerContext,
-        std::vector<ComposeContext> &compList, bool draw, uint64_t frame);
+                  std::vector<ComposeContext> &compList,
+                  uint64_t frame);
     /*
         It and what it has, out of the window (Capture, KeptTextures). |opacity| : the one of what it's in, when that isn't
         drawn as a whole. |which| : what is captured is drawn wherever it's placed, what is kept without its own opacity too

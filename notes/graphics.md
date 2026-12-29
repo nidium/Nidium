@@ -28,7 +28,7 @@ each row that comes, 0.23 ms of JS each); 300 rows scrolled up and down: 0.42 ms
 event once each row was painted. A translucent canvas
 is drawn as a whole (in a layer, 20 us each) unless its record is one shape (`willDraw(cost, flat)`,
 `recordNeedsLayer()`): the frame then plays it with paints that have its opacity (`OpacityCanvas` in
-`Context.cpp`), which is what hundreds of translucent elements that move need. What needs pixels gives the
+`Frontend/Frame.cpp`), which is what hundreds of translucent elements that move need. What needs pixels gives the
 context a surface for good (`useSurface()`: reading or writing pixels, `clearRect()` of a part, another blend mode,
 a shader, 5 frames drawn over each other without `clear()`). The state of the SkCanvas is rebuilt on the new canvas
 each time (`restoreCanvasState()`: `_State` keeps the clips and the matrix of each `save()`), so add what changes
@@ -438,6 +438,13 @@ With `NIDIUM_VERIFY_REDRAW=1` the walk is done all the same, and a frame that wo
 
 The document of sick, all of it in the window (52,500 elements, M5 Max, CPU of the process for a frame): at rest 14.1 ms before, 0.35 after. One
 box that moves over it: 14.6 before, 10.1 to 10.9 after (what the effects read, "Background effects"), half in the walk, half in the list.
+
+## The steps of a frame (`Frontend/Frame.cpp`)
+
+`Context::frame()` is the list of its steps, each one a method (2026-12-30; it was one function of 1,500 lines), and `Context::Frame` what they
+give to each other: `layOut()` (callbacks, layout, display trees), `isAtRest()` (nothing changed: it stops there), `walk()` (`layerize()`),
+`resolve()` (what each canvas shows, and where), `openGroups()`, `settleUnits()`, `settleGroups()` (layers, textures of what moves), `signBackdrops()`,
+`DamageBetween()` the last list and this one, then if something changed `redrawAreas()`, `drawMoving()`, `compose()` for each part, `verifyRedraw()`.
 
 ## The walk of a frame (`CanvasHandler::layerize()`)
 

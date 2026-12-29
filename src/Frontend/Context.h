@@ -33,6 +33,8 @@
 #include "include/core/SkRefCnt.h"
 
 class SkSurface;
+class SkRegion;
+class SkCanvas;
 
 #include <yoga/Yoga.h>
 
@@ -45,6 +47,7 @@ class UIInterface;
 
 namespace Graphics {
 class SkiaContext;
+struct ComposeContext;
 class CanvasHandler;
 class KeptTextures;
 class CanvasContext;
@@ -149,7 +152,7 @@ public:
         composed are the same ones, at the same place, and nothing was drawn
         on them (see Composition). There is then nothing to present.
     */
-    bool frame(bool draw = true);
+    bool frame();
     void bounce();
 
     /* The next frame draws the window whatever it shows (it was resized, exposed...) */
@@ -456,6 +459,17 @@ private:
     */
     struct Composition
     {
+        /* What |kind| is made of */
+        enum Kind {
+            kClipped = 1,
+            kRecord  = 2,
+            kImage   = 4,
+            kPicture = kRecord | kImage,
+            /* It has nothing to show yet */
+            kNothing = 8,
+            kKept    = 16
+        };
+
         const void *context;
         int kind;
         uint64_t content;
@@ -532,9 +546,36 @@ private:
 
     /* What a frame makes for each canvas (see frame()) */
     struct Composed;
-    struct FrameLists;
-    class TakenLists;
-    std::unique_ptr<FrameLists> m_FrameLists;
+    struct Frame;
+    class TakenFrame;
+    /* (shared : it deletes what is only known in Frame.cpp) */
+    std::shared_ptr<Frame> m_Frame;
+
+    /* The steps of a frame, in their order */
+    void layOut();
+    void walk(Frame &frame);
+    void resolve(Frame &frame);
+    void openGroups(const Frame &frame);
+    void settleUnits(const Frame &frame);
+    void settleGroups(Frame &frame);
+    void signBackdrops(Frame &frame);
+    void redrawAreas(Frame &frame, const SkRegion &damage, bool whole);
+    void drawMoving(const Frame &frame);
+    void compose(Frame &frame,
+                 SkCanvas *canvas,
+                 const SkIRect *area,
+                 bool fresh = false);
+    void verifyRedraw(Frame &frame);
+    static void ResolveEffect(const Graphics::ComposeContext &com,
+                              const SkMatrix &toWindow,
+                              float ratio,
+                              const SkISize &window,
+                              Composed *item,
+                              Composition *key);
+    static bool DamageBetween(const std::vector<Composition> &before,
+                              const std::vector<Composition> &after,
+                              size_t first,
+                              SkRegion *out);
 
     /* What moves as a whole, see movesAsOne() */
     struct Moving

@@ -85,9 +85,7 @@ CanvasHandler::CanvasHandler(float width,
     YGNodeStyleSetMinWidth(m_YogaRef, p_MinWidth);
     YGNodeStyleSetMinHeight(m_YogaRef, p_MinHeight);
 
-    memset(&m_MousePosition, 0, sizeof(m_MousePosition));
 
-    m_MousePosition.consumed = true;
     /* NaN when the size is left to the layout : not a valid int */
     float contentWidth  = p_Width;
     float contentHeight = p_Height;
@@ -95,8 +93,6 @@ CanvasHandler::CanvasHandler(float width,
     m_Content.width  = isnan(contentWidth) ? 0 : static_cast<int>(contentWidth);
     m_Content.height = isnan(contentHeight) ? 0 : static_cast<int>(contentHeight);
 
-    m_Content._width  = m_Content.width;
-    m_Content._height = m_Content.height;
 
     m_Content.scrollLeft = 0;
     m_Content.scrollTop  = 0;
@@ -1022,7 +1018,8 @@ private:
 };
 
 void CanvasHandler::layerize(LayerizeContext &layerContext,
-    std::vector<ComposeContext> &compList, bool draw, uint64_t frame)
+                             std::vector<ComposeContext> &compList,
+                             uint64_t frame)
 {
     CanvasHandler *cur;
     Rect nclip;
@@ -1103,7 +1100,7 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
     }
 
     /* (what moves as a whole is drawn in the pixels of its own texture) */
-    if (m_Kept && draw && layerContext.m_Layer && layerContext.m_Scope
+    if (m_Kept && layerContext.m_Layer && layerContext.m_Scope
         && !layerContext.m_Whole && m_CoordPosition != COORD_ABSOLUTE) {
         const SkMatrix &around = layerContext.m_Scope->toWindow;
         const float ratio      = m_NidiumContext->keptTextures().ratio();
@@ -1127,8 +1124,7 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
 
     DrawnKept drawnKept(this, compList);
 
-    if (m_Kept && draw && layerContext.m_Layer
-        && m_CoordPosition != COORD_ABSOLUTE) {
+    if (m_Kept && layerContext.m_Layer && m_CoordPosition != COORD_ABSOLUTE) {
         const float left = layerContext.m_pLeft + tmpLeft,
                     top  = layerContext.m_pTop + tmpTop;
 
@@ -1182,7 +1178,7 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
             this->checkLoaded();
         }
 
-        if (draw && willDraw) {
+        if (willDraw) {
 
             ComposeContext compctx
                 = { .handler  = this,
@@ -1360,8 +1356,8 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
 
             m_RowsFrom = cur;
             /* The others are as they were */
-            content.right  = nidium_max(content.right, m_Content._width);
-            content.bottom = nidium_max(content.bottom, m_Content._height);
+            content.right     = nidium_max(content.right, m_Content.width);
+            content.bottom    = nidium_max(content.bottom, m_Content.height);
             ink[0]            = -m_InkLeft;
             ink[1]            = -m_InkTop;
             ink[2]            = YGNodeLayoutGetWidth(m_YogaRef) + m_InkRight;
@@ -1401,7 +1397,7 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                     .m_Inside        = layerContext.m_Inside,
                     .m_InKept        = layerContext.m_InKept };
 
-            cur->layerize(ctx, compList, draw, frame);
+            cur->layerize(ctx, compList, frame);
 
             if (inkKnown && !cur->addInk(offsetLeft, offsetTop, ink)) {
                 inkKnown = false;
@@ -1431,23 +1427,17 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
     m_InkBottom = ink[3] - YGNodeLayoutGetHeight(m_YogaRef);
 
     this->setContentExtent(content);
-
-    if (layerContext.m_Layer == this) {
-        m_MousePosition.consumed = true;
-        m_MousePosition.xrel     = 0;
-        m_MousePosition.yrel     = 0;
-    }
 }
 
 // {{{ Getters
 int CanvasHandler::getContentWidth() const
 {
-    return m_Content._width;
+    return m_Content.width;
 }
 
 int CanvasHandler::getContentHeight() const
 {
-    return m_Content._height;
+    return m_Content.height;
 }
 
 /* TODO: optimize tail recursion? */
@@ -1987,7 +1977,8 @@ double CanvasHandler::getScrollRange(bool vertical) const
 {
     const float size = vertical ? this->getComputedHeight() : this->getComputedWidth();
 
-    return nidium_max(0, (vertical ? m_Content._height : m_Content._width) - (std::isnan(size) ? 0 : roundf(size)));
+    return nidium_max(0, (vertical ? m_Content.height : m_Content.width)
+                             - (std::isnan(size) ? 0 : roundf(size)));
 }
 
 /* Its text can go out of its box, or not anymore */
@@ -2031,10 +2022,12 @@ bool CanvasHandler::ContentExtent::Counts(const CanvasHandler *child)
 
 void CanvasHandler::ContentExtent::add(CanvasHandler *child)
 {
-    const int childBottom
-        = child->getComputedTop() + (child->m_Overflow ? child->m_Content._height : child->getComputedHeight());
-    const int childRight
-        = child->getComputedLeft() + (child->m_Overflow ? child->m_Content._width : child->getComputedWidth());
+    const int childBottom = child->getComputedTop()
+                            + (child->m_Overflow ? child->m_Content.height
+                                                 : child->getComputedHeight());
+    const int childRight  = child->getComputedLeft()
+                            + (child->m_Overflow ? child->m_Content.width
+                                                 : child->getComputedWidth());
 
     bottom = nidium_max(bottom, childBottom + m_EdgeBottom);
     right  = nidium_max(right, childRight + m_EdgeRight);
@@ -2042,13 +2035,13 @@ void CanvasHandler::ContentExtent::add(CanvasHandler *child)
 
 void CanvasHandler::setContentExtent(const ContentExtent &content)
 {
-    if (m_Content._height != content.bottom) {
-        m_Content._height = content.bottom;
+    if (m_Content.height != content.bottom) {
+        m_Content.height = content.bottom;
         this->propertyChanged(kContentHeight_Changed);
     }
 
-    if (m_Content._width != content.right) {
-        m_Content._width = content.right;
+    if (m_Content.width != content.right) {
+        m_Content.width = content.right;
         this->propertyChanged(kContentWidth_Changed);
     }
 }
@@ -2263,35 +2256,6 @@ SkMatrix CanvasHandler::transformMatrix(float left, float top, float width, floa
     }
 
     return matrix;
-}
-
-bool TransformScope::fromWindow(double *x, double *y) const
-{
-    if (outer && !outer->fromWindow(x, y)) {
-        return false;
-    }
-
-    if (clips && !clip.contains(*x, *y)) {
-        return false;
-    }
-
-    if (onPixels) {
-        /* The mouse is where the canvas was asked to be */
-        return true;
-    }
-
-    SkMatrix back;
-
-    if (!own.invert(&back)) {
-        return false;
-    }
-
-    const SkPoint point = back.mapPoint({ static_cast<float>(*x), static_cast<float>(*y) });
-
-    *x = point.x();
-    *y = point.y();
-
-    return true;
 }
 
 bool CanvasHandler::undoTransform(float *x, float *y)
@@ -2592,10 +2556,10 @@ void CanvasHandler::propertyChanged(EventsChangedProperty property)
 
     switch (property) {
         case kContentWidth_Changed:
-            arg[1].set(m_Content._width);
+            arg[1].set(m_Content.width);
             break;
         case kContentHeight_Changed:
-            arg[1].set(m_Content._height);
+            arg[1].set(m_Content.height);
             break;
         default:
             break;

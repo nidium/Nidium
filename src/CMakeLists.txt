@@ -322,6 +322,7 @@ add_library(nidiumfrontend STATIC EXCLUDE_FROM_ALL
     Frontend/App.cpp
     Frontend/Assets.cpp
     Frontend/Context.cpp
+    Frontend/Frame.cpp
     Frontend/InputHandler.cpp
     Frontend/NML.cpp
 

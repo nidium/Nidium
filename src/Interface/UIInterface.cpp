@@ -736,7 +736,7 @@ void UIInterface::tick(uint64_t frameTime)
         uii->m_NidiumCtx->setFrameTime(frameTime);
         FrameTrace::Count(FrameTrace::Run);
 
-        if (!uii->m_NidiumCtx->frame(true)) {
+        if (!uii->m_NidiumCtx->frame()) {
             /* The window already shows this frame : nothing to present */
             uii->presentPending();
             return;
@@ -1158,7 +1158,7 @@ void UIInterface::liveResizeUpdate()
     m_NidiumCtx->setFrameTime(0);
     FrameTrace::Count(FrameTrace::Run);
 
-    if (m_NidiumCtx->frame(true)) {
+    if (m_NidiumCtx->frame()) {
         FrameTrace::Count(FrameTrace::Drawn);
         this->present();
     }

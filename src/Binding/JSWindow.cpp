@@ -813,13 +813,6 @@ void JSWindow::mouseMove(int x, int y, int xrel, int yrel)
 
     Context *nctx = Context::GetObject<Frontend::Context>(m_Cx);
 
-    CanvasHandler *rootHandler = nctx->getRootHandler();
-
-    rootHandler->m_MousePosition.x = x;
-    rootHandler->m_MousePosition.y = y;
-    rootHandler->m_MousePosition.xrel += xrel;
-    rootHandler->m_MousePosition.yrel += yrel;
-    rootHandler->m_MousePosition.consumed = false;
 
     InputEvent ev(InputEvent::kMouseMove_Type, x, y);
 

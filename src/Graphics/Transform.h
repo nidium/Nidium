@@ -122,9 +122,6 @@ struct TransformScope
     float scale = 1, askedScale = 1;
     bool straight = false;
     SkRect seen;
-
-    /* A point of the window in the layout. False when what is there is clipped */
-    bool fromWindow(double *x, double *y) const;
 };
 
 } // namespace Graphics
