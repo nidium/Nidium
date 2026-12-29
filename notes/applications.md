@@ -16,6 +16,29 @@ framework and don't run anymore).
   document, as the deferred scripts of HTML (`NML::onAssetsBlockReady()`: `_onready()` makes the layout,
   `readyState` is "interactive", the modules run, then `_onloaded()` fires `DOMContentLoaded`, `ready` and
   `load`). A module that imports over HTTP or awaits at its top level ends later: nothing waits for it.
+- The name and the tag of an `Assets::Item` (`getName()`, `getTagName()`) are `std::string` members and no
+  longer buffers of `strdup()` (2026-12-29, issue #30): a tag set twice leaked its first copy, and `setName()`
+  called with its own buffer (`setName(getName())`) leaked too, its guard comparing the pointers only to avoid
+  freeing what it was about to read. An item that was never named now gives `""` where it gave `nullptr`, which
+  `NML::onAssetsItemReady()` hands to `strcmp()` and `JSWindow::assetReady()` to `JSUtils::NewString()`; a
+  `setName(nullptr)` no longer reaches `strdup(nullptr)` either. LeakSanitizer on the two setters: 26 bytes in
+  2 allocations before, none after.
+- `setContent()` frees what it replaces (same day): it overwrote `m_Data.data`, and nothing in `Assets::Item`
+  holds it to one call. It is called once in the code of today, because `getContent()` delivers the whole stream
+  in a single `kEvents_ReadBuffer` and because that event and `kEvents_Error`, which `onMessage()` also turns
+  into a `setContent()`, are exclusive in every stream (`HTTPStream::onRequestFinished()` delivers or errors,
+  never both; `Assets` never seeks, so the `kErrors_Seek` paths are out) - a stream that delivered and then
+  failed would have leaked what it delivered (14 bytes under LeakSanitizer for a script of 14). An item with no
+  content keeps a null `m_Data.data`: `NML::onAssetsItemReady()` reads it to leave the item alone, so it must
+  stay null and not become an empty buffer.
+- `m_Url` owns its characters (`std::optional<std::string>`, same day): it was the `src->value()` of rapidxml,
+  which points into the buffer parsed in place, under an `xml_document` that is a local of `NML::loadData()` and
+  `NML::onGetContent()` and dies with the parse - while the item outlives it, being deleted from a turn of the
+  loop (`Assets_deleteItem()`). Nothing read it after the parse (`download()` runs from `addToPendingList()`,
+  inside it), so nothing was broken; reading it later was a use-after-free, which AddressSanitizer shows on the
+  shape of the two. Absent and empty stay apart, which `empty()` alone would lose: an inline script is built
+  with no URL and must not be downloaded, where `src=""` is a URL that fails to open and ends its item - as a
+  URL that is never downloaded would leave `Assets` waiting for it for ever.
 - The ends of lines are the ones of XML: `"\r\n"` and a `"\r"` alone are `"\n"` (`NormalizeLineEnds()` in
   `NML.cpp`, before rapidxml, which keeps them, for the NML file and `NML.parse()`). A file written on Windows had
   `"\r\n"` in its text (the value of a `<textarea>`) until 2026-12-20.
