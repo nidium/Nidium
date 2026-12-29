@@ -14,7 +14,10 @@
             .bar { display: flex; gap: 10px; padding: 10px; background: rgb(30, 60, 200); }
             .bar div { flex: 1; height: 30px; background: rgb(255, 255, 255); border-radius: 6px; }
             .bar div.sel { background: rgb(255, 200, 0); flex: 2; }
-            #card { margin: 20px; padding: 10px; border: 4px solid rgb(200, 0, 0); background: rgb(0, 160, 0); }
+            /* Boxes of a known height (fonts/make.py: 0.8em over the baseline and 0.2em under it), so that the
+               lines of the card are 16px tall wherever it runs, and not the ascent and descent of a system font */
+            @font-face { font-family: Boxes; src: url(fonts/half.ttf); }
+            #card { margin: 20px; padding: 10px; border: 4px solid rgb(200, 0, 0); background: rgb(0, 160, 0); font-family: Boxes; }
             #rows div { height: 2px; }
             #rows div:first-child { height: 5px; }
             .stuck { left: 350px !important; }
