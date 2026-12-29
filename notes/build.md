@@ -23,6 +23,16 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
   an archive (URL + SHA-256) or a fetch command, patches, shell commands, and what nidium uses. They are downloaded and
   built **when cmake configures**, in `build/deps` (shared by all the presets, `NIDIUM_DEPS_DIR`), and used through the
   `dep::<name>` targets. Logs: `build/deps/.log/<name>.log`.
+- The commands of a dependency are a shell script (`_nidium_dep_run()`), which exports `NIDIUM_DEPS_ENV` first:
+  `CC` and `CXX` are the compilers cmake was given. A dependency that builds with its own configure has to be
+  told them. FFmpeg is the one that does: its configure defaults to `gcc` and reads no `CC` of the environment,
+  so it built with gcc on Linux while everything else built with clang, and stopped configuring at all on
+  2026-12-29, when the gcc of this machine was removed to keep one compiler ("gcc is unable to create an
+  executable file", `build/deps/.log/ffmpeg.log`, the real reason being `gcc: not found` in its
+  `ffbuild/config.log`). It is given `--cc` and `--cxx` now, as the Windows build always named `clang-cl`.
+  Nothing else asked for gcc: V8 is built with the clang of the system, which `tools/v8/build.sh` arranges as
+  the directory GN expects (`build/deps/v8/out/clang`, symbolic links into `/usr/lib/llvm-19` on Linux), and the
+  others are built by cmake with the compiler it was given.
 - A dependency is fetched again when its description or one of its patches changes, and built again when its commands,
   a dependency or a watched file (`cmake/skia`, `cmake/angle`, `cmake/yoga`, `tools/v8`) changes: the stamps in
   `build/deps/.stamp` are hashes of all that, and ninja reruns cmake when one of these files changes. To force a

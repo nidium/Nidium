@@ -955,7 +955,10 @@ else()
     # Nothing of the system it would find by itself (libdrm, xlib, ALSA...)
     string(APPEND ffmpeg_options " --disable-autodetect")
 endif()
-set(ffmpeg_build BUILD "./configure ${ffmpeg_options}" "${make}" "make install")
+# Its configure defaults to gcc and reads no CC of the environment: it would build with another compiler than
+# the rest of the dependencies (the clang of Xcode answers to gcc on macOS, nothing does on a Linux without one).
+# Windows names its own in ffmpeg_options above, and replaces this command below.
+set(ffmpeg_build BUILD "./configure --cc=\"$CC\" --cxx=\"$CXX\" ${ffmpeg_options}" "${make}" "make install")
 if(WIN32)
     # Only FFmpeg needs a make there, and Git comes without one : it's built, nothing is to be installed
     nidium_dependency(gnu-make VERSION 4.4.1
