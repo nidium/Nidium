@@ -45,7 +45,7 @@ float Number(const std::string &value)
     return end == value.c_str() || std::isnan(number) ? 0 : number;
 }
 
-/* A length for Yoga : pixels, a percentage, "auto", or nothing it can take (calc(), a keyword) */
+/* A length for Yoga : pixels, a percentage, both, "auto", or nothing it can take (min(), a keyword) */
 using Length = YogaLength;
 
 Length ToLength(const std::string &value)
@@ -59,6 +59,14 @@ Length ToLength(const std::string &value)
 
     if (EndsWith(value, "%")) {
         return { Length::kPercent, Number(value) };
+    }
+
+    if (value.rfind("calc(", 0) == 0) {
+        BoxLength sum;
+
+        return BoxLength::Parse(value, &sum)
+                   ? Length{ Length::kCalc, sum.px, sum.percent }
+                   : Length();
     }
 
     return value == "auto" ? Length{ Length::kAuto, 0 } : Length();

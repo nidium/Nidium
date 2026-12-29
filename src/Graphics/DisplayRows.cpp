@@ -154,7 +154,9 @@ void DisplayTree::sizeAway(DisplayNode *row)
     YGNodeRef node      = row->m_Canvas->getYogaNode();
     const YGUnit height = YGNodeStyleGetHeight(node).unit;
 
-    row->m_Guessed = height != YGUnitPoint && height != YGUnitPercent && std::isnan(YGNodeStyleGetAspectRatio(node));
+    row->m_Guessed = height != YGUnitPoint && height != YGUnitPercent
+                     && height != YGUnitCalc
+                     && std::isnan(YGNodeStyleGetAspectRatio(node));
 
     if (!row->m_Guessed) {
         return;

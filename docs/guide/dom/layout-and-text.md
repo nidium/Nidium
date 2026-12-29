@@ -50,9 +50,9 @@ Layout is done by Yoga (flexbox), so it differs from CSS layout:
   Margins don't collapse.
 - **A run of text**: the text and inline boxes between two blocks form one paragraph. Yoga measures it, so the layout
   knows how high the wrapped text is. See [Text](#text).
-- Sizes: `width`, `height`, `min-*`, `max-*` in pixels or percentages, `aspect-ratio`, `box-sizing`, `margin` (`auto`
-  margins center), `padding`, borders. A length the layout doesn't support (`calc(100% - 20px)`, `fit-content`,
-  `min-content`) is ignored: the size is `auto`.
+- Sizes: `width`, `height`, `min-*`, `max-*` in pixels, percentages or both (`calc(100% - 20px)`), `aspect-ratio`,
+  `box-sizing`, `margin` (`auto` margins center), `padding`, borders. A length the layout doesn't support
+  (`min(100%, 600px)`, `fit-content`, `min-content`) is ignored: the size is `auto`.
 - `align-content: center` (or `end`) on a block moves its content when the block is taller than the content. This is
   how the label of a `<button>` is centered, and the simplest way to center text vertically in a box of fixed height.
 - **Not laid out**: grids (`display: grid` is a block), floats, tables (a `table-row` is a row whose
@@ -284,7 +284,7 @@ track.addEventListener("pointerdown", (down) => {
   `flex-shrink: 0` on it.
 - `z-index` is ignored: order the document so that the elements on top come last.
 - `position: fixed` scrolls with its container: keep fixed overlays out of scrolling boxes.
-- `calc(100% - Npx)` is ignored for sizes.
+- `min()`, `max()` and `clamp()` are ignored for sizes when they have a percentage: use `min-width` and `max-width`.
 - A long word or URL goes out of a narrow box, over what is next to it. Set `overflow-wrap: anywhere` on text you don't
   control (messages, file names), or `white-space: nowrap`, `overflow: hidden` and `text-overflow: ellipsis` on a label.
 - An atom (inline-block, button, image in a text) never breaks across lines.

@@ -40,7 +40,7 @@ static void style(YGNodeRef n)
     switch (what) {
         case 0: YGNodeStyleSetWidth(n, len() * 3); break;
         case 1: YGNodeStyleSetHeight(n, len() * 2); break;
-        case 2: YGNodeStyleSetWidthPercent(n, 10 + in(90)); break;
+        case 2: if (one(2)) YGNodeStyleSetWidthPercent(n, 10 + in(90)); else YGNodeStyleSetWidthCalc(n, len() - 30, 10 + in(90)); break;
         case 3: YGNodeStyleSetFlexGrow(n, in(3)); break;
         case 4: YGNodeStyleSetFlexDirection(n, YGFlexDirection(in(4))); break;
         case 5: YGNodeStyleSetAlignItems(n, one(3) ? YGAlignBaseline : YGAlign(1 + in(4))); break;

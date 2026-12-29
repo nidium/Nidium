@@ -194,8 +194,13 @@ JavaScript, with values you compute, use [`element.animate()`](performance.md#an
 
 All CSS units work: `px`, `em`, `rem`, `%`, `vw`, `vh`... with `calc()`, `min()`, `max()` and `clamp()`.
 
-**The layout can't mix percentages and pixels.** `width: calc(100% - 200px)` is ignored, and the box keeps `auto`. Let
-flexbox fill the remaining space:
+Percentages and pixels can be mixed in the layout: `width: calc(100% - 200px)`, and the same for heights, positions,
+margins, paddings, gaps and `flex-basis`.
+
+**`min()`, `max()` and `clamp()` can't have a percentage in the layout.** `width: min(100%, 600px)` is ignored, and the
+box keeps `auto`. Use the limits instead: `width: 100%; max-width: 600px`.
+
+To fill the remaining space, flexbox needs no computation:
 
 ```css
 .sidebar { width: 200px; }

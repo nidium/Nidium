@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Random trees of flex containers laid out by Yoga and by Chrome : how many differ, and what they are.
 
-usage: compare.py [--count 1500] [--seed 1] [--kind line|nested|ratio] [--auto-min] [--show 3] name=path/of/yoga[,<errata>,<web flex basis>] [name=...]
+usage: compare.py [--count 1500] [--seed 1] [--kind line|nested|ratio] [--auto-min] [--calc] [--show 3] name=path/of/yoga[,<errata>,<web flex basis>] [name=...]
 
 Each path is a tree of Yoga (build/deps/yoga : patched, or a checkout), that is built the first time in
 a directory of the system, with the flags of its configuration. With several, what the first one had right and
-another doesn't is shown. --auto-min leaves min-width and min-height to "auto", they are 0 otherwise.
+another doesn't is shown. --calc makes a calc() of each percentage (the same trees: to compare with the count without it). --auto-min leaves min-width and min-height to "auto", they are 0 otherwise.
 """
 import argparse, glob, hashlib, html, json, os, random, re, subprocess, sys, tempfile
 
@@ -18,6 +18,7 @@ args.add_argument("--count", type=int, default=1500)
 args.add_argument("--seed", type=int, default=1)
 args.add_argument("--kind", choices=["line", "nested", "ratio"], default="line")
 args.add_argument("--auto-min", action="store_true")
+args.add_argument("--calc", action="store_true")
 args.add_argument("--show", type=int, default=3)
 args.add_argument("yogas", nargs="+")
 args = args.parse_args()
@@ -115,7 +116,14 @@ for nodes in trees:
             props.setdefault("min-width", "0px")
             props.setdefault("min-height", "0px")
 
-lines = "".join(f"{n} {parent} " + " ".join(f"{k}:{v}" for k, v in props.items()) + "\n"
+if args.calc:
+    for nodes in trees:
+        for _, props in nodes:
+            for name, value in props.items():
+                if value.endswith("%"):
+                    props[name] = f"calc({value} + {rand.choice([-30, -10, 5, 20])}px)"
+
+lines = "".join(f"{n} {parent} " + " ".join(f"{k}:{v.replace(' ', '_')}" for k, v in props.items()) + "\n"
                 for n, nodes in enumerate(trees) for parent, props in nodes)
 
 

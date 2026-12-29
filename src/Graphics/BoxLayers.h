@@ -30,6 +30,9 @@ struct BoxLength
     {
         return px + percent * base / 100;
     }
+
+    /* "10px", "50%", "0" or "calc(50% + 10px)", as Stylo computes them : false for anything else */
+    static bool Parse(const std::string &text, BoxLength *out);
 };
 
 /* background-position, object-position : the percentages are the ones of the room that is left */

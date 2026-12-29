@@ -75,8 +75,7 @@ static std::vector<std::string> Parts(const std::string &value, char separator)
     return parts;
 }
 
-/* "10px", "50%", "0" or "calc(50% + 10px)" : false for anything else */
-static bool ParseLength(const std::string &text, BoxLength *out)
+bool BoxLength::Parse(const std::string &text, BoxLength *out)
 {
     if (text.rfind("calc(", 0) == 0 && text.back() == ')') {
         /* As it's computed : a percentage and pixels, added or subtracted */
@@ -88,7 +87,7 @@ static bool ParseLength(const std::string &text, BoxLength *out)
 
             if (part == "+" || part == "-") {
                 sign = part == "+" ? 1 : -1;
-            } else if (ParseLength(part, &length)) {
+            } else if (Parse(part, &length)) {
                 sum.px += sign * length.px;
                 sum.percent += sign * length.percent;
             } else {
@@ -146,7 +145,7 @@ bool BoxPosition::Parse(const std::string &text, BoxPosition *out)
         } else if (token == "center") {
             *length = middle;
         } else {
-            return ParseLength(token, length);
+            return BoxLength::Parse(token, length);
         }
 
         return true;
@@ -180,7 +179,7 @@ bool BoxPosition::Parse(const std::string &text, BoxPosition *out)
             return false;
         }
 
-        if (i + 1 < tokens.size() && ParseLength(tokens[i + 1], &offset)) {
+        if (i + 1 < tokens.size() && BoxLength::Parse(tokens[i + 1], &offset)) {
             i++;
         }
 
@@ -369,10 +368,11 @@ bool BoxLayer::parseStops(const std::vector<std::string> &args, size_t from, con
         Stop stop;
 
         stop.color  = ToColor(tokens[0], current);
-        stop.placed = tokens.size() > 1 && ParseLength(tokens[1], &stop.at);
+        stop.placed
+            = tokens.size() > 1 && BoxLength::Parse(tokens[1], &stop.at);
         stops.push_back(stop);
 
-        if (tokens.size() > 2 && ParseLength(tokens[2], &stop.at)) {
+        if (tokens.size() > 2 && BoxLength::Parse(tokens[2], &stop.at)) {
             stop.placed = true;
             stops.push_back(stop);
         }
@@ -473,7 +473,7 @@ bool BoxLayer::parseRadial(const std::vector<std::string> &args, const std::stri
                 if (!BoxPosition::Parse(at, &center)) {
                     return false;
                 }
-            } else if (ParseLength(token, &length)) {
+            } else if (BoxLength::Parse(token, &length)) {
                 radii.push_back(length);
             } else {
                 return false;
@@ -553,8 +553,10 @@ void BoxLayer::Parse(const std::string &images, const std::string &current, cons
 
         const std::vector<std::string> sides = Parts(at(size, i), ' '), twice = Parts(at(repeat, i), ' ');
 
-        layer.autoWidth  = sides.empty() || !ParseLength(sides[0], &layer.width);
-        layer.autoHeight = sides.size() < 2 || !ParseLength(sides[1], &layer.height);
+        layer.autoWidth
+            = sides.empty() || !BoxLength::Parse(sides[0], &layer.width);
+        layer.autoHeight
+            = sides.size() < 2 || !BoxLength::Parse(sides[1], &layer.height);
         layer.cover      = !sides.empty() && sides[0] == "cover";
         layer.contain    = !sides.empty() && sides[0] == "contain";
 

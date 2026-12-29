@@ -20,8 +20,9 @@
 
 struct Length
 {
-    enum { kNone, kPoints, kPercent, kAuto } kind;
+    enum { kNone, kPoints, kPercent, kCalc, kAuto } kind;
     float value;
+    float percent = 0;
 };
 
 static Length ToLength(const std::string &text)
@@ -30,11 +31,24 @@ static Length ToLength(const std::string &text)
         return { Length::kAuto, 0 };
     }
 
+    float percent, points;
+
+    if (sscanf(text.c_str(), "calc(%f%%_+_%fpx)", &percent, &points) == 2) {
+        return { Length::kCalc, points, percent };
+    }
+
     return { text.back() == '%' ? Length::kPercent : Length::kPoints, strtof(text.c_str(), nullptr) };
 }
 
+/* A Yoga without patch/yoga_calc.patch has no calc() */
+#if __has_include(<yoga/style/StyleLengthUnit.h>)
+#define CALC(name, ...) YGNodeStyleSet##name##Calc(node __VA_OPT__(, ) __VA_ARGS__, length.value, length.percent)
+#else
+#define CALC(name, ...) (fprintf(stderr, "this Yoga has no calc()\n"), exit(1))
+#endif
+
 #define LENGTH(name, ...)                                                                                              \
-    (length.kind == Length::kPercent ? YGNodeStyleSet##name##Percent(node __VA_OPT__(, ) __VA_ARGS__, length.value)  \
+    (length.kind == Length::kCalc ? CALC(name __VA_OPT__(, ) __VA_ARGS__) : length.kind == Length::kPercent ? YGNodeStyleSet##name##Percent(node __VA_OPT__(, ) __VA_ARGS__, length.value)  \
                                      : YGNodeStyleSet##name(node __VA_OPT__(, ) __VA_ARGS__, length.value))
 
 template <typename E>

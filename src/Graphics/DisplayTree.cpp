@@ -3261,8 +3261,12 @@ void DisplayTree::layout(DisplayNode *box, DisplayNode *parent, int itemOf)
         /* The size of what it shows, for the sides its style doesn't size */
         YGNodeRef node = canvas->getYogaNode();
         const YGValue width = YGNodeStyleGetWidth(node), height = YGNodeStyleGetHeight(node);
-        const bool autoWidth = width.unit != YGUnitPoint && width.unit != YGUnitPercent;
-        const bool autoHeight = height.unit != YGUnitPoint && height.unit != YGUnitPercent;
+        const bool autoWidth  = width.unit != YGUnitPoint
+                                && width.unit != YGUnitPercent
+                                && width.unit != YGUnitCalc;
+        const bool autoHeight = height.unit != YGUnitPoint
+                                && height.unit != YGUnitPercent
+                                && height.unit != YGUnitCalc;
         const bool outer = YGNodeStyleGetBoxSizing(node) == YGBoxSizingBorderBox;
         auto edge = [node](YGEdge at) {
             const YGValue padding = YGNodeStyleGetPadding(node, at);

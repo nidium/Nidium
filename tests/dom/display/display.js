@@ -4548,6 +4548,53 @@ window.addEventListener("load", async () => {
         }
         /* }}} */
 
+        /* {{{ calc() with pixels and a percentage, in the layout */
+        {
+            const host = document.createElement("div");
+            const sizes = async (outer, inner, inside = "") => {
+                host.style.cssText = `position: absolute; left: 0; top: 0; width: 300px; height: 200px; ${outer}`;
+                host.innerHTML = `<div style="${inner}">${inside}</div><div style="height: 10px; width: 10px"></div>`;
+                await frames(2);
+
+                const rect = host.firstChild.getBoundingClientRect(), next = host.lastChild.getBoundingClientRect();
+
+                return `${rect.left},${rect.top} ${rect.width}x${rect.height} ${next.left},${next.top}`;
+            };
+
+            document.body.append(host);
+
+            for (const [name, outer, inner, expected] of [
+                ["width, height", "", "width: calc(100% - 20px); height: calc(50% + 5px)", "0,0 280x105 0,105"],
+                ["less than nothing", "", "width: calc(10% - 50px); height: 10px", "0,0 0x10 0,10"],
+                ["nested, with factors", "", "width: calc((100% - 60px) / 3); height: calc(2 * (10% + 1px))", "0,0 80x42 0,42"],
+                ["min-width, max-height", "", "width: 10px; min-width: calc(50% - 10px); height: 100px; max-height: calc(25% + 1px)", "0,0 140x51 0,51"],
+                ["margin, padding", "", "height: 10px; margin: calc(10% - 10px) 0 0 calc(10% + 3px); padding-left: calc(20% + 1px); width: 5px; box-sizing: content-box", "33,20 66x10 0,30"],
+                ["left, bottom", "", "position: absolute; left: calc(50% - 10px); bottom: calc(10% + 2px); width: 20px; height: 20px", "140,158 20x20 0,0"],
+                ["gap, flex-basis", "display: flex; gap: calc(10% + 5px)", "flex: 0 0 calc(50% - 30px); height: 10px", "0,0 120x10 155,0"],
+                ["a variable", "--side: 60px", "width: calc(100% - var(--side)); height: 10px", "0,0 240x10 0,10"]
+            ]) {
+                check(`calc() : ${name}`, await sizes(outer, inner), expected);
+            }
+
+            /* An image follows the side it's given, a transition goes from one unit to the other */
+            await sizes("", "height: 10px; width: 50px; transition: width 100ms linear");
+            host.firstChild.style.width = "100%";
+            await new Promise((done) => setTimeout(done, 50));
+
+            const middle = host.firstChild.getBoundingClientRect().width;
+
+            await new Promise((done) => setTimeout(done, 200));
+            check("calc() : a transition from pixels to a percentage", `${middle > 60 && middle < 295} ${host.firstChild.getBoundingClientRect().width}`, "true 300");
+
+            /* It follows what it's in */
+            await sizes("", "width: calc(100% - 20px); height: 10px");
+            host.style.width = "200px";
+            await frames(2);
+            check("calc() : what it's in changes", host.firstChild.getBoundingClientRect().width, 180);
+            host.remove();
+        }
+        /* }}} */
+
         /* {{{ The pixels of a box and of what is in it : the edges that touch do, wherever they are */
         {
             const host = document.createElement("div");

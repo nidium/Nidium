@@ -63,31 +63,46 @@ static inline YGAlign YogaAlignFromString(const char *value, YGAlign fallback = 
     return YogaEnumFromString<YGAlign>(YogaFlexName(value), YGAlignToString, fallback);
 }
 
-/* A length of CSS : a number of pixels, a percentage, "auto", or nothing */
+/* A length of CSS : a number of pixels, a percentage, both (calc()), "auto", or nothing */
 struct YogaLength
 {
-    enum Kind { kUndefined, kPoints, kPercent, kAuto } kind = kUndefined;
+    enum Kind { kUndefined, kPoints, kPercent, kCalc, kAuto } kind = kUndefined;
     float value = 0;
+    /* The percentage of a calc(), whose pixels are |value| */
+    float percent = 0;
 };
 
 /* Gives a length to a node, with the functions of Yoga. |other| is for what isn't a number of pixels nor a percentage */
-static inline void SetYogaLength(YGNodeRef node, const YogaLength &length, float other,
-                                 void (*points)(YGNodeRef, float), void (*percent)(YGNodeRef, float))
+static inline void SetYogaLength(YGNodeRef node,
+                                 const YogaLength &length,
+                                 float other,
+                                 void (*points)(YGNodeRef, float),
+                                 void (*percent)(YGNodeRef, float),
+                                 void (*calc)(YGNodeRef, float, float))
 {
     if (length.kind == YogaLength::kPercent) {
         percent(node, length.value);
+    } else if (length.kind == YogaLength::kCalc) {
+        calc(node, length.value, length.percent);
     } else {
         points(node, length.kind == YogaLength::kPoints ? length.value : other);
     }
 }
 
 /* The same for one of the edges (YGEdge), or of the gutters (YGGutter) */
-template <typename T>
-static inline void SetYogaLength(YGNodeRef node, const YogaLength &length, float other,
-                                 void (*points)(YGNodeRef, T, float), void (*percent)(YGNodeRef, T, float), T which)
+template<typename T>
+static inline void SetYogaLength(YGNodeRef node,
+                                 const YogaLength &length,
+                                 float other,
+                                 void (*points)(YGNodeRef, T, float),
+                                 void (*percent)(YGNodeRef, T, float),
+                                 void (*calc)(YGNodeRef, T, float, float),
+                                 T which)
 {
     if (length.kind == YogaLength::kPercent) {
         percent(node, which, length.value);
+    } else if (length.kind == YogaLength::kCalc) {
+        calc(node, which, length.value, length.percent);
     } else {
         points(node, which, length.kind == YogaLength::kPoints ? length.value : other);
     }
@@ -95,13 +110,17 @@ static inline void SetYogaLength(YGNodeRef node, const YogaLength &length, float
 
 static inline bool IsYogaNumber(const YogaLength &length)
 {
-    return length.kind == YogaLength::kPoints || length.kind == YogaLength::kPercent;
+    return length.kind == YogaLength::kPoints
+           || length.kind == YogaLength::kPercent
+           || length.kind == YogaLength::kCalc;
 }
 
 /* |name| : the end of the names of the functions (Width, Margin...), then the edge or the gutter, if any */
-#define NIDIUM_YOGA_LENGTH(node, name, length, other, ...)                                    \
-    Graphics::SetYogaLength(node, length, other, YGNodeStyleSet##name,                        \
-                            YGNodeStyleSet##name##Percent __VA_OPT__(, ) __VA_ARGS__)
+#define NIDIUM_YOGA_LENGTH(node, name, length, other, ...)             \
+    Graphics::SetYogaLength(node, length, other, YGNodeStyleSet##name, \
+                            YGNodeStyleSet##name##Percent,             \
+                            YGNodeStyleSet##name##Calc __VA_OPT__(, )  \
+                                __VA_ARGS__)
 
 /* For what can be "auto", which nothing is too */
 #define NIDIUM_YOGA_LENGTH_OR_AUTO(node, name, length, ...)                                   \

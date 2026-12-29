@@ -1,0 +1,1269 @@
+diff -ruN a/yoga/YGEnums.cpp b/yoga/YGEnums.cpp
+--- a/yoga/YGEnums.cpp	2026-12-29 10:41:15
++++ b/yoga/YGEnums.cpp	2026-12-29 11:43:04
+@@ -339,6 +339,8 @@
+       return "fit-content";
+     case YGUnitStretch:
+       return "stretch";
++    case YGUnitCalc:
++      return "calc";
+   }
+   return "unknown";
+ }
+diff -ruN a/yoga/YGEnums.h b/yoga/YGEnums.h
+--- a/yoga/YGEnums.h	2026-12-29 10:41:15
++++ b/yoga/YGEnums.h	2026-12-29 11:43:04
+@@ -178,7 +178,8 @@
+     YGUnitAuto,
+     YGUnitMaxContent,
+     YGUnitFitContent,
+-    YGUnitStretch)
++    YGUnitStretch,
++    YGUnitCalc)
+ 
+ YG_ENUM_DECL(
+     YGWrap,
+diff -ruN a/yoga/YGNodeStyle.cpp b/yoga/YGNodeStyle.cpp
+--- a/yoga/YGNodeStyle.cpp	2026-12-29 10:41:15
++++ b/yoga/YGNodeStyle.cpp	2026-12-29 11:43:04
+@@ -234,6 +234,11 @@
+       node, StyleSizeLength::percent(flexBasisPercent));
+ }
+ 
++void YGNodeStyleSetFlexBasisCalc(YGNodeRef node, float points, float percent) {
++  updateStyle<&Style::flexBasis, &Style::setFlexBasis>(
++      node, StyleSizeLength::calc(points, percent));
++}
++
+ void YGNodeStyleSetFlexBasisAuto(const YGNodeRef node) {
+   updateStyle<&Style::flexBasis, &Style::setFlexBasis>(
+       node, StyleSizeLength::ofAuto());
+@@ -268,6 +273,15 @@
+       node, scopedEnum(edge), StyleLength::percent(percent));
+ }
+ 
++void YGNodeStyleSetPositionCalc(
++    YGNodeRef node,
++    YGEdge edge,
++    float points,
++    float percent) {
++  updateStyle<&Style::position, &Style::setPosition>(
++      node, scopedEnum(edge), StyleLength::calc(points, percent));
++}
++
+ void YGNodeStyleSetPositionAuto(YGNodeRef node, YGEdge edge) {
+   updateStyle<&Style::position, &Style::setPosition>(
+       node, scopedEnum(edge), StyleLength::ofAuto());
+@@ -287,6 +301,15 @@
+       node, scopedEnum(edge), StyleLength::percent(percent));
+ }
+ 
++void YGNodeStyleSetMarginCalc(
++    YGNodeRef node,
++    YGEdge edge,
++    float points,
++    float percent) {
++  updateStyle<&Style::margin, &Style::setMargin>(
++      node, scopedEnum(edge), StyleLength::calc(points, percent));
++}
++
+ void YGNodeStyleSetMarginAuto(YGNodeRef node, YGEdge edge) {
+   updateStyle<&Style::margin, &Style::setMargin>(
+       node, scopedEnum(edge), StyleLength::ofAuto());
+@@ -306,6 +329,15 @@
+       node, scopedEnum(edge), StyleLength::percent(percent));
+ }
+ 
++void YGNodeStyleSetPaddingCalc(
++    YGNodeRef node,
++    YGEdge edge,
++    float points,
++    float percent) {
++  updateStyle<&Style::padding, &Style::setPadding>(
++      node, scopedEnum(edge), StyleLength::calc(points, percent));
++}
++
+ YGValue YGNodeStyleGetPadding(YGNodeConstRef node, YGEdge edge) {
+   return (YGValue)resolveRef(node)->style().padding(scopedEnum(edge));
+ }
+@@ -340,6 +372,15 @@
+       node, scopedEnum(gutter), StyleLength::percent(percent));
+ }
+ 
++void YGNodeStyleSetGapCalc(
++    YGNodeRef node,
++    YGGutter gutter,
++    float points,
++    float percent) {
++  updateStyle<&Style::gap, &Style::setGap>(
++      node, scopedEnum(gutter), StyleLength::calc(points, percent));
++}
++
+ YGValue YGNodeStyleGetGap(const YGNodeConstRef node, const YGGutter gutter) {
+   return (YGValue)resolveRef(node)->style().gap(scopedEnum(gutter));
+ }
+@@ -373,6 +414,11 @@
+       node, Dimension::Width, StyleSizeLength::percent(percent));
+ }
+ 
++void YGNodeStyleSetWidthCalc(YGNodeRef node, float points, float percent) {
++  updateStyle<&Style::dimension, &Style::setDimension>(
++      node, Dimension::Width, StyleSizeLength::calc(points, percent));
++}
++
+ void YGNodeStyleSetWidthAuto(YGNodeRef node) {
+   updateStyle<&Style::dimension, &Style::setDimension>(
+       node, Dimension::Width, StyleSizeLength::ofAuto());
+@@ -407,6 +453,11 @@
+       node, Dimension::Height, StyleSizeLength::percent(percent));
+ }
+ 
++void YGNodeStyleSetHeightCalc(YGNodeRef node, float points, float percent) {
++  updateStyle<&Style::dimension, &Style::setDimension>(
++      node, Dimension::Height, StyleSizeLength::calc(points, percent));
++}
++
+ void YGNodeStyleSetHeightAuto(YGNodeRef node) {
+   updateStyle<&Style::dimension, &Style::setDimension>(
+       node, Dimension::Height, StyleSizeLength::ofAuto());
+@@ -441,6 +492,11 @@
+       node, Dimension::Width, StyleSizeLength::percent(minWidth));
+ }
+ 
++void YGNodeStyleSetMinWidthCalc(YGNodeRef node, float points, float percent) {
++  updateStyle<&Style::minDimension, &Style::setMinDimension>(
++      node, Dimension::Width, StyleSizeLength::calc(points, percent));
++}
++
+ void YGNodeStyleSetMinWidthMaxContent(const YGNodeRef node) {
+   updateStyle<&Style::minDimension, &Style::setMinDimension>(
+       node, Dimension::Width, StyleSizeLength::ofMaxContent());
+@@ -472,6 +528,11 @@
+       node, Dimension::Height, StyleSizeLength::percent(minHeight));
+ }
+ 
++void YGNodeStyleSetMinHeightCalc(YGNodeRef node, float points, float percent) {
++  updateStyle<&Style::minDimension, &Style::setMinDimension>(
++      node, Dimension::Height, StyleSizeLength::calc(points, percent));
++}
++
+ void YGNodeStyleSetMinHeightMaxContent(const YGNodeRef node) {
+   updateStyle<&Style::minDimension, &Style::setMinDimension>(
+       node, Dimension::Height, StyleSizeLength::ofMaxContent());
+@@ -501,6 +562,11 @@
+       node, Dimension::Width, StyleSizeLength::percent(maxWidth));
+ }
+ 
++void YGNodeStyleSetMaxWidthCalc(YGNodeRef node, float points, float percent) {
++  updateStyle<&Style::maxDimension, &Style::setMaxDimension>(
++      node, Dimension::Width, StyleSizeLength::calc(points, percent));
++}
++
+ void YGNodeStyleSetMaxWidthMaxContent(const YGNodeRef node) {
+   updateStyle<&Style::maxDimension, &Style::setMaxDimension>(
+       node, Dimension::Width, StyleSizeLength::ofMaxContent());
+@@ -530,6 +596,11 @@
+     const float maxHeight) {
+   updateStyle<&Style::maxDimension, &Style::setMaxDimension>(
+       node, Dimension::Height, StyleSizeLength::percent(maxHeight));
++}
++
++void YGNodeStyleSetMaxHeightCalc(YGNodeRef node, float points, float percent) {
++  updateStyle<&Style::maxDimension, &Style::setMaxDimension>(
++      node, Dimension::Height, StyleSizeLength::calc(points, percent));
+ }
+ 
+ void YGNodeStyleSetMaxHeightMaxContent(const YGNodeRef node) {
+diff -ruN a/yoga/YGNodeStyle.h b/yoga/YGNodeStyle.h
+--- a/yoga/YGNodeStyle.h	2026-12-29 10:41:15
++++ b/yoga/YGNodeStyle.h	2026-12-29 11:43:04
+@@ -77,6 +77,8 @@
+ 
+ YG_EXPORT void YGNodeStyleSetFlexBasis(YGNodeRef node, float flexBasis);
+ YG_EXPORT void YGNodeStyleSetFlexBasisPercent(YGNodeRef node, float flexBasis);
++YG_EXPORT void
++YGNodeStyleSetFlexBasisCalc(YGNodeRef node, float points, float percent);
+ YG_EXPORT void YGNodeStyleSetFlexBasisAuto(YGNodeRef node);
+ YG_EXPORT void YGNodeStyleSetFlexBasisMaxContent(YGNodeRef node);
+ YG_EXPORT void YGNodeStyleSetFlexBasisFitContent(YGNodeRef node);
+@@ -87,6 +89,11 @@
+ YGNodeStyleSetPosition(YGNodeRef node, YGEdge edge, float position);
+ YG_EXPORT void
+ YGNodeStyleSetPositionPercent(YGNodeRef node, YGEdge edge, float position);
++YG_EXPORT void YGNodeStyleSetPositionCalc(
++    YGNodeRef node,
++    YGEdge edge,
++    float points,
++    float percent);
+ YG_EXPORT YGValue YGNodeStyleGetPosition(YGNodeConstRef node, YGEdge edge);
+ YG_EXPORT void YGNodeStyleSetPositionAuto(YGNodeRef node, YGEdge edge);
+ 
+@@ -94,6 +101,11 @@
+ void YGNodeStyleSetMargin(YGNodeRef node, YGEdge edge, float margin);
+ YG_EXPORT void
+ YGNodeStyleSetMarginPercent(YGNodeRef node, YGEdge edge, float margin);
++YG_EXPORT void YGNodeStyleSetMarginCalc(
++    YGNodeRef node,
++    YGEdge edge,
++    float points,
++    float percent);
+ YG_EXPORT void YGNodeStyleSetMarginAuto(YGNodeRef node, YGEdge edge);
+ YG_EXPORT YGValue YGNodeStyleGetMargin(YGNodeConstRef node, YGEdge edge);
+ 
+@@ -101,6 +113,11 @@
+ YGNodeStyleSetPadding(YGNodeRef node, YGEdge edge, float padding);
+ YG_EXPORT void
+ YGNodeStyleSetPaddingPercent(YGNodeRef node, YGEdge edge, float padding);
++YG_EXPORT void YGNodeStyleSetPaddingCalc(
++    YGNodeRef node,
++    YGEdge edge,
++    float points,
++    float percent);
+ YG_EXPORT YGValue YGNodeStyleGetPadding(YGNodeConstRef node, YGEdge edge);
+ 
+ YG_EXPORT void YGNodeStyleSetBorder(YGNodeRef node, YGEdge edge, float border);
+@@ -110,6 +127,11 @@
+ YGNodeStyleSetGap(YGNodeRef node, YGGutter gutter, float gapLength);
+ YG_EXPORT void
+ YGNodeStyleSetGapPercent(YGNodeRef node, YGGutter gutter, float gapLength);
++YG_EXPORT void YGNodeStyleSetGapCalc(
++    YGNodeRef node,
++    YGGutter gutter,
++    float points,
++    float percent);
+ YG_EXPORT YGValue YGNodeStyleGetGap(YGNodeConstRef node, YGGutter gutter);
+ 
+ YG_EXPORT void YGNodeStyleSetBoxSizing(YGNodeRef node, YGBoxSizing boxSizing);
+@@ -117,6 +139,8 @@
+ 
+ YG_EXPORT void YGNodeStyleSetWidth(YGNodeRef node, float width);
+ YG_EXPORT void YGNodeStyleSetWidthPercent(YGNodeRef node, float width);
++YG_EXPORT void
++YGNodeStyleSetWidthCalc(YGNodeRef node, float points, float percent);
+ YG_EXPORT void YGNodeStyleSetWidthAuto(YGNodeRef node);
+ YG_EXPORT void YGNodeStyleSetWidthMaxContent(YGNodeRef node);
+ YG_EXPORT void YGNodeStyleSetWidthFitContent(YGNodeRef node);
+@@ -125,6 +149,8 @@
+ 
+ YG_EXPORT void YGNodeStyleSetHeight(YGNodeRef node, float height);
+ YG_EXPORT void YGNodeStyleSetHeightPercent(YGNodeRef node, float height);
++YG_EXPORT void
++YGNodeStyleSetHeightCalc(YGNodeRef node, float points, float percent);
+ YG_EXPORT void YGNodeStyleSetHeightAuto(YGNodeRef node);
+ YG_EXPORT void YGNodeStyleSetHeightMaxContent(YGNodeRef node);
+ YG_EXPORT void YGNodeStyleSetHeightFitContent(YGNodeRef node);
+@@ -133,6 +159,8 @@
+ 
+ YG_EXPORT void YGNodeStyleSetMinWidth(YGNodeRef node, float minWidth);
+ YG_EXPORT void YGNodeStyleSetMinWidthPercent(YGNodeRef node, float minWidth);
++YG_EXPORT void
++YGNodeStyleSetMinWidthCalc(YGNodeRef node, float points, float percent);
+ YG_EXPORT void YGNodeStyleSetMinWidthMaxContent(YGNodeRef node);
+ YG_EXPORT void YGNodeStyleSetMinWidthFitContent(YGNodeRef node);
+ YG_EXPORT void YGNodeStyleSetMinWidthStretch(YGNodeRef node);
+@@ -140,6 +168,8 @@
+ 
+ YG_EXPORT void YGNodeStyleSetMinHeight(YGNodeRef node, float minHeight);
+ YG_EXPORT void YGNodeStyleSetMinHeightPercent(YGNodeRef node, float minHeight);
++YG_EXPORT void
++YGNodeStyleSetMinHeightCalc(YGNodeRef node, float points, float percent);
+ YG_EXPORT void YGNodeStyleSetMinHeightMaxContent(YGNodeRef node);
+ YG_EXPORT void YGNodeStyleSetMinHeightFitContent(YGNodeRef node);
+ YG_EXPORT void YGNodeStyleSetMinHeightStretch(YGNodeRef node);
+@@ -147,6 +177,8 @@
+ 
+ YG_EXPORT void YGNodeStyleSetMaxWidth(YGNodeRef node, float maxWidth);
+ YG_EXPORT void YGNodeStyleSetMaxWidthPercent(YGNodeRef node, float maxWidth);
++YG_EXPORT void
++YGNodeStyleSetMaxWidthCalc(YGNodeRef node, float points, float percent);
+ YG_EXPORT void YGNodeStyleSetMaxWidthMaxContent(YGNodeRef node);
+ YG_EXPORT void YGNodeStyleSetMaxWidthFitContent(YGNodeRef node);
+ YG_EXPORT void YGNodeStyleSetMaxWidthStretch(YGNodeRef node);
+@@ -154,6 +186,8 @@
+ 
+ YG_EXPORT void YGNodeStyleSetMaxHeight(YGNodeRef node, float maxHeight);
+ YG_EXPORT void YGNodeStyleSetMaxHeightPercent(YGNodeRef node, float maxHeight);
++YG_EXPORT void
++YGNodeStyleSetMaxHeightCalc(YGNodeRef node, float points, float percent);
+ YG_EXPORT void YGNodeStyleSetMaxHeightMaxContent(YGNodeRef node);
+ YG_EXPORT void YGNodeStyleSetMaxHeightFitContent(YGNodeRef node);
+ YG_EXPORT void YGNodeStyleSetMaxHeightStretch(YGNodeRef node);
+diff -ruN a/yoga/algorithm/CalculateLayout.cpp b/yoga/algorithm/CalculateLayout.cpp
+--- a/yoga/algorithm/CalculateLayout.cpp	2026-12-29 10:41:15
++++ b/yoga/algorithm/CalculateLayout.cpp	2026-12-29 11:45:10
+@@ -819,7 +819,7 @@
+   }
+   const auto crossDimension = dimension(crossAxis);
+   if (!child->hasDefiniteLength(crossDimension, ownerCrossSize) ||
+-      (child->getProcessedDimension(crossDimension).isPercent() &&
++      (child->getProcessedDimension(crossDimension).hasPercentage() &&
+        sizingModeCrossDim != SizingMode::StretchFit)) {
+     return false;
+   }
+@@ -1200,7 +1200,7 @@
+           marginCross;
+       const bool isLoosePercentageMeasurement =
+           currentLineChild->getProcessedDimension(dimension(crossAxis))
+-              .isPercent() &&
++              .hasPercentage() &&
+           sizingModeCrossDim != SizingMode::StretchFit;
+       childCrossSizingMode =
+           yoga::isUndefined(childCrossSize) || isLoosePercentageMeasurement
+@@ -2404,7 +2404,7 @@
+           child->style().display() != Display::None) {
+         const auto basis = child->processFlexBasis();
+ 
+-        if (basis.isPoints() || basis.isPercent()) {
++        if (basis.isPoints() || basis.hasPercentage()) {
+           child->processDimensions();
+           least = computeAutoMinMainSize(
+                       child,
+diff -ruN a/yoga/algorithm/FlexBasis.h b/yoga/algorithm/FlexBasis.h
+--- a/yoga/algorithm/FlexBasis.h	2026-12-29 10:41:15
++++ b/yoga/algorithm/FlexBasis.h	2026-12-29 11:43:04
+@@ -103,7 +103,7 @@
+     const FlexDirection crossAxis) {
+   return isRow(crossAxis) ||
+       node->hasErrata(Errata::PercentHeightAgainstIndefiniteOwner) ||
+-      !child->style().dimension(Dimension::Height).isPercent();
++      !child->style().dimension(Dimension::Height).hasPercentage();
+ }
+ 
+ inline bool hasStretchableCrossSize(
+@@ -162,8 +162,10 @@
+       Edge::Vertical,
+       Edge::All};
+   for (const auto edge : edges) {
+-    if (style.margin(edge).isPercent() || style.position(edge).isPercent() ||
+-        style.padding(edge).isPercent() || style.border(edge).isPercent()) {
++    if (style.margin(edge).hasPercentage() ||
++        style.position(edge).hasPercentage() ||
++        style.padding(edge).hasPercentage() ||
++        style.border(edge).hasPercentage()) {
+       return true;
+     }
+   }
+@@ -171,16 +173,17 @@
+   constexpr std::array<Dimension, 2> dimensions = {
+       Dimension::Width, Dimension::Height};
+   for (const auto dimension : dimensions) {
+-    if (style.dimension(dimension).isPercent() ||
+-        style.minDimension(dimension).isPercent() ||
+-        style.maxDimension(dimension).isPercent()) {
++    if (style.dimension(dimension).hasPercentage() ||
++        style.minDimension(dimension).hasPercentage() ||
++        style.maxDimension(dimension).hasPercentage()) {
+       return true;
+     }
+   }
+ 
+-  return style.flexBasis().isPercent() ||
+-      style.gap(Gutter::Column).isPercent() ||
+-      style.gap(Gutter::Row).isPercent() || style.gap(Gutter::All).isPercent();
++  return style.flexBasis().hasPercentage() ||
++      style.gap(Gutter::Column).hasPercentage() ||
++      style.gap(Gutter::Row).hasPercentage() ||
++      style.gap(Gutter::All).hasPercentage();
+ }
+ 
+ inline bool hasNonZeroFlex(const yoga::Node& node) {
+@@ -208,10 +211,10 @@
+   const auto height = style.dimension(Dimension::Height);
+   const auto flexBasis = style.flexBasis();
+   const bool hasRelativePercentPosition =
+-      style.position(Edge::Top).isPercent() ||
+-      style.position(Edge::Bottom).isPercent() ||
+-      style.position(Edge::Vertical).isPercent() ||
+-      style.position(Edge::All).isPercent();
++      style.position(Edge::Top).hasPercentage() ||
++      style.position(Edge::Bottom).hasPercentage() ||
++      style.position(Edge::Vertical).hasPercentage() ||
++      style.position(Edge::All).hasPercentage();
+   return !node.hasMeasureFunc() && !node.hasMinContentMeasureFunc() &&
+       !node.hasBaselineFunc() && !node.isReferenceBaseline() &&
+       (height.isAuto() || height.isUndefined()) &&
+@@ -398,7 +401,7 @@
+   SizingMode childHeightSizingMode;
+ 
+   const bool hasLengthBasis =
+-      (styleFlexBasis.isPoints() || styleFlexBasis.isPercent());
++      (styleFlexBasis.isPoints() || styleFlexBasis.hasPercentage());
+   const FloatOptional resolvedFlexBasis = hasLengthBasis
+       ? child->resolveProcessedFlexBasis(
+             styleFlexBasis, direction, mainAxis, mainAxisOwnerSize, ownerWidth)
+@@ -424,7 +427,7 @@
+     // an item's `width` in a row's size, as its max-content contribution does
+     // in a browser.
+     const bool isPercentageOfIndefiniteMainSize =
+-        !hasExactMainSize && styleFlexBasis.isPercent();
++        !hasExactMainSize && styleFlexBasis.hasPercentage();
+ 
+     // A row sized by its content counts the max-content contribution of an item
+     // that can grow or shrink, which comes from the item's content, not its
+@@ -491,7 +494,7 @@
+     const bool isRowStyleDimDefined =
+         child->hasDefiniteLength(Dimension::Width, ownerWidth) &&
+         !(isFlexibleLengthInContentSizedRow &&
+-          child->getProcessedDimension(Dimension::Width).isPercent());
++          child->getProcessedDimension(Dimension::Width).hasPercentage());
+     const bool isColumnStyleDimDefined =
+         child->hasDefiniteLength(Dimension::Height, ownerHeight) &&
+         !isContentOfColumn;
+diff -ruN a/yoga/algorithm/grid/TrackSizing.cpp b/yoga/algorithm/grid/TrackSizing.cpp
+--- a/yoga/algorithm/grid/TrackSizing.cpp	2026-12-29 10:41:15
++++ b/yoga/algorithm/grid/TrackSizing.cpp	2026-12-29 11:43:04
+@@ -1135,7 +1135,7 @@
+   auto minSize = item.node->style().minDimension(dimension);
+ 
+   // An item with a definite size contributes its content size
+-  if (!preferredSize.isAuto() && !preferredSize.isPercent()) {
++  if (!preferredSize.isAuto() && !preferredSize.hasPercentage()) {
+     return minContentContribution(item, dimension, itemConstraints);
+   }
+ 
+@@ -1750,7 +1750,7 @@
+ 
+ bool TrackSizing::itemSizeDependsOnIntrinsicTracks(const GridItem& item) const {
+   auto heightStyle = item.node->style().dimension(Dimension::Height);
+-  if (heightStyle.isPercent()) {
++  if (heightStyle.hasPercentage()) {
+     for (size_t i = item.rowStart; i < item.rowEnd && i < rowTracks.size();
+          i++) {
+       if (isIntrinsicSizingFunction(
+diff -ruN a/yoga/enums/Unit.h b/yoga/enums/Unit.h
+--- a/yoga/enums/Unit.h	2026-12-29 10:41:15
++++ b/yoga/enums/Unit.h	2026-12-29 11:43:04
+@@ -23,11 +23,12 @@
+   MaxContent = YGUnitMaxContent,
+   FitContent = YGUnitFitContent,
+   Stretch = YGUnitStretch,
++  Calc = YGUnitCalc,
+ };
+ 
+ template <>
+ constexpr int32_t ordinalCount<Unit>() {
+-  return 7;
++  return 8;
+ }
+ 
+ constexpr Unit scopedEnum(YGUnit unscoped) {
+diff -ruN a/yoga/style/Style.h b/yoga/style/Style.h
+--- a/yoga/style/Style.h	2026-12-29 10:41:15
++++ b/yoga/style/Style.h	2026-12-29 11:43:04
+@@ -358,7 +358,8 @@
+     if (handle.isUndefined()) {
+       return FloatOptional{};
+     }
+-    FloatOptional value = resolve(handle, referenceLength);
++    FloatOptional value =
++        resolve<CalcRule::IndefiniteAsZero>(handle, referenceLength);
+     if (boxSizing() == BoxSizing::BorderBox || !value.isDefined()) {
+       return value;
+     }
+@@ -393,7 +394,8 @@
+     if (handle.isUndefined()) {
+       return FloatOptional{};
+     }
+-    FloatOptional value = resolve(handle, referenceLength);
++    FloatOptional value =
++        resolve<CalcRule::NonNegative>(handle, referenceLength);
+     if (boxSizing() == BoxSizing::BorderBox || !value.isDefined()) {
+       return value;
+     }
+@@ -410,26 +412,28 @@
+   // axes, and a percentage size or size bound against the owner's size on its
+   // own axis.
+   bool resolvesAgainstOwnerWidth() const {
+-    return (hasMargin_ && anyIsPercent(margin_)) ||
+-        (hasPadding_ && anyIsPercent(padding_)) ||
+-        dimensions_[yoga::to_underlying(Dimension::Width)].isPercent() ||
+-        minDimensions_[yoga::to_underlying(Dimension::Width)].isPercent() ||
+-        maxDimensions_[yoga::to_underlying(Dimension::Width)].isPercent();
++    return (hasMargin_ && anyHasPercentage(margin_)) ||
++        (hasPadding_ && anyHasPercentage(padding_)) ||
++        dimensions_[yoga::to_underlying(Dimension::Width)].hasPercentage() ||
++        minDimensions_[yoga::to_underlying(Dimension::Width)].hasPercentage() ||
++        maxDimensions_[yoga::to_underlying(Dimension::Width)].hasPercentage();
+   }
+ 
+   bool resolvesAgainstOwnerHeight() const {
+-    return dimensions_[yoga::to_underlying(Dimension::Height)].isPercent() ||
+-        minDimensions_[yoga::to_underlying(Dimension::Height)].isPercent() ||
+-        maxDimensions_[yoga::to_underlying(Dimension::Height)].isPercent();
++    return dimensions_[yoga::to_underlying(Dimension::Height)]
++               .hasPercentage() ||
++        minDimensions_[yoga::to_underlying(Dimension::Height)]
++            .hasPercentage() ||
++        maxDimensions_[yoga::to_underlying(Dimension::Height)].hasPercentage();
+   }
+ 
+   // Kept out of resolvesAgainstOwnerWidth(), which every cache lookup runs.
+   bool hasPercentMargin() const {
+-    return hasMargin_ && anyIsPercent(margin_);
++    return hasMargin_ && anyHasPercentage(margin_);
+   }
+ 
+   bool hasPercentPadding() const {
+-    return hasPadding_ && anyIsPercent(padding_);
++    return hasPadding_ && anyHasPercentage(padding_);
+   }
+ 
+   bool hasPercentHorizontalPosition() const {
+@@ -443,7 +447,7 @@
+           Edge::End,
+           Edge::Horizontal,
+           Edge::All}) {
+-      if (position_[yoga::to_underlying(edge)].isPercent()) {
++      if (position_[yoga::to_underlying(edge)].hasPercentage()) {
+         return true;
+       }
+     }
+@@ -594,7 +598,8 @@
+     if (!hasMargin_) {
+       return 0.0f;
+     }
+-    return resolve(computeMargin(flexStartEdge(axis), direction), widthSize)
++    return resolve<CalcRule::IndefiniteAsZero>(
++               computeMargin(flexStartEdge(axis), direction), widthSize)
+         .unwrapOrDefault(0.0f);
+   }
+ 
+@@ -605,7 +610,7 @@
+     if (!hasMargin_) {
+       return 0.0f;
+     }
+-    return resolve(
++    return resolve<CalcRule::IndefiniteAsZero>(
+                computeMargin(inlineStartEdge(axis, direction), direction),
+                widthSize)
+         .unwrapOrDefault(0.0f);
+@@ -618,7 +623,8 @@
+     if (!hasMargin_) {
+       return 0.0f;
+     }
+-    return resolve(computeMargin(flexEndEdge(axis), direction), widthSize)
++    return resolve<CalcRule::IndefiniteAsZero>(
++               computeMargin(flexEndEdge(axis), direction), widthSize)
+         .unwrapOrDefault(0.0f);
+   }
+ 
+@@ -629,7 +635,7 @@
+     if (!hasMargin_) {
+       return 0.0f;
+     }
+-    return resolve(
++    return resolve<CalcRule::IndefiniteAsZero>(
+                computeMargin(inlineEndEdge(axis, direction), direction),
+                widthSize)
+         .unwrapOrDefault(0.0f);
+@@ -683,7 +689,8 @@
+       return 0.0f;
+     }
+     return maxOrDefined(
+-        resolve(computePadding(flexStartEdge(axis), direction), widthSize)
++        resolve<CalcRule::IndefiniteAsZero>(
++            computePadding(flexStartEdge(axis), direction), widthSize)
+             .unwrap(),
+         0.0f);
+   }
+@@ -696,7 +703,7 @@
+       return 0.0f;
+     }
+     return maxOrDefined(
+-        resolve(
++        resolve<CalcRule::IndefiniteAsZero>(
+             computePadding(inlineStartEdge(axis, direction), direction),
+             widthSize)
+             .unwrap(),
+@@ -711,7 +718,8 @@
+       return 0.0f;
+     }
+     return maxOrDefined(
+-        resolve(computePadding(flexEndEdge(axis), direction), widthSize)
++        resolve<CalcRule::IndefiniteAsZero>(
++            computePadding(flexEndEdge(axis), direction), widthSize)
+             .unwrap(),
+         0.0f);
+   }
+@@ -724,7 +732,7 @@
+       return 0.0f;
+     }
+     return maxOrDefined(
+-        resolve(
++        resolve<CalcRule::IndefiniteAsZero>(
+             computePadding(inlineEndEdge(axis, direction), direction),
+             widthSize)
+             .unwrap(),
+@@ -874,11 +882,11 @@
+   using Gutters = std::array<StyleValueHandle, ordinalCount<Gutter>()>;
+ 
+   template <size_t N>
+-  static inline bool anyIsPercent(
++  static inline bool anyHasPercentage(
+       const std::array<StyleValueHandle, N>& handles) {
+     return std::any_of(
+         handles.begin(), handles.end(), [](const StyleValueHandle& handle) {
+-          return handle.isPercent();
++          return handle.hasPercentage();
+         });
+   }
+ 
+@@ -1077,6 +1085,8 @@
+     }
+   }
+ 
++  using CalcRule = StyleValuePool::CalcRule;
++
+   /**
+    * Internal resolution of a StyleValueHandle.
+    *
+@@ -1086,11 +1096,12 @@
+    * StyleLength/StyleSizeLength object on the stack during hot-path overhead
+    * calculations.
+    */
++  template <CalcRule calcRule = CalcRule::None>
+   FloatOptional resolve(StyleValueHandle handle, float referenceLength) const {
+     if (!handle.isResolvableLength()) {
+       return FloatOptional{};
+     }
+-    return pool_.resolveLength(handle, referenceLength);
++    return pool_.resolveLength<calcRule>(handle, referenceLength);
+   }
+ 
+   Direction direction_ : bitCount<Direction>() = Direction::Inherit;
+diff -ruN a/yoga/style/StyleLength.h b/yoga/style/StyleLength.h
+--- a/yoga/style/StyleLength.h	2026-12-29 10:41:15
++++ b/yoga/style/StyleLength.h	2026-12-29 11:43:04
+@@ -9,6 +9,7 @@
+ 
+ #include <yoga/enums/Unit.h>
+ #include <yoga/numeric/FloatOptional.h>
++#include <yoga/style/StyleLengthUnit.h>
+ 
+ namespace facebook::yoga {
+ 
+@@ -41,6 +42,17 @@
+         : StyleLength{FloatOptional{value}, Unit::Percent};
+   }
+ 
++  // calc(<points>px + <percent>%): what a math expression simplifies to when
++  // it only adds, subtracts, and multiplies or divides by numbers (css-values-4
++  // §10.10.1). It stays a percentage when `percent` is zero (css-sizing-3
++  // §5.2.1).
++  constexpr static StyleLength calc(float points, float percent) {
++    return yoga::isUndefined(points) || yoga::isinf(points) ||
++            yoga::isUndefined(percent) || yoga::isinf(percent)
++        ? undefined()
++        : StyleLength{points, percent};
++  }
++
+   constexpr static StyleLength ofAuto() {
+     return StyleLength{{}, Unit::Auto};
+   }
+@@ -50,57 +62,71 @@
+   }
+ 
+   constexpr bool isAuto() const {
+-    return unit_ == Unit::Auto;
++    return unit_.is(Unit::Auto);
+   }
+ 
+   constexpr bool isUndefined() const {
+-    return unit_ == Unit::Undefined;
++    return unit_.is(Unit::Undefined);
+   }
+ 
+   constexpr bool isPoints() const {
+-    return unit_ == Unit::Point;
++    return unit_.is(Unit::Point);
+   }
+ 
+   constexpr bool isPercent() const {
+-    return unit_ == Unit::Percent;
++    return unit_.is(Unit::Percent);
+   }
+ 
+   constexpr bool isDefined() const {
+     return !isUndefined();
+   }
+ 
++  constexpr bool isCalc() const {
++    return unit_.isCalc();
++  }
++
++  // Whether the length depends on the reference length it resolves against
++  constexpr bool hasPercentage() const {
++    return unit_.hasPercentage();
++  }
++
++  // The number of points or percent. A calc has two, so it has none here.
+   constexpr FloatOptional value() const {
+-    return value_;
++    return isCalc() ? FloatOptional{} : value_;
+   }
+ 
++  constexpr float calcPoints() const {
++    return value_.unwrap();
++  }
++
++  constexpr float calcPercent() const {
++    return unit_.calcPercent();
++  }
++
+   constexpr FloatOptional resolve(float referenceLength) {
+-#ifdef __clang__
+-#pragma clang diagnostic push
+-#pragma clang diagnostic ignored "-Wswitch-enum"
+-#endif
+-    switch (unit_) {
+-#ifdef __clang__
+-#pragma clang diagnostic pop
+-#endif
+-      case Unit::Point:
+-        return value_;
+-      case Unit::Percent:
+-        return FloatOptional{value_.unwrap() * referenceLength * 0.01f};
+-      default:
+-        return FloatOptional{};
++    if (!unit_.isResolvable()) {
++      return FloatOptional{};
+     }
++    if (isPoints()) {
++      return value_;
++    }
++    if (isPercent()) {
++      return FloatOptional{value_.unwrap() * referenceLength * 0.01f};
++    }
++    return FloatOptional{
++        value_.unwrap() + calcPercent() * referenceLength * 0.01f};
+   }
+ 
+   explicit constexpr operator YGValue() const {
+-    return YGValue{value_.unwrap(), unscopedEnum(unit_)};
++    return YGValue{value().unwrap(), unscopedEnum(unit_.unit())};
+   }
+ 
+   constexpr bool operator==(const StyleLength& rhs) const {
+-    return value_ == rhs.value_ && unit_ == rhs.unit_;
++    return unit_ == rhs.unit_ && value_ == rhs.value_;
+   }
+ 
+-  constexpr bool inexactEquals(const StyleLength& other) const {
+-    return unit_ == other.unit_ &&
++  bool inexactEquals(const StyleLength& other) const {
++    return unit_.inexactEquals(other.unit_) &&
+         facebook::yoga::inexactEquals(value_, other.value_);
+   }
+ 
+@@ -110,8 +136,11 @@
+   constexpr StyleLength(FloatOptional value, Unit unit)
+       : value_(value), unit_(unit) {}
+ 
++  constexpr StyleLength(float points, float percent)
++      : value_(points), unit_(percent) {}
++
+   FloatOptional value_{};
+-  Unit unit_{Unit::Undefined};
++  StyleLengthUnit unit_{Unit::Undefined};
+ };
+ 
+ inline bool inexactEquals(const StyleLength& a, const StyleLength& b) {
+diff -ruN a/yoga/style/StyleLengthUnit.h b/yoga/style/StyleLengthUnit.h
+--- a/yoga/style/StyleLengthUnit.h	1970-01-01 01:00:00
++++ b/yoga/style/StyleLengthUnit.h	2026-12-29 11:43:04
+@@ -0,0 +1,88 @@
++/*
++ * Copyright (c) Meta Platforms, Inc. and affiliates.
++ *
++ * This source code is licensed under the MIT license found in the
++ * LICENSE file in the root directory of this source tree.
++ */
++
++#pragma once
++
++#include <bit>
++#include <cstdint>
++#include <limits>
++
++#include <yoga/enums/Unit.h>
++#include <yoga/numeric/Comparison.h>
++
++namespace facebook::yoga {
++
++// A finite calc percentage uses the same word as the tag of a simple length
++class StyleLengthUnit {
++  friend class StyleLength;
++  friend class StyleSizeLength;
++
++  explicit constexpr StyleLengthUnit(Unit unit) : bits_(encode(unit)) {}
++
++  explicit constexpr StyleLengthUnit(float calcPercent)
++      : bits_(std::bit_cast<uint32_t>(calcPercent)) {}
++
++  constexpr bool is(Unit unit) const {
++    return bits_ == encode(unit);
++  }
++
++  constexpr bool isCalc() const {
++    return bits_ < FirstUnitTag;
++  }
++
++  constexpr bool hasPercentage() const {
++    return bits_ <= FirstUnitTag;
++  }
++
++  constexpr bool isResolvable() const {
++    return bits_ <= FirstUnitTag + 1;
++  }
++
++  constexpr Unit unit() const {
++    return isCalc() ? Unit::Calc
++                    : static_cast<Unit>(unitCode(bits_ & UnitMask));
++  }
++
++  constexpr float calcPercent() const {
++    return isCalc() ? std::bit_cast<float>(bits_) : 0.0f;
++  }
++
++  constexpr bool operator==(StyleLengthUnit other) const {
++    return bits_ == other.bits_ ||
++        (isCalc() && other.isCalc() &&
++         std::bit_cast<float>(bits_) == std::bit_cast<float>(other.bits_));
++  }
++
++  bool inexactEquals(StyleLengthUnit other) const {
++    return bits_ == other.bits_ ||
++        (isCalc() && other.isCalc() &&
++         yoga::inexactEquals(
++             std::bit_cast<float>(bits_), std::bit_cast<float>(other.bits_)));
++  }
++
++  static_assert(std::numeric_limits<float>::is_iec559);
++
++  // Percent and point use the first two tags so one comparison identifies
++  // resolvable lengths. Finite calc terms sort below every unit tag.
++  static constexpr uint32_t UnitMask = 0b111;
++  static constexpr uint32_t FirstUnitTag = ~UnitMask;
++  static_assert(ordinalCount<Unit>() <= 8);
++  static_assert(to_underlying(Unit::Percent) - to_underlying(Unit::Point) == 1);
++
++  // Subtracting from the percent ordinal modulo eight also decodes the tag.
++  static constexpr uint32_t unitCode(uint32_t unit) {
++    return (to_underlying(Unit::Percent) - unit) & UnitMask;
++  }
++
++  static constexpr uint32_t encode(Unit unit) {
++    return FirstUnitTag | unitCode(to_underlying(unit));
++  }
++
++  uint32_t bits_;
++};
++
++} // namespace facebook::yoga
+diff -ruN a/yoga/style/StyleSizeLength.h b/yoga/style/StyleSizeLength.h
+--- a/yoga/style/StyleSizeLength.h	2026-12-29 10:41:15
++++ b/yoga/style/StyleSizeLength.h	2026-12-29 11:43:04
+@@ -9,6 +9,7 @@
+ 
+ #include <yoga/enums/Unit.h>
+ #include <yoga/numeric/FloatOptional.h>
++#include <yoga/style/StyleLengthUnit.h>
+ 
+ namespace facebook::yoga {
+ 
+@@ -56,6 +57,17 @@
+         : StyleSizeLength{FloatOptional{limit}, Unit::FitContent};
+   }
+ 
++  // calc(<points>px + <percent>%): what a math expression simplifies to when
++  // it only adds, subtracts, and multiplies or divides by numbers (css-values-4
++  // §10.10.1). It stays a percentage when `percent` is zero (css-sizing-3
++  // §5.2.1).
++  constexpr static StyleSizeLength calc(float points, float percent) {
++    return yoga::isUndefined(points) || yoga::isinf(points) ||
++            yoga::isUndefined(percent) || yoga::isinf(percent)
++        ? undefined()
++        : StyleSizeLength{points, percent};
++  }
++
+   constexpr static StyleSizeLength ofAuto() {
+     return StyleSizeLength{{}, Unit::Auto};
+   }
+@@ -77,23 +89,23 @@
+   }
+ 
+   constexpr bool isAuto() const {
+-    return unit_ == Unit::Auto;
++    return unit_.is(Unit::Auto);
+   }
+ 
+   constexpr bool isMaxContent() const {
+-    return unit_ == Unit::MaxContent;
++    return unit_.is(Unit::MaxContent);
+   }
+ 
+   constexpr bool isFitContent() const {
+-    return unit_ == Unit::FitContent;
++    return unit_.is(Unit::FitContent);
+   }
+ 
+   constexpr bool isStretch() const {
+-    return unit_ == Unit::Stretch;
++    return unit_.is(Unit::Stretch);
+   }
+ 
+   constexpr bool isUndefined() const {
+-    return unit_ == Unit::Undefined;
++    return unit_.is(Unit::Undefined);
+   }
+ 
+   constexpr bool isDefined() const {
+@@ -101,45 +113,62 @@
+   }
+ 
+   constexpr bool isPoints() const {
+-    return unit_ == Unit::Point;
++    return unit_.is(Unit::Point);
+   }
+ 
+   constexpr bool isPercent() const {
+-    return unit_ == Unit::Percent;
++    return unit_.is(Unit::Percent);
+   }
+ 
++  constexpr bool isCalc() const {
++    return unit_.isCalc();
++  }
++
++  // Whether the length depends on the reference length it resolves against
++  constexpr bool hasPercentage() const {
++    return unit_.hasPercentage();
++  }
++
++  // The number of points or percent. A calc has two, so it has none here.
+   constexpr FloatOptional value() const {
+-    return value_;
++    return isCalc() ? FloatOptional{} : value_;
+   }
+ 
++  constexpr float calcPoints() const {
++    return value_.unwrap();
++  }
++
++  constexpr float calcPercent() const {
++    return unit_.calcPercent();
++  }
++
+   constexpr FloatOptional resolve(float referenceLength) const {
+-#ifdef __clang__
+-#pragma clang diagnostic push
+-#pragma clang diagnostic ignored "-Wswitch-enum"
+-#endif
+-    switch (unit_) {
+-#ifdef __clang__
+-#pragma clang diagnostic pop
+-#endif
+-      case Unit::Point:
+-        return value_;
+-      case Unit::Percent:
+-        return FloatOptional{value_.unwrap() * referenceLength * 0.01f};
+-      default:
+-        return FloatOptional{};
++    if (!unit_.isResolvable()) {
++      return FloatOptional{};
+     }
++    if (isPoints()) {
++      return value_;
++    }
++    if (isPercent()) {
++      return FloatOptional{value_.unwrap() * referenceLength * 0.01f};
++    }
++    // A size cannot be negative, and a math function's result is clamped
++    // to the range its property allows (css-values-4 §10.12)
++    const float value =
++        value_.unwrap() + calcPercent() * referenceLength * 0.01f;
++    return FloatOptional{value < 0.0f ? 0.0f : value};
+   }
+ 
+   explicit constexpr operator YGValue() const {
+-    return YGValue{value_.unwrap(), unscopedEnum(unit_)};
++    return YGValue{value().unwrap(), unscopedEnum(unit_.unit())};
+   }
+ 
+   constexpr bool operator==(const StyleSizeLength& rhs) const {
+-    return value_ == rhs.value_ && unit_ == rhs.unit_;
++    return unit_ == rhs.unit_ && value_ == rhs.value_;
+   }
+ 
+-  constexpr bool inexactEquals(const StyleSizeLength& other) const {
+-    return unit_ == other.unit_ &&
++  bool inexactEquals(const StyleSizeLength& other) const {
++    return unit_.inexactEquals(other.unit_) &&
+         facebook::yoga::inexactEquals(value_, other.value_);
+   }
+ 
+@@ -149,8 +178,11 @@
+   constexpr StyleSizeLength(FloatOptional value, Unit unit)
+       : value_(value), unit_(unit) {}
+ 
++  constexpr StyleSizeLength(float points, float percent)
++      : value_(points), unit_(percent) {}
++
+   FloatOptional value_{};
+-  Unit unit_{Unit::Undefined};
++  StyleLengthUnit unit_{Unit::Undefined};
+ };
+ 
+ inline bool inexactEquals(const StyleSizeLength& a, const StyleSizeLength& b) {
+diff -ruN a/yoga/style/StyleValueHandle.h b/yoga/style/StyleValueHandle.h
+--- a/yoga/style/StyleValueHandle.h	2026-12-29 10:41:15
++++ b/yoga/style/StyleValueHandle.h	2026-12-29 11:43:04
+@@ -57,6 +57,15 @@
+     return type() == Type::Point;
+   }
+ 
++  constexpr bool isCalc() const {
++    return type() == Type::Calc;
++  }
++
++  // Whether the value depends on the reference length it resolves against
++  constexpr bool hasPercentage() const {
++    return (repr_ & kPercentTypeMask) == kPercentTypeMask;
++  }
++
+   constexpr bool isResolvableLength() const {
+     return (repr_ & kLengthTypeMask) != 0;
+   }
+@@ -68,7 +77,12 @@
+   static constexpr uint16_t kHandleIndexedMask = 0b0000'0000'0000'1000;
+   static constexpr uint16_t kHandleValueMask = 0b1111'1111'1111'0000;
+ 
++  // Give resolvable lengths a common bit and both percentage types a second bit
+   static constexpr uint16_t kLengthTypeMask = 0b100;
++  static constexpr uint16_t kPercentTypeBit = 0b010;
++  static constexpr uint16_t kCalcTypeBit = 0b001;
++  static constexpr uint16_t kPercentTypeMask =
++      kLengthTypeMask | kPercentTypeBit;
+ 
+   // isResolvableLength() tests only kLengthTypeMask, so a type must set that
+   // bit if and only if StyleValuePool::resolveLength() can resolve it
+@@ -77,8 +91,9 @@
+     Auto = 0b001,
+     Keyword = 0b010,
+     Number = 0b011,
+-    Point = 0b100,
+-    Percent = 0b110
++    Point = kLengthTypeMask,
++    Percent = kPercentTypeMask,
++    Calc = kPercentTypeMask | kCalcTypeBit
+   };
+ 
+   static_assert(
+@@ -87,8 +102,9 @@
+           (static_cast<uint16_t>(Type::Keyword) & kLengthTypeMask) == 0 &&
+           (static_cast<uint16_t>(Type::Number) & kLengthTypeMask) == 0 &&
+           (static_cast<uint16_t>(Type::Point) & kLengthTypeMask) != 0 &&
+-          (static_cast<uint16_t>(Type::Percent) & kLengthTypeMask) != 0,
+-      "Only Point and Percent may set kLengthTypeMask");
++          (static_cast<uint16_t>(Type::Percent) & kLengthTypeMask) != 0 &&
++          (static_cast<uint16_t>(Type::Calc) & kLengthTypeMask) != 0,
++      "Only Point, Percent and Calc may set kLengthTypeMask");
+ 
+   // Intentionally leaving out auto as a fast path
+   enum class Keyword : uint8_t { MaxContent, FitContent, Stretch };
+diff -ruN a/yoga/style/StyleValuePool.cpp b/yoga/style/StyleValuePool.cpp
+--- a/yoga/style/StyleValuePool.cpp	2026-12-29 10:41:15
++++ b/yoga/style/StyleValuePool.cpp	2026-12-29 11:43:04
+@@ -9,12 +9,60 @@
+ 
+ namespace facebook::yoga {
+ 
++template <typename LengthT>
++LengthT StyleValuePool::getCalc(StyleValueHandle handle) const {
++  const uint64_t terms = buffer_.get64(handle.value());
++  return LengthT::calc(
++      std::bit_cast<float>(static_cast<uint32_t>(terms)),
++      std::bit_cast<float>(static_cast<uint32_t>(terms >> 32)));
++}
++
++FloatOptional StyleValuePool::resolveCalc(
++    StyleValueHandle handle,
++    float referenceLength,
++    CalcRule rule) const {
++  switch (rule) {
++    case CalcRule::None:
++      return getCalc<StyleLength>(handle).resolve(referenceLength);
++    case CalcRule::IndefiniteAsZero:
++      return getCalc<StyleLength>(handle).resolve(
++          yoga::isUndefined(referenceLength) ? 0.0f : referenceLength);
++    case CalcRule::NonNegative:
++      return getCalc<StyleSizeLength>(handle).resolve(referenceLength);
++  }
++  return FloatOptional{};
++}
++
++template <StyleValuePool::CalcRule rule>
+ FloatOptional StyleValuePool::resolveLength(
+     StyleValueHandle handle,
+     float referenceLength) const {
+-  const float value = getStoredValue(handle);
+-  return FloatOptional{
+-      handle.isPoint() ? value : value * referenceLength * 0.01f};
++  assert(handle.isResolvableLength());
++  if ((handle.repr_ & StyleValueHandle::kPercentTypeBit) == 0) {
++    return FloatOptional{getStoredValue(handle)};
++  }
++  if ((handle.repr_ & StyleValueHandle::kCalcTypeBit) != 0) [[unlikely]] {
++    return resolveCalc(handle, referenceLength, rule);
++  }
++  return FloatOptional{getStoredValue(handle) * referenceLength * 0.01f};
+ }
++
++// Exported because the inline methods of the exported Style call them
++template YG_EXPORT StyleLength
++    StyleValuePool::getCalc<StyleLength>(StyleValueHandle) const;
++template YG_EXPORT StyleSizeLength
++    StyleValuePool::getCalc<StyleSizeLength>(StyleValueHandle) const;
++template YG_EXPORT FloatOptional
++StyleValuePool::resolveLength<StyleValuePool::CalcRule::None>(
++    StyleValueHandle,
++    float) const;
++template YG_EXPORT FloatOptional
++StyleValuePool::resolveLength<StyleValuePool::CalcRule::IndefiniteAsZero>(
++    StyleValueHandle,
++    float) const;
++template YG_EXPORT FloatOptional
++StyleValuePool::resolveLength<StyleValuePool::CalcRule::NonNegative>(
++    StyleValueHandle,
++    float) const;
+ 
+ } // namespace facebook::yoga
+diff -ruN a/yoga/style/StyleValuePool.h b/yoga/style/StyleValuePool.h
+--- a/yoga/style/StyleValuePool.h	2026-12-29 10:41:15
++++ b/yoga/style/StyleValuePool.h	2026-12-29 11:43:04
+@@ -33,6 +33,8 @@
+       handle.setType(StyleValueHandle::Type::Undefined);
+     } else if (length.isAuto()) {
+       handle.setType(StyleValueHandle::Type::Auto);
++    } else if (length.isCalc()) {
++      storeCalc(handle, length.calcPoints(), length.calcPercent());
+     } else {
+       auto type = length.isPoints() ? StyleValueHandle::Type::Point
+                                     : StyleValueHandle::Type::Percent;
+@@ -51,6 +53,8 @@
+       storeKeyword(handle, StyleValueHandle::Keyword::Stretch);
+     } else if (sizeValue.isFitContent()) {
+       storeKeyword(handle, StyleValueHandle::Keyword::FitContent);
++    } else if (sizeValue.isCalc()) {
++      storeCalc(handle, sizeValue.calcPoints(), sizeValue.calcPercent());
+     } else {
+       auto type = sizeValue.isPoints() ? StyleValueHandle::Type::Point
+                                        : StyleValueHandle::Type::Percent;
+@@ -74,10 +78,19 @@
+     } else {
+       assert(
+           handle.type() == StyleValueHandle::Type::Point ||
+-          handle.type() == StyleValueHandle::Type::Percent);
+-      float value = (handle.isValueIndexed())
+-          ? std::bit_cast<float>(buffer_.get32(handle.value()))
+-          : unpackInlineInteger(handle.value());
++          handle.type() == StyleValueHandle::Type::Percent ||
++          handle.type() == StyleValueHandle::Type::Calc);
++      float value;
++      if (handle.isValueIndexed()) {
++        // Test for a calc only here, since a calc is always stored in the
++        // buffer
++        if (handle.isCalc()) [[unlikely]] {
++          return getCalc<StyleLength>(handle);
++        }
++        value = std::bit_cast<float>(buffer_.get32(handle.value()));
++      } else {
++        value = unpackInlineInteger(handle.value());
++      }
+ 
+       return handle.type() == StyleValueHandle::Type::Point
+           ? StyleLength::points(value)
+@@ -99,10 +112,19 @@
+     } else {
+       assert(
+           handle.type() == StyleValueHandle::Type::Point ||
+-          handle.type() == StyleValueHandle::Type::Percent);
+-      float value = (handle.isValueIndexed())
+-          ? std::bit_cast<float>(buffer_.get32(handle.value()))
+-          : unpackInlineInteger(handle.value());
++          handle.type() == StyleValueHandle::Type::Percent ||
++          handle.type() == StyleValueHandle::Type::Calc);
++      float value;
++      if (handle.isValueIndexed()) {
++        // Test for a calc only here, since a calc is always stored in the
++        // buffer
++        if (handle.isCalc()) [[unlikely]] {
++          return getCalc<StyleSizeLength>(handle);
++        }
++        value = std::bit_cast<float>(buffer_.get32(handle.value()));
++      } else {
++        value = unpackInlineInteger(handle.value());
++      }
+ 
+       return handle.type() == StyleValueHandle::Type::Point
+           ? StyleSizeLength::points(value)
+@@ -122,10 +144,28 @@
+     }
+   }
+ 
+-  // Exported because the inline methods of the exported Style call it
+-  YG_EXPORT FloatOptional
+-  resolveLength(StyleValueHandle handle, float referenceLength) const;
++  // What a calc does where its property differs from a plain length
++  enum class CalcRule {
++    None,
++    // A margin, padding or minimum size whose percentage is of an indefinite
++    // size resolves it against zero (css-sizing-3 §5.2.1), which leaves the
++    // calc its point term
++    IndefiniteAsZero,
++    // A maximum size below zero is zero, as StyleSizeLength::resolve() has it
++    // for the other sizes
++    NonNegative,
++  };
+ 
++  // Defined, and exported for each CalcRule, in StyleValuePool.cpp
++  template <CalcRule rule>
++  FloatOptional resolveLength(StyleValueHandle handle, float referenceLength)
++      const;
++
++  FloatOptional resolveCalc(
++      StyleValueHandle handle,
++      float referenceLength,
++      CalcRule rule) const;
++
+   float getStoredValue(StyleValueHandle handle) const {
+     assert(
+         handle.type() == StyleValueHandle::Type::Point ||
+@@ -166,6 +206,27 @@
+       handle.setValueIsIndexed();
+     }
+   }
++
++  // A calc's two terms share one 64-bit element: points low, percent high
++  void storeCalc(StyleValueHandle& handle, float points, float percent) {
++    const auto terms =
++        (static_cast<uint64_t>(std::bit_cast<uint32_t>(percent)) << 32) |
++        std::bit_cast<uint32_t>(points);
++    handle.setType(StyleValueHandle::Type::Calc);
++
++    if (handle.isValueIndexed()) {
++      handle.setValue(buffer_.replace(handle.value(), terms));
++    } else {
++      handle.setValue(buffer_.push(terms));
++      handle.setValueIsIndexed();
++    }
++  }
++
++  // Defined, and exported for StyleLength and StyleSizeLength, in
++  // StyleValuePool.cpp, so that getLength() and getSize() read a point or a
++  // percentage without saving registers
++  template <typename LengthT>
++  LengthT getCalc(StyleValueHandle handle) const;
+ 
+   void storeKeyword(
+       StyleValueHandle& handle,

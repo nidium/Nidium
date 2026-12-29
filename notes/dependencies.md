@@ -65,6 +65,12 @@ anymore (unused or dead recipes), libnotify is the one of the system, loaded whe
 - `patch/yoga_rounding_edges.patch` (2026-12-29), https://github.com/facebook/yoga/pull/2068 (open) on top of the one before: a node is placed from the edges its
   size is rounded from, less the one of its owner. A box at `bottom: 0` ended a pixel before its parent when that one is at a fraction of a pixel.
   Upstream leaves the texts as they were (they moved at each layout, rounded again); with the raw positions they follow too. To drop when it's merged.
+- `patch/yoga_calc.patch` (2026-12-29), https://github.com/facebook/yoga/pull/2110 (open), what it changes in `yoga/`: a length of points and a percentage
+  (`YGUnitCalc`, `YGNodeStyleSetWidthCalc()`...). One line isn't upstream's: `CalculateLayout.cpp`, where `yoga_flex_items.patch` asks if a basis is
+  a percentage (`hasPercentage()`, not `isPercent()`); without it 557 trees of `compare.py --kind nested --auto-min --calc` differ from Chrome, 395 with it,
+  377 with plain percentages. `ToLength()` (`ComputedDisplayStyle.cpp`) reads what Stylo computes, with the parser of the backgrounds
+  (`BoxLength::Parse()`), the steps of a transition between the two units included. `min()`, `max()` and `clamp()` with a percentage aren't done.
+  When a unit of Yoga is compared somewhere, `YGUnitCalc` counts as a size that is given.
 - `tests/yoga/compare.py` lays out random trees with one or more Yogas and with Chrome (its header says how): to run at
   each update. 2026-12-26, trees of 1,500 that differ from Chrome, with minimums of 0, then automatic ones: one line of items 217 and 217,
   nested boxes 450 and 400, ratios 98 and 394. What is left is in the roadmap.
