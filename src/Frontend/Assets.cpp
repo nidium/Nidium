@@ -151,22 +151,22 @@ void Assets::Item::setContent(const char *data, size_t len, bool async)
     }
 }
 
-void Assets::addToPendingList(Item *item)
+bool Assets::addToPendingList(Item *item)
 {
     struct item_list *il = (struct item_list *)malloc(sizeof(*il));
 
     /*
-        An item that gets no node is dropped whole, its count included:
-        `m_Nitems` only ever comes back down in `pendingListUpdate()`, which
-        walks these nodes, so counting one that has none would hold the count
-        above zero for ever and `m_AssetsReady()` would never be called -- the
-        application would wait instead of starting without the asset. The
-        caller hands its item over and keeps nothing, so deleting it here is
-        what the list does itself once an item is ready.
+        An item is taken only once it has a node, and until then it is still
+        the caller's: `m_Nitems` counts what is waited for and only
+        `pendingListUpdate()` brings it back down, walking these nodes, so
+        counting one that has none would hold the count above zero for ever
+        and `m_AssetsReady()` would never be called -- the application would
+        wait instead of starting without the asset. Nothing is deleted here:
+        `NML::loadAssets()` goes on reading its item after this call, so the
+        caller is the one that drops it.
     */
     if (il == NULL) {
-        delete item;
-        return;
+        return false;
     }
 
     m_Nitems++;
@@ -188,6 +188,8 @@ void Assets::addToPendingList(Item *item)
     if (item->m_Url) {
         item->download();
     }
+
+    return true;
 }
 
 static int Assets_deleteItem(void *arg)

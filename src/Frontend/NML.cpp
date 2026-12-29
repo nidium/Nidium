@@ -109,7 +109,9 @@ void NML::loadDefaultItems()
     /* A module: it imports the DOM (src/Embed/dom) */
     preload->m_IsModule = true;
 
-    m_Assets->addToPendingList(preload);
+    if (!m_Assets->addToPendingList(preload)) {
+        delete preload;
+    }
 }
 
 bool callNMLCallback(NML *instance, NML::tag_callback cbk, rapidxml::xml_node<> *node)
@@ -721,12 +723,19 @@ NML::nidium_xml_ret_t NML::loadAssets(rapidxml::xml_node<> &node)
             /* Name could be automatically changed afterward */
             item->setName(src->value());
 
-            m_Assets->addToPendingList(item);
+            if (!m_Assets->addToPendingList(item)) {
+                delete item;
+                continue;
+            }
         } else {
             item = new Assets::Item(NULL, Assets::Item::ITEM_UNKNOWN, m_Net);
             item->setName("inline"); /* TODO: NML name */
             item->m_IsInline = true;
-            m_Assets->addToPendingList(item);
+
+            if (!m_Assets->addToPendingList(item)) {
+                delete item;
+                continue;
+            }
 
             /*
                 A script in a CDATA section can have what XML refuses (a < in the code), and one with a "]]>" is

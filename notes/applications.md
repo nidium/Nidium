@@ -22,8 +22,9 @@ framework and don't run anymore).
 - What `Assets` still waits for is counted by `m_Nitems`, and the count goes with the nodes of its pending list
   (2026-12-29): `addToPendingList()` raises it, and only `pendingListUpdate()`, walking those nodes, brings it back
   down. An item counted without a node would hold the count above zero for ever, so `m_AssetsReady()` would never
-  be called and the application would wait instead of starting without the asset -- which is why an allocation
-  that fails there drops the item whole, its count included, rather than keeping a half-queued one.
+  be called and the application would wait instead of starting without the asset. So an allocation that fails
+  takes neither the item nor a count: `addToPendingList()` answers false, and its caller drops what was refused.
+  It cannot be deleted in the list, as `NML::loadAssets()` reads its item again on the lines after the call.
 - The ends of lines are the ones of XML: `"\r\n"` and a `"\r"` alone are `"\n"` (`NormalizeLineEnds()` in
   `NML.cpp`, before rapidxml, which keeps them, for the NML file and `NML.parse()`). A file written on Windows had
   `"\r\n"` in its text (the value of a `<textarea>`) until 2026-12-20.
