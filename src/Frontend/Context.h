@@ -262,6 +262,7 @@ public:
     void setWindowBackground(uint32_t color)
     {
         m_WindowBackground = color;
+        m_AtRest.known     = false;
     }
 
     /*
@@ -479,6 +480,34 @@ private:
     };
 
     std::vector<Composition> m_Drawn;
+
+    /*
+        What the last walk found is still what a walk would find, as long as nothing changes : the frame stops there, it goes
+        through no canvas. |changes| : CanvasHandler::Changes() before that walk.
+    */
+    struct AtRest
+    {
+        /* A canvas of |m_Drawn| that has to be asked : a script draws in its context, or it has a background effect */
+        struct Asked
+        {
+            Graphics::CanvasHandler *canvas;
+            const void *context;
+            size_t index;
+            uint64_t effect;
+            bool translucent, larger;
+        };
+
+        bool known       = false;
+        uint64_t changes = 0;
+        float ratio      = 0;
+        std::vector<Asked> asked;
+    };
+
+    AtRest m_AtRest;
+    bool isAtRest(const SkISize &window);
+    bool endFrame(bool drawn);
+    /* The frames that went through the canvases */
+    uint64_t m_WalkedFrames = 0;
 
     /* What a frame makes for each canvas (see frame()) */
     struct Composed;

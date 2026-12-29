@@ -189,6 +189,10 @@ frame, with what was over the effect). `NIDIUM_VERIFY_REDRAW=1` makes the effect
 it finds hundreds of frames. The other differences it finds (1 to 5 in 255 on the edge of a round corner cut by a part) are the ones of
 Skia, with or without effect. `getFrameStats().backdrops` counts the images made.
 
+To make that number, each effect looked at every canvas before it: 128 `backdrop-filter` and 48,600 boxes took 4 ms a frame. The list is
+in the order of the tree, so it's cut in blocks of 64 with the pixels each one has, and an effect only looks in the ones it reads
+(2026-12-29, the same number).
+
 ### The effects of nidium (`Graphics/EffectLibrary.*`, 2026-12-27)
 
 `liquid-glass()` is a function next to the ones of CSS, in `backdrop-filter` and in the `filter` of a `BackgroundEffect`: one syntax,
@@ -394,6 +398,29 @@ encoder Skia asked Metal for stayed until the end (15 MB a second with 400 `back
 drawn at each frame). UIKit has a pool for each turn, iOS never had it. So on macOS too, **an object of Cocoa that isn't
 retained, and the `UTF8String` of a string, only last until the end of the turn**. To look for what has no pool in the other
 threads: `OBJC_DEBUG_MISSING_POOLS=YES` (a video leaves some 200 small objects when it's opened, none for each picture).
+
+## A frame where nothing changed (`Context::isAtRest()`, 2026-12-29)
+
+A `requestAnimationFrame()` loop or a timer that changes nothing runs frames, and each one went through every canvas to find that the window
+already showed it: 14 ms with 50,000 elements (asked by sick). The frame now stops after the layout when a walk would find what the last
+one found:
+
+- `CanvasHandler::Changes()` is the number it had before that walk. `touched()` and `spilled()` add to it, as do the layout of Yoga when
+  something is dirty or the window has another size, the opacity, a context that comes or goes, `setKept()`. **Whatever changes what a canvas draws,
+  or where, has to call one of them**: it was already so for the textures of `will-change` and for `m_InkKnown`, it's now for the window too.
+- What can't tell is asked (`AtRest::asked`): the canvases that are in the list and that a script draws in (2D, WebGL, WebGPU: the same questions as
+  `frame()` asks, `composePicture()` and `composeImage()`), and the version of the background effects.
+- Never while something moves as a whole (`m_Moving`), when a texture of `will-change` waits (`finishFrame()`), after `forceDraw()`, nor when a
+  canvas can't say what it shows.
+- `getWalk()` counts these frames too, `getPlacement()` doesn't (nothing was placed). `KeptTextures` and `CanvasRecord::Sweep()` only see the frames that
+  walk: they count how long ago something was seen.
+
+With `NIDIUM_VERIFY_REDRAW=1` the walk is done all the same, and a frame that would have stopped when it had something else to show prints
+`[redraw] MISMATCH ... nothing told it`. It found the scroll that is pulled past its end. What it can't find is what the walk does besides the list:
+`setKept()`, whose textures are made after a walk. Tests: `A window at rest shows what changes` (BackgroundEffect.js), and all the others.
+
+The document of sick, all of it in the window (52,500 elements, M5 Max, CPU of the process for a frame): at rest 14.1 ms before, 0.35 after. One
+box that moves over it: 14.6 before, 10.1 to 10.9 after (what the effects read, "Background effects"), half in the walk, half in the list.
 
 ## The walk of a frame (`CanvasHandler::layerize()`)
 

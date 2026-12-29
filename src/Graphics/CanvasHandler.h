@@ -786,6 +786,10 @@ public:
     int m_SurfaceWidth  = 0;
     int m_SurfaceHeight = 0;
 
+    /* The size the last layout was asked for, of the canvas it starts from */
+    float m_LaidWidth  = NAN;
+    float m_LaidHeight = NAN;
+
     void setCursor(int cursor);
     int getCursor();
 
@@ -923,6 +927,8 @@ public:
     /* How far past them it's shown now */
     double getBounce(bool vertical) const;
     void stopBounce();
+    /* What it scrolls is shown somewhere else */
+    void bounceMoved();
     /* The fingers left */
     void releaseBounce();
     bool isBounceHeld() const
@@ -938,8 +944,24 @@ public:
         this->touched();
     }
 
-    /* What it draws is another : what keeps it in a texture is told. spilled() and invalidate() do it */
+    /*
+        What it draws, or where, is another : what keeps it in a texture is told, and the next frame goes through the canvases.
+        spilled() and invalidate() do it
+    */
     void touched();
+    /*
+        Another number each time a canvas is another, or the layout : the walk would find what it found when it's the same. What
+        is drawn by a script in its context isn't in it, nor a background effect that has other uniforms : these are asked.
+    */
+    static uint64_t Changes()
+    {
+        return s_Changes;
+    }
+    /* A box of CSS : only setBox() changes what it shows */
+    bool isBox() const
+    {
+        return m_Box != nullptr;
+    }
 
     CanvasHandler *getParent() const
     {
@@ -1076,6 +1098,7 @@ private:
     std::unique_ptr<CanvasTransform> m_Transform;
     /* How many canvases have one : the point of an event is only worked out when there are */
     static int s_Transforms;
+    static inline uint64_t s_Changes = 0;
     /* Nothing of it shows : a scale of 0 */
     bool isFlattened() const
     {

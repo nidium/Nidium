@@ -138,6 +138,16 @@ void CanvasHandler::stopBounce()
     }
 }
 
+void CanvasHandler::bounceMoved()
+{
+    this->touched();
+
+    if (m_Overflow) {
+        /* What a canvas that doesn't clip has goes out of it */
+        this->spilled();
+    }
+}
+
 void CanvasHandler::releaseBounce()
 {
     if (this->isBounceHeld()) {
@@ -150,12 +160,7 @@ bool CanvasHandler::stepBounce(uint64_t now)
 {
     const bool goes = m_Bounce && m_Bounce->step(now);
 
-    this->touched();
-
-    if (m_Overflow) {
-        /* What a canvas that doesn't clip has goes out of it */
-        this->spilled();
-    }
+    this->bounceMoved();
 
     if (!goes) {
         m_Bounce.reset();
@@ -196,6 +201,7 @@ void CanvasHandler::scrollByGesture(const InputEvent *ev)
         }
 
         by = m_Bounce->pull(by, size);
+        this->bounceMoved();
         m_NidiumContext->requestFrame();
 
         if (m_Bounce->shown() == 0) {
@@ -227,6 +233,7 @@ void CanvasHandler::scrollByGesture(const InputEvent *ev)
         m_Bounce->pull(over, size);
     }
 
+    this->bounceMoved();
     m_NidiumContext->bouncing(this, true);
 }
 // }}}

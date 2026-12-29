@@ -310,4 +310,82 @@ test("BackgroundEffect over another one, clipped, translucent", async (root) => 
     assertColor(at(60, 230), WHITE, "removed");
 });
 
+/* Where an effect reads is looked for in blocks of the list of the canvases (Context::frame()) : here in the middle of the fifth one */
+test("BackgroundEffect after hundreds of canvases", async (root) => {
+    const tiles = [];
+
+    for (let i = 0; i < 300; i++) {
+        tiles.push(place(root, (i % 20) * 10, Math.floor(i / 20) * 10, 10, 10, { background: "#ffffff" }));
+    }
+
+    const glass = place(root, 100, 100, 40, 40);
+    const count = () => document.getFrameStats().backdrops;
+
+    glass.backgroundEffect = new BackgroundEffect({ filter: "invert(1)" });
+
+    let at = await readScreen();
+
+    assertColor(at(115, 115), BLACK, "white inverted");
+
+    for (const [index, under, message] of [[0, false, "the first tile, elsewhere"], [299, false, "the last one, elsewhere"],
+                                           [10 * 20 + 11, true, "a tile under it"], [13 * 20 + 13, true, "the last one under it"]]) {
+        const before = count();
+
+        tiles[index].setBox(new BoxStyle({ background: "#ff0000" }));
+        at = await readScreen();
+        Assert.equal(count() > before, under, message);
+    }
+
+    assertColor(at(115, 105), CYAN, "what it shows of one");
+    assertColor(at(135, 135), CYAN, "and of the other");
+    assertColor(at(5, 5), RED, "out of it");
+});
+
+/* A frame doesn't go through the canvases when nothing told it of a change (Context::isAtRest()) */
+test("A window at rest shows what changes", async (root) => {
+    const under = place(root, 60, 200, 40, 40, { background: "#ff0000" });
+    const box = place(root, 10, 10, 40, 40, { background: "#ff0000" }), drawn = place(root, 60, 10, 40, 40);
+    const scrolled = place(root, 110, 10, 40, 40);
+    const gl = place(root, 10, 60, 40, 40), behind = place(root, 60, 60, 40, 40), hidden = place(root, 110, 60, 40, 40, { background: "#ff0000" });
+    const ctx = drawn.getContext("2d"), webgl = gl.getContext("webgl");
+    const effect = new BackgroundEffect({ shader: "uniform float4 color; half4 main(float2 at) { return half4(color); }", uniforms: { color: [1, 0, 0, 1] } });
+    const fill = (color) => { ctx.fillStyle = color; ctx.fillRect(0, 0, 40, 40); };
+    const clear = (...color) => { webgl.clearColor(...color); webgl.clear(webgl.COLOR_BUFFER_BIT); };
+
+    /* What it scrolls is higher than it is */
+    place(scrolled, 0, 0, 40, 20, { background: "#ff0000" });
+    place(scrolled, 0, 20, 40, 100, { background: "#00ff00" });
+    scrolled.overflow = false;
+    behind.backgroundEffect = effect;
+    hidden.hide();
+    /* (they have their size) */
+    await frame();
+    await frame();
+    fill("#ff0000");
+    clear(1, 0, 0, 1);
+
+    const steps = [
+        ["what a script draws", () => fill("#00ff00"), [80, 30], RED, GREEN],
+        ["WebGL", () => clear(0, 1, 0, 1), [30, 80], RED, GREEN],
+        ["a uniform", () => effect.setUniform("color", [0, 1, 0, 1]), [80, 80], RED, GREEN],
+        ["another box", () => box.setBox(new BoxStyle({ background: "#00ff00" })), [30, 30], RED, GREEN],
+        ["scrolled", () => { scrolled.scrollTop = 20; }, [120, 15], RED, GREEN],
+        ["shown", () => hidden.show(), [130, 80], WHITE, RED],
+        ["the opacity", () => { hidden.opacity = 0; }, [130, 80], RED, WHITE],
+        ["a transform", () => { box.translateY = 150; }, [30, 180], WHITE, GREEN],
+        ["the layout", () => drawn.setLayoutLength(0, 200), [80, 220], RED, GREEN],
+        ["the order", () => under.bringToFront(), [80, 220], GREEN, RED],
+        ["removed", () => gl.removeFromParent(), [30, 80], GREEN, WHITE]
+    ];
+
+    for (const [message, change, [x, y], before, after] of steps) {
+        let at = await readScreen();
+
+        assertColor(at(x, y), before, `${message}, before`);
+        change();
+        at = await readScreen();
+        assertColor(at(x, y), after, message);
+    }
+});
+
 })();

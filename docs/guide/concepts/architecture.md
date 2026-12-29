@@ -92,7 +92,8 @@ When a frame runs, it goes through these steps, in order:
 5. the `paint` events of the canvases that asked for one (`requestPaint()` in the DOM),
 6. the composition: nidium lists the content of each canvas with its position, clip and opacity, and compares this
    list with that of the last frame drawn. **If nothing visible changed, nothing is drawn and the window isn't
-   presented.**
+   presented.** When nothing at all changed since the last frame (no style, no layout, no scroll, nothing drawn in a
+   canvas), nidium knows it before this step and skips it, whatever the size of the document,
 7. otherwise the parts of the window that changed are drawn (Metal, Direct3D) or the whole window (OpenGL), and presented.
 
 `document.getFrameStats()` returns the number of frames run and drawn (useful in tests).

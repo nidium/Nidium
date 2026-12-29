@@ -1277,6 +1277,67 @@ private:
     std::vector<int> m_Open;
 };
 
+/*
+    Nothing changed since the last walk, and the window shows what it found. The canvases a script draws in are asked for what they
+    display, as frame() does (asked twice, they say the same) : they can't tell when it changes.
+*/
+bool Context::isAtRest(const SkISize &window)
+{
+    if (!m_AtRest.known || m_ForceDraw
+        || m_AtRest.changes != CanvasHandler::Changes() || !m_Moving.empty()
+        || m_DrawnTimes < NIDIUM_FRAMES_TO_FILL_WINDOW
+        || window.width() != m_DrawnWidth || window.height() != m_DrawnHeight
+        || m_AtRest.ratio
+               != Interface::SystemInterface::GetInstance()
+                      ->backingStorePixelRatio()) {
+        return false;
+    }
+
+    for (const AtRest::Asked &one : m_AtRest.asked) {
+        const Composition &shown = m_Drawn[one.index];
+        CanvasContext *context   = one.canvas->m_Context;
+
+        if (context != one.context) {
+            return false;
+        }
+
+        if (one.effect != 0) {
+            const BackgroundEffect *effect = one.canvas->getBackgroundEffect();
+
+            if (!effect || effect->version() != one.effect) {
+                return false;
+            }
+        }
+
+        if (!context || one.canvas->isBox()) {
+            continue;
+        }
+
+        CanvasContext::Composed info;
+        bool flat;
+
+        context->markFrame(this->getCurrentFrame());
+
+        if (sk_sp<SkPicture> picture = context->composePicture(
+                one.translucent ? 0.5 : 1, &flat, one.larger)) {
+            if (!(shown.kind & 2) || shown.content != picture->uniqueID()) {
+                return false;
+            }
+        } else if (sk_sp<SkImage> image = context->composeImage(&info)) {
+            if (!(shown.kind & 4) || shown.content != info.content
+                || shown.width != image->width()
+                || shown.height != image->height() || shown.x != info.origin.x()
+                || shown.y != info.origin.y()) {
+                return false;
+            }
+        } else if (!info.empty || !(shown.kind & 8)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 bool Context::frame(bool draw)
 {
     NIDIUM_PROFILE_SCOPE("a frame (its self time: the layout, the composition, drawing the window)");
@@ -1306,9 +1367,6 @@ bool Context::frame(bool draw)
 
     /* What the nodes weigh is told to V8 while nothing native holds one */
     NodeMemory::Report(v8::Isolate::GetCurrent());
-
-    /* The textures of the records that left the window go back to Skia */
-    CanvasRecord::Sweep(m_DrawnWidth, m_DrawnHeight);
 
     /* Before the callbacks: they see what was scrolled, and so does the layout */
     this->triggerEvents();
@@ -1364,17 +1422,41 @@ bool Context::frame(bool draw)
         m_RootHandler->computeLayoutPositions();
     }
 
+    /* NIDIUM_VERIFY_REDRAW=1 goes through the canvases all the same, to compare */
+    static const bool verifyRest = getenv("NIDIUM_VERIFY_REDRAW") != nullptr;
+    const SkISize windowSize
+        = rootctx->getSkiaContext()->getCanvas()->getBaseLayerSize();
+    const bool atRest = draw && !continuous && this->isAtRest(windowSize);
+
+    m_Walk++;
+
+    if (atRest && !verifyRest) {
+        m_RootHandler->m_MousePosition.consumed = true;
+        m_RootHandler->m_MousePosition.xrel     = 0;
+        m_RootHandler->m_MousePosition.yrel     = 0;
+
+        return this->endFrame(false);
+    }
+
+    /* The textures of the records that left the window go back to Skia */
+    CanvasRecord::Sweep(m_DrawnWidth, m_DrawnHeight);
+
+    m_WalkedFrames++;
+    m_AtRest.known = false;
+
+    /* (what a listener changes during the walk is for the next one) */
+    const uint64_t changes = CanvasHandler::Changes();
+
     /* Build the composition list, and the list of what shows for isWindowDragAt() */
     m_DragRegions.clear();
     m_Scopes.clear();
     m_Groups.clear();
     m_Units.clear();
-    m_Walk++;
     m_Placement++;
     m_Walking = true;
     m_UnderButtons = m_WindowBackground;
     m_KeptTextures->startFrame(
-        m_FrameCount,
+        m_WalkedFrames,
         Interface::SystemInterface::GetInstance()->backingStorePixelRatio());
     m_RootHandler->layerize(ctx, compList, draw, getCurrentFrame());
     m_Walking = false;
@@ -1402,8 +1484,7 @@ bool Context::frame(bool draw)
 
     composed.resize(compList.size());
     composition.reserve(compList.size());
-
-    const SkISize windowSize = rootctx->getSkiaContext()->getCanvas()->getBaseLayerSize();
+    m_AtRest.asked.clear();
 
     for (Group &group : m_Groups) {
         /* Alone, it's drawn with its opacity. A few that don't touch each other too : it's known once they are placed */
@@ -1579,6 +1660,16 @@ bool Context::frame(bool draw)
 
         if (key.content == 0) {
             known = false;
+        }
+
+        if (!com.kept) {
+            const BackgroundEffect *effect = com.handler->getBackgroundEffect();
+
+            if (effect || (canvasctx && !com.handler->isBox())) {
+                m_AtRest.asked.push_back({ com.handler, canvasctx, i,
+                                           effect ? effect->version() : 0,
+                                           translucent, larger });
+            }
         }
 
         if (com.scope && !area.isEmpty()) {
@@ -1866,12 +1957,42 @@ bool Context::frame(bool draw)
     /*
         What the effects read : everything that was drawn there before them. The same canvases with the same pixels at the
         same place give the same backdrop, that its canvas kept (and what is drawn over it, or next to it, doesn't matter).
+
+        The list is in the order of the tree, so the ones next to each other are close in the window : an effect only looks at the
+        blocks of it that have something where it reads.
     */
+    static constexpr size_t kBlock = 64;
+    std::vector<SkIRect> blocks;
+    /* The first one that can't tell what it shows */
+    size_t unknown = composed.size();
+
     for (size_t i = 0; i < composed.size(); i++) {
         Composed &item = composed[i];
 
         if (!item.effect || !item.effect->readsBackdrop()) {
             continue;
+        }
+
+        /* The whole ones before it, that weren't looked at yet */
+        while ((blocks.size() + 1) * kBlock <= i) {
+            const size_t first = blocks.size() * kBlock;
+            SkIRect all        = SkIRect::MakeEmpty();
+
+            for (size_t j = first; j < first + kBlock; j++) {
+                const Composition &one = composition[j];
+
+                all.join(SkIRect::MakeLTRB(one.bounds[0], one.bounds[1],
+                                           one.bounds[2], one.bounds[3]));
+                all.join(SkIRect::MakeLTRB(
+                    one.effectBounds[0], one.effectBounds[1],
+                    one.effectBounds[2], one.effectBounds[3]));
+
+                if (one.content == 0) {
+                    unknown = std::min(unknown, j);
+                }
+            }
+
+            blocks.push_back(all);
         }
 
         const SkIRect &read = item.backdrop;
@@ -1885,7 +2006,17 @@ bool Context::frame(bool draw)
             return SkIRect::Intersects(read, SkIRect::MakeLTRB(bounds[0], bounds[1], bounds[2], bounds[3]));
         };
 
-        for (size_t j = 0; j < i; j++) {
+        if (unknown < i) {
+            sure = false;
+        }
+
+        for (size_t j = 0; sure && j < i; j++) {
+            if (j % kBlock == 0 && j / kBlock < blocks.size()
+                && !SkIRect::Intersects(read, blocks[j / kBlock])) {
+                j += kBlock - 1;
+                continue;
+            }
+
             const Composition &before = composition[j];
 
             if (before.content == 0) {
@@ -2050,6 +2181,27 @@ bool Context::frame(bool draw)
     bool sameSize = windowSize.width() == m_DrawnWidth && windowSize.height() == m_DrawnHeight;
     bool same     = known && !m_ForceDraw && draw && sameSize && composition == m_Drawn;
     bool drawn    = !same || m_DrawnTimes < NIDIUM_FRAMES_TO_FILL_WINDOW || continuous;
+
+    if (atRest && !same) {
+        /* (what is still for a few frames is kept in a texture : the same picture) */
+        const bool other
+            = composition.size() != m_Drawn.size()
+              || !std::equal(composition.begin(), composition.end(),
+                             m_Drawn.begin(),
+                             [](const Composition &a, const Composition &b) {
+                                 return a == b
+                                        || (a.context == b.context
+                                            && ((a.kind ^ b.kind) & 6) == 6);
+                             });
+
+        if (other) {
+            m_RedrawMismatches++;
+            fprintf(stderr,
+                    "[redraw] MISMATCH frame %llu: something changed, and "
+                    "nothing told it\n",
+                    static_cast<unsigned long long>(m_FrameCount));
+        }
+    }
 
     /*
         Something changed : only where it did is drawn (see below), when it
@@ -2702,19 +2854,32 @@ bool Context::frame(bool draw)
 #endif
     }
 
-    if (draw
-        && m_KeptTextures->finishFrame(
-            rootctx->getSkiaContext()->getCanvas()->imageInfo())) {
+    const bool more = draw
+                      && m_KeptTextures->finishFrame(
+                          rootctx->getSkiaContext()->getCanvas()->imageInfo());
+
+    if (more) {
         this->requestFrame();
     }
 
+    m_AtRest.known   = draw && known && !more;
+    m_AtRest.changes = changes;
+    m_AtRest.ratio   = ratio;
+
+    return this->endFrame(drawn);
+}
+
+bool Context::endFrame(bool drawn)
+{
     m_UI->makeMainGLCurrent();
 #ifndef NIDIUM_WINDOW_RENDERER
     /* Making a texture left its own framebuffer : the frame wouldn't be shown (macOS), nor read */
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 #endif
     /* Skia context is dirty after a call to layerize */
-    rootctx->getSkiaContext()->resetGrBackendContext();
+    static_cast<Canvas2DContext *>(m_RootHandler->m_Context)
+        ->getSkiaContext()
+        ->resetGrBackendContext();
 
     m_Stats.repaint = 0;
     m_Stats.resize  = 0;

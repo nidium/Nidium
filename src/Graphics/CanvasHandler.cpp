@@ -227,7 +227,16 @@ void CanvasHandler::setLayoutFrom(YGNodeConstRef from)
 
 void CanvasHandler::computeLayoutPositions()
 {
-    YGNodeCalculateLayout(m_YogaRef, p_Width, p_Height, YGDirectionLTR);
+    const float width = p_Width, height = p_Height;
+
+    if (YGNodeIsDirty(m_YogaRef) || width != m_LaidWidth
+        || height != m_LaidHeight) {
+        m_LaidWidth  = width;
+        m_LaidHeight = height;
+        s_Changes++;
+    }
+
+    YGNodeCalculateLayout(m_YogaRef, width, height, YGDirectionLTR);
 }
 
 void CanvasHandler::setPositioning(CanvasHandler::COORD_POSITION mode)
@@ -775,6 +784,7 @@ void CanvasHandler::takeSize(float width, float height)
         p_Height.setCachedValue(height);
         this->deviceSetSize(width, height);
         m_NeedPaint = true;
+        s_Changes++;
     }
 
     /* (the flag of Yoga is for layerize() to clear) */
@@ -1500,6 +1510,7 @@ void CanvasHandler::place()
 
 void CanvasHandler::touched()
 {
+    s_Changes++;
     KeptTextures::Touched(this);
 }
 
@@ -1515,6 +1526,8 @@ void CanvasHandler::setKept(bool kept)
         m_NidiumContext->keptTextures().remove(this);
     }
 
+    /* (nothing else shows, but the walk is what finds the ones that need a texture) */
+    s_Changes++;
     m_NidiumContext->requestFrame();
 }
 
@@ -1582,6 +1595,8 @@ bool CanvasHandler::distanceToWindow(float *distance)
 
 void CanvasHandler::spilled(bool inside)
 {
+    s_Changes++;
+
     if (inside) {
         this->touched();
     } else if (m_Parent) {
@@ -2182,9 +2197,13 @@ void CanvasHandler::setPropOpacity(float val)
         this->spilled();
     }
 
-    if (val != p_Opacity && m_Parent) {
-        /* (its own is the one its texture is drawn with) */
-        m_Parent->touched();
+    if (val != p_Opacity) {
+        s_Changes++;
+
+        if (m_Parent) {
+            /* (its own is the one its texture is drawn with) */
+            m_Parent->touched();
+        }
     }
 
     p_Opacity = val;
@@ -2359,6 +2378,7 @@ void CanvasHandler::setContext(CanvasContext *context)
 
     this->detachContext();
 
+    s_Changes++;
     m_Context = context;
     m_Context->setHandler(this);
     m_Context->translate(p_Coating, p_Coating);
@@ -2370,6 +2390,7 @@ void CanvasHandler::detachContext()
         m_Context->setHandler(nullptr);
     }
 
+    s_Changes++;
     m_Context = nullptr;
     m_Box.reset();
 }
@@ -2587,6 +2608,8 @@ void CanvasHandler::propertyChanged(EventsChangedProperty property)
 
 CanvasHandler::~CanvasHandler()
 {
+    s_Changes++;
+
     NodeMemory::Add(-NodeMemory::kCanvas);
     Animation::Forget(this);
     m_NidiumContext->bouncing(this, false);
