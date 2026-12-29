@@ -32,6 +32,7 @@
 #include "Graphics/BackgroundEffect.h"
 #include "Graphics/BoxContext.h"
 #include "Graphics/CanvasHandler.h"
+#include "Graphics/KeptTextures.h"
 #include "Graphics/SkiaContext.h"
 #include "Graphics/SkiaGPU.h"
 
@@ -142,6 +143,12 @@ void CanvasHandler::drawTo(SkCanvas *canvas,
         }
 
         canvas->translate(left, top);
+    }
+
+    if (SkMatrix pixels = canvas->getLocalToDeviceAs3x3();
+        m_Kept
+        && KeptTextures::OnPixels(&pixels, SkRect::MakeWH(width, height))) {
+        canvas->setMatrix(pixels);
     }
 
     if (which != kDrawTo_Kept) {

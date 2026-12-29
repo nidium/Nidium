@@ -140,6 +140,8 @@ draws these textures:
 
 - **When the board stops**, the pages are drawn as usual: text and images are as sharp as without the property.
 - **During a zoom**, the textures are stretched. The pages are sharp again about 100 ms after the scale stops changing.
+- **The sides of a page are always on whole pixels** of the display, moving or not, so nothing shows between a page and what
+  covers it. A side moves by half a pixel at most, and `getBoundingClientRect()` gives the place you asked for.
 - **When a page changes**, only its own texture is made again. A page that changes at each frame, for example because it has
   an animation, is drawn as usual, and the others keep their textures.
 - **The memory is limited**: the textures take 64 to 256 MB, depending on the size of the window. Beyond that, the pages out of

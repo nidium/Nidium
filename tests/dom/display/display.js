@@ -4701,18 +4701,18 @@ window.addEventListener("load", async () => {
 
             check("will-change : nothing is made again by a move", kept() - before, 0);
 
-            /* A zoom : stretched, then as sharp as without */
+            /* A zoom : stretched, then as sharp as without (where the pages are on whole pixels, that the property puts them on) */
             for (let i = 0; i < 6; i++) {
-                at(20.3, 40.6, 1 + i * 0.07);
+                at(20, 40, 1 + i * 0.06);
                 await frames(1);
             }
 
             await draw();
-            check("will-change : what is scaled", pixel(20.3 + 60 * 1.35, 40.6 + 20 * 1.35), "255,0,0");
+            check("will-change : what is scaled", pixel(20 + 60 * 1.3, 40 + 20 * 1.3), "255,0,0");
             await wait(300);
             await draw();
             check("will-change : once it's still, the pixels it would have", await without(0), 0);
-            at(5, 5, 0.31);
+            at(5, 5, 0.3);
             await wait(300);
             await draw();
             /*
@@ -4897,6 +4897,48 @@ window.addEventListener("load", async () => {
 
             check("will-change : where an absolute box is", `${placed[0] === placed[2]} ${placed[0] !== placed[1]} ${placed[1]}`, "true true 5,6");
             off.remove();
+
+            /* Its sides are on the pixels, moving or not : what covers all of it hides all of it */
+            for (const [name, lines] of [["with a texture", 12], ["too small for one", 1]]) {
+                host.innerHTML = `<div class="k-board on">${[0, 1].map((i) => `<div class="k-page" style="box-shadow: none; left: ${10 + i * 110.5}px">
+                    <div style="height: 100%; background: rgb(80, 0, 0)">${'<div style="height: 10px; background: rgb(80, 0, 0)"></div>'.repeat(lines)}</div></div>`).join("")}</div>`;
+                host.style.background = "rgb(0, 0, 90)";
+                at(20, 20, 0.7);
+                await wait(300);
+
+                let light = 0, changed = 0, off = 0;
+                /* The page and what is around it have no green : the white behind would */
+                const count = () => {
+                    let inside = 0;
+
+                    for (let i = 0; i < screen.width * 400 * window.devicePixelRatio * 4; i += 4) {
+                        light += screen.data[i + 1] > 2 && screen.data[i] !== 255;
+                        inside += screen.data[i] === 80;
+                    }
+
+                    return inside;
+                };
+
+                for (const [x, y, scale] of [[20.25, 20.25, 0.7], [20.13, 20.4, 0.7013], [21, 21.3, 0.3713], [22.2, 20.1, 0.05], [20.6, 20.7, 1]]) {
+                    at(x, y, scale);
+                    await wait(300);
+                    at(x + 0.21, y + 0.13, scale);
+                    await draw();
+
+                    const moving = count();
+                    const rect = pages()[1].getBoundingClientRect();
+
+                    off = Math.max(off, Math.abs(rect.left - (x + 0.21 + 120.5 * scale)), Math.abs(rect.width - 100 * scale));
+                    await wait(300);
+                    await draw();
+                    changed += Math.abs(count() - moving);
+                }
+
+                check(`will-change : the sides of a page, ${name}`, `${light} ${changed} ${off < 0.01}`, "0 0 true");
+            }
+
+            host.style.background = "";
+            await fill("");
 
             /* It goes while it moves */
             at(33, 5);

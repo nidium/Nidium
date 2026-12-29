@@ -924,7 +924,7 @@ public:
                                                   ink.right(), ink.bottom())) {
                 m_Item.kept = textures.textureFor(
                     kept,
-                    context.m_Scope ? context.m_Scope->toWindow : SkMatrix::I(),
+                    context.m_Scope ? context.m_Scope->asked : SkMatrix::I(),
                     left, top);
             }
         }
@@ -1041,17 +1041,17 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
     /* From here the places are still the ones of the layout, and the clip is what shows of it there */
     Rect scopeClip;
 
-    if (this->isTransformed()) {
-        const bool inWindow = m_CoordPosition == COORD_ABSOLUTE;
-        const TransformScope *scope
-            = m_NidiumContext->addScope(this->transformMatrix(tmpLeft + (inWindow ? 0 : layerContext.m_pLeft),
-                                                              tmpTop + (inWindow ? 0 : layerContext.m_pTop), nwidth, nheight),
-                                        layerContext.m_Scope, layerContext.m_Clip, layerContext.m_Whole,
-                                        layerContext.m_ClippedInside ? &layerContext.m_Inside : nullptr);
+    /* What follows is in the scope of |own|, and so is the clip. False when nothing can be seen in it */
+    auto enterScope = [&](const SkMatrix &own, const SkMatrix *onPixels) {
+        const TransformScope *scope = m_NidiumContext->addScope(
+            own, layerContext.m_Scope, layerContext.m_Clip,
+            layerContext.m_Whole,
+            layerContext.m_ClippedInside ? &layerContext.m_Inside : nullptr,
+            onPixels);
         SkMatrix back;
 
         if (!scope->own.invert(&back)) {
-            return;
+            return false;
         }
 
         auto inScope = [&back](const Rect &clip) {
@@ -1070,6 +1070,43 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
         }
 
         layerContext.m_Scope = scope;
+
+        return true;
+    };
+
+    if (this->isTransformed()) {
+        const bool inWindow = m_CoordPosition == COORD_ABSOLUTE;
+
+        if (!enterScope(this->transformMatrix(
+                            tmpLeft + (inWindow ? 0 : layerContext.m_pLeft),
+                            tmpTop + (inWindow ? 0 : layerContext.m_pTop),
+                            nwidth, nheight),
+                        nullptr)) {
+            return;
+        }
+    }
+
+    /* (what moves as a whole is drawn in the pixels of its own texture) */
+    if (m_Kept && draw && layerContext.m_Layer && layerContext.m_Scope
+        && !layerContext.m_Whole && m_CoordPosition != COORD_ABSOLUTE) {
+        const SkMatrix &around = layerContext.m_Scope->toWindow;
+        const float ratio      = m_NidiumContext->keptTextures().ratio();
+        SkMatrix pixels
+            = SkMatrix::Concat(SkMatrix::Scale(ratio, ratio), around),
+            back;
+
+        if (KeptTextures::OnPixels(
+                &pixels,
+                SkRect::MakeXYWH(layerContext.m_pLeft + tmpLeft,
+                                 layerContext.m_pTop + tmpTop, nwidth, nheight))
+            && around.invert(&back)) {
+            const SkMatrix toWindow = SkMatrix::Concat(
+                SkMatrix::Scale(1 / ratio, 1 / ratio), pixels);
+
+            if (!enterScope(SkMatrix::Concat(back, toWindow), &toWindow)) {
+                return;
+            }
+        }
     }
 
     DrawnKept drawnKept(this, compList);
@@ -2219,6 +2256,11 @@ bool TransformScope::fromWindow(double *x, double *y) const
 
     if (clips && !clip.contains(*x, *y)) {
         return false;
+    }
+
+    if (onPixels) {
+        /* The mouse is where the canvas was asked to be */
+        return true;
     }
 
     SkMatrix back;

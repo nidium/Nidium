@@ -68,6 +68,52 @@ KeptTextures::~KeptTextures()
     s_Count -= static_cast<int>(m_Kept.size());
 }
 
+bool KeptTextures::OnPixels(SkMatrix *pixels, const SkRect &box)
+{
+    if (!pixels->isScaleTranslate() || !(box.width() > 0)
+        || !(box.height() > 0)) {
+        return false;
+    }
+
+    /* The scale and the translation that put |from| and |to| on pixels */
+    auto put = [](float from, float to, float *scale, float *by) {
+        const float start = *scale * from + *by, end = *scale * to + *by;
+        /* (what is in the middle always goes the same way) */
+        const float first = floorf(start + 0.501f);
+        float last        = floorf(end + 0.501f);
+
+        if (!std::isfinite(start) || !std::isfinite(end) || *scale == 0) {
+            return false;
+        }
+
+        if (last == first) {
+            last += *scale > 0 ? 1 : -1;
+        }
+
+        if (std::fabs(first - start) < 1e-3f && std::fabs(last - end) < 1e-3f) {
+            return false;
+        }
+
+        *scale = (last - first) / (to - from);
+        *by    = first - *scale * from;
+
+        return true;
+    };
+
+    float scaleX = pixels->getScaleX(), scaleY = pixels->getScaleY(),
+          left = pixels->getTranslateX(), top = pixels->getTranslateY();
+    const bool across = put(box.left(), box.right(), &scaleX, &left),
+               down   = put(box.top(), box.bottom(), &scaleY, &top);
+
+    if (!across && !down) {
+        return false;
+    }
+
+    pixels->setScaleTranslate(scaleX, scaleY, left, top);
+
+    return true;
+}
+
 void KeptTextures::add(CanvasHandler *canvas)
 {
     m_Kept.push_back(std::make_unique<Kept>(canvas));
@@ -242,10 +288,12 @@ void KeptTextures::look(Kept *kept)
     /* (what goes out of it can be dragged too) */
     kept->saysDrag = look.saysDrag || canvas->m_Overflow;
     /* What reads what is under it finds nothing else than the canvas itself, when that one is opaque */
-    kept->refused = look.cannot || look.cost < kLeastCost
-                    || (look.reads
-                        && (!style || (style->background >> 24) != 0xff
-                            || canvas->m_Overflow));
+    kept->refused  = look.cannot
+                     || (look.reads
+                         && (!style || (style->background >> 24) != 0xff
+                             || canvas->m_Overflow));
+    kept->tooSmall = !kept->refused && look.cost < kLeastCost;
+    kept->refused  = kept->refused || kept->tooSmall;
 }
 
 /* Where the layout puts all it has, from its corner : where it is itself isn't in its textures */
@@ -491,7 +539,8 @@ bool KeptTextures::make(Kept *kept, KeptTexture *into, float scale)
                              YGNodeLayoutGetHeight(canvas->m_YogaRef))
                   .makeOutset(around, around);
     } else if (!canvas->inkOf(&ink, &budget)) {
-        kept->refused = true;
+        kept->refused  = true;
+        kept->tooSmall = false;
         return false;
     }
 
@@ -499,11 +548,20 @@ bool KeptTextures::make(Kept *kept, KeptTexture *into, float scale)
         return false;
     }
 
-    /* The corner of the canvas is on a pixel */
+    /* The sides of the canvas are on the pixels, as they will be in the window */
+    SkMatrix toPixels = SkMatrix::Scale(scale, scale), toCanvas;
+
+    OnPixels(&toPixels,
+             SkRect::MakeWH(YGNodeLayoutGetWidth(canvas->m_YogaRef),
+                            YGNodeLayoutGetHeight(canvas->m_YogaRef)));
+
+    /* (without the pixel an error of rounding would add) */
     const SkIRect pixels
-        = SkRect::MakeLTRB(ink.left() * scale, ink.top() * scale,
-                           ink.right() * scale, ink.bottom() * scale)
-              .roundOut();
+        = toPixels.mapRect(ink).makeInset(1e-3f, 1e-3f).roundOut();
+
+    if (pixels.isEmpty() || !toPixels.invert(&toCanvas)) {
+        return false;
+    }
 
     if (pixels.width() > kMostSide || pixels.height() > kMostSide) {
         return false;
@@ -534,7 +592,7 @@ bool KeptTextures::make(Kept *kept, KeptTexture *into, float scale)
 
     out->clear(SK_ColorTRANSPARENT);
     out->translate(-pixels.left(), -pixels.top());
-    out->scale(scale, scale);
+    out->concat(toPixels);
 
     if (into == &kept->small && kept->sharp.image
         && kept->sharp.scale > scale) {
@@ -548,9 +606,7 @@ bool KeptTextures::make(Kept *kept, KeptTexture *into, float scale)
 
     into->image = ImageOfSurface(surface.get());
     into->scale = scale;
-    into->bounds
-        = SkRect::MakeLTRB(pixels.left() / scale, pixels.top() / scale,
-                           pixels.right() / scale, pixels.bottom() / scale);
+    into->bounds = toCanvas.mapRect(SkRect::Make(pixels));
     into->bytes = bytes;
     m_Bytes += bytes;
     m_Made++;

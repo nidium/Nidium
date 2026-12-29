@@ -210,6 +210,8 @@ void EnterScope(SkCanvas *canvas, const Nidium::Graphics::TransformScope *scope,
         return;
     }
 
+    const SkM44 window = canvas->getLocalToDevice();
+
     EnterScope(canvas, scope->outer, ratio, clips);
 
     if (clips && scope->clips) {
@@ -224,7 +226,12 @@ void EnterScope(SkCanvas *canvas, const Nidium::Graphics::TransformScope *scope,
         }
     }
 
-    canvas->concat(InPixels(scope->own, ratio));
+    if (scope->onPixels) {
+        /* Not what is around it, and back : it would be next to the pixels */
+        canvas->setMatrix(window * SkM44(InPixels(scope->toWindow, ratio)));
+    } else {
+        canvas->concat(InPixels(scope->own, ratio));
+    }
 }
 
 } // namespace
@@ -237,13 +244,27 @@ enum
     NIDIUM_SCTAG_IMAGEDATA = NidiumJS::kSctag_Max,
 };
 
-const Graphics::TransformScope *Context::addScope(const SkMatrix &own, const Graphics::TransformScope *outer,
-                                                  const Graphics::Rect *clip, bool whole, const Graphics::Rect *inside)
+const Graphics::TransformScope *Context::addScope(
+    const SkMatrix &own,
+    const Graphics::TransformScope *outer,
+    const Graphics::Rect *clip,
+    bool whole,
+    const Graphics::Rect *inside,
+    const SkMatrix *onPixels)
 {
     Graphics::TransformScope &scope = m_Scopes.emplace_back();
 
     scope.own      = own;
-    scope.toWindow = outer ? SkMatrix::Concat(outer->toWindow, own) : own;
+    scope.toWindow = onPixels ? *onPixels
+                     : outer  ? SkMatrix::Concat(outer->toWindow, own)
+                              : own;
+    scope.onPixels = onPixels != nullptr;
+    scope.asked    = outer ? outer->asked : SkMatrix::I();
+
+    if (!onPixels) {
+        scope.asked.preConcat(own);
+    }
+
     scope.outer    = outer;
     scope.clips    = clip != nullptr;
     scope.clip     = clip ? *clip : Graphics::Rect();
@@ -1436,20 +1457,9 @@ bool Context::frame(bool draw)
                                         kept.bounds.width() * ratio,
                                         kept.bounds.height() * ratio);
 
-            const float scale = com.scope ? toWindow.getMaxScale() : 1;
+            const float scale = com.scope ? com.scope->asked.getMaxScale() : 1;
 
             item.smaller = kept.scale > scale * ratio * 1.01f;
-
-            if (!item.smaller && kept.scale > scale * ratio * 0.9999f
-                && toWindow.isScaleTranslate() && scale > 0) {
-                /* A pixel of it for each of the window, on them : a text stays as sharp as it is */
-                const SkPoint at
-                    = toWindow.mapPoint({ item.dst.left(), item.dst.top() });
-
-                item.dst.offset(
-                    (roundf(at.x()) - at.x()) / toWindow.getScaleX(),
-                    (roundf(at.y()) - at.y()) / toWindow.getScaleY());
-            }
 
             area = item.dst;
 

@@ -49,6 +49,8 @@ struct Kept
     int changes = 0;
     /* It can't be in a texture, or isn't worth one */
     bool refused = false;
+    /* That's the only reason */
+    bool tooSmall = false;
     /* How many canvases are drawn, an effect counts for many */
     int cost = 0;
     /* It has canvases that somebody else draws on, without a word : |signature| is what they show */
@@ -82,8 +84,8 @@ struct Kept
     hundreds of pages that is panned and zoomed. Unlike what moves as a whole (Frontend::Context::movesAsOne()), the textures
     are made before it moves, stay when it stops, and the walk of a frame doesn't go into these canvases.
 
-    What doesn't move is drawn as usual : the pixels are the ones it would have without all this, but for the expensive records
-    (shadows) when it's shown smaller. Elsewhere they are kept in a texture of their size, that is shrunk, here they are
+    What doesn't move is drawn as usual : the pixels are the ones it would have without all this, but for its sides, that are
+    always on whole pixels (OnPixels()), and the expensive records (shadows) when it's shown smaller. Elsewhere they are kept in a texture of their size, that is shrunk, here they are
     drawn again (ComposeContext::inKept).
 */
 class KeptTextures
@@ -105,6 +107,14 @@ public:
         }
     }
 
+    /*
+        Puts the sides of |box| on whole pixels, by changing |pixels| (from where |box| is to pixels) : what covers all of a canvas
+        hides all of it only when their edge isn't in the middle of a pixel. A side moves by half a pixel at most, and there is at
+        least a pixel in each direction. False when nothing had to change, or when it's turned.
+        The window, the textures and toImage() all go through it, so the one that replaces another shows the same.
+    */
+    static bool OnPixels(SkMatrix *pixels, const SkRect &box);
+
     /* False when its layout isn't the one of its textures anymore. To call before the flag of Yoga is cleared */
     static bool CheckLayout(Kept *kept);
 
@@ -121,7 +131,8 @@ public:
     /* Of the canvases that were found, and of the ones that are drawn from a texture : see CanvasHandler::Whole */
     void count(const Kept *kept, bool drawn)
     {
-        m_Cost += kept->refused ? 0 : kept->cost;
+        /* (a small one too : in a texture of what it's in, its sides wouldn't be on the pixels) */
+        m_Cost += kept->refused && !kept->tooSmall ? 0 : kept->cost;
         m_Skipped += drawn ? kept->cost : 0;
     }
     /* It has a texture, or will */
@@ -152,6 +163,11 @@ public:
     uint64_t made() const
     {
         return m_Made;
+    }
+    /* Pixels in a point, at this frame */
+    float ratio() const
+    {
+        return m_Ratio;
     }
     size_t bytes() const
     {

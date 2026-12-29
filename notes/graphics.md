@@ -504,7 +504,15 @@ it: the board is larger than any texture. The page says which elements are worth
   window first, the others by their distance to it. `sharp` has the scale it's shown at, `small` 24k pixels, for a zoom out and what
   is out of the window. No sharp one is made while the scale changes (`m_ScaledAt`), for any of them: it would be of a scale that is gone. A
   texture less sharp than 0.7 of what is needed isn't used while the frame has the time to draw the canvas (`kDirectCost`).
-- They have mipmaps: a texture shrunk without them flickers. When the scale is the exact one they are snapped to the pixels.
+- They have mipmaps: a texture shrunk without them flickers.
+- The sides of the box are on whole pixels of the window, moving or not (2026-12-29): with a side in the middle of a pixel, a white page and the dark
+  design that covers it were each drawn there with a part of their opacity, and a light line blinked around the pages. `OnPixels()` gives the matrix (each
+  side to the closest pixel, at least one pixel, nothing when it's turned), for the walk, `drawTo()` (`toImage()`) and `make()`. In the walk it's a
+  `TransformScope` more (`onPixels`), that all that is drawn follows. The mouse, `getBoundingClientRect()` and `KeptTextures` itself (is it moving, at which
+  scale is its texture) follow `asked`, the matrix without it: a page of 7.8 pixels is 7 or 8 wide during a pan, its texture would be made again each time.
+  When it's a pixel wider than its texture that one is stretched: its texts are a bit softer until it stops, its sides are the same.
+  A page too small for a texture has it too, so what it's in doesn't move as one texture when it's mostly such pages (`tooSmall`): it would be on the
+  pixels of that texture. In something that fades or moves as a whole for another reason, it isn't done.
 - What changes: `touched()`, called by `spilled()`, `invalidate()`, the scroll, the opacity (told to the parent: its own opacity and transform
   aren't in the texture). The flag of Yoga for a new layout isn't enough: it's also set for what is next to something that
   changed, and all the pages were made again; `LayoutOf()` compares the places (from its corner: where it is itself doesn't count). Whoever clears that
@@ -520,7 +528,7 @@ it: the board is larger than any texture. The page says which elements are worth
 - In a kept element no record is put in a texture of its own (`ComposeContext::inKept`): these textures were left at each move and made again after, 13 to 17 ms
   a few frames into a move. So its shadows are drawn again when it's shown smaller, where elsewhere their texture is shrunk without mipmaps: the only
   difference of pixels at rest (1 of 255 at 100%; up to 19 on the edges of shadows, 53 on an outline, when the board is at a fraction of a pixel), and it's
-  the sharper one. While it moves, a texture is snapped to the pixels (up to half a pixel away) and shrunk with its mipmaps (edges differ by up to 150 of 255 below 50%). Drawing them again everywhere costs 35% more without the property (the board at 2%: 18.4 → 25 ms).
+  the sharper one. While it moves it's shrunk with its mipmaps (edges inside differ by up to 150 of 255 below 50%). Drawing them again everywhere costs 35% more without the property (the board at 2%: 18.4 → 25 ms).
 - It forms a containing block, as in CSS (`applyTransform()`).
 
 Measured on that document (M5 Max, hidden window 1440x900 @2x, 120 Hz, animations off, only the transform of the board set at each frame), without /

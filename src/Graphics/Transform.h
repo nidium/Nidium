@@ -91,6 +91,12 @@ struct CanvasTransform
 struct TransformScope
 {
     SkMatrix own, toWindow;
+    /*
+        |onPixels| : no transform of a canvas, but what puts the box of one that is kept on the pixels of the display
+        (KeptTextures::OnPixels()). |asked| is |toWindow| without any of these : what the mouse and the scale of a texture follow.
+    */
+    bool onPixels = false;
+    SkMatrix asked;
     /* The scope around it, null for the window */
     const TransformScope *outer;
     /* What clips it, in the scope around it */
