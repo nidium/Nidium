@@ -117,7 +117,7 @@ window.addEventListener("load", async () => {
         check("background", pixel(30, 80), "0,160,0");
         check("absolute box", pixel(380, 640), "128,0,128");
         check("background of the body", pixel(395, 150), "240,240,240");
-        check("block with margin, border and padding", rect(card), "20,70 360x47");
+        check("block with margin, border and padding", rect(card), "20,70 360x44");
         check("inline-block keeps the width of its content", place(button).width < 100, true);
 
         /* Text : a box that only has text is the canvas of its paragraph */
@@ -163,7 +163,7 @@ window.addEventListener("load", async () => {
         check("inserted first", pixel(5, 5), "1,2,3");
         check("class removed", pixel(200, 45), "255,255,255");
         check("style attribute", pixel(30, 100), "0,0,255");
-        check("display: none removed", rect(card), "20,90 360x65");
+        check("display: none removed", rect(card), "20,90 360x60");
         extra.remove();
         await draw();
         check("removed", pixel(5, 5), "30,60,200");

@@ -50,11 +50,12 @@ Linux, where an unknown family falls back to the default sans (`20px Menlo` and 
 `m` 20 wide at 20px, against 12 for `20px monospace`), so its 0.6em advances were macOS's own. A generic family and
 the advances of a monospace (`m` as wide as `i`) say the same thing on any platform (2026-12-29).
 
-What is left of `display` on Linux is one line box: the plain line of the card is 18 on macOS and 19 on Debian, so
-its height is 65 there and 66 here. DejaVu Sans has the same ascent and descent in regular and in bold, which is
-also why the line with `<b>bold</b>` in it is 19 on both and "block with margin, border and padding" passes. A box
-whose height comes from a line of text can't be the same number everywhere; this one is left as it is, for the
-reference platform.
+The card of `display.js` was the one box whose height came from a line of a system font: its plain line is 18 on
+macOS and 19 on Debian, so the card was 65 there and 66 here (DejaVu Sans has the same ascent and descent in regular
+and in bold, which is why the line holding `<b>bold</b>` was 19 on both). It is written in one of the fonts of
+`display/fonts` now, boxes reaching 0.8em over the baseline and 0.2em under it (`make.py`), so a 16px line is
+exactly 16px wherever it runs and the card is 44 with one line and 60 with two, on every platform (2026-12-29).
+Nothing else in the suite is given a font: what the rest measures is still the one of the system.
 
 `run.sh` hides the window (`NIDIUM_HIDDEN_WINDOW`, [tests.md](../../notes/tests.md)). The suites set the position of
 the mouse themselves and read what the hover, the cursor and the scroll bars do with it, so a real pointer over the
