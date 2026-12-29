@@ -436,17 +436,38 @@ double BackgroundEffect::cornersOf(double width, double height, double fallback)
     return std::min(radius, side / 2);
 }
 
-sk_sp<SkImage> BackgroundEffect::filter(SkSurface *window, const SkIRect &rect, float ratio, Backdrop *kept) const
+SkVector BackgroundEffect::Pixels(const SkMatrix &matrix)
 {
-    if (!this->hasFilter()) {
+    if (matrix.isScaleTranslate()) {
+        return { std::fabs(matrix.getScaleX()), std::fabs(matrix.getScaleY()) };
+    }
+
+    const float area = matrix.getScaleX() * matrix.getScaleY()
+                       - matrix.getSkewX() * matrix.getSkewY();
+    const float side = std::sqrt(std::fabs(area));
+
+    return { side, side };
+}
+
+sk_sp<SkImage> BackgroundEffect::filter(SkSurface *window,
+                                        const SkIRect &rect,
+                                        SkVector pixels,
+                                        Backdrop *kept) const
+{
+    if (!this->hasFilter(pixels)) {
         /* As it is : a copy, what the shader draws goes where it reads */
         return CopyOfSurface(window, &rect);
     }
 
     /* Read once, before anything else is drawn : the window itself, when it can be a texture, or a copy of this part */
-    sk_sp<SkImage> under = window->makeTemporaryImage();
-    SkRect from          = SkRect::Make(rect);
-    const SkRect to      = SkRect::MakeIWH(rect.width(), rect.height());
+    sk_sp<SkImage> under;
+    SkRect from     = SkRect::Make(rect);
+    const SkRect to = SkRect::MakeIWH(rect.width(), rect.height());
+
+#ifdef NIDIUM_GRAPHITE
+    /* (Ganesh would copy all of it) */
+    under = window->makeTemporaryImage();
+#endif
 
     if (!under) {
         under = CopyOfSurface(window, &rect);
@@ -467,14 +488,16 @@ sk_sp<SkImage> BackgroundEffect::filter(SkSurface *window, const SkIRect &rect, 
 
     sk_sp<SkImageFilter> filter = SkImageFilters::Image(std::move(under), from, to, SkSamplingOptions());
 
-    if (m_Blur > 0) {
-        const float sigma = static_cast<float>(m_Blur * ratio);
+    if (this->blurs(pixels)) {
+        const float blur = static_cast<float>(m_Blur);
 
         /*
             Only the pixels under the canvas are read, and mirrored past its edges (as browsers do) : what is
             next to it can change, or pass, without any effect on it
         */
-        filter = SkImageFilters::Blur(sigma, sigma, SkTileMode::kMirror, std::move(filter), to);
+        filter
+            = SkImageFilters::Blur(blur * pixels.x(), blur * pixels.y(),
+                                   SkTileMode::kMirror, std::move(filter), to);
     }
 
     if (m_HasColors) {

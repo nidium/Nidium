@@ -1000,6 +1000,13 @@ void UIInterface::quit()
 
 void UIInterface::refresh()
 {
+    if (m_NidiumCtx && m_NidiumCtx->isWalking()) {
+        /* Not now : it's said to the frame that is run, and there is nothing to show */
+        m_NidiumCtx->frame();
+
+        return;
+    }
+
 #ifdef NIDIUM_WINDOW_RENDERER
     if (this->m_NidiumCtx) {
         this->m_NidiumCtx->forceDraw();

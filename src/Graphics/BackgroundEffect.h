@@ -89,8 +89,17 @@ public:
     /* Reads what is under the canvas */
     bool readsBackdrop() const
     {
-        return m_ShaderReads || this->hasFilter();
+        return m_ShaderReads || m_HasColors || m_Blur > 0;
     }
+
+    /* The same where a point of the canvas has |pixels| (Pixels()) : not for a blur that is too small to be seen */
+    bool readsBackdrop(SkVector pixels) const
+    {
+        return m_ShaderReads || this->hasFilter(pixels);
+    }
+
+    /* How many pixels a point has in each direction, |matrix| going from one to the other (turned, it's the same for both) */
+    static SkVector Pixels(const SkMatrix &matrix);
 
     /* Another one each time what it draws from the same backdrop changes */
     uint64_t version() const
@@ -114,8 +123,11 @@ public:
     /* In points, with the spread, for a box of this size whose own corners are |fallback| */
     double cornersOf(double width, double height, double fallback) const;
 
-    /* Filters the pixels |rect| of |window|, which has |ratio| pixels in a point. Null when it can't */
-    sk_sp<SkImage> filter(SkSurface *window, const SkIRect &rect, float ratio, Backdrop *kept) const;
+    /* Filters the pixels |rect| of |window|, where a point of the canvas has |pixels|. Null when it can't */
+    sk_sp<SkImage> filter(SkSurface *window,
+                          const SkIRect &rect,
+                          SkVector pixels,
+                          Backdrop *kept) const;
 
     /*
         Draws it at the origin of |canvas|, in points, around a box of this size. |radius| is what cornersOf() gave.
@@ -126,9 +138,17 @@ public:
               const SkIPoint &from, const SkMatrix &pixels, float opacity) const;
 
 private:
-    bool hasFilter() const
+    /* Under it, a blur gives the pixels there were */
+    static constexpr float kLeastBlur = 0.3f;
+
+    bool blurs(SkVector pixels) const
     {
-        return m_Blur > 0 || m_HasColors;
+        return m_Blur * std::max(pixels.x(), pixels.y()) >= kLeastBlur;
+    }
+
+    bool hasFilter(SkVector pixels) const
+    {
+        return m_HasColors || this->blurs(pixels);
     }
 
     static uint64_t NextId();

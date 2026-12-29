@@ -51,11 +51,27 @@ static std::unordered_map<uint32_t, RecordImage> &RecordImages()
 static uint64_t g_RecordFrame = 0;
 /* The textures that this frame used, and whether a record is counting the frames before it has one (Waits()) */
 static size_t g_UsedImages = 0;
+/* The memory all of them have */
+static size_t g_ImageBytes = 0;
 static bool g_Counting     = false;
 /* The pixels a texture can have : two windows, as what moves as a whole (Context::canKeep()) */
 static float g_MostRecordPixels = 0;
 /* What every GPU can do, a side */
 static constexpr float kMostRecordSide = 8192;
+
+static size_t BytesOf(const RecordImage &one)
+{
+    return one.image ? one.image->imageInfo().computeMinByteSize() : 0;
+}
+
+/* Back to Skia, for the next texture of that size */
+static auto Forget(std::unordered_map<uint32_t, RecordImage>::iterator one)
+{
+    g_UsedImages -= one->second.used == g_RecordFrame ? 1 : 0;
+    g_ImageBytes -= BytesOf(one->second);
+
+    return RecordImages().erase(one);
+}
 
 sk_sp<SkImage> CanvasRecord::image() const
 {
@@ -83,8 +99,7 @@ void CanvasRecord::changed(const SkPicture *before)
         auto found = RecordImages().find(before->uniqueID());
 
         if (found != RecordImages().end()) {
-            g_UsedImages -= found->second.used == g_RecordFrame ? 1 : 0;
-            RecordImages().erase(found);
+            Forget(found);
         }
     }
 
@@ -102,8 +117,7 @@ void CanvasRecord::Sweep(int width, int height)
 
     for (auto it = images.begin(); it != images.end();) {
         if (it->second.used + NIDIUM_RECORD_CACHE_KEEP_FRAMES < g_RecordFrame) {
-            /* Back to Skia, for the next texture of that size */
-            it = images.erase(it);
+            it = Forget(it);
         } else {
             ++it;
         }
@@ -151,9 +165,17 @@ sk_sp<SkImage> CanvasRecord::cache(bool translucent)
         return nullptr;
     }
 
+    const SkImageInfo info = SkImageInfo::MakeN32Premul(
+        static_cast<int>(bounds.width()), static_cast<int>(bounds.height()));
+
+    /* The ones that show are held, so Skia can't drop them : over the budget, the others are drawn from their record */
+    if (g_ImageBytes + info.computeMinByteSize()
+        > SkiaContext::GetCacheBudget()) {
+        return nullptr;
+    }
+
     /* The image keeps the texture, which goes back to Skia with it */
-    sk_sp<SkSurface> surface = MakeGPUSurface(
-        gr, SkImageInfo::MakeN32Premul(static_cast<int>(bounds.width()), static_cast<int>(bounds.height())), true, false);
+    sk_sp<SkSurface> surface = MakeGPUSurface(gr, info, true, false);
 
     if (!surface) {
         return nullptr;
@@ -164,8 +186,11 @@ sk_sp<SkImage> CanvasRecord::cache(bool translucent)
 
     sk_sp<SkImage> image = ImageOfSurface(surface.get());
 
-    RecordImages()[picture->uniqueID()] = RecordImage{ image, g_RecordFrame };
+    const RecordImage made{ image, g_RecordFrame };
+
+    RecordImages()[picture->uniqueID()] = made;
     g_UsedImages++;
+    g_ImageBytes += BytesOf(made);
 
     return image;
 }
@@ -174,17 +199,12 @@ void CanvasRecord::ForgetImages()
 {
     RecordImages().clear();
     g_UsedImages = 0;
+    g_ImageBytes = 0;
 }
 
 size_t CanvasRecord::ImageBytes()
 {
-    size_t bytes = 0;
-
-    for (const auto &one : RecordImages()) {
-        bytes += one.second.image ? static_cast<size_t>(one.second.image->width()) * one.second.image->height() * 4 : 0;
-    }
-
-    return bytes;
+    return g_ImageBytes;
 }
 
 } // namespace Graphics

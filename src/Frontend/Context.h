@@ -419,6 +419,8 @@ public:
     uint64_t m_Walk             = 0;
     uint64_t m_Placement        = 0;
     bool m_Walking              = false;
+    /* A frame was asked during the walk of this one */
+    bool m_FrameInWalk          = false;
     uint64_t m_CanvasCreatedIdx = 8;
     Graphics::SurfaceCache m_ContextCache;
 private:

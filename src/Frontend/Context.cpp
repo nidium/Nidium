@@ -1158,6 +1158,8 @@ struct Context::Composed
     /* What is drawn behind it and around its box (pixels of the window), which can be out of its clip */
     const BackgroundEffect *effect = nullptr;
     SkRect box = SkRect::MakeEmpty();
+    /* The pixels a point of its canvas has, for the effect */
+    SkVector ofPoint = { 1, 1 };
     /* The pixels under it that the effect reads, empty when it reads none, and what they are made of (0 : unknown) */
     SkIRect backdrop = SkIRect::MakeEmpty();
     uint64_t under = 0;
@@ -1344,6 +1346,16 @@ bool Context::isAtRest(const SkISize &window)
 
 bool Context::frame(bool draw)
 {
+    if (m_Walking) {
+        /*
+            A "paint" listener gave the window another size, or opened a dialog : the list of this walk, its scopes and its groups
+            are being made. A whole one follows (endFrame())
+        */
+        m_FrameInWalk = true;
+
+        return false;
+    }
+
     NIDIUM_PROFILE_SCOPE("a frame (its self time: the layout, the composition, drawing the window)");
 
     TraceMemory();
@@ -1535,13 +1547,18 @@ bool Context::frame(bool draw)
 
         /* Everything below is where the layout puts it, but for the bounds */
         SkMatrix toWindow;
-        /* The image kept of a record has the pixels of its size : it's drawn again when it's shown larger */
+        /*
+            The image kept of a record has the pixels of its size : it's drawn again when it's shown larger, or much smaller
+            (a board that is zoomed out : gigabytes of images, for a few pixels of each)
+        */
         bool larger = com.inKept;
 
         if (com.scope) {
             key.transform = com.scope->id;
             toWindow      = InPixels(com.scope->toWindow, ratio);
-            larger = larger || com.scope->toWindow.getMaxScale() > 1.001f;
+            const float scale = com.scope->toWindow.getMaxScale();
+
+            larger = larger || scale > 1.001f || scale < 0.5f;
         }
 
         if (const float corner = com.kept ? 0 : com.handler->innerCorner();
@@ -1712,11 +1729,22 @@ bool Context::frame(bool draw)
             SkRect visible     = whole;
             const bool clipped = com.needClip && !visible.intersect(item.clip);
 
+            item.ofPoint = { ratio, ratio };
+
+            if (com.scope) {
+                item.ofPoint
+                    = BackgroundEffect::Pixels(com.scope->toWindow) * ratio;
+            }
+
+            /* A blur that can't be seen from that far does nothing */
+            const bool reads = effect->readsBackdrop(item.ofPoint);
+
             if (com.scope) {
                 visible = toWindow.mapRect(visible);
             }
 
-            if (!clipped && visible.intersect(SkRect::Make(windowSize))) {
+            if (!clipped && (reads || effect->hasShader())
+                && visible.intersect(SkRect::Make(windowSize))) {
                 item.effect = effect;
                 item.box    = box;
                 key.effect  = mix(effect->version(), 1);
@@ -1736,7 +1764,7 @@ bool Context::frame(bool draw)
                 key.effectBounds[2] = around.right();
                 key.effectBounds[3] = around.bottom();
 
-                if (effect->readsBackdrop()) {
+                if (reads) {
                     item.backdrop = (com.scope ? toWindow.mapRect(whole) : whole).roundOut();
                     (void)item.backdrop.intersect(SkIRect::MakeSize(windowSize));
                 }
@@ -1974,7 +2002,7 @@ bool Context::frame(bool draw)
     for (size_t i = 0; i < composed.size(); i++) {
         Composed &item = composed[i];
 
-        if (!item.effect || !item.effect->readsBackdrop()) {
+        if (!item.effect || item.backdrop.isEmpty()) {
             continue;
         }
 
@@ -2001,7 +2029,9 @@ bool Context::frame(bool draw)
         }
 
         const SkIRect &read = item.backdrop;
-        uint64_t under      = mix(item.effect->filterId(), 2);
+        uint64_t under      = mixFloat(
+            mixFloat(mix(item.effect->filterId(), 2), item.ofPoint.x()),
+            item.ofPoint.y());
         bool sure           = true;
 
         under = mix(under, static_cast<uint64_t>(read.left()) << 32 | static_cast<uint32_t>(read.top()));
@@ -2575,7 +2605,9 @@ bool Context::frame(bool draw)
                     }
 
                     if (!item.backdrop.isEmpty() && (fresh || item.under == 0 || kept.signature != item.under || !kept.image)) {
-                        kept.image     = item.effect->filter(canvas->getSurface(), item.backdrop, ratio, &kept);
+                        kept.image = item.effect->filter(canvas->getSurface(),
+                                                         item.backdrop,
+                                                         item.ofPoint, &kept);
                         kept.signature = item.under;
 
                         if (!fresh) {
@@ -2891,6 +2923,12 @@ bool Context::endFrame(bool drawn)
 
     m_Stats.repaint = 0;
     m_Stats.resize  = 0;
+
+    if (m_FrameInWalk) {
+        m_FrameInWalk = false;
+        this->forceDraw();
+        this->requestFrame();
+    }
 
     return drawn;
 }

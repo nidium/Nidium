@@ -775,6 +775,37 @@ window.addEventListener("load", async () => {
                 sheet.textContent = "";
             }
 
+            /* What the two do the same way, and is right : colors premultiplied, a part of a picture that is shrunk, a blur that is */
+            const lines = document.createElement("canvas"), ctx = lines.getContext("2d");
+
+            lines.width = lines.height = 400;
+            ctx.fillStyle = "#fff";
+            ctx.fillRect(0, 0, 400, 400);
+            ctx.fillStyle = "#000";
+
+            for (let x = 0; x < 400; x += 7) {
+                ctx.fillRect(x, 0, 3, 400);
+            }
+
+            sheet.innerHTML = `
+                <div style="position: absolute; left: 0; top: 0; width: 100px; height: 20px; background-image: linear-gradient(90deg, red, transparent)"></div>
+                <img src="${lines.toDataURL()}" style="position: absolute; left: 0; top: 30px; width: 40px; height: 30px; object-fit: cover"/>
+                <div style="position: absolute; left: 0; top: 100px; width: 100px; height: 100px; background: black"></div>
+                <div style="position: absolute; left: 0; top: 100px; width: 800px; height: 400px; transform-origin: 0 0; transform: scale(0.25); backdrop-filter: blur(16px)"></div>`;
+            await frames(10);
+            await draw();
+
+            const close = (x, y, color) => pixel(x, y).split(",").every((value, c) => Math.abs(value - color[c]) <= 4);
+
+            check("from red to transparent", close(50, 10, [255, 128, 128]), true);
+
+            const across = Array.from({ length: 30 }, (_, i) => +pixel(5 + i, 45).split(",")[0]);
+
+            check("a part of a picture, 10 times smaller", Math.max(...across) - Math.min(...across) < 200, true);
+            check("a blur in what is shrunk", `${close(85, 150, [0, 0, 0])} ${close(100, 150, [0, 0, 0])} ${close(100, 150, [255, 255, 255])} ${close(115, 150, [255, 255, 255])}`,
+                  "true false false true");
+            sheet.textContent = "";
+
             /* Another image, another place for it, then none */
             const image = make("object-fit: contain", "img", 10, 10, false);
 

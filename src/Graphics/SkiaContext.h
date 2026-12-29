@@ -582,8 +582,8 @@ private:
     void drawCurrentPath(const SkPaint &paint, bool shadow, bool stroked = false);
     void setShape(const SkRRect &rrect);
     SkPath getPath(bool stroked = false) const;
-    template <typename F>
-    void drawImageWithShadow(Image *image, F draw);
+    template<typename F>
+    void drawImageWithShadow(Image *image, const SkRect &dst, F draw);
 
     void surfaceIsGone();
 

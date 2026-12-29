@@ -174,8 +174,12 @@ void CanvasHandler::drawTo(SkCanvas *canvas,
         BackgroundEffect::Backdrop kept;
         sk_sp<SkImage> backdrop;
 
-        if (effect->readsBackdrop() && area.intersect(SkIRect::MakeWH(surface->width(), surface->height()))) {
-            backdrop = effect->filter(surface, area, scale, &kept);
+        const SkVector ofPoint = BackgroundEffect::Pixels(pixels);
+
+        if (effect->readsBackdrop(ofPoint)
+            && area.intersect(
+                SkIRect::MakeWH(surface->width(), surface->height()))) {
+            backdrop = effect->filter(surface, area, ofPoint, &kept);
         }
 
         effect->draw(canvas, width, height, this->getBackgroundRadius(), backdrop, area.topLeft(), pixels, opacity);

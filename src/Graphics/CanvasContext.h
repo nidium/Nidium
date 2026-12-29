@@ -256,7 +256,7 @@ public:
         before composeImage() : null for the canvases that have a surface,
         and for the ones whose record is kept as an image. |flat| : nothing
         of it is drawn over something else of it, so a translucent canvas
-        doesn't need to be drawn as a whole. |larger| : it's shown larger
+        doesn't need to be drawn as a whole. |larger| : it's shown larger, or much smaller
         than its size (a transform), where such an image would be blurred.
     */
     virtual sk_sp<SkPicture> composePicture(double opacity, bool *flat, bool larger)

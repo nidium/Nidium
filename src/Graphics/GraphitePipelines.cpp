@@ -113,8 +113,14 @@ void GraphitePipelines::compileCommon(graphite::PrecompileContext *compiler) con
 
     const sk_sp<PrecompileShader> images[]
         = { Shaders::Image(Shaders::ImageShaderFlags::kNoAlphaNoCubic, { &pixels, 1 }, {}) };
-    const sk_sp<PrecompileShader> gradients[] = { Shaders::LinearGradient(Shaders::GradientShaderFlags::kSmall),
-                                                  Shaders::RadialGradient(Shaders::GradientShaderFlags::kSmall) };
+    /* The ones of CSS (BoxLayers.cpp) */
+    const SkGradient::Interpolation premultiplied
+        = { SkGradient::Interpolation::InPremul::kYes };
+    const sk_sp<PrecompileShader> gradients[]
+        = { Shaders::LinearGradient(Shaders::GradientShaderFlags::kSmall,
+                                    premultiplied),
+            Shaders::RadialGradient(Shaders::GradientShaderFlags::kSmall,
+                                    premultiplied) };
 
     const DrawTypeFlags clipped = DrawTypeFlags::kAnalyticClip;
     const auto run = [&](const PaintOptions &paint, int types) {

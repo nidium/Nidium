@@ -1658,8 +1658,9 @@ SkSamplingOptions SkiaContext::getSampling() const
     }
 }
 
-template <typename F>
-void SkiaContext::drawImageWithShadow(Image *image, F draw)
+/* |dst| : where draw() puts the image */
+template<typename F>
+void SkiaContext::drawImageWithShadow(Image *image, const SkRect &dst, F draw)
 {
     const Shadow_t &shadow = m_State->m_Shadow;
     SkCanvas *canvas       = getCanvas();
@@ -1688,9 +1689,12 @@ void SkiaContext::drawImageWithShadow(Image *image, F draw)
         layerPaint.setImageFilter(SkImageFilters::DropShadowOnly(
             shadow.m_X * m_Ratio, shadow.m_Y * m_Ratio, sigma, sigma, shadow.m_Color, nullptr));
 
+        /* A layer of the size of the image, not of the canvas (and the pixels its edges are smoothed on) */
+        const SkRect area = matrix.mapRect(dst).makeOutset(1, 1);
+
         canvas->save();
         canvas->resetMatrix();
-        canvas->saveLayer(nullptr, &layerPaint);
+        canvas->saveLayer(&area, &layerPaint);
         canvas->setMatrix(matrix);
         draw(canvas, SkPaint());
         canvas->restore();
@@ -1733,18 +1737,20 @@ static void DrawImagePicture(SkCanvas *canvas,
 
 void SkiaContext::drawImage(Image *image, double x, double y)
 {
-    drawImageWithShadow(image, [&](SkCanvas *canvas, const SkPaint &paint) {
-        if (image->m_Picture) {
-            const SkRect bounds = SkRect::MakeIWH(image->m_Image->width(),
-                                                  image->m_Image->height());
+    const SkRect bounds = image->m_Image
+                              ? SkRect::Make(image->m_Image->dimensions())
+                              : SkRect::MakeEmpty();
+    const SkRect dst    = bounds.makeOffset(x, y);
 
-            DrawImagePicture(canvas, image, bounds, bounds.makeOffset(x, y),
-                             paint);
-            return;
-        }
+    drawImageWithShadow(
+        image, dst, [&](SkCanvas *canvas, const SkPaint &paint) {
+            if (image->m_Picture) {
+                DrawImagePicture(canvas, image, bounds, dst, paint);
+                return;
+            }
 
-        canvas->drawImage(image->m_Image, x, y, getSampling(), &paint);
-    });
+            canvas->drawImage(image->m_Image, x, y, getSampling(), &paint);
+        });
 }
 
 void SkiaContext::drawImage(
@@ -1752,17 +1758,18 @@ void SkiaContext::drawImage(
 {
     SkRect dst = SkRect::MakeXYWH(x, y, width, height);
 
-    drawImageWithShadow(image, [&](SkCanvas *canvas, const SkPaint &paint) {
-        if (image->m_Picture) {
-            DrawImagePicture(canvas, image,
-                             SkRect::MakeIWH(image->m_Image->width(),
-                                             image->m_Image->height()),
-                             dst, paint);
-            return;
-        }
+    drawImageWithShadow(
+        image, dst, [&](SkCanvas *canvas, const SkPaint &paint) {
+            if (image->m_Picture) {
+                DrawImagePicture(canvas, image,
+                                 SkRect::MakeIWH(image->m_Image->width(),
+                                                 image->m_Image->height()),
+                                 dst, paint);
+                return;
+            }
 
-        canvas->drawImageRect(image->m_Image, dst, getSampling(), &paint);
-    });
+            canvas->drawImageRect(image->m_Image, dst, getSampling(), &paint);
+        });
 }
 
 void SkiaContext::drawImage(Image *image,
@@ -1778,15 +1785,16 @@ void SkiaContext::drawImage(Image *image,
     SkRect src = SkRect::MakeXYWH(sx, sy, swidth, sheight);
     SkRect dst = SkRect::MakeXYWH(dx, dy, dwidth, dheight);
 
-    drawImageWithShadow(image, [&](SkCanvas *canvas, const SkPaint &paint) {
-        if (image->m_Picture) {
-            DrawImagePicture(canvas, image, src, dst, paint);
-            return;
-        }
+    drawImageWithShadow(
+        image, dst, [&](SkCanvas *canvas, const SkPaint &paint) {
+            if (image->m_Picture) {
+                DrawImagePicture(canvas, image, src, dst, paint);
+                return;
+            }
 
-        canvas->drawImageRect(image->m_Image, src, dst, getSampling(), &paint,
-                              SkCanvas::kStrict_SrcRectConstraint);
-    });
+            canvas->drawImageRect(image->m_Image, src, dst, getSampling(),
+                                  &paint, SkCanvas::kStrict_SrcRectConstraint);
+        });
 }
 
 void SkiaContext::drawPixels(

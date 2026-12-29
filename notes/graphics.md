@@ -82,7 +82,8 @@ its box (`node.setCanvas()`, a "foreign" box), painted and driven by the code of
 style read from Stylo: to become native one by one (`ROADMAP.md`). `getComputedStyle()` is answered by
 the tree too, pseudo-elements included (`node.computed(property, pseudo)`).
 
-Gradients and images are drawn by the box itself (`Graphics/BoxLayers.*`, 2026-12-22). `BoxStyle::layers` has the
+Gradients and images are drawn by the box itself (`Graphics/BoxLayers.*`, 2026-12-22). The colors of a gradient are premultiplied, as CSS says (red to `transparent` has no grey), and a
+part of a picture (`object-fit`) uses its mipmaps as a whole one does; the 2D context of a script does neither, as the web (2026-12-29). `BoxStyle::layers` has the
 gradients and the pictures of `background-image` (16 tiles at most are drawn one by one, more are one shape with a shader that repeats: `BoxLayer::tiles()`), parsed once per set of values and shared by the styles that have the same
 ones (`Layers()` in `ComputedDisplayStyle.cpp`), a gradient with the shader of the last size it was painted in. A picture
 is loaded by who has the tree (`takePictures()`, `setPicture()`). The image of a node
@@ -192,6 +193,12 @@ Skia, with or without effect. `getFrameStats().backdrops` counts the images made
 To make that number, each effect looked at every canvas before it: 128 `backdrop-filter` and 48,600 boxes took 4 ms a frame. The list is
 in the order of the tree, so it's cut in blocks of 64 with the pixels each one has, and an effect only looks in the ones it reads
 (2026-12-29, the same number).
+
+The blur is in points of the canvas: 16px in a page that is shown at 25% is 4 (`Composed::ofPoint`, the pixels of a point; until 2026-12-29
+it was 16 whatever the transform). Under 0.3 pixel it's nothing at all: no pixel is read, no image is made
+(`readsBackdrop(pixels)`), which is what the board of sick has zoomed out: panned with its animations and `will-change`, 12.8 ms of CPU a frame before, 7.4 after,
+74 then 107 frames a second. With Ganesh only the part that is read is copied: `makeTemporaryImage()` of Skia is a copy of
+the whole window there (150 `backdrop-filter`: 20 ms of GPU, 11 since).
 
 ### The effects of nidium (`Graphics/EffectLibrary.*`, 2026-12-27)
 
@@ -311,7 +318,10 @@ for the others, which cost a test.
   test of the display tree), which does nothing when no canvas has a transform (`s_Transforms`).
 - `setTransform()` calls `spilled()`: what is drawn out of its box changed (`addInk()` maps it, so the parents of a transformed
   canvas can still be skipped, unlike with `zoom`).
-- A record kept as an image has the pixels of its size: drawn larger, the record is used (`composePicture(..., larger)`).
+- A record kept as an image has the pixels of its size: drawn larger, the record is used (`composePicture(..., larger)`). Drawn at less than half
+  of its size too (2026-12-29): a zoomed out board had an image of each of its shadows, for a few pixels. 43,000 elements of sick: 7.0 GB for the
+  process, 1.5 since; a pan without `will-change` went from 43 to 48 ms of CPU a frame. And all these images are in the budget of the caches
+  (`CanvasRecord::cache()`): they are held, Skia can't drop them, so over it the next ones are drawn from their record.
 - **A clip that is turned costs a lot** (1,000 canvases that turn: 31 million instructions a frame with them, 11.7 without). The ones
   that cut nothing aren't set (`ClippedAround()`), nor the one of a record to its canvas when all it draws is inside: it's
   asked once, at the second frame that draws the same record (`DrawsInside()`).
@@ -430,6 +440,10 @@ The document of sick, all of it in the window (52,500 elements, M5 Max, CPU of t
 box that moves over it: 14.6 before, 10.1 to 10.9 after (what the effects read, "Background effects"), half in the walk, half in the list.
 
 ## The walk of a frame (`CanvasHandler::layerize()`)
+
+**A frame can run in another one**, before its walk: a click that opens a dialog, a callback of `requestAnimationFrame()` that sets the size of the window.
+Not during its walk (`m_Walking`, 2026-12-29): a "paint" listener that did it got a canvas drawn with the transform of another for
+a frame, the list being made has indices and pointers to the scopes and the groups. `frame()` says no, and a whole frame follows (`m_FrameInWalk`).
 
 Each frame goes through the canvases, from the one of the window: it places each one (the cached values of
 `p_Left` and `p_Top`, in the window), resizes the ones the layout changed, fires the events of the mouse and

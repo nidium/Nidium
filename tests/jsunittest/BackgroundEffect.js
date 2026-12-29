@@ -392,11 +392,11 @@ test("A window at rest shows what changes", async (root) => {
 test("A window that comes to rest finishes what it started", async (root) => {
     const holder = place(root, 0, 0, 400, 300), before = window.cacheUsage;
     const images = () => window.cacheUsage - before;
-    /* 30 shadows that are kept as images, of 100 by 100 points at least */
-    const size = 30 * (100 * window.devicePixelRatio) ** 2 * 4;
+    /* 30 shadows that are kept as images, of 400 by 400 pixels at least */
+    const side = 400 / window.devicePixelRatio, size = 30 * 400 * 400 * 4;
 
     for (let i = 0; i < 30; i++) {
-        place(holder, (i % 10) * 30, Math.floor(i / 10) * 60, 100, 100, { background: "#ffffff", shadows: [{ color: "#000000", blur: 8, y: 2 }] });
+        place(holder, (i % 10) * 10, Math.floor(i / 10) * 20, side, side, { background: "#ffffff", shadows: [{ color: "#000000", blur: 8, y: 2 }] });
     }
 
     await wait(300);
@@ -404,6 +404,13 @@ test("A window that comes to rest finishes what it started", async (root) => {
 
     holder.hide();
     await wait(300);
+
+    /* With OpenGL, Skia keeps the textures it's given back for the next ones : only what is held stays over a lower budget */
+    const limit = window.cacheBudget;
+
+    window.cacheBudget = 8 * 1024 * 1024;
+    await frame();
+    window.cacheBudget = limit;
     Assert(images() < size / 2, `and given back once they are hidden : ${images()} of ${size}`);
 
     const { frames, walked } = document.getFrameStats();

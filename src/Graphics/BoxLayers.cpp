@@ -218,9 +218,9 @@ void BoxImage::draw(SkiaContext *skia, const SkRect &src, const SkRect &dst) con
     SkPaint paint;
 
     paint.setAntiAlias(true);
+    /* (kStrict doesn't use the mipmaps : a part that is shrunk would be grainy. What can show at its edges is the picture that goes on) */
     canvas->drawImageRect(image, part, dst, skia->getSampling(), &paint,
-                          part.contains(SkRect::MakeWH(image->width(), image->height())) ? SkCanvas::kFast_SrcRectConstraint
-                                                                                     : SkCanvas::kStrict_SrcRectConstraint);
+                          SkCanvas::kFast_SrcRectConstraint);
 }
 
 BoxContent::Fit BoxContent::ParseFit(const std::string &text)
@@ -673,8 +673,12 @@ sk_sp<SkShader> BoxLayer::shader(float width, float height) const
         /* Nothing of it is left but its last color */
         made = SkShaders::Color(stops[count - 1].color);
     } else {
-        const SkGradient gradient(SkGradient::Colors(colors, at, repeating ? SkTileMode::kRepeat : SkTileMode::kClamp),
-                                  SkGradient::Interpolation());
+        const SkGradient gradient(
+            SkGradient::Colors(colors, at,
+                               repeating ? SkTileMode::kRepeat
+                                         : SkTileMode::kClamp),
+            /* Premultiplied, as CSS says : from red to transparent, it isn't gray in the middle */
+            { SkGradient::Interpolation::InPremul::kYes });
 
         if (kind == kLinear) {
             if (repeating) {

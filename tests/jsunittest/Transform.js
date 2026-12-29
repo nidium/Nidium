@@ -582,4 +582,47 @@ test("dragged, and a window without a title bar", async (root) => {
 });
 // }}}
 
+/* The size of the window set by a "paint" listener asks for a frame while the canvases are gone through : not in the middle */
+test("a frame that is asked during another", async (root) => {
+    const other = put(root, 0, 200, 40, 40, "#ff0000"), holder = put(root, 100, 100, 200, 100);
+    const painted = new Canvas(50, 50), ctx = painted.getContext("2d");
+    let frames = -1;
+
+    painted.position = "relative";
+    painted.setLayout({ position: "absolute", left: 0, top: 0, width: 50, height: 50 });
+    holder.add(painted);
+    holder.translateX = 50;
+    painted.addEventListener("paint", () => {
+        const before = document.getFrameStats().frames;
+
+        ctx.fillStyle = "#0000ff";
+        ctx.fillRect(0, 0, 50, 50);
+
+        if (frames === -1 && other.translateX > 0) {
+            window.innerWidth = window.innerWidth;
+            frames = document.getFrameStats().frames - before;
+        }
+    });
+    await readScreen();
+    other.translateX = 200;
+    painted.requestPaint();
+    await frame();
+
+    /* Of the frame of the listener, then of the one that follows */
+    for (let i = 0; i < 2; i++) {
+        await frame();
+
+        const screen = document.getScreenData();
+        const at = (125 * window.devicePixelRatio * screen.width + 175 * window.devicePixelRatio) * 4;
+
+        assertColor(Array.from(screen.data.slice(at, at + 4)), [0, 0, 255, 255], `the canvas is in its place, frame ${i}`);
+    }
+
+    Assert.equal(frames, 0, "no frame in the listener");
+
+    const at = await readScreen();
+
+    assertColor(at(220, 220), [255, 0, 0, 255], "the other one moved");
+});
+
 })();
