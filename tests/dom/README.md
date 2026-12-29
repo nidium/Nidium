@@ -47,6 +47,17 @@ tests/dom/run.sh bench
 passes less stages than the number written in `run.sh`. After making the DOM better: check that nothing went down,
 then `--update` and commit `wpt.expected` with the change.
 
+A check of `display.js` that names a font of macOS measures something else everywhere else: `Menlo` is unknown on
+Linux, where an unknown family falls back to the default sans (`20px Menlo` and `20px NoSuchFontAtAll` both give
+`m` 20 wide at 20px, against 12 for `20px monospace`), so its 0.6em advances were macOS's own. A generic family and
+the advances of a monospace (`m` as wide as `i`) say the same thing on any platform (2026-12-29).
+
+What is left of `display` on Linux is one line box: the plain line of the card is 18 on macOS and 19 on Debian, so
+its height is 65 there and 66 here. DejaVu Sans has the same ascent and descent in regular and in bold, which is
+also why the line with `<b>bold</b>` in it is 19 on both and "block with margin, border and padding" passes. A box
+whose height comes from a line of text can't be the same number everywhere; this one is left as it is, for the
+reference platform.
+
 `display/index.nml` is a window of 400 by 660, and `pixel(x, y)` in `display.js` reads it: a sample has to be inside
 it, whatever the box it is about. One at 403 was read as the pixel 400 to its left on the row below, which happened
 to be blue where the display has two pixels per point and the seam between a green button and a blue one where it

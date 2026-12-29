@@ -1616,8 +1616,9 @@ window.addEventListener("load", async () => {
         };
 
         got = [padCtx.font];
-        padCtx.font = "bold 20px Menlo";
-        got.push(padCtx.font, Math.round(padCtx.measureText("mmmm").width));
+        /* A generic family, and the advances of a monospace : Menlo only exists on macOS, and 0.6em was its own */
+        padCtx.font = "bold 20px monospace";
+        got.push(padCtx.font, padCtx.measureText("m").width === padCtx.measureText("i").width);
         padCtx.font = "not a font";
         padCtx.save();
         padCtx.font = "italic 10px 'Helvetica Neue', sans-serif";
@@ -1628,7 +1629,7 @@ window.addEventListener("load", async () => {
         padCtx.textBaseline = "middle";
         got.push(padCtx.textAlign, padCtx.textBaseline);
         check("the font of a context", got.join(" | "),
-              "10px sans-serif | bold 20px Menlo | 48 | italic 10px 'Helvetica Neue', sans-serif | true | bold 20px Menlo | center | middle");
+              "10px sans-serif | bold 20px monospace | true | italic 10px 'Helvetica Neue', sans-serif | true | bold 20px monospace | center | middle");
 
         padCtx.lineWidth = 2;
         padCtx.setLineDash([4, 4]);
