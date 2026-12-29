@@ -15,6 +15,14 @@ built): it fails when the reference and the engine differ.
 nidium-server is left out of `docs` for now, on purpose (the user found it confusing, 2026-12-17): nidium is
 the program that runs `.nml` files there, without "frontend" nor "server" products
 
+An object the reference describes inside the signature of a member, instead of on a page of its own, is listed in
+`INLINE` there (`__nidium__`, and `profile` inside it): the names of that signature are then compared with the
+object itself, which a page of its own would get for free. Nothing checked them before 2026-12-29, and
+`__nidium__.language` and `__nidium__.profile` were undocumented from the revival until then. Those names are read
+flat, so the check doesn't know what nests inside what, only that each one is documented and exists. A member only
+some builds have is in `BUILD_OPTION` (`gpu`, which needs `NIDIUM_WEBGPU`), otherwise a Linux build reports it as
+documented and missing.
+
 `docs/guide/tutorial` (2026-12-20) builds three small things (a card, a layout, a list) with canvases, the
 display tree and the DOM: its code blocks are the files of `examples/tutorial/{canvas,display-tree,dom}/<step>`,
 whole and verbatim. A change to one goes to the other. They were checked by running each example hidden and

@@ -28,6 +28,17 @@ readonly __nidium__: {
   build: string
   /** The same */
   revision: string
+  /** The language of the system, as a BCP 47 tag */
+  language: string
+  /** Scopes for the profiler */
+  profile: {
+    /** True while the profiler is timing */
+    readonly enabled: boolean
+    /** Opens a scope under this name */
+    begin(name: string): void
+    /** Closes the last scope opened */
+    end(): void
+  }
   /** WebGPU, `undefined` in a build without it */
   gpu: GPU
 }
@@ -35,8 +46,18 @@ readonly __nidium__: {
 
 About nidium itself.
 
+`language` holds the same tag as [`navigator.language`](navigator.md).
+
+`profile` times parts of an application. `NIDIUM_NATIVE_PROFILE=<seconds>` prints a table of the natives and their cost that often, on stderr; `begin()` and `end()` add a row of their own to it. Both do nothing without the variable, and `enabled` is false then: test it before wrapping anything, so that an application which profiles itself costs nothing when nobody asked for it.
+
 ```js
 console.log(__nidium__.version);
+
+if (__nidium__.profile.enabled) {
+    __nidium__.profile.begin("my layout");
+    layout();
+    __nidium__.profile.end();
+}
 ```
 
 See also: [`navigator`](navigator.md), [`GPU`](gpu.md)

@@ -74,6 +74,16 @@ UNDOCUMENTED = {
 # Pages whose small members are named in their text, in a table or in the signature of another one
 IN_TEXT = {"ctypes", "process"}
 
+# Members only some builds have (class: names)
+BUILD_OPTION = {
+    "navigator": {"gpu"}, "__nidium__": {"gpu"},                # WebGPU (NIDIUM_WEBGPU), off on Linux
+}
+
+# Objects the reference documents inside the signature of a member, instead of as a class of their own:
+# the page and the member whose signature names them, then the objects it describes. Its names are read
+# flat, so what nests inside what isn't checked, only that every one of them is documented and exists.
+INLINE = {("window", "__nidium__"): ("__nidium__", "__nidium__.profile")}
+
 # Members the probe can't see: they are only on some instances (class: names)
 UNSEEN = {
     "AudioNode": {"get", "send"},                              # on the audio thread
@@ -141,6 +151,9 @@ for (const name of globals) {
     if (value === globalThis || value === null) continue;
     if (typeof value == "function") members[name] = [...names(value), ...(value.prototype ? names(value.prototype) : [])];
     else if (typeof value == "object") members[name] = all(value);
+}
+if (globalThis.__nidium__) {
+    members["__nidium__.profile"] = all(__nidium__.profile);
 }
 for (const name of ["VM", "DB"]) {
     const value = (await import(name)).default;
@@ -251,18 +264,25 @@ def dom(directory):
 
 # --- What the reference has
 
+def member_of(heading):
+    """The name of a member, as a heading of the reference writes it"""
+    return heading.replace("\\", "").replace("()", "").split(".")[-1]
+
+
 def reference(problems):
-    classes = {}
+    classes, signatures = {}, {}
     for path in sorted(glob.glob(os.path.join(ROOT, "docs", "api", "*.md"))):
         with open(path) as f:
             text = f.read()
         name = re.search(r"^title: (.+)$", text, re.M).group(1).strip('"')
+        for heading, block in re.findall(r"^### ([^\n]+)\n+```ts\n(.*?)^```$", text, re.M | re.S):
+            signatures[(name, member_of(heading))] = block
         section, entries = "", set()
         for level, heading, after in re.findall(r"^(##|###) ([^\n]+)\n+(?=([^\n]*))", text, re.M):
             if level == "##":
                 section = heading
                 continue
-            entry = heading.replace("\\", "").replace("()", "").split(".")[-1]
+            entry = member_of(heading)
             if after != "```ts":
                 problems.append("%s.%s: no signature" % (name, entry))
             if section not in OTHER_SECTIONS and not heading.startswith("new ") and heading != "Numbers":
@@ -273,7 +293,7 @@ def reference(problems):
             prose = re.sub(r"^```.*?^```$", "", text, flags=re.M | re.S)
             words = re.findall(r"\w+", " ".join(re.findall(r"`([^`]+)`", prose) + blocks))
             UNDOCUMENTED.setdefault(name, set()).update(words)
-    return classes
+    return classes, signatures
 
 
 def check_dom(directory, native, problems):
@@ -339,7 +359,7 @@ def main():
     names, members = runtime(os.path.abspath(options.bin))
     standard = re.compile("(" + STANDARD.replace("\n", "") + r")\Z")
     problems = []
-    documented = reference(problems)
+    documented, signatures = reference(problems)
 
     for name, entries in sorted(documented.items()):
         if name in NOT_CLASSES or name == "Globals" or standard.match(name) and name not in ("navigator", "ctypes"):
@@ -355,11 +375,26 @@ def main():
             problems.append("%s: documented, but it doesn't exist" % name)
             continue
         found = found - EVENTS
-        for entry in sorted(entries - found - UNSEEN.get(name, set())):
+        for entry in sorted(entries - found - UNSEEN.get(name, set()) - BUILD_OPTION.get(name, set())):
             problems.append("%s.%s: documented, but it doesn't exist" % (name, entry))
         if name not in ("window", "navigator"):    # the members of the window are globals, below
             for entry in sorted(found - entries - UNDOCUMENTED.get(name, set())):
                 problems.append("%s.%s: not documented" % (name, entry))
+
+    # The objects a signature describes instead of a page: the window has __nidium__, which has profile
+    for (page, member), probed in sorted(INLINE.items()):
+        # (its first line is the member itself)
+        named = set(re.findall(r"^\s*(?:readonly )?(\w+)\??[:(]", signatures[(page, member)], re.M)) - {member}
+        found = set()
+        for name in probed:
+            if name not in members:
+                problems.append("%s: documented, but it doesn't exist" % name)
+                continue
+            found |= members[name]
+            for entry in sorted(members[name] - named):
+                problems.append("%s.%s: not documented" % (name, entry))
+        for entry in sorted(named - found - BUILD_OPTION.get(member, set())):
+            problems.append("%s.%s: documented, but it doesn't exist" % (member, entry))
 
     known = documented["Globals"] | documented["window"] | set(documented) | set(GLOBALS) | EVENTS | {"module"}
     for name in sorted(names - known):
