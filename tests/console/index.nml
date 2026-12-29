@@ -1,0 +1,10 @@
+<application version="0.1" dom="none">
+    <meta>
+        <title>Console window</title>
+        <viewport>400x300</viewport>
+        <identifier>org.nidium.tests.console</identifier>
+    </meta>
+    <assets>
+        <script type="module" src="main.js"></script>
+    </assets>
+</application>
