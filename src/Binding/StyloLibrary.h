@@ -33,6 +33,7 @@
                      first unless asked for all : null for what isn't a selector. Valid until the next call.
     styleChanges     the style structs that differ between a retained style (its key) and the one an
                      element has : every bit when it can't tell
+    rulesKey         the same number for the elements that match the same rules, whatever their style attribute : a hint
     setEffects       the functions backdrop-filter has besides the ones of CSS (LibraryEffect::Describe()), once,
                      before anything is parsed
     fontFaces        the @font-face rules when they may have changed since the last call (null otherwise), as
@@ -96,6 +97,7 @@
     X(moveByStyle, nstylo_move_by_style, void, (void *, uint32_t))                                         \
     X(drawn, nstylo_drawn, int32_t, (void *, uint32_t, float *))                                           \
     X(styleChanges, nstylo_style_changes, uint32_t, (void *, uint64_t, uint32_t))                          \
+    X(rulesKey, nstylo_rules_key, uint64_t, (void *, uint32_t))                                            \
     X(setViewport, nstylo_set_viewport, void, (void *, float, float, float))                              \
     X(setSafeArea, nstylo_set_safe_area, void, (void *, float, float, float, float))                      \
     X(setTitleBarArea, nstylo_set_titlebar_area, void, (void *, float, float, float, float))              \

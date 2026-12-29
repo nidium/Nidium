@@ -87,14 +87,405 @@
  
      /// Internal iterator for the part names that this element exports for a
      /// given part name.
+--- a/style/invalidation/stylesheets.rs
++++ b/style/invalidation/stylesheets.rs
+@@ -8,12 +8,15 @@
+ #![deny(unsafe_code)]
+ 
+ use crate::Atom;
++use crate::FxHashSet;
+ use crate::LocalName as SelectorLocalName;
++use crate::bloom::is_attr_name_excluded_from_filter;
+ use crate::context::QuirksMode;
+ use crate::data::ElementData;
+ use crate::derives::*;
+ use crate::device::Device;
+ use crate::dom::{TDocument, TElement, TNode};
++use crate::properties::ComputedValues;
+ use crate::invalidation::element::element_wrapper::{ElementSnapshot, ElementWrapper, Snapshots};
+ use crate::invalidation::element::restyle_hints::RestyleHint;
+ use crate::selector_map::{MaybeCaseInsensitiveHashMap, PrecomputedHashMap, PrecomputedHashSet};
+@@ -27,7 +30,9 @@
+ use crate::stylist::CascadeDataDifference;
+ use crate::values::AtomIdent;
+ use crate::values::specified::position::PositionTryFallbacksItem;
++use selectors::attr::{AttrSelectorOperator, ParsedCaseSensitivity};
+ use selectors::parser::{Component, LocalName, Selector};
++use smallvec::SmallVec;
+ 
+ /// The kind of change that happened for a given rule.
+ #[repr(u32)]
+@@ -110,6 +115,10 @@
+ #[derive(Debug, Default, MallocSizeOf)]
+ pub struct StylesheetInvalidationSet {
+     buckets: SimpleBucketsMap<InvalidationKind>,
++    /// The values of the attributes that say what the root of a changed `@scope` is: its whole subtree is invalid.
++    attributes: PrecomputedHashMap<SelectorLocalName, FxHashSet<String>>,
++    /// The names of the `@keyframes` that changed: the elements that have one of these animations are invalid.
++    keyframes: PrecomputedHashSet<Atom>,
+     style_fully_invalid: bool,
+     /// The difference between the old and new cascade data, incrementally collected until flush()
+     /// returns it.
+@@ -126,6 +135,8 @@
+     pub fn invalidate_fully(&mut self) {
+         debug!("StylesheetInvalidationSet::invalidate_fully");
+         self.buckets.clear();
++        self.attributes.clear();
++        self.keyframes.clear();
+         self.style_fully_invalid = true;
+     }
+ 
+@@ -153,10 +164,15 @@
+         }
+ 
+         let quirks_mode = device.quirks_mode();
+-        for rule in stylesheet
++        let mut rules = stylesheet
+             .contents(guard)
+-            .effective_rules(device, custom_media, guard)
+-        {
++            .effective_rules(device, custom_media, guard);
++        while let Some(rule) = rules.next() {
++            if self.collect_invalidations_for_scope(rule, guard, device, quirks_mode, custom_media)
++            {
++                rules.skip_children();
++                continue;
++            }
+             self.collect_invalidations_for_rule(
+                 rule,
+                 guard,
+@@ -188,6 +204,8 @@
+     pub fn is_empty(&self) -> bool {
+         !self.style_fully_invalid
+             && self.buckets.is_empty()
++            && self.attributes.is_empty()
++            && self.keyframes.is_empty()
+             && self.cascade_data_difference.is_empty()
+     }
+ 
+@@ -244,9 +262,43 @@
+             kind.add(self.buckets.local_names.get(element.local_name()));
+         }
+ 
++        if !self.attributes.is_empty() {
++            element.each_attr_value(|name, value| {
++                if self.attributes.get(name).is_some_and(|v| v.contains(value)) {
++                    kind = InvalidationKind::Scope;
++                }
++            });
++
++            if let Some(snapshot) = snapshot {
++                // What it was isn't looked at: it's rare.
++                snapshot.each_attr_changed(|name| {
++                    if self.attributes.contains_key(name) {
++                        kind = InvalidationKind::Scope;
++                    }
++                });
++            }
++        }
++
+         kind
+     }
+ 
++    /// Whether an element, or one of its pseudo-elements, has an animation whose `@keyframes` changed.
++    fn has_changed_keyframes(&self, data: &ElementData) -> bool {
++        let has = |style: &ComputedValues| {
++            style
++                .get_ui()
++                .animation_name_iter()
++                .any(|name| name.as_atom().is_some_and(|name| self.keyframes.contains(name)))
++        };
++        !self.keyframes.is_empty()
++            && (data.styles.get_primary().is_some_and(|style| has(style))
++                || data
++                    .styles
++                    .pseudos
++                    .as_optional_array()
++                    .is_some_and(|all| all.iter().flatten().any(|style| has(style))))
++    }
++
+     /// Processes the style invalidation set, invalidating elements as needed.
+     /// Returns true if any style invalidations occurred.
+     pub fn process_style<E>(&self, root: E, snapshots: Option<&SnapshotMap>) -> bool
+@@ -274,7 +326,7 @@
+             }
+         }
+ 
+-        if self.buckets.is_empty() {
++        if self.buckets.is_empty() && self.attributes.is_empty() && self.keyframes.is_empty() {
+             debug!("process_invalidations: empty invalidation set");
+             return false;
+         }
+@@ -321,7 +373,11 @@
+         let snapshot = element_wrapper.as_ref().and_then(|e| e.snapshot());
+ 
+         match self.invalidation_kind_for(element, snapshot, quirks_mode) {
+-            InvalidationKind::None => {},
++            InvalidationKind::None => {
++                if self.has_changed_keyframes(&data) {
++                    data.hint.insert(RestyleHint::RESTYLE_SELF);
++                }
++            },
+             InvalidationKind::Element => {
+                 debug!(
+                     "process_invalidations_in_subtree: {:?} matched self",
+@@ -573,14 +629,19 @@
+             return;
+         }
+ 
+-        let rules = EffectiveRulesIterator::effective_children(
++        let mut rules = EffectiveRulesIterator::effective_children(
+             device,
+             quirks_mode,
+             custom_media,
+             guard,
+             rule,
+         );
+-        for rule in rules {
++        while let Some(rule) = rules.next() {
++            if self.collect_invalidations_for_scope(rule, guard, device, quirks_mode, custom_media)
++            {
++                rules.skip_children();
++                continue;
++            }
+             self.collect_invalidations_for_rule(
+                 rule,
+                 guard,
+@@ -596,6 +657,100 @@
+         }
+     }
+ 
++    /// Collects invalidations for a `@scope` and the rules in it: they are only about its root and what is in it, so its
++    /// subtree is enough when an id, a class or the value of an attribute tells what can be the root. False when nothing
++    /// was collected: another rule, or a root that nothing tells.
++    fn collect_invalidations_for_scope(
++        &mut self,
++        rule: &CssRule,
++        guard: &SharedRwLockReadGuard,
++        device: &Device,
++        quirks_mode: QuirksMode,
++        custom_media: &CustomMediaMap,
++    ) -> bool {
++        let CssRule::Scope(ref scope) = *rule else {
++            return false;
++        };
++        let Some(ref start) = scope.bounds.start else {
++            return false;
++        };
++        let mut roots = SmallVec::<[&Component<SelectorImpl>; 2]>::new();
++        for selector in start.slice() {
++            let root = selector
++                .iter()
++                .filter_map(|component| match component {
++                    Component::ID(..) => Some((3, component)),
++                    Component::AttributeInNoNamespace {
++                        local_name,
++                        operator: AttrSelectorOperator::Equal,
++                        case_sensitivity:
++                            ParsedCaseSensitivity::CaseSensitive
++                            | ParsedCaseSensitivity::ExplicitCaseSensitive,
++                        ..
++                    } if !is_attr_name_excluded_from_filter(local_name) => Some((2, component)),
++                    Component::Class(..) => Some((1, component)),
++                    _ => None,
++                })
++                .max_by_key(|(rank, _)| *rank);
++            match root {
++                Some((_, component)) => roots.push(component),
++                None => return false,
++            }
++        }
++        for root in roots {
++            let inserted = match root {
++                Component::ID(id) => {
++                    self.insert_invalidation(Invalidation::ID(id), InvalidationKind::Scope, quirks_mode)
++                },
++                Component::Class(class) => self.insert_invalidation(
++                    Invalidation::Class(class),
++                    InvalidationKind::Scope,
++                    quirks_mode,
++                ),
++                Component::AttributeInNoNamespace {
++                    local_name, value, ..
++                } => {
++                    self.attributes
++                        .entry(local_name.clone())
++                        .or_default()
++                        .insert(AsRef::<str>::as_ref(value).to_owned());
++                    true
++                },
++                _ => false,
++            };
++            if !inserted {
++                return false;
++            }
++        }
++        // What has a name for the whole document (@keyframes, @property...) isn't only about the scope.
++        for rule in EffectiveRulesIterator::effective_children(
++            device,
++            quirks_mode,
++            custom_media,
++            guard,
++            rule,
++        ) {
++            if matches!(
++                *rule,
++                CssRule::Style(..) | CssRule::NestedDeclarations(..) | CssRule::Scope(..)
++            ) {
++                continue;
++            }
++            self.collect_invalidations_for_rule(
++                rule,
++                guard,
++                device,
++                quirks_mode,
++                /* is_generic_change = */ false,
++                &[],
++            );
++            if self.style_fully_invalid {
++                break;
++            }
++        }
++        true
++    }
++
+     /// Collects invalidations for a given CSS rule.
+     fn collect_invalidations_for_rule(
+         &mut self,
+@@ -660,11 +815,7 @@
+                 }
+                 let keyframes_rule = lock.read_with(guard);
+                 if device.animation_name_may_be_referenced(&keyframes_rule.name) {
+-                    debug!(
+-                        " > Found @keyframes rule potentially referenced \
+-                         from the page, marking the whole tree invalid."
+-                    );
+-                    self.invalidate_fully();
++                    self.keyframes.insert(keyframes_rule.name.as_atom().clone());
+                 } else {
+                     // Do nothing, this animation can't affect the style of existing elements.
+                 }
+--- a/style/rule_collector.rs
++++ b/style/rule_collector.rs
+@@ -4,6 +4,7 @@
+ 
+ //! Collects a series of applicable rules for a given element.
+ 
++use crate::computed_value_flags::ComputedValueFlags;
+ use crate::applicable_declarations::{ApplicableDeclarationBlock, ApplicableDeclarationList};
+ use crate::dom::{TElement, TNode, TShadowRoot};
+ use crate::properties::{AnimationDeclarations, PropertyDeclarationBlock};
+@@ -157,18 +158,15 @@
+             // underlying element directly (like [popover] rules).
+             if origin == Origin::UserAgent
+                 && collector.is_element_backed_pseudo_element()
+-                && let Some(map) = cascade_data.normal_rules(&[])
+             {
+-                collector.collect_rules_in_map_with_target(
+-                    map,
+-                    cascade_level,
+-                    cascade_data,
+-                    collector.element,
+-                );
++                collector.collect_normal_rules(cascade_data, cascade_level, &[], collector.element);
+             }
+-            if let Some(map) = cascade_data.normal_rules(collector.pseudo_elements) {
+-                collector.collect_rules_in_map(map, cascade_level, cascade_data);
+-            }
++            collector.collect_normal_rules(
++                cascade_data,
++                cascade_level,
++                collector.pseudo_elements,
++                collector.rule_hash_target,
++            );
+         });
+     }
+ 
+@@ -249,7 +247,41 @@
+         );
+     }
+ 
++    /// The rules for the elements, in a scope or not.
+     #[inline]
++    fn collect_normal_rules(
++        &mut self,
++        cascade_data: &'a CascadeData,
++        cascade_level: CascadeLevel,
++        pseudo_elements: &[PseudoElement],
++        rule_hash_target: E,
++    ) {
++        if let Some(map) = cascade_data.normal_rules(pseudo_elements) {
++            self.collect_rules_in_map_with_target(
++                map,
++                cascade_level,
++                cascade_data,
++                rule_hash_target,
++            );
++        }
++        if cascade_data.has_scoped_rules() {
++            // As when a rule of one is tried: what isn't in the scope can't share the style of what is.
++            self.context
++                .extra_data
++                .cascade_input_flags
++                .insert(ComputedValueFlags::CONSIDERED_NONTRIVIAL_SCOPED_STYLE);
++            for map in cascade_data.scoped_rules(self.element, pseudo_elements) {
++                self.collect_rules_in_map_with_target(
++                    map,
++                    cascade_level,
++                    cascade_data,
++                    rule_hash_target,
++                );
++            }
++        }
++    }
++
++    #[inline]
+     fn collect_rules_in_map(
+         &mut self,
+         map: &'a SelectorMap<Rule>,
+@@ -356,9 +388,12 @@
+ 
+         let cascade_level = CascadeLevel::same_tree_author_normal();
+         self.in_shadow_tree(containing_shadow.host(), |collector| {
+-            if let Some(map) = cascade_data.normal_rules(collector.pseudo_elements) {
+-                collector.collect_rules_in_map(map, cascade_level, cascade_data);
+-            }
++            collector.collect_normal_rules(
++                cascade_data,
++                cascade_level,
++                collector.pseudo_elements,
++                collector.rule_hash_target,
++            );
+ 
+             // Collect rules from :host::part() and such
+             let hash_target = collector.rule_hash_target;
+@@ -400,14 +435,8 @@
+             // We allow stylesheets in the UA tree style the pseudo-element as the real element as
+             // well.
+             if collector.is_element_backed_pseudo_element()
+-                && let Some(map) = cascade_data.normal_rules(&[])
+             {
+-                collector.collect_rules_in_map_with_target(
+-                    map,
+-                    cascade_level,
+-                    cascade_data,
+-                    collector.element,
+-                );
++                collector.collect_normal_rules(cascade_data, cascade_level, &[], collector.element);
+             }
+         });
+     }
 --- a/style/sharing/checks.rs
 +++ b/style/sharing/checks.rs
-@@ -227,6 +227,9 @@
+@@ -227,6 +227,12 @@
      E: TElement,
  {
      let stylist = &shared_context.stylist;
 +    if stylist.have_same_scope_roots(target.element, candidate.element) {
 +        return true;
++    }
++    if stylist.have_other_scopes_around(target.element, candidate.element) {
++        return false;
 +    }
      let for_element = target.scope_revalidation_results(stylist, selector_caches);
      let for_candidate = candidate.scope_revalidation_results(stylist, selector_caches);
@@ -204,7 +595,7 @@
      CascadeLevel, CascadeOrigin, RuleCascadeFlags, RuleTree, StrongRuleNode, StyleSource,
      StyleSourceBorrow,
  };
-+use crate::bloom::attr_value_hash;
++use crate::bloom::{attr_value_hash, is_attr_name_excluded_from_filter};
  use crate::selector_map::{
      BucketMatches, PrecomputedHashMap, PrecomputedHashSet, SelectorMap, SelectorMapEntry,
  };
@@ -221,10 +612,12 @@
  use selectors::matching::{
      MatchingContext, MatchingMode, NeedsSelectorFlags, SelectorCaches, SubjectOrPseudoElement,
      matches_complex_selector, matches_selector, selector_may_match,
-@@ -1975,6 +1978,40 @@
-         result
-     }
+@@ -1973,8 +1976,49 @@
+         }
  
+         result
++    }
++
 +    /// Whether two elements are surely in the same scopes: up to what they are both in, nothing can be the root of one.
 +    /// False when it isn't known.
 +    pub fn have_same_scope_roots<E: TElement>(&self, element: E, other: E) -> bool {
@@ -257,12 +650,148 @@
 +            }
 +        }
 +        true
+     }
+ 
++    /// Whether what is around two elements is of other scopes: they can't share a style, without trying every scope.
++    pub fn have_other_scopes_around<E: TElement>(&self, element: E, other: E) -> bool {
++        self.cascade_data.iter_origins().any(|(data, _)| {
++            data.scoped_rules.around(element) != data.scoped_rules.around(other)
++        })
 +    }
 +
      /// Computes currently active scopes for the given element for revalidation purposes.
      pub fn revalidate_scopes<E: TElement>(
          &self,
-@@ -3018,27 +3055,74 @@
+@@ -2857,7 +2901,128 @@
+         }
+     }
+ }
++
++/// The rules of the `@scope`s whose root has an id, a class or an attribute with its value, by what it has: only the ones
++/// whose root can be the element or around it are tried, not the ones of all the scopes.
++#[derive(Clone, Debug, Default, MallocSizeOf)]
++struct ScopedRules {
++    rules: Vec<ElementAndPseudoRules>,
++    ids: PrecomputedHashMap<Atom, usize>,
++    classes: PrecomputedHashMap<Atom, usize>,
++    attributes: PrecomputedHashMap<LocalName, FxHashMap<String, usize>>,
++}
++
++impl ScopedRules {
++    /// The rules that go with a scope, None when nothing says what is in one: it's then for the map of all the elements.
++    fn for_insertion(
++        &mut self,
++        scope_conditions: &[ScopeConditionReference],
++        mut id: ScopeConditionId,
++    ) -> Option<&mut ElementAndPseudoRules> {
++        // The root of any of the nested ones is around the element, or the element.
++        while id != ScopeConditionId::none() {
++            let scope = &scope_conditions[id.0 as usize];
++            let start = scope.condition.as_ref().and_then(|c| c.start.as_ref());
++            if let Some(start) = start
++                && let [selector] = start.selectors.slice()
++                && let Some(index) = self.index_of(selector)
++            {
++                if index == self.rules.len() {
++                    self.rules.push(Default::default());
++                }
++                return self.rules.get_mut(index);
++            }
++            id = scope.parent;
++        }
++        None
++    }
+ 
++    /// The index for what the root has: its id, or else an attribute, or else a class. The next one if it's new.
++    fn index_of(&mut self, selector: &Selector<SelectorImpl>) -> Option<usize> {
++        let next = self.rules.len();
++        let mut found = None;
++        for component in selector.iter() {
++            let rank = match component {
++                Component::ID(..) => 3,
++                Component::AttributeInNoNamespace {
++                    local_name,
++                    operator: AttrSelectorOperator::Equal,
++                    case_sensitivity:
++                        ParsedCaseSensitivity::CaseSensitive
++                        | ParsedCaseSensitivity::ExplicitCaseSensitive,
++                    ..
++                } if !is_attr_name_excluded_from_filter(local_name) => 2,
++                Component::Class(..) => 1,
++                _ => continue,
++            };
++            if found.is_none_or(|(best, _)| rank > best) {
++                found = Some((rank, component));
++            }
++        }
++        Some(*match found?.1 {
++            Component::ID(id) => self.ids.entry(id.0.clone()).or_insert(next),
++            Component::Class(class) => self.classes.entry(class.0.clone()).or_insert(next),
++            Component::AttributeInNoNamespace {
++                local_name, value, ..
++            } => self
++                .attributes
++                .entry(local_name.clone())
++                .or_default()
++                .entry(AsRef::<str>::as_ref(value).to_owned())
++                .or_insert(next),
++            _ => return None,
++        })
++    }
++
++    /// The ones whose root can be the element, or be around it. Each once.
++    fn around<E: TElement>(&self, element: E) -> SmallVec<[usize; 4]> {
++        let mut found = SmallVec::new();
++        if self.rules.is_empty() {
++            return found;
++        }
++        let mut add = |index: Option<&usize>| {
++            if let Some(index) = index
++                && !found.contains(index)
++            {
++                found.push(*index);
++            }
++        };
++        let mut next = Some(element);
++        while let Some(one) = next {
++            if !self.ids.is_empty()
++                && let Some(id) = one.id()
++            {
++                add(self.ids.get(id));
++            }
++            if !self.classes.is_empty() {
++                one.each_class(|class| add(self.classes.get(&class.0)));
++            }
++            if !self.attributes.is_empty() {
++                one.each_attr_value(|name, value| {
++                    if let Some(values) = self.attributes.get(name) {
++                        add(values.get(value));
++                    }
++                });
++            }
++            next = one.parent_element();
++        }
++        found
++    }
++
++    fn clear(&mut self) {
++        self.rules.clear();
++        self.ids.clear();
++        self.classes.clear();
++        self.attributes.clear();
++    }
++
++    fn shrink_if_needed(&mut self) {
++        for rules in &mut self.rules {
++            rules.shrink_if_needed();
++        }
++    }
++}
++
+ impl PartElementAndPseudoRules {
+     // TODO(emilio): Should we retain storage of these?
+     fn clear(&mut self) {
+@@ -3018,27 +3183,74 @@
      // TODO(dshin): With replaced parent selectors, these may be unique...
      #[ignore_malloc_size_of = "Arc"]
      selectors: SelectorList<SelectorImpl>,
@@ -308,8 +837,8 @@
 +                _ => None,
 +            })
 +            .unwrap_or(0)
-+    }
-+
+     }
+ 
 +    /// Whether one of the ancestors that are in the filter may match.
 +    fn may_be_around(&self, filter: &BloomFilter) -> bool {
 +        self.inside_hashes
@@ -319,8 +848,8 @@
 +                (*value == 0 || filter.might_contain_hash(*value & BLOOM_HASH_MASK))
 +                    && selector_may_match(hashes, filter)
 +            })
-     }
- 
++    }
++
      fn new_no_hash(selectors: SelectorList<SelectorImpl>) -> Self {
 -        let hashes = selectors
 +        let hashes: SmallVec<[AncestorHashes; 1]> = selectors
@@ -340,7 +869,7 @@
      }
  }
  
-@@ -3101,15 +3185,45 @@
+@@ -3101,15 +3313,45 @@
  
          // Given an implicit scope, we are unable to tell if the cousins share the same implicit root.
          scope_bound_is_trivial(&self.start, false) && scope_bound_is_trivial(&self.end, true)
@@ -386,7 +915,7 @@
      scope_subject_map: &ScopeSubjectMap,
      context: &mut MatchingContext<SelectorImpl>,
  ) -> ScopeRootCandidates
-@@ -3133,6 +3247,7 @@
+@@ -3133,6 +3375,7 @@
          condition_ref.parent,
          element,
          override_matches_shadow_host_for_part,
@@ -394,7 +923,7 @@
          scope_subject_map,
          context,
      );
-@@ -3143,17 +3258,23 @@
+@@ -3143,17 +3386,23 @@
          return ScopeRootCandidates::empty(is_trivial);
      }
  
@@ -423,7 +952,7 @@
                  return ScopeRootCandidates::empty(is_trivial);
              }
          }
-@@ -3185,6 +3306,7 @@
+@@ -3185,6 +3434,7 @@
      // For `::part`, we need to be able to reach the outer tree. Parts without the corresponding
      // `exportparts` attribute will be rejected at the selector matching time.
      let matches_shadow_host = override_matches_shadow_host_for_part || matches_shadow_host;
@@ -431,7 +960,7 @@
  
      let potential_scope_roots = if is_outermost_scope {
          collect_scope_roots(
-@@ -3194,6 +3316,8 @@
+@@ -3194,6 +3444,8 @@
              &root_target,
              matches_shadow_host,
              scope_subject_map,
@@ -440,7 +969,7 @@
          )
      } else {
          let mut result = vec![];
-@@ -3205,6 +3329,8 @@
+@@ -3205,6 +3457,8 @@
                  &root_target,
                  matches_shadow_host,
                  scope_subject_map,
@@ -449,7 +978,50 @@
              );
              result.append(&mut this_result);
          }
-@@ -3830,6 +3956,7 @@
+@@ -3361,6 +3615,9 @@
+     /// cascade level.
+     normal_rules: ElementAndPseudoRules,
+ 
++    /// The ones of these that are in a `@scope`, by the root of it.
++    scoped_rules: ScopedRules,
++
+     /// The `:host` pseudo rules that are the rightmost selector (without
+     /// accounting for pseudo-elements), or `:scope` rules that may match
+     /// the featureless host.
+@@ -3526,6 +3783,7 @@
+     pub fn new() -> Self {
+         Self {
+             normal_rules: ElementAndPseudoRules::default(),
++            scoped_rules: ScopedRules::default(),
+             featureless_host_rules: None,
+             slotted_rules: None,
+             part_rules: None,
+@@ -3732,6 +3990,24 @@
+         self.normal_rules.rules(pseudo_elements)
+     }
+ 
++    /// Whether some rules are only in `scoped_rules()`.
++    #[inline]
++    pub fn has_scoped_rules(&self) -> bool {
++        !self.scoped_rules.rules.is_empty()
++    }
++
++    /// The rule maps of the scopes an element can be in, for a given pseudo-element: what `normal_rules()` doesn't have.
++    pub fn scoped_rules<'a, 'p, E: TElement>(
++        &'a self,
++        element: E,
++        pseudo_elements: &'p [PseudoElement],
++    ) -> impl Iterator<Item = &'a SelectorMap<Rule>> + use<'a, 'p, E> {
++        self.scoped_rules
++            .around(element)
++            .into_iter()
++            .filter_map(move |index| self.scoped_rules.rules[index].rules(pseudo_elements))
++    }
++
+     /// Returns the featureless pseudo rule map for a given pseudo-element.
+     #[inline]
+     pub fn featureless_host_rules(
+@@ -3830,6 +4106,7 @@
              rule.scope_condition_id,
              &element,
              rule.selector.is_part(),
@@ -457,7 +1029,30 @@
              &self.scope_subject_map,
              context,
          );
-@@ -4515,6 +4642,8 @@
+@@ -3850,6 +4127,7 @@
+ 
+     fn shrink_maps_if_needed(&mut self) {
+         self.normal_rules.shrink_if_needed();
++        self.scoped_rules.shrink_if_needed();
+         if let Some(ref mut host_rules) = self.featureless_host_rules {
+             host_rules.shrink_if_needed();
+         }
+@@ -4106,8 +4384,13 @@
+                     self.featureless_host_rules.get_or_insert_with(Box::default)
+                 } else if rule.selector.is_slotted() {
+                     self.slotted_rules.get_or_insert_with(Box::default)
+-                } else {
++                } else if scope_matches_shadow_host || quirks_mode != QuirksMode::NoQuirks {
++                    // The root isn't always among the ancestors, or its id and its classes have any case.
+                     &mut self.normal_rules
++                } else {
++                    self.scoped_rules
++                        .for_insertion(&self.scope_conditions, rule.scope_condition_id)
++                        .unwrap_or(&mut self.normal_rules)
+                 }
+                 .for_insertion(&pseudo_elements);
+                 rules.insert(rule, quirks_mode)?;
+@@ -4515,6 +4798,8 @@
                          self.scope_subject_map
                              .add_bound_start(&selectors.selectors, quirks_mode);
                      }
@@ -466,7 +1061,7 @@
  
                      let is_trivial = replaced.is_trivial();
                      self.scope_conditions.push(ScopeConditionReference {
-@@ -4805,6 +4934,7 @@
+@@ -4805,18 +5090,26 @@
                      element,
                      // This should be ok since we aren't sharing styles across shadow boundaries.
                      false,
@@ -474,3 +1069,24 @@
                      &self.scope_subject_map,
                      matching_context,
                  );
+-                !result.candidates.is_empty()
++                (
++                    !result.candidates.is_empty(),
++                    result.candidates.iter().any(|c| c.root == element.opaque()),
++                )
+             };
+-            result.scopes_matched.push(matches);
++            // The root of a scope can be in another root of the same one: it has the `:scope` rules, what is around it
++            // doesn't.
++            result.scopes_matched.push(matches.0);
++            result.scopes_matched.push(matches.1);
+         }
+     }
+ 
+     /// Clears the cascade data, but not the invalidation data.
+     fn clear_cascade_data(&mut self) {
+         self.normal_rules.clear();
++        self.scoped_rules.clear();
+         if let Some(ref mut slotted_rules) = self.slotted_rules {
+             slotted_rules.clear();
+         }

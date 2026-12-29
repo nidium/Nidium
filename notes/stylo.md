@@ -200,8 +200,35 @@ with the same classes, so that each element has hundreds of candidate rules). St
 
 43,800 elements, 429 scopes, the first styles: 230 ms whatever the root is; before, 316 with a class, 1,414 with an id, 2,862 with an attribute.
 
+**The scopes of the others** (2026-12-29, same patch; a document of 498 designs, 49,915 elements, each with its `<style>` in a `@scope`, with
+rules for `*`, `div` and `svg`). Each test was cheap, but an element was still tried against the rules of the 498:
+
+- `ScopedRules` keeps the rules of a scope by what its root has: an id, or an attribute with its value (`=`), or a class. An element
+  only looks at the ones found from itself up to the document. The others stay in `normal_rules`: a root nothing tells (`div`, `:is()`,
+  `[a^=b]`, a list), no root, a shadow host, quirks mode. In nested scopes, any of the roots does.
+- An element that has no rule of a scope still says it considered some (`CONSIDERED_NONTRIVIAL_SCOPED_STYLE`): it's what keeps it from
+  giving its style to one that is in a scope.
+- To share a style, `have_other_scopes_around()` answers from the same index before every scope is worked out for both.
+- A sheet with a `@scope` styled the whole document again, whatever was in it. `collect_invalidations_for_scope()`: only the elements
+  that can be its root, with what is in them. The root has to be told as above, but a list is fine. And its `@keyframes` (or the ones of any sheet) only
+  the elements that name them: Stylo assumed all of them did, out of Gecko.
+- A bug of Stylo: the root of a scope that is in another root of the same scope could share its style with an element that isn't
+  a root, `:scope` rules included. `revalidate_scopes()` also compares whether the element is itself the root.
+
+`Doc::flush()`: 1,250 ms before, 110 after. In nidium, up to the first places: 1,130 ms, then 260 (with what follows). With the designs added
+10 at a time: 16.3 s in all and 900 ms for the longest, then 0.5 s and 22 ms.
+
+**A new element starts from a style that was read** (2026-12-29): writing its computed values as text was as long as the rest. `Styler::alike()`
+gives the last style read for the same rules (`rulesKey`: the rules without the style attribute), or the last one, and only what differs is asked,
+as when a style changes. Compared with everything read again: no difference in the 45,000 styles of that document nor in the pages of `tests/dom`.
+
+Not done: the threads of Stylo. A try gave 206 ms instead of 1,110 with 6 threads, before all this; there is much less to share now, and
+`Node::flags` and `Has::siblings` are written while the elements are styled.
+
 In web-platform-tests, `scope-implicit-constructed-document.html` has 2 checks less than without `@scope`: they expect that a rule
 without a root matches nothing, which was true of a rule that was dropped.
 
-Tests: `scope_is_from_its_root_to_its_limit()`, `scope_roots_are_found_wherever_they_are()`, `scopes_are_not_shared()` and `an_island_has_none_of_the_styles_around()` in the host, and a third of the rules of
+Tests: `scope_is_from_its_root_to_its_limit()`, `scope_roots_are_found_wherever_they_are()`, `scopes_are_not_shared()`, `scopes_are_found_by_what_their_root_has()`
+(random documents, with the roots in `:is()` or not: only one of the two uses the index), `sheets_of_scopes_come_and_go()` (random changes, against
+a document made at once), `keyframes_of_another_sheet()` and `an_island_has_none_of_the_styles_around()` in the host, and a third of the rules of
 `tests/dom/styles` are in one, with or without a limit.

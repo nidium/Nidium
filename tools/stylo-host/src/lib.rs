@@ -2225,6 +2225,24 @@ impl Doc {
         changes
     }
 
+    /// The same number for the elements that match the same rules, whatever their style attribute says : their styles have
+    /// most in common. Only a hint, the number can be the one of other rules later. 0 before it's styled.
+    pub fn rules_key(&self, index: u32) -> usize {
+        let node = &self.nodes[index as usize];
+        let style = node.data.get().and_then(|data| data.styles.get_primary().cloned());
+        let mut rules = style.as_ref().and_then(|style| style.rules.as_ref());
+
+        while let (Some(rule), Some(own)) = (rules, &node.style_attribute) {
+            if !rule.style_source().is_some_and(|source| Arc::ptr_eq(source.get(), own)) {
+                break;
+            }
+
+            rules = rule.parent();
+        }
+
+        rules.map_or(0, |rule| rule.style_source().map_or(0, |source| &**source.get() as *const _ as usize))
+    }
+
     // {{{ Selectors, asked by who has the tree
     fn selector(&mut self, text: &str) -> Option<SelectorList<SelectorImpl>> {
         if let Some(known) = self.asked.get(text) {

@@ -1271,6 +1271,25 @@ struct DisplayTree::Styler
         });
     }
 
+    /*
+        A style that was read and has most in common with the one of an element that had none : the last one read for the same
+        rules, or the last one. 0 when there is none anymore. |key| is the one of the element, for the next one.
+    */
+    uint64_t alike(uint32_t index, uint64_t key)
+    {
+        if (byRules.size() > 4096) {
+            byRules.clear();
+        }
+
+        uint64_t &same        = byRules[Stylo::rulesKey(document, index)];
+        const uint64_t last   = std::exchange(lastRead, key),
+                       before = std::exchange(same, key);
+
+        return styles.contains(before) ? before
+               : styles.contains(last) ? last
+                                       : 0;
+    }
+
     void unref(uint64_t key)
     {
         auto entry = key ? styles.find(key) : styles.end();
@@ -1287,6 +1306,9 @@ struct DisplayTree::Styler
     std::vector<DisplayNode *> nodes;
     /* The DisplayStyle of each style that was computed, by its key */
     std::unordered_map<uint64_t, Entry> styles;
+    /* The last style that was read for the rules of an element (its key, maybe gone), and for any */
+    std::unordered_map<uint64_t, uint64_t> byRules;
+    uint64_t lastRead = 0;
     /* The bit of the style struct of each property of ComputedValues */
     uint32_t bits[ComputedValues::kCount] = {};
     /* The size of the window the document was last told */
@@ -1603,21 +1625,31 @@ bool DisplayTree::styleFlush()
             Stylo::retainStyle(styler.document, index);
 
             Styler::Entry made;
-            auto before = node->m_StyleKey ? styler.styles.find(node->m_StyleKey) : styler.styles.end();
+            /* Writing the values is what takes time : a new element starts from another one that looks like it */
+            const uint64_t from = node->m_StyleKey ? node->m_StyleKey
+                                                   : styler.alike(index, key);
+            const uint32_t changes
+                = node->m_StyleKey || !from
+                      ? structs
+                      : Stylo::styleChanges(styler.document, from, index);
+            auto before = from ? styler.styles.find(from) : styler.styles.end();
 
-            if (before == styler.styles.end() || structs == Styler::kEveryStruct) {
+            if (before == styler.styles.end()
+                || changes == Styler::kEveryStruct) {
                 NIDIUM_PROFILE_SCOPE("display trees: a DisplayStyle made of computed values");
                 auto values = std::make_shared<ComputedValues>();
 
                 styler.read(index, Styler::kEveryStruct, 0, values.get());
                 made.style  = DisplayStyleFromComputed(values);
                 made.values = std::move(values);
-            } else if (structs == 0) {
+            } else if (changes == 0) {
                 made.style  = before->second.style;
                 made.values = before->second.values;
             } else {
                 auto values = std::make_shared<ComputedValues>(*before->second.values);
-                const uint32_t parts = styler.read(index, structs | Styler::kUnknownStruct, node->m_StyleKey, values.get());
+                const uint32_t parts
+                    = styler.read(index, changes | Styler::kUnknownStruct, from,
+                                  values.get());
 
                 if (parts == 0) {
                     made.style  = before->second.style;

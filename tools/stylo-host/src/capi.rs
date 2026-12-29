@@ -501,6 +501,12 @@ pub unsafe extern "C" fn nstylo_style_changes(pointer: *mut c_void, key: u64, no
     unsafe { doc(pointer).style_changes(key as usize, node) }
 }
 
+/// See Doc::rules_key()
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nstylo_rules_key(pointer: *mut c_void, node: u32) -> u64 {
+    unsafe { doc(pointer).rules_key(node) as u64 }
+}
+
 /// The same for a pseudo-element of the element, by its name without colons ("before")
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nstylo_computed_pseudo(

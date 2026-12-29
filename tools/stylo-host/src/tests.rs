@@ -549,6 +549,296 @@ fn scopes_are_not_shared() {
     }
 }
 
+/// The rules of a scope are kept by the id, the class or the attribute of its root. In ":is(...)" they aren't, and it's
+/// the same selector : random documents give the same styles both ways, also once they have changed.
+#[test]
+fn scopes_are_found_by_what_their_root_has() {
+    let mut seed = 7u32;
+    let mut random = move |n: u32| {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        seed % n
+    };
+
+    for turn in 0..200 {
+        let mut css = [String::new(), String::new()];
+        let start = |random: &mut dyn FnMut(u32) -> u32| {
+            let n = random(5);
+
+            match random(7) {
+                0 => format!("#i{n}"),
+                1 => format!(".c{n}"),
+                2 => format!("[data-s=\"{n}\"]"),
+                3 => format!(".c{n}[data-s=\"{}\"]", random(5)),
+                4 => format!(".c{} > .c{n}", random(5)),
+                5 => format!("div.c{n}:not(#i1)"),
+                _ => format!(".c{n}, #i{}", random(5)),
+            }
+        };
+
+        for n in 1..14 {
+            let end = if random(4) == 0 { format!(" to (.c{})", random(5)) } else { String::new() };
+            let rules = format!("{{ {} {{ width: {n}px }} :scope {{ height: {n}px }} .c{} {{ margin-left: {n}px }} p::before {{ content: \"{n}\" }} }}",
+                                ["*", "p", "div", ".c1 p"][random(4) as usize], random(5));
+            let (outer, inner) = (start(&mut random), if random(3) == 0 { Some(start(&mut random)) } else { None });
+            /* (what is around the root of a scope in another one is in that other one, but not in ":is()") */
+            let inner = inner.map(|text| text.split(" > ").last().unwrap().to_string());
+
+            for (css, is) in css.iter_mut().zip([false, true]) {
+                let root = |text: &str| if is { format!(":is({text})") } else { text.to_string() };
+
+                match &inner {
+                    Some(inner) => css.push_str(&format!("@scope ({}) {{ @scope ({}){end} {rules} }}", root(&outer), root(inner))),
+                    None => css.push_str(&format!("@scope ({}){end} {rules}", root(&outer))),
+                }
+            }
+        }
+
+        let mut docs = css.map(|css| doc(&css));
+        let mut all = vec![0];
+
+        for _ in 0..60 {
+            let parent = all[random(all.len() as u32) as usize];
+            /* (one root for the document) */
+            let parent = if parent == 0 && all.len() > 1 { all[1] } else { parent };
+            let (name, class) = (["div", "p"][random(2) as usize], format!("c{} c{}", random(9), random(9)));
+            let [one, other] = docs.each_mut().map(|doc| add(doc, parent, name, &class));
+
+            assert_eq!(one, other);
+            all.push(one);
+        }
+
+        for _ in 0..4 {
+            for _ in 0..12 {
+                let (one, what, n) = (all[1 + random(60) as usize], random(3), random(8));
+
+                for doc in &mut docs {
+                    match what {
+                        0 => doc.set_id(one, &format!("i{n}")),
+                        1 => doc.set_classes(one, &format!("c{n}")),
+                        _ => doc.set_attribute(one, "data-s", Some(&n.to_string())),
+                    }
+                }
+            }
+
+            for doc in &mut docs {
+                doc.flush();
+            }
+
+            for one in &all[1..] {
+                let [a, b] = docs.each_ref().map(|doc| {
+                    ["width", "height", "margin-left"].map(|name| doc.computed(*one, name)).join(" ")
+                        + &doc.computed_pseudo(*one, "before", "content")
+                });
+
+                assert_eq!(a, b, "{turn}, {one}");
+            }
+        }
+    }
+}
+
+/// A sheet whose rules are all in a scope only styles the elements of its root again, whatever its rules are, and what comes
+/// or goes with it is right
+#[test]
+fn a_sheet_of_a_scope_only_changes_what_is_in_it() {
+    for start in ["[data-s=\"N\"]", "#rN", ".sN", "div.sN, #none", ".around > .sN"] {
+        let mut doc = doc("");
+        let all = add(&mut doc, 0, "div", "");
+        let mut designs = Vec::new();
+        let css = |n: usize, width: usize| format!("@scope ({start}) {{ * {{ width: {width}px }} :scope {{ height: {width}px }}
+            @media (min-width: 1px) {{ p {{ color: rgb({n}, 0, 0) }} }} @keyframes nobody-{n} {{ from {{ opacity: 0 }} }} }}").replace('N', &n.to_string());
+
+        for n in 0..10 {
+            let around = add(&mut doc, all, "div", "around");
+            let root = add(&mut doc, around, "div", &format!("s{n}"));
+
+            doc.set_id(root, &format!("r{n}"));
+            doc.set_attribute(root, "data-s", Some(&n.to_string()));
+            designs.push((root, (0..20).map(|_| add(&mut doc, root, "p", "")).collect::<Vec<_>>()));
+        }
+
+        let check = |doc: &Doc, widths: &[usize; 10]| for (n, (root, inside)) in designs.iter().enumerate() {
+            let (width, color) = if widths[n] > 0 { (format!("{}px", widths[n]), format!("rgb({n}, 0, 0)")) } else { ("auto".into(), BLACK.into()) };
+
+            assert_eq!(doc.computed(*root, "height"), width, "{start} {n}");
+
+            for one in inside {
+                assert_eq!([doc.computed(*one, "width"), doc.computed(*one, "color")], [&*width, &*color], "{start} {n}");
+            }
+        };
+
+        doc.flush();
+
+        let mut widths = [0; 10];
+        let mut sheets = Vec::new();
+
+        for n in 0..10 {
+            sheets.push(doc.add_sheet(&css(n, n + 1), false, "", "", 0));
+            widths[n] = n + 1;
+            { let styled = doc.flush(); assert!((1..=25).contains(&styled), "{start}: {styled}"); }
+            check(&doc, &widths);
+        }
+
+        /* One that goes, and one that takes the place of another */
+        doc.remove_sheet(sheets[3]);
+        widths[3] = 0;
+        { let styled = doc.flush(); assert!((1..=25).contains(&styled), "{start}: {styled}"); }
+        check(&doc, &widths);
+        doc.remove_sheet(sheets[4]);
+        doc.add_sheet(&css(4, 50), false, "", "", 0);
+        widths[4] = 50;
+        { let styled = doc.flush(); assert!((1..=25).contains(&styled), "{start}: {styled}"); }
+        check(&doc, &widths);
+
+        /* The root isn't it anymore when its sheet goes */
+        let (root, _) = designs[5];
+
+        doc.set_attribute(root, "data-s", Some("other"));
+        doc.set_id(root, "other");
+        doc.set_classes(root, "other");
+        doc.remove_sheet(sheets[5]);
+        widths[5] = 0;
+        doc.flush();
+        check(&doc, &widths);
+    }
+
+    /* Nothing tells what the root is, or the sheet has another rule : every element */
+    for css in ["@scope (div) { p { width: 3px } }", "@scope (.a) { p { width: 3px } } * { height: 2px }"] {
+        let mut doc = doc("");
+        let a = add(&mut doc, 0, "div", "a");
+        let p = add(&mut doc, a, "p", "");
+
+        doc.flush();
+        doc.add_sheet(css, false, "", "", 0);
+        doc.flush();
+        assert_eq!(doc.computed(p, "width"), "3px");
+    }
+}
+
+/// Sheets of scopes that come and go while the elements change : the styles are the ones of a document made at once
+#[test]
+fn sheets_of_scopes_come_and_go() {
+    let mut seed = 11u32;
+    let mut random = move |n: u32| {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        seed % n
+    };
+
+    for turn in 0..100 {
+        let mut live = doc("");
+        /* The parent, the class, the id and the attribute of each element, from 1 */
+        let mut elements: Vec<(usize, String, String, String)> = vec![Default::default()];
+        let mut sheets: Vec<(u32, String)> = Vec::new();
+        let mut number = 0;
+
+        for step in 0..12 {
+            for _ in 0..8 {
+                let parent = if elements.len() > 1 { 1 + random(elements.len() as u32 - 1) as usize } else { 0 };
+                let one = (parent, format!("c{}", random(6)), format!("i{}", random(9)), random(6).to_string());
+                let index = add(&mut live, parent as u32, "p", &one.1);
+
+                live.set_id(index, &one.2);
+                live.set_attribute(index, "data-s", Some(&one.3));
+                assert_eq!(index as usize, elements.len());
+                elements.push(one);
+            }
+
+            for _ in 0..random(4) {
+                let index = 1 + random(elements.len() as u32 - 1) as usize;
+                let n = random(6).to_string();
+
+                match random(3) {
+                    0 => { live.set_classes(index as u32, &format!("c{n}")); elements[index].1 = format!("c{n}") },
+                    1 => { live.set_id(index as u32, &format!("i{n}")); elements[index].2 = format!("i{n}") },
+                    _ => { live.set_attribute(index as u32, "data-s", Some(&n)); elements[index].3 = n },
+                }
+            }
+
+            if sheets.len() > 2 && random(2) == 0 {
+                let (gone, _) = sheets.remove(random(sheets.len() as u32) as usize);
+
+                live.remove_sheet(gone);
+            }
+
+            for _ in 0..random(3) {
+                let n = random(6);
+                let start = [format!("#i{n}"), format!(".c{n}"), format!("[data-s=\"{n}\"]"), format!(".c{n}, #i{}", random(6)),
+                             format!(".c{} > [data-s=\"{n}\"]", random(6)), format!("[data-s^=\"{n}\"]")][random(6) as usize].clone();
+                let limit = if random(4) == 0 { format!(" to (.c{})", random(6)) } else { String::new() };
+
+                number += 1;
+
+                let css = format!("@scope ({start}){limit} {{ * {{ width: {number}px }} :scope {{ height: {number}px }}
+                                   @scope (.c{}) {{ p {{ margin-left: {number}px }} }} .c{} {{ color: rgb({number}, 0, 0) }} }}", random(6), random(6));
+
+                sheets.push((live.add_sheet(&css, false, "", "", 0), css));
+            }
+
+            if random(3) == 0 {
+                continue;
+            }
+
+            live.flush();
+
+            let mut fresh = doc("");
+
+            for (_, css) in &sheets {
+                fresh.add_sheet(css, false, "", "", 0);
+            }
+
+            for (parent, class, id, s) in &elements[1..] {
+                let index = add(&mut fresh, *parent as u32, "p", class);
+
+                fresh.set_id(index, id);
+                fresh.set_attribute(index, "data-s", Some(s));
+            }
+
+            fresh.flush();
+
+            for index in 1..elements.len() as u32 {
+                let [a, b] = [&live, &fresh].map(|doc| ["width", "height", "margin-left", "color"].map(|name| doc.computed(index, name)));
+
+                assert_eq!(a, b, "{turn}, {step}, {index}");
+            }
+        }
+    }
+}
+
+/// The @keyframes that come, change and go in another sheet are the ones of the elements that name them
+#[test]
+fn keyframes_of_another_sheet() {
+    let mut doc = doc(".a { width: 10px; animation: late 1s linear infinite } .b { animation: none } i::before { content: \"\"; animation: late 1s linear infinite }");
+    let root = add(&mut doc, 0, "div", "");
+    let (a, b) = (add(&mut doc, root, "p", "a"), add(&mut doc, root, "p", "b"));
+
+    for _ in 0..50 {
+        add(&mut doc, root, "p", "");
+    }
+
+    at(&mut doc, 1.);
+    assert_eq!(doc.computed(a, "width"), "10px");
+
+    doc.add_sheet("@keyframes late { from { width: 0px } to { width: 100px } }", false, "", "", 0);
+
+    /* (and what is around it) */
+    assert!((1..=5).contains(&doc.flush()));
+    at(&mut doc, 1.5);
+    assert_eq!((doc.computed(a, "width"), doc.computed(b, "width")), ("50px".into(), "auto".into()));
+
+    let second = doc.add_sheet("@keyframes late { from { width: 0px } to { width: 200px } }", false, "", "", 0);
+
+    assert!((1..=5).contains(&doc.flush()));
+    at(&mut doc, 1.75);
+    assert_eq!(doc.computed(a, "width"), "150px");
+    doc.remove_sheet(second);
+    doc.flush();
+    at(&mut doc, 1.8);
+    assert_eq!(doc.computed(a, "width"), "80px");
+}
+
 /// Another size of the window : only what counts in vw, or what a media query says, is styled again
 #[test]
 fn a_resize_styles_what_depends_on_it() {
