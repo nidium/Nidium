@@ -2442,10 +2442,7 @@ JSFunctionSpec *JSWindow::ListMethods()
     return funcs;
 }
 
-JSWindow *JSWindow::RegisterObject(v8::Isolate *cx,
-                                   int width,
-                                   int height,
-                                   v8::Local<v8::Object> docObj)
+JSWindow *JSWindow::RegisterObject(v8::Isolate *cx)
 {
     v8::Local<v8::Object> globalObj = cx->GetCurrentContext()->Global();
     v8::Local<v8::Object> windowObj = globalObj;
