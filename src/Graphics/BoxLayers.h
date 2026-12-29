@@ -225,7 +225,33 @@ struct BoxLayer
     void paint(SkiaContext *skia, float width, float height, float radius, const float borders[4],
                const float insets[4]) const;
 
+    /* Nothing shows through it in such a box, without rounded corners : a gradient of opaque colors, in one piece */
+    bool hides(float width,
+               float height,
+               const float borders[4],
+               const float insets[4]) const;
+
 private:
+    /* Where it's painted : what it's clipped to, its first tile and how many there are */
+    struct Tiling
+    {
+        SkRect inside, tile;
+        /* Of the tile, before it was added to where it is */
+        SkSize size;
+        double columns = 1, rows = 1;
+
+        bool isOne() const
+        {
+            return columns == 1 && rows == 1 && tile.contains(inside);
+        }
+    };
+
+    /* False when there is nothing to paint */
+    bool place(float width,
+               float height,
+               const float borders[4],
+               const float insets[4],
+               Tiling *out) const;
     bool parseLinear(const std::vector<std::string> &args, const std::string &current);
     bool parseRadial(const std::vector<std::string> &args, const std::string &current);
     bool parseStops(const std::vector<std::string> &args, size_t from, const std::string &current);

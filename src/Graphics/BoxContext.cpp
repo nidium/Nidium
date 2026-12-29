@@ -159,6 +159,38 @@ bool BoxContext::isOnlyColor() const
            && !(m_Text && m_Text->hasText());
 }
 
+bool BoxContext::isOpaque() const
+{
+    if (!m_Style || m_Style->radius > 0 || m_ScaleX != 1 || m_ScaleY != 1) {
+        return false;
+    }
+
+    if (SkColorGetA(m_Style->background) == 0xff) {
+        return true;
+    }
+
+    float width, height;
+
+    if (!m_Style->layers || !m_Handler->getDimensions(&width, &height)) {
+        return false;
+    }
+
+    const CanvasHandler::Insets insets = m_Handler->getInsets();
+    const float inside[4]
+        = { insets.top, insets.right, insets.bottom, insets.left };
+    float borders[4];
+
+    std::copy(m_Style->borderWidths, m_Style->borderWidths + 4, borders);
+
+    for (const BoxLayer &layer : *m_Style->layers) {
+        if (layer.hides(width, height, borders, inside)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 bool BoxContext::placeText(float width,
                            float height,
                            const float insets[4],

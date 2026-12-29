@@ -543,7 +543,9 @@ A box that only has a color, whose first child that is drawn has the same place,
 in the list of what is drawn (`layerize()`, `drawTo()`). It's for the pixels more than for the time: where their edge is in the middle of a pixel (a
 transform), each has a part of its opacity, and the color of the parent showed around the child. Chrome 159 does the same (measured: nothing of the parent
 with one child that covers it, a line with two halves). Nothing is remembered: it's looked at by each walk, on the child it goes to next. Pan of 43,000
-elements that are all drawn: 18.5 to 19.1 ms with it, 18.9 to 19.2 without. A parent with a shadow, a border, a text or an image is drawn as
+elements that are all drawn: 18.5 to 19.1 ms with it, 18.9 to 19.2 without. An opaque background is a color, or a gradient whose colors are all opaque and
+that is painted in one piece over the whole box (`BoxLayer::hides()`, from the same `place()` as `paint()`): not one in tiles, nor a picture. 10,000 boxes
+each under a gradient, moving: 4.7 to 4.9 ms of CPU for a frame, 5.2 to 5.4 when only the colors counted. A parent with a shadow, a border, a text or an image is drawn as
 before (they are in the same record as its color), and so is one that several children cover together.
 
 ## An element as an image (`Graphics/Capture.*`, 2026-12-26)

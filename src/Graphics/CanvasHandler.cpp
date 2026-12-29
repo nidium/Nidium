@@ -852,8 +852,9 @@ bool CanvasHandler::isCovered() const
         child = child->m_Next;
     }
 
-    return child && child->m_Box && child->m_Box->isOpaque() && child->hasInk()
-           && child->p_Opacity == 1 && !child->isTransformed()
+    /* Its layers come last : the only part that isn't a comparison */
+    return child && child->m_Box && child->p_Opacity == 1
+           && !child->isTransformed()
            && child->m_CoordPosition != COORD_ABSOLUTE
            && child->m_CoordPosition != COORD_FIXED
            && YGNodeLayoutGetLeft(child->m_YogaRef) == this->shownScroll(false)
@@ -861,7 +862,8 @@ bool CanvasHandler::isCovered() const
            && YGNodeLayoutGetWidth(child->m_YogaRef)
                   == YGNodeLayoutGetWidth(m_YogaRef)
            && YGNodeLayoutGetHeight(child->m_YogaRef)
-                  == YGNodeLayoutGetHeight(m_YogaRef);
+                  == YGNodeLayoutGetHeight(m_YogaRef)
+           && child->m_Box->isOpaque();
 }
 
 void CanvasHandler::tellWindow(const LayerizeContext &layerContext, bool drag)

@@ -122,11 +122,7 @@ public:
     /* It paints a color in its box, and nothing else */
     bool isOnlyColor() const;
     /* Nothing shows through its box */
-    bool isOpaque() const
-    {
-        return m_Style && (m_Style->background >> 24) == 0xff
-               && m_Style->radius <= 0 && m_ScaleX == 1 && m_ScaleY == 1;
-    }
+    bool isOpaque() const;
 
     void paint() override;
 

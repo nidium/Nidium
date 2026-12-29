@@ -780,11 +780,14 @@ sk_sp<SkShader> BoxLayer::tiles(SkiaContext *skia, float width, float height, fl
     return recorder.finishRecordingAsPicture()->makeShader(across, along, SkFilterMode::kLinear, &place, &tile);
 }
 
-void BoxLayer::paint(SkiaContext *skia, float boxWidth, float boxHeight, float radius, const float borders[4],
-                     const float insets[4]) const
+bool BoxLayer::place(float boxWidth,
+                     float boxHeight,
+                     const float borders[4],
+                     const float insets[4],
+                     Tiling *out) const
 {
     if (kind == kPicture && !picture->image) {
-        return;
+        return false;
     }
 
     const SkRect area   = AreaOf(origin, boxWidth, boxHeight, borders, insets);
@@ -793,7 +796,7 @@ void BoxLayer::paint(SkiaContext *skia, float boxWidth, float boxHeight, float r
     const float tileWidth = tile.width(), tileHeight = tile.height();
 
     if (!(tileWidth > 0 && tileHeight > 0) || inside.isEmpty()) {
-        return;
+        return false;
     }
 
     float x = area.fLeft + position.x.resolve(area.width() - tileWidth);
@@ -810,6 +813,52 @@ void BoxLayer::paint(SkiaContext *skia, float boxWidth, float boxHeight, float r
         rows = std::ceil((inside.fBottom - y) / tileHeight);
     }
 
+    *out = { inside, SkRect::MakeXYWH(x, y, tileWidth, tileHeight), tile,
+             columns, rows };
+
+    return true;
+}
+
+bool BoxLayer::hides(float width,
+                     float height,
+                     const float borders[4],
+                     const float insets[4]) const
+{
+    if (kind == kPicture || stops.empty()) {
+        return false;
+    }
+
+    for (const Stop &stop : stops) {
+        if (SkColorGetA(stop.color) != 0xff) {
+            return false;
+        }
+    }
+
+    Tiling tiling;
+
+    return this->place(width, height, borders, insets, &tiling)
+           && tiling.isOne() && tiling.inside == SkRect::MakeWH(width, height);
+}
+
+void BoxLayer::paint(SkiaContext *skia,
+                     float boxWidth,
+                     float boxHeight,
+                     float radius,
+                     const float borders[4],
+                     const float insets[4]) const
+{
+    Tiling tiling;
+
+    if (!this->place(boxWidth, boxHeight, borders, insets, &tiling)) {
+        return;
+    }
+
+    const SkRect inside = tiling.inside;
+    const float x = tiling.tile.fLeft, y = tiling.tile.fTop;
+    const float tileWidth  = tiling.size.width(),
+                tileHeight = tiling.size.height();
+    const double columns = tiling.columns, rows = tiling.rows;
+
     SkCanvas *canvas      = skia->getCanvas();
     const float edge      = clip == kBorderBox ? 0 : std::max(inside.fTop, inside.fLeft);
     const float corner    = std::max(radius - edge, 0.f);
@@ -823,7 +872,7 @@ void BoxLayer::paint(SkiaContext *skia, float boxWidth, float boxHeight, float r
         paint.setShader(this->shader(tileWidth, tileHeight));
     }
 
-    if (kind != kPicture && columns == 1 && rows == 1 && SkRect::MakeXYWH(x, y, tileWidth, tileHeight).contains(inside)) {
+    if (kind != kPicture && tiling.isOne()) {
         /* What most of them are : one shape, nothing to clip */
         if (x != 0 || y != 0) {
             paint.setShader(paint.getShader()->makeWithLocalMatrix(SkMatrix::Translate(x, y)));

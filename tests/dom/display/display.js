@@ -4663,6 +4663,11 @@ window.addEventListener("load", async () => {
             };
 
             for (const [name, parent, child, around, inside] of [["", "", ""], ["scaled", "", "", "scale(0.713)"], ["turned", "", "", "rotate(20deg)"], ["that clips", "overflow: hidden", ""],
+                ["by a gradient", "", "background: linear-gradient(rgb(80, 0, 0), rgb(40, 0, 0))"], ["by a gradient, scaled", "", "background: linear-gradient(rgb(80, 0, 0), rgb(40, 0, 0))", "translate(100.25px, 50.25px) scale(0.7)"],
+                ["by a gradient, turned", "", "background: linear-gradient(rgb(80, 0, 0), rgb(40, 0, 0))", "rotate(20deg)"], ["by a radial gradient", "", "background: radial-gradient(circle, rgb(80, 0, 0), rgb(40, 0, 0) 20px)", "scale(0.713)"],
+                ["by a repeating gradient", "", "background: repeating-linear-gradient(45deg, rgb(80, 0, 0) 0 5px, rgb(40, 0, 0) 5px 10px)", "scale(0.713)"],
+                ["by the second of two gradients", "", "background: linear-gradient(rgb(90 0 0 / 50%), transparent), linear-gradient(rgb(80, 0, 0), rgb(40, 0, 0))", "scale(0.713)"],
+                ["by a gradient over the border", "", "box-sizing: border-box; border: 4px solid rgb(60, 0, 0); background: linear-gradient(rgb(80, 0, 0), rgb(40, 0, 0)) border-box", "scale(0.713)"],
                 ["by one that is hidden too", "", "background: rgb(0, 255, 0)", "", '<div style="height: 100%; background: rgb(80, 0, 0)"></div>']]) {
                 build(parent, child, around, inside);
                 check(`a background that is hidden ${name}`, await white(), 0);
@@ -4670,7 +4675,9 @@ window.addEventListener("load", async () => {
 
             for (const [name, parent, child] of [["rounded", "", "border-radius: 10px"], ["translucent", "", "background: rgb(80 0 0 / 50%)"], ["opacity", "", "opacity: 0.5"], ["hidden", "", "visibility: hidden"],
                 ["none", "", "display: none"], ["lower", "", "height: 90%"], ["moved", "", "transform: translateX(10px)"], ["at another place", "", "position: relative; left: 10px"], ["in a padding", "padding: 5px", ""],
-                ["a gradient that ends", "", "background: linear-gradient(rgb(80, 0, 0), transparent)"]]) {
+                ["a gradient that ends", "", "background: linear-gradient(rgb(80, 0, 0), transparent)"],
+                ["a gradient that is smaller", "", "background: linear-gradient(rgb(80, 0, 0), rgb(40, 0, 0)) 0 0 / 50% 100% no-repeat"], ["a gradient at another place", "", "background: linear-gradient(rgb(80, 0, 0), rgb(40, 0, 0)) 10px 0 no-repeat"],
+                ["a gradient in the padding", "", "padding: 5px; box-sizing: border-box; background: linear-gradient(rgb(80, 0, 0), rgb(40, 0, 0)) content-box"], ["a gradient with corners", "", "border-radius: 10px; background: linear-gradient(rgb(80, 0, 0), rgb(40, 0, 0))"]]) {
                 build(parent, child);
                 check(`a background that shows : ${name}`, await white() > 100, true);
             }
@@ -4683,7 +4690,8 @@ window.addEventListener("load", async () => {
             const box = build("overflow: hidden", "height: 100%");
             const seen = [await white()];
 
-            for (const [name, value] of [["height", "50%"], ["height", "100%"], ["opacity", "0.5"], ["opacity", ""], ["borderRadius", "8px"], ["borderRadius", ""], ["background", "transparent"], ["background", "rgb(80, 0, 0)"]]) {
+            for (const [name, value] of [["height", "50%"], ["height", "100%"], ["opacity", "0.5"], ["opacity", ""], ["borderRadius", "8px"], ["borderRadius", ""], ["background", "transparent"], ["background", "rgb(80, 0, 0)"],
+                ["background", "linear-gradient(rgb(80, 0, 0), transparent)"], ["background", "linear-gradient(rgb(80, 0, 0), rgb(40, 0, 0))"]]) {
                 box.firstElementChild.style[name] = value;
                 seen.push(await white());
             }
@@ -4696,7 +4704,7 @@ window.addEventListener("load", async () => {
             seen.push(await white());
             box.firstElementChild.remove();
             seen.push(await white());
-            check("a background, when what hides it changes", seen.map((count) => (count > 100 ? 1 : count ? "?" : 0)).join(""), "010101010011");
+            check("a background, when what hides it changes", seen.map((count) => (count > 100 ? 1 : count ? "?" : 0)).join(""), "01010101010011");
             host.remove();
         }
         /* }}} */
