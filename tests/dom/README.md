@@ -68,7 +68,8 @@ every one of them about the mouse ("which is over the box", "its thumb is dragge
 the mouse", "a document at rest runs no frame", "events"...), none of which failed once in the second.
 
 Left after that, in 2 of 38 runs: "with an object", and once the three checks of the animations around it ("a value
-that is set takes it back", "and only takes what it sets", "a transform out of view runs no frame").
+that is set takes it back", "and only takes what it sets", "a transform out of view runs no frame"). The suite
+reaches 726 of 726 on Debian since (2026-12-29).
 
 "with an object" animates an object and a style in one block and compares them. They are never consistent while it
 runs: the object is written and the style is resolved at different points of the frame, so the two are a tick apart,
@@ -79,10 +80,17 @@ landing in 60-64 across runs where `x` ranges over 3.1 to 5.6. A margin of 20 px
 animation, so the skew plus one long frame cleared it; the check takes the default of `near` now, 40, which a real
 decoupling (around 60 px) still fails. 24 runs after it, all at 725 of 726.
 
-The other three haven't been seen since, in 48 runs, and aren't explained. Reading the code, the pair sits in a
-sequence whose waits (150 ms, a 60 ms animation, then 20 ms) have to finish inside the 400 ms of an animation that
-both checks need to be still playing, which would fail them together as they failed together; that is a reading,
-not something measured.
+The other three were seen once each and never again, in 48 runs. The two that failed together need an animation of
+400 ms to still be playing, and what came between its start and them was a wait of 150 ms, an animation of 60 ms and
+a wait of 20 ms: a timer runs late and a frame can be lost, so enough of them ended it first. Nothing waits for it
+now, it is put where it has to be (`pause()`, `currentTime`, `play()`, which the checks around it already used), and
+there is no deadline left to miss. That the deadline is what failed them is a reading of the sequence; it was never
+reproduced.
+
+"a transform out of view runs no frame" is a threshold rather than a deadline: `quiet()` asks for fewer than 6
+frames in 250 ms, and anything else still drawing, an animation left over from the block before included, puts it
+over. Why it went over once isn't known, and a `true` said nothing about how far: it gives the count it saw now, so
+the next failure says whether it was 7 frames or 70.
 
 `display/index.nml` is a window of 400 by 660, and `pixel(x, y)` in `display.js` reads it: a sample has to be inside
 it, whatever the box it is about. One at 403 was read as the pixel 400 to its left on the row below, which happened
