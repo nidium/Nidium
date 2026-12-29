@@ -1261,6 +1261,11 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
     const bool sameRows = m_RowsFrom && m_InkKnown && cull && layerContext.m_Layer != this
                           && m_Zoom == 1.0 && !YGNodeGetHasNewLayout(m_YogaRef);
 
+    if (m_Kept) {
+        /* Its textures are of the layout before */
+        KeptTextures::CheckLayout(m_Kept);
+    }
+
     YGNodeSetHasNewLayout(m_YogaRef, false);
 
     /* What this walk finds, when it gets to the end : first what the canvas draws itself */
@@ -1495,7 +1500,8 @@ void CanvasHandler::takeLayout()
     this->takeSize(width, height);
 
     if (m_Kept) {
-        /* What the walk knew of it is of another layout */
+        /* What the walk knew of it is of another layout, and its textures too */
+        KeptTextures::CheckLayout(m_Kept);
         YGNodeSetHasNewLayout(m_YogaRef, false);
         m_InkKnown = false;
     }
@@ -1705,6 +1711,7 @@ void CanvasHandler::setWindowDrag(WindowDrag drag)
     }
 
     m_WindowDrag = drag;
+    this->touched();
 
     /* The regions are worked out by the frames, from now on */
     m_NidiumContext->trackDragRegions();

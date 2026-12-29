@@ -2677,6 +2677,10 @@ bool Context::frame(bool draw)
     m_InputHandler.clear();
 
     m_UI->makeMainGLCurrent();
+#ifndef NIDIUM_WINDOW_RENDERER
+    /* Making a texture left its own framebuffer : the frame wouldn't be shown (macOS), nor read */
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+#endif
     /* Skia context is dirty after a call to layerize */
     rootctx->getSkiaContext()->resetGrBackendContext();
 

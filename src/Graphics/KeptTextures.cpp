@@ -238,7 +238,7 @@ void KeptTextures::look(Kept *kept)
     kept->cost      = look.cost;
     kept->foreign   = look.foreign;
     kept->signature = look.signature;
-    kept->layout    = LayoutOf(canvas, 1);
+    kept->layout    = LayoutOf(canvas);
     /* (what goes out of it can be dragged too) */
     kept->saysDrag = look.saysDrag || canvas->m_Overflow;
     /* What reads what is under it finds nothing else than the canvas itself, when that one is opaque */
@@ -248,11 +248,13 @@ void KeptTextures::look(Kept *kept)
                             || canvas->m_Overflow));
 }
 
-/* Where the layout puts all it has */
-uint64_t KeptTextures::LayoutOf(const CanvasHandler *canvas, uint64_t hash)
+/* Where the layout puts all it has, from its corner : where it is itself isn't in its textures */
+uint64_t KeptTextures::LayoutOf(const CanvasHandler *canvas,
+                                uint64_t hash,
+                                bool itself)
 {
-    const float edges[] = { YGNodeLayoutGetLeft(canvas->m_YogaRef),
-                            YGNodeLayoutGetTop(canvas->m_YogaRef),
+    const float edges[] = { itself ? 0 : YGNodeLayoutGetLeft(canvas->m_YogaRef),
+                            itself ? 0 : YGNodeLayoutGetTop(canvas->m_YogaRef),
                             YGNodeLayoutGetWidth(canvas->m_YogaRef),
                             YGNodeLayoutGetHeight(canvas->m_YogaRef) };
     uint64_t halves[2];
@@ -263,22 +265,33 @@ uint64_t KeptTextures::LayoutOf(const CanvasHandler *canvas, uint64_t hash)
 
     for (const CanvasHandler *child = canvas->m_Children; child;
          child                      = child->m_Next) {
-        hash = LayoutOf(child, hash);
+        hash = LayoutOf(child, hash, false);
     }
 
     return hash;
 }
 
+bool KeptTextures::CheckLayout(Kept *kept)
+{
+    if (kept->touched || !YGNodeGetHasNewLayout(kept->canvas->m_YogaRef)) {
+        return true;
+    }
+
+    /* Yoga says it for what is next to something that changed too, that has the layout it had */
+    if (LayoutOf(kept->canvas) == kept->layout) {
+        return true;
+    }
+
+    TouchKept(kept);
+
+    return false;
+}
+
 /* Its textures show what it is now */
 bool KeptTextures::fresh(Kept *kept)
 {
-    if (!kept->touched && YGNodeGetHasNewLayout(kept->canvas->m_YogaRef)) {
-        /* Yoga says it for what is next to something that changed too, that has the layout it had */
-        if (LayoutOf(kept->canvas, 1) == kept->layout) {
-            YGNodeSetHasNewLayout(kept->canvas->m_YogaRef, false);
-        } else {
-            TouchKept(kept);
-        }
+    if (!kept->touched && CheckLayout(kept)) {
+        YGNodeSetHasNewLayout(kept->canvas->m_YogaRef, false);
     }
 
     if (!kept->touched && kept->foreign) {
@@ -439,6 +452,17 @@ bool KeptTextures::prepare(Kept *kept)
         this->drop(&kept->small);
 
         if (this->changesOften(kept)) {
+            if (kept->foreign) {
+                /* Nothing else says that its canvases go on drawing */
+                const uint64_t before = kept->signature;
+
+                this->look(kept);
+
+                if (kept->signature != before) {
+                    TouchKept(kept);
+                }
+            }
+
             return false;
         }
 
@@ -570,10 +594,15 @@ bool KeptTextures::finishFrame(const SkImageInfo &info)
     };
 
     auto makeOne = [&](Kept *kept, KeptTexture *into, float scale) {
+        if (!this->make(kept, into, scale)) {
+            /* It can't have one : nothing to wait for */
+            return false;
+        }
+
         room -= areaOf(kept) * scale * scale;
         made++;
 
-        return this->make(kept, into, scale);
+        return true;
     };
 
     auto smallScale = [&](const Kept *kept) {

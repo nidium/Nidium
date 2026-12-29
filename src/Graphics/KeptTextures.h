@@ -105,6 +105,9 @@ public:
         }
     }
 
+    /* False when its layout isn't the one of its textures anymore. To call before the flag of Yoga is cleared */
+    static bool CheckLayout(Kept *kept);
+
     /* {{{ The walk (CanvasHandler::layerize()) */
     void startFrame(uint64_t frame, float ratio);
     /*
@@ -160,7 +163,9 @@ private:
 
     static void Touch(CanvasHandler *canvas);
     static void TouchKept(Kept *kept);
-    static uint64_t LayoutOf(const CanvasHandler *canvas, uint64_t hash);
+    static uint64_t LayoutOf(const CanvasHandler *canvas,
+                             uint64_t hash = 1,
+                             bool itself   = true);
     static void LookIn(CanvasHandler *canvas, Look *look, bool itself);
 
     bool fresh(Kept *kept);

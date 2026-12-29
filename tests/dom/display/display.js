@@ -4684,6 +4684,72 @@ window.addEventListener("load", async () => {
                 check(`will-change : ${name}, while it moves`, `${seen} ${await without(40)} ${kept() - before <= (/^its own (opacity|transform)/.test(name) ? 0 : 2)}`, "true 0 true");
             }
 
+            /* What changes while nothing moves is in the textures of the next move : the layout too, that only Yoga knows of */
+            const still = {
+                "a color": (box, one) => { one.style.background = "rgb(255, 0, 255)"; },
+                "a place": (box, one) => { one.style.position = "relative"; one.style.left = "30px"; },
+                "a width": (box, one) => { one.style.width = "70px"; },
+                "a margin": (box, one) => { one.style.marginTop = "25px"; },
+                "a padding": (box) => { box.style.paddingLeft = "25px"; },
+                "the place of an absolute box": (box) => { box.style.top = "50px"; },
+                "its own height": (box) => { box.parentNode.style.height = "80px"; }
+            };
+
+            for (const [name, change] of Object.entries(still)) {
+                await fill(inside);
+                at(3, 5);
+                await wait(300);
+                await draw();
+
+                const shown = screen;
+
+                before = kept();
+                change(host.querySelector(".k-box"), host.querySelector(".k-in"));
+                await wait(300);
+
+                const made = kept() - before;
+
+                at(4, 5);
+                await draw();
+                at(3, 5);
+                await draw();
+                check(`will-change : ${name}, while it's still`, `${made > 0 && made <= 2} ${differ(shown, 40) > 20} ${await without(40)}`, "true true 0");
+            }
+
+            /* The ones after it are placed elsewhere : theirs are the same */
+            await fill("");
+            board().style.cssText = "display: flex; flex-direction: column; width: 100px; height: 600px";
+            pages().forEach((page) => { page.style.cssText = "position: relative; left: 0; top: 0; flex: none"; });
+            await wait(300);
+            before = kept();
+            pages()[0].style.height = "170px";
+            await wait(300);
+            check("will-change : one that is larger, before others", kept() - before <= 2 && kept() > before, true);
+
+            /* A canvas that draws at each frame, and nothing says it */
+            await fill('<canvas width="30" height="20" style="display: block"></canvas>');
+            at(3, 5);
+            await wait(300);
+
+            const drawn = host.querySelector("canvas").getContext("2d");
+
+            before = kept();
+
+            for (let i = 0; i < 100; i++) {
+                drawn.fillStyle = i % 2 ? "rgb(1, 2, 250)" : "rgb(250, 2, 1)";
+                drawn.fillRect(0, 0, 30, 20);
+                await frames(1);
+            }
+
+            check("will-change : a <canvas> that draws at each frame", kept() - before <= 12, true);
+
+            /* No texture is that high : nothing waits for one */
+            host.innerHTML = `<div class="k-board on">${[0, 1, 2, 3].map((i) => page(10 + i * 90).replace("px\"", "px; width: 60px; height: 9000px\"")).join("")}</div>`;
+            await wait(500);
+            before = document.getFrameStats().frames;
+            await wait(500);
+            check("will-change : too high for a texture", document.getFrameStats().frames - before < 20, true);
+
             /* One that changes all the time is drawn as usual, the others aren't made again */
             await fill(inside);
             at(3, 5);

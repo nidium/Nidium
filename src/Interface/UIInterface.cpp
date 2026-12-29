@@ -23,6 +23,11 @@
 #include "Interface/FrameTrace.h"
 #include "Frontend/InputHandler.h"
 #include "Graphics/GLHeader.h"
+#ifndef NIDIUM_WINDOW_RENDERER
+#include "Graphics/SkiaContext.h"
+#include "include/gpu/ganesh/GrDirectContext.h"
+#include "include/gpu/ganesh/gl/GrGLTypes.h"
+#endif
 #ifdef NIDIUM_WINDOW_RENDERER
 #include "Binding/JSCanvas2DContext.h"
 #include "Graphics/CanvasHandler.h"
@@ -1213,6 +1218,12 @@ uint8_t *UIInterface::readScreenPixel(int *readWidth, int *readHeight)
 #else
     const size_t row = static_cast<size_t>(width) * 4;
     uint8_t *pixels  = m_ScreenPixels.data();
+
+    /* What Skia drew last can be a texture */
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    if (GrDirectContext *gr = Graphics::SkiaContext::GetGrContext()) {
+        gr->resetContext(kRenderTarget_GrGLBackendState);
+    }
 
     glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
 

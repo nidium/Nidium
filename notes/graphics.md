@@ -507,15 +507,20 @@ it: the board is larger than any texture. The page says which elements are worth
 - They have mipmaps: a texture shrunk without them flickers. When the scale is the exact one they are snapped to the pixels.
 - What changes: `touched()`, called by `spilled()`, `invalidate()`, the scroll, the opacity (told to the parent: its own opacity and transform
   aren't in the texture). The flag of Yoga for a new layout isn't enough: it's also set for what is next to something that
-  changed, and all the pages were made again; `LayoutOf()` compares the places. A 2D context, WebGL or an effect of
+  changed, and all the pages were made again; `LayoutOf()` compares the places (from its corner: where it is itself doesn't count). Whoever clears that
+  flag for a kept canvas calls `CheckLayout()` first: the walk did it while nothing moved, and the next move showed the layout before. A 2D context, WebGL or an effect of
   the application draws without a word: a signature of their content is compared at each frame (`foreign`).
 - More than 4 changes, each within 10 frames of the one before: drawn as usual until 300 ms without one. Only that one.
 - Refused: less than 8 canvases, its own backdrop filter, one in it unless the element is opaque and clips (it can only read the element then), a zoom,
   a canvas placed in the window, a program of OpenGL.
+- A texture that can't be made (too high, no room) isn't counted: it made another frame be asked for, for good.
+- With OpenGL, making one leaves its framebuffer bound: the frame binds the one of the window again before the swap (macOS didn't show it otherwise), and
+  `readScreenPixel()` binds it itself.
 - Budget: 8 windows of pixels, from 64 to 256 MB. `makeRoom()` drops the sharp ones that left the window first, then the small ones.
 - In a kept element no record is put in a texture of its own (`ComposeContext::inKept`): these textures were left at each move and made again after, 13 to 17 ms
   a few frames into a move. So its shadows are drawn again when it's shown smaller, where elsewhere their texture is shrunk without mipmaps: the only
-  difference of pixels at rest (1 of 255 at 100%, from the rounding), and it's the sharper one. Drawing them again everywhere costs 35% more without the property (the board at 2%: 18.4 → 25 ms).
+  difference of pixels at rest (1 of 255 at 100%; up to 19 on the edges of shadows, 53 on an outline, when the board is at a fraction of a pixel), and it's
+  the sharper one. While it moves, a texture is snapped to the pixels (up to half a pixel away) and shrunk with its mipmaps (edges differ by up to 150 of 255 below 50%). Drawing them again everywhere costs 35% more without the property (the board at 2%: 18.4 → 25 ms).
 - It forms a containing block, as in CSS (`applyTransform()`).
 
 Measured on that document (M5 Max, hidden window 1440x900 @2x, 120 Hz, animations off, only the transform of the board set at each frame), without /
