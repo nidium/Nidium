@@ -9,7 +9,11 @@
 cd "$(dirname "$0")/../.." || exit 1
 # The tests play files that have sound : nothing of it goes out
 export NIDIUM_MUTE=1
+# bin/ has the bundle on macOS, the executable itself elsewhere
 nidium=${NIDIUM:-bin/nidium.app/Contents/MacOS/nidium}
+[ -n "$NIDIUM" ] || [ -x "$nidium" ] || nidium=bin/nidium
+# A missing executable ends an application the way a crash does : say which it is
+[ -x "$nidium" ] || { echo "No executable at $nidium (build it, or set NIDIUM)"; exit 1; }
 what=all
 status=0
 
