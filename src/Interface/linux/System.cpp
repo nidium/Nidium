@@ -99,6 +99,8 @@ System::System() : m_SystemUIReady(false), m_EmbedPath(nullptr)
 
 System::~System()
 {
+    /* Null when `readlink()` said nothing or the allocation failed: free() takes it */
+    free(m_EmbedPath);
 }
 
 float System::backingStorePixelRatio()
