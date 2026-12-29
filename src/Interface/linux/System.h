@@ -8,6 +8,8 @@
 
 #include "SystemInterface.h"
 
+#include <string>
+
 namespace Nidium {
 namespace Interface {
 
@@ -35,6 +37,7 @@ private:
     bool m_SystemUIReady;
     bool m_SystemUIFailed = false;
     char *m_EmbedPath;
+    std::string m_Output;
 };
 
 } // namespace Interface

@@ -81,6 +81,12 @@ What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   (`gtk_disable_setlocale()`): with a decimal comma (fr_FR, de_DE...) `strtod()` and `printf()` would read
   and write "0,5", and no `rgba()` color nor length would parse. `navigator.language` (`__nidium__.language`, the frontend's) is a BCP 47 tag made from
   `LC_MESSAGES` ("fr_FR.UTF-8" gives "fr-FR").
+- `System::execute()`, what `window.exec()` runs, keeps its output in `m_Output`, a member of the `System` of the
+  platform like the one of Windows: it returns `m_Output.c_str()`, good until the next call, and `JSWindow::JS_exec`
+  copies it into a JS string at once. It returned the `c_str()` of a `std::string` it had allocated until
+  2026-12-29, which nobody could free, as the caller only ever got a pointer inside it: a leak of the string and
+  its buffer at each call, and of the string alone when `popen()` failed. macOS gives the `UTF8String` of an
+  autoreleased `NSString`, which is what the FIXME meant by the implementations being different.
 
 ## iOS
 
