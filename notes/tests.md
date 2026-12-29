@@ -75,8 +75,36 @@ None of this is in the repository, and a suite that needs it fails without sayin
   The script is `set -e` and the `npm ci` is its last line, so where git is there but npm isn't (a `node` on its own
   isn't enough, `npx` comes with npm) run everything but that line and `wpt` runs; `targets` and `dev` can't.
 
+  Debian 13 puts npm in neither `nodejs` nor `node`: either the `npm` package (9.2.0, which `node_modules` and
+  `npx --no-install` are all that is asked of) or `node-corepack`, whose `corepack enable npm --install-directory
+  <somewhere on PATH>` writes an `npm` and an `npx` that fetch one. Corepack takes the newest npm, which asks for
+  node 22 and says so on every call against the 20 of the distribution; `npm ci` and `npx --no-install` do their
+  work through the warning (2026-12-29).
+
 - Where glvnd has **more than one EGL**, the frontend needs `__EGL_VENDOR_LIBRARY_FILENAMES` pointed at one of them
   for anything that draws with WebGL to pass (Linux in [platforms.md](platforms.md) says which and why).
+
+## What the suites give on Debian 13 (2026-12-29)
+
+With the window hidden, the EGL of Mesa named, and the packages of `tests/dom/apps` installed: `display` 726/726,
+`styles` 75200/75200, `interact` 137/137, `reload` 1/1, `wpt` 22041/36677 over 1121 files (`better=0 worse=0`),
+`targets` 8/8, 8/8, 8/8 and 9/9, and the frontend of `jsunittest` 649 of 652.
+
+Those 3 are a font and the rasterizer, and they say which in the exception they throw: `Canvas2D font of another
+system` asks for Consolas, which Linux doesn't have; `The edges of a path are smoothed` counts 5 levels of grey
+where it wants more; and `Paragraph characters` gets a caret 31.08 high where the line is 30. The two visual tests
+that need `skdiff` pass since the visual tests take their canvas through `getContext()`, which is what the 5 of an
+earlier count were: those two, and these three.
+
+`dev` is 10 of 12, the same two every run: "the script of a component: only it starts again" leaves the counter at
+the 7 it had instead of the 1 the changed `ref()` gives it, so the script of the component wasn't run again, and
+"the server starts again" never sees the page load again after `vite.config.ts` changes, with
+`The server is being restarted or closed` and a `main.ts` answered with HTML in the log. Vite is the 8.4.2 the
+lockfile pins and node 20.19 is inside its `engines`, so neither is a version that drifted. Not looked into further,
+and not known on macOS.
+
+Two runs of the network suites at once take each other's ports: the sockets and the WebSockets bind fixed ones, so
+a second `jsunittest` on the same machine fails 14 to 17 tests that pass alone, whatever `--tests-server-port` says.
 
 ## On Windows (2026-12-25)
 
