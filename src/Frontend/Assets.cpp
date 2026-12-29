@@ -35,8 +35,9 @@ Assets::~Assets()
 }
 
 Assets::Item::Item(const char *url, FileType t, ape_global *net)
-    : m_FileType(t), m_State(ITEM_LOADING), m_Stream(NULL), m_Url(url),
-      m_Net(net), m_Assets(NULL), m_Name(NULL), m_Tagname(NULL)
+    : m_FileType(t), m_State(ITEM_LOADING), m_Stream(NULL),
+      m_Url(url != NULL ? std::optional<std::string>(url) : std::nullopt),
+      m_Net(net), m_Assets(NULL)
 {
     m_Data.data = NULL;
     m_Data.len  = 0;
@@ -61,13 +62,6 @@ void Assets::Item::onMessage(const SharedMessages::Message &msg)
 
 Assets::Item::~Item()
 {
-    if (m_Name) {
-        free(m_Name);
-    }
-
-    if (m_Tagname) {
-        free(m_Tagname);
-    }
     if (m_Data.data) {
         free(m_Data.data);
     }
@@ -79,10 +73,15 @@ Assets::Item::~Item()
 
 void Assets::Item::download()
 {
-    m_Stream = Stream::Create(Path(m_Url));
+    /* An inline script has no URL to read : it is given its content */
+    if (!m_Url) {
+        return;
+    }
+
+    m_Stream = Stream::Create(Path(m_Url->c_str()));
 
     if (m_Stream == NULL) {
-        this->setName(m_Url);
+        this->setName(m_Url->c_str());
 
         /*
             setContent to NULL .
@@ -93,7 +92,7 @@ void Assets::Item::download()
         return;
     }
 
-    Path url(m_Url);
+    Path url(m_Url->c_str());
 
     if (url.path() && url.GetScheme()->keepPrefix) {
         /*
@@ -125,13 +124,22 @@ void Assets::Item::setContent(const char *data, size_t len, bool async)
 {
     m_State = ITEM_LOADED;
 
-    if (len) {
+    /*
+        Called again when a stream delivers twice, or delivers and then fails
+        (`onMessage()` turns kEvents_Error into a call with no content too):
+        what the call before kept is freed instead of being lost. An item
+        without content keeps a null `m_Data.data`, which
+        `NML::onAssetsItemReady()` reads to leave it alone.
+    */
+    free(m_Data.data);
+    m_Data.data = NULL;
+    m_Data.len  = 0;
+
+    if (len != 0 && data != NULL) {
         m_Data.data = static_cast<unsigned char *>(malloc(len));
         memcpy(m_Data.data, data, len);
-    } else {
-        m_Data.data = NULL;
+        m_Data.len = len;
     }
-    m_Data.len = len;
     if (m_Assets) {
         if (async) {
             ape_global *ape = m_Net;
@@ -163,7 +171,7 @@ void Assets::addToPendingList(Item *item)
 
     m_Pending_list.foot = il;
 
-    if (item->m_Url != NULL) {
+    if (item->m_Url) {
         item->download();
     }
 }

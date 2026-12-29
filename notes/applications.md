@@ -16,6 +16,9 @@ framework and don't run anymore).
   document, as the deferred scripts of HTML (`NML::onAssetsBlockReady()`: `_onready()` makes the layout,
   `readyState` is "interactive", the modules run, then `_onloaded()` fires `DOMContentLoaded`, `ready` and
   `load`). A module that imports over HTTP or awaits at its top level ends later: nothing waits for it.
+- An `Assets::Item` owns its name, its tag, its URL and its content (2026-12-29, issue #30). Two things to keep: without content `get()` gives
+  null, which `NML::onAssetsItemReady()` reads to skip an item that failed; and no URL (an inline script, never downloaded) isn't an empty one
+  (`src=""`, which fails to open and ends its item: the list would wait for it for ever).
 - The ends of lines are the ones of XML: `"\r\n"` and a `"\r"` alone are `"\n"` (`NormalizeLineEnds()` in
   `NML.cpp`, before rapidxml, which keeps them, for the NML file and `NML.parse()`). A file written on Windows had
   `"\r\n"` in its text (the value of a `<textarea>`) until 2026-12-20.

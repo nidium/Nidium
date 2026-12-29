@@ -10,6 +10,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <optional>
+#include <string>
+
 #include <ape_hash.h>
 #include <ape_netlib.h>
 
@@ -59,35 +62,59 @@ public:
 
         const char *getName() const
         {
-            return m_Name;
+            return m_Name.c_str();
         }
         const char *getTagName() const
         {
-            return m_Tagname;
+            return m_Tagname.c_str();
         }
 
+        /*
+            Both keep their own copy : they are set again when a name is
+            forged (Item::download()) or when a tag is read twice, and an
+            item that was never named gives "" rather than nullptr, which
+            every caller would dereference (NML::onAssetsItemReady()).
+        */
         void setName(const char *name)
         {
-            if (m_Name != NULL && m_Name != name) {
-                free(m_Name);
-            }
-            m_Name = strdup(name);
+            Item::Assign(m_Name, name);
         }
 
         void setTagName(const char *name)
         {
-            m_Tagname = strdup(name);
+            Item::Assign(m_Tagname, name);
         }
 
         IO::Stream *m_Stream;
         void onMessage(const Core::SharedMessages::Message &msg);
 
     private:
-        const char *m_Url;
+        /*
+            Its characters are its own : `src->value()` points into the
+            buffer rapidxml parsed in place, and the `xml_document` of
+            `NML::loadData()` and `NML::onGetContent()` is a local that
+            dies with the parse, while an item outlives it (it is deleted
+            from a turn of the loop, `Assets_deleteItem()`). Empty and
+            absent differ: an inline script is built with no URL at all
+            and must not be downloaded, while `src=""` is a URL that
+            fails to open, which ends the item instead of leaving the
+            list of `Assets` waiting for it for ever.
+        */
+        std::optional<std::string> m_Url;
         ape_global *m_Net;
         Assets *m_Assets;
-        char *m_Name;
-        char *m_Tagname;
+        std::string m_Name;
+        std::string m_Tagname;
+
+        /* `from` may be the buffer of `to` itself, and may be null */
+        static void Assign(std::string &to, const char *from)
+        {
+            if (from == nullptr) {
+                to.clear();
+            } else if (from != to.c_str()) {
+                to.assign(from);
+            }
+        }
 
         struct
         {
