@@ -45,6 +45,12 @@ tests/dom/run.sh bench
 passes less stages than the number written in `run.sh`. After making the DOM better: check that nothing went down,
 then `--update` and commit `wpt.expected` with the change.
 
+`display/index.nml` is a window of 400 by 660, and `pixel(x, y)` in `display.js` reads it: a sample has to be inside
+it, whatever the box it is about. One at 403 was read as the pixel 400 to its left on the row below, which happened
+to be blue where the display has two pixels per point and the seam between a green button and a blue one where it
+has one, so the check passed on macOS and failed on Linux (2026-12-29). `pixel()` answers "is outside the window"
+now instead of reading another row.
+
 ## How the files of web-platform-tests are run
 
 One after the other in the same application (`wpt.nml`), not one document each as a browser does:
