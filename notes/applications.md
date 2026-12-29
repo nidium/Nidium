@@ -25,6 +25,11 @@ framework and don't run anymore).
   be called and the application would wait instead of starting without the asset. So an allocation that fails
   takes neither the item nor a count: `addToPendingList()` answers false, and its caller drops what was refused.
   It cannot be deleted in the list, as `NML::loadAssets()` reads its item again on the lines after the call.
+- `NML::onGetContent()` copies the file to end it with a NUL when the stream didn't, and nothing of the file can
+  be read without that copy (2026-12-29): an allocation that fails ends the application through
+  `Interface::__NidiumUI->applicationFailed()`, as a file that isn't NML does a few lines down, and tears nothing
+  down on its way out -- that call reaches `Core::Utils::Exit(1)`, which is `[[noreturn]]`, so the stream and the
+  assets of the lines after it are never reached.
 - The ends of lines are the ones of XML: `"\r\n"` and a `"\r"` alone are `"\n"` (`NormalizeLineEnds()` in
   `NML.cpp`, before rapidxml, which keeps them, for the NML file and `NML.parse()`). A file written on Windows had
   `"\r\n"` in its text (the value of a `<textarea>`) until 2026-12-20.
