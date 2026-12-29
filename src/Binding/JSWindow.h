@@ -173,6 +173,13 @@ protected:
     void JS_maximize(v8::Isolate *cx);
     void JS_restore(v8::Isolate *cx);
     bool JS_isMaximized(v8::Isolate *cx);
+    void JS_mouse(v8::Isolate *cx,
+                  v8::Local<v8::String> phase,
+                  double x,
+                  double y,
+                  std::optional<int32_t> button);
+    /* Where JS_mouse() left it */
+    double m_MouseX = 0, m_MouseY = 0;
     void JS_touch(v8::Isolate *cx,
                   v8::Local<v8::String> phase,
                   double id,

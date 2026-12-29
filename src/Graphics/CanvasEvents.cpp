@@ -16,47 +16,127 @@ namespace Nidium {
 namespace Graphics {
 
 /*
-    dispatch all unprocessed mouse event to |this| canvas.
-    This is called for every drawn canvas that has the mouse (setPointerEvents()) at every frame
+    The canvas at the top of the ones under a point, of this one and what it has. The canvases are drawn from the bottom to the
+    top, a parent before its children : they are looked at the other way, and it ends with the first two.
+
+    It's between two frames : everything is where the last layout put it, as layerize() draws it. Like there, what clips its
+    children, and what draws nothing that far (its ink), isn't gone into.
 */
-void CanvasHandler::dispatchMouseEvents(LayerizeContext &layerContext)
+bool CanvasHandler::hit(double x,
+                        double y,
+                        float fromLeft,
+                        float fromTop,
+                        bool pointer,
+                        Hit *found)
 {
-    std::vector<InputEvent> *eventList = m_NidiumContext->getInputHandler()->getEvents();
+    float width, height, left, top;
 
-    if (eventList->size() == 0) {
-        return;
+    if (!this->isDrawn()
+        || !this->getDimensions(&width, &height, &left, &top)) {
+        return false;
     }
 
-    Rect actualRect;
-    actualRect.m_fLeft   = p_Left.getCachedValue();
-    actualRect.m_fTop    = p_Top.getCachedValue();
-    actualRect.m_fRight  = p_Width.getCachedValue() + actualRect.m_fLeft;
-    actualRect.m_fBottom = p_Height.getCachedValue() + actualRect.m_fTop;
+    const bool inWindow = m_CoordPosition == COORD_ABSOLUTE;
+    const float ownLeft = left + (inWindow ? 0 : fromLeft),
+                ownTop  = top + (inWindow ? 0 : fromTop);
 
-    if (layerContext.m_Clip) {
+    if (this->isTransformed()) {
+        SkMatrix back;
 
-        if (!actualRect.intersect(layerContext.m_Clip->m_fLeft,
-                                  layerContext.m_Clip->m_fTop,
-                                  layerContext.m_Clip->m_fRight,
-                                  layerContext.m_Clip->m_fBottom)) {
+        if (!this->transformMatrix(ownLeft, ownTop, width, height)
+                 .invert(&back)) {
+            return false;
+        }
 
-            return;
+        const SkPoint point
+            = back.mapPoint({ static_cast<float>(x), static_cast<float>(y) });
+
+        x = point.x();
+        y = point.y();
+    }
+
+    const Rect box    = { .m_fLeft   = ownLeft,
+                          .m_fTop    = ownTop,
+                          .m_fRight  = ownLeft + width,
+                          .m_fBottom = ownTop + height };
+    const bool inside = box.contains(x, y);
+    const bool sameInk
+        = m_InkKnown && m_Zoom == 1.0 && !YGNodeGetHasNewLayout(m_YogaRef);
+
+    if (!inside
+        && (!m_Overflow
+            || (sameInk && !inWindow
+                && (x < ownLeft - m_InkLeft - 1
+                    || x > ownLeft + width + m_InkRight + 1
+                    || y < ownTop - m_InkTop - 1
+                    || y > ownTop + height + m_InkBottom + 1)))) {
+        return false;
+    }
+
+    if (m_PointerEvents != kPointerEvents_Inherit) {
+        pointer = m_PointerEvents == kPointerEvents_Auto;
+    }
+
+    const float childrenLeft = left + fromLeft, childrenTop = top + fromTop;
+    const float scrollLeft = this->shownScroll(false),
+                scrollTop  = this->shownScroll(true);
+    /* The rows of a list (findRows()) : the ones around the point, not all of them */
+    const float inRows = y - (childrenTop - scrollTop);
+    const float reach  = m_RowsReach + 2;
+    bool rows          = sameInk && m_RowsFrom;
+
+    for (CanvasHandler *cur = m_Last; cur; cur = cur->m_Prev) {
+        if (rows && cur->m_Next == m_RowsEnd) {
+            /* The last row : from the first one that starts after the point */
+            rows = false;
+
+            CanvasHandler *row = m_RowsFrom;
+
+            while (row->m_Next != m_RowsEnd
+                   && YGNodeLayoutGetTop(row->m_YogaRef) <= inRows + reach) {
+                row = row->m_Next;
+            }
+
+            for (; row; row = row->m_Prev) {
+                const float rowTop = YGNodeLayoutGetTop(row->m_YogaRef);
+
+                if (rowTop + YGNodeLayoutGetHeight(row->m_YogaRef)
+                    < inRows - reach) {
+                    break;
+                }
+
+                if (rowTop <= inRows + reach
+                    && row->hit(x, y, childrenLeft - scrollLeft,
+                                childrenTop - scrollTop, pointer, found)) {
+                    return true;
+                }
+            }
+
+            break;
+        }
+
+        const bool scrolls = cur->m_CoordPosition != COORD_FIXED;
+
+        if (cur->hit(x, y, childrenLeft - (scrolls ? scrollLeft : 0),
+                     childrenTop - (scrolls ? scrollTop : 0), pointer, found)) {
+            return true;
         }
     }
 
-    for (InputEvent &ev : *eventList) {
-        double x = ev.m_x, y = ev.m_y;
-
-        if (layerContext.m_Scope && !layerContext.m_Scope->fromWindow(&x, &y)) {
-            continue;
-        }
-
-        /* The canvases come from the bottom to the top : the last one has it */
-        if (actualRect.contains(x, y)) {
-            ev.m_Under   = ev.m_Handler;
-            ev.m_Handler = this;
-        }
+    /* (the canvas of the window is only what the others are in) */
+    if (!inside || !pointer || !m_Parent) {
+        return false;
     }
+
+    if (found->top) {
+        found->under = this;
+
+        return true;
+    }
+
+    found->top = this;
+
+    return false;
 }
 
 void CanvasHandler::onDrag(InputEvent *ev, CanvasHandler *target, bool end)
@@ -178,7 +258,7 @@ void CanvasHandler::onInputEvent(InputEvent *ev)
 */
 void CanvasHandler::handleScroll(InputEvent *ev)
 {
-    /* Context::scrollLatched() did it, before the canvases were drawn */
+    /* Context::triggerEvents() did it : the canvas its gesture started on */
     if (ev->m_data[5] /* consumed */) {
         return;
     }

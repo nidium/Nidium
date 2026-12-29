@@ -150,7 +150,6 @@ public:
         on them (see Composition). There is then nothing to present.
     */
     bool frame(bool draw = true);
-    void scrollLatched();
     void bounce();
 
     /* The next frame draws the window whatever it shows (it was resized, exposed...) */

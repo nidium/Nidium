@@ -932,7 +932,7 @@ public:
     DrawnKept &operator=(const DrawnKept &) = delete;
 
     /* True when there is nothing to walk for */
-    bool start(LayerizeContext &context, float left, float top, bool pointer)
+    bool start(LayerizeContext &context, float left, float top)
     {
         Frontend::Context *nidium = m_Canvas->m_NidiumContext;
         KeptTextures &textures    = nidium->keptTextures();
@@ -979,9 +979,7 @@ public:
         m_Item.group    = context.m_Group;
 
         if ((kept->saysDrag && nidium->tracksDragRegions())
-            || (nidium->hasWindowButtons() && this->isUnderButtons(context))
-            || (pointer && !nidium->getInputHandler()->getEvents()->empty()
-                && this->isPointed(context))) {
+            || (nidium->hasWindowButtons() && this->isUnderButtons(context))) {
             /* All of it is walked, but nothing in it is on its own */
             context.m_Whole = true;
 
@@ -1007,25 +1005,6 @@ private:
                 BoxWindowButtons::kHeight));
     }
 
-    /* The mouse, or a finger, is on it */
-    bool isPointed(const LayerizeContext &context) const
-    {
-        const SkRect ink
-            = m_Item.kept->bounds.makeOffset(m_Item.left, m_Item.top);
-
-        for (const InputEvent &event :
-             *m_Canvas->m_NidiumContext->getInputHandler()->getEvents()) {
-            double x = event.m_x, y = event.m_y;
-
-            if ((!context.m_Scope || context.m_Scope->fromWindow(&x, &y))
-                && ink.contains(x, y)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     CanvasHandler *m_Canvas;
     std::vector<ComposeContext> &m_List;
     ComposeContext m_Item = {};
@@ -1039,9 +1018,6 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
     Rect nclip;
     /* Dragging the window from here : said by this canvas, or by the closest parent that says */
     bool drag = m_WindowDrag == kWindowDrag_Inherit ? layerContext.m_Drag : m_WindowDrag == kWindowDrag_Yes;
-    /* The same for who has the mouse */
-    const bool pointer = m_PointerEvents == kPointerEvents_Inherit ? layerContext.m_Pointer
-                                                                   : m_PointerEvents == kPointerEvents_Auto;
 
     if (!this->isDrawn()) {
         return;
@@ -1146,14 +1122,10 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
         const float left = layerContext.m_pLeft + tmpLeft,
                     top  = layerContext.m_pTop + tmpTop;
 
-        if (drawnKept.start(layerContext, left, top, pointer)) {
+        if (drawnKept.start(layerContext, left, top)) {
             p_Left.setCachedValue(left);
             p_Top.setCachedValue(top);
             this->tellWindow(layerContext, drag);
-
-            if (pointer) {
-                this->dispatchMouseEvents(layerContext);
-            }
 
             return;
         }
@@ -1225,14 +1197,10 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
 
             /*
                 A canvas has no context (and no surface) until something is
-                drawn on it : it still gets the mouse events, and the paint
+                drawn on it : it still gets the paint
                 event during which its context can be created.
             */
             this->tellWindow(layerContext, drag);
-
-            if (pointer) {
-                this->dispatchMouseEvents(layerContext);
-            }
 
             /* XXX: This could mutate the current state
                of the canvas since it enter the JS */
@@ -1417,7 +1385,6 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                     .m_Group   = layerContext.m_Group,
                     .m_Clip    = layerContext.m_Clip,
                     .m_Drag    = drag,
-                    .m_Pointer = pointer,
                     .m_Scope   = layerContext.m_Scope,
                     .m_Whole   = layerContext.m_Whole,
                     .m_ClippedInside = layerContext.m_ClippedInside,
@@ -2358,6 +2325,9 @@ void CanvasHandler::layoutTo(const CanvasHandler *until, SkRect *rect)
 void CanvasHandler::layerPoint(const InputEvent *ev, int64_t *x, int64_t *y)
 {
     float left = ev->m_x, top = ev->m_y;
+
+    /* The walk doesn't go everywhere (the textures of KeptTextures) */
+    this->place();
 
     if (this->windowToLayout(&left, &top) && s_Transforms != 0) {
         /* In the middle of what the inverse is known to */

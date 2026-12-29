@@ -53,6 +53,15 @@ framework and don't run anymore).
   canvas in `n_texture` and can output transparent pixels (premultiplied). Layout: the flexbox properties of Yoga,
   including `gap`/`rowGap`/`columnGap` (a number or `"10%"`), `justifyContent: "space-evenly"` and
   `alignContent` for wrapped lines.
+- **When the mouse is heard** (2026-12-29). `UIInterface::tick()` reads the events of the system, then runs the frame, whose first step is
+  `Context::triggerEvents()`: before the callbacks of `requestAnimationFrame()`, the layout and the drawing, so that what an
+  application changes is in the picture of the same frame. Until then they were given after the drawing, from a list of the frame
+  before: 2 frames late (measured: a page that paints the place of the mouse, one move at each tick, read back). The
+  canvas under the mouse is found by `CanvasHandler::hit()`, from the top to the bottom, where the last layout put everything; the walk that
+  draws (`layerize()`) knows nothing of the mouse. It ends at the first two canvases and doesn't go into what clips the point, what draws nothing
+  that far (`m_InkKnown`) nor the rows of a list away from it: 0.12 µs in a document of 43,000 elements. Compared with what the walk found, on
+  820,000 random points of the suites and of that document: the same canvases. Events are taken one by one
+  (`InputHandler::Taken`): a listener can run another frame, or delete the canvas. `window.mouse()` sends one, for tests.
 - **Scrolling** is what the system says, read as it is. On macOS `UICocoaInterface` listens to the scrolls of
   the window before SDL (a local monitor of `NSEvent`: SDL keeps a tenth of the distance and nothing of the
   gestures) and gives `UIInterface::scrollWheel()` the distance in points (`scrollingDeltaX/Y`: the
@@ -63,16 +72,15 @@ framework and don't run anymore).
   scrolls the closest canvas, from the one under the mouse up, that can move that way
   (`canScrollBy()`: one at its end lets the one around it scroll), along the axis that moves the most. A
   gesture keeps the canvas it started on (`InputHandler::m_CurrentScrollHandler`) until its momentum ends:
-  its events are applied at the start of the frame (`Context::scrollLatched()`), without the canvas under
-  the mouse (which is only known once the canvases are drawn, a frame later), so they also go on with the
+  `Context::triggerEvents()` gives it its events whatever is under the mouse, so they also go on with the
   mouse out of the window. Distances and positions are doubles: `scrollTop` is kept on a pixel of the
   display, what is left is added to the next scroll (`m_ScrollRestX/Y`). The bounce at the
   ends is in `notes/graphics.md` ("Past the end of what scrolls"). On Linux the distance is the notches of SDL (`getScrollWheelStep()`), without gestures.
   A finger on a touch screen scrolls too (`Interface/TouchScroll`, where the system only says where the fingers are:
   Linux): SDL makes mouse events of the first finger, which is what an application sees of a touch (a press, a drag);
   once the finger moved 10 points the gesture is started to ask the frame whether something scrolls that way under
-  it (`InputHandler::getScrollGestures()` tells when it answered, an event being given to the canvases a frame or
-  two after it's pushed). If nothing does it stays a drag. If something does, the press is let go without a click
+  it (`InputHandler::getScrollGestures()` tells when it answered, an event being given to the canvases by the frame
+  that follows). If nothing does it stays a drag. If something does, the press is let go without a click
   (`JSWindow::mouseClick(..., kMouse_Cancelled)`: a `mouseup` whose `cancelled` is set, `pointercancel` instead of
   `pointerup` and no `click` in the DOM), the mouse events of that finger stop, and the finger scrolls with the events
   of a gesture, then of its momentum (the speed of its last 100 ms, which fades by 0.998 a millisecond, until the

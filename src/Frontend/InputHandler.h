@@ -9,7 +9,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <vector>
+#include <deque>
 #include <utility>
 
 #include "Graphics/Geometry.h"
@@ -141,7 +141,7 @@ class InputHandler
 public:
     void pushEvent(InputEvent &ev)
     {
-        m_PendingInputEvents->push_back(std::move(ev));
+        m_InputEvents.push_back(std::move(ev));
     }
 
     void clear();
@@ -149,10 +149,42 @@ public:
     /* A canvas is deleted : no event is for it anymore */
     void forget(const Graphics::CanvasHandler *handler);
 
-    std::vector<InputEvent> *getEvents() const
+    size_t count() const
     {
-        return m_InputEvents;
+        return m_InputEvents.size();
     }
+
+    /*
+        The oldest event, which isn't in the list anymore : what handles it can run another frame, which takes the ones that
+        follow. It's known from here until it goes : forget() clears the canvases it has.
+    */
+    class Taken
+    {
+    public:
+        explicit Taken(InputHandler *from)
+            : event(std::move(from->m_InputEvents.front())), m_From(from),
+              m_Outer(from->m_Taken)
+        {
+            from->m_InputEvents.pop_front();
+            from->m_Taken = this;
+        }
+
+        ~Taken()
+        {
+            m_From->m_Taken = m_Outer;
+        }
+
+        Taken(const Taken &)            = delete;
+        Taken &operator=(const Taken &) = delete;
+
+        InputEvent event;
+
+    private:
+        friend class InputHandler;
+
+        InputHandler *m_From;
+        Taken *m_Outer;
+    };
 
     void setCurrentClickedHandler(Graphics::CanvasHandler *handler)
     {
@@ -171,7 +203,7 @@ public:
 
     /*
         How many gestures were given what they scroll, or nothing : a start
-        that was pushed is dispatched a frame or two later, this tells when
+        that was pushed is dispatched by the next frame, this tells when
     */
     void scrollGestureStarted()
     {
@@ -188,9 +220,9 @@ public:
     }
 
 private:
-    std::vector<InputEvent> m_InputEventsBuffer[2];
-    std::vector<InputEvent> *m_InputEvents        = &m_InputEventsBuffer[0];
-    std::vector<InputEvent> *m_PendingInputEvents = &m_InputEventsBuffer[1];
+    std::deque<InputEvent> m_InputEvents;
+    /* The ones being handled, the last one first */
+    Taken *m_Taken = nullptr;
 
     Graphics::CanvasHandler *m_CurrentClickedHandler = nullptr;
     Graphics::CanvasHandler *m_CurrentScrollHandler  = nullptr;

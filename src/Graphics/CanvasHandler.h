@@ -95,8 +95,6 @@ struct LayerizeContext
     Rect *m_Clip;
     /* A press here drags the window : what the closest parent that says so says */
     bool m_Drag;
-    /* The mouse and the fingers are for them (CanvasHandler::setPointerEvents()) */
-    bool m_Pointer;
     const TransformScope *m_Scope;
     /*
         What moves as a whole is walked with what is out of the clip too : it's drawn once, whatever shows of it. Only
@@ -116,7 +114,6 @@ struct LayerizeContext
         m_Group      = -1;
         m_Clip       = NULL;
         m_Drag       = false;
-        m_Pointer    = true;
         m_Scope      = nullptr;
         m_Whole      = m_ClippedInside = false;
         m_InKept                       = false;
@@ -1022,6 +1019,23 @@ public:
 
     void handleEvent(Frontend::InputEvent *ev);
 
+    /* The canvas at the top where a point is, and the one just under it */
+    struct Hit
+    {
+        CanvasHandler *top = nullptr, *under = nullptr;
+    };
+
+    /*
+        |x| and |y| are in the layout of its parent, |fromLeft| and |fromTop| where that one places it from, and |pointer| whether
+        it has the mouse (setPointerEvents()). True once there is nothing left to find
+    */
+    bool hit(double x,
+             double y,
+             float fromLeft,
+             float fromTop,
+             bool pointer,
+             Hit *found);
+
     uint32_t m_Flags;
 
     void computeLayoutPositions();
@@ -1052,7 +1066,6 @@ private:
                    Graphics::CanvasHandler *drag);
 
     int32_t m_nChildren;
-    void dispatchMouseEvents(LayerizeContext &layerContext);
     COORD_POSITION m_CoordPosition;
     Visibility m_Visibility;
 

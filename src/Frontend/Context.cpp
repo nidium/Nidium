@@ -980,29 +980,54 @@ static void AddRedrawArea(std::vector<SkIRect> &areas, const SkIRect &area)
 #endif
 
 /*
-    The scrolls of a gesture that goes on are for the canvas it started on,
-    wherever the mouse is now (out of the window too): they don't wait for the
-    canvases to be drawn to know which one is under the mouse, and what they
-    scroll is drawn by this frame, not by the next one. The start of a
-    gesture, and the notches of a wheel, need the canvas under the mouse
-    (CanvasHandler::handleScroll()).
+    What the mouse, the wheel and the fingers did since the last frame, before anything of this one : what an application changes
+    when it hears it is in the picture that follows, as in a browser. Each event is for the canvas at the top of the ones
+    under it, where the last layout put them (CanvasHandler::hit()).
+
+    A button that is held keeps the mouse : the window still gets what it does when it goes out
+    of it (SDL captures the mouse while a button is down), but no canvas is there. These moves,
+    and the release, are for the canvas that was pressed, with the place they have : a scroll bar
+    that is dragged further than the edge of the window, a selection, a slider go on.
+
+    The scrolls of a gesture that goes on are for the canvas it started on, wherever the mouse is now (out of the window too).
 */
-void Context::scrollLatched()
+void Context::triggerEvents()
 {
-    for (InputEvent &ev : *m_InputHandler.getEvents()) {
-        if (ev.getType() != InputEvent::kScroll_type || !(ev.m_data[6] & InputEvent::kScrollFlag_Gesture)) {
-            continue;
+    /* What is asked for meanwhile is for the next frame */
+    for (size_t count = m_InputHandler.count();
+         count > 0 && m_InputHandler.count() > 0; count--) {
+        InputHandler::Taken taken(&m_InputHandler);
+        InputEvent &ev = taken.event;
+
+        if (ev.getType() == InputEvent::kScroll_type
+            && (ev.m_data[6] & InputEvent::kScrollFlag_Gesture)
+            && ev.m_data[4] != InputEvent::kScrollState_start) {
+            if (CanvasHandler *target
+                = m_InputHandler.getCurrentScrollHandler()) {
+                ev.m_data[5] = 1; // consumed
+                target->scrollFromEvent(&ev);
+            }
         }
 
-        CanvasHandler *target = m_InputHandler.getCurrentScrollHandler();
+        CanvasHandler::Hit hit;
 
-        /* What follows the start of another gesture is for what that one finds */
-        if (ev.m_data[4] == InputEvent::kScrollState_start || !target) {
-            break;
+        m_RootHandler->hit(ev.m_x, ev.m_y, 0, 0, true, &hit);
+
+        ev.m_Handler = hit.top;
+        ev.m_Under   = hit.under;
+
+        const bool held
+            = ev.getType() == InputEvent::kMouseMove_Type
+              || (ev.getType() == InputEvent::kMouseClickRelease_Type
+                  && ev.m_data[0] == 1);
+
+        if (!ev.m_Handler && held) {
+            ev.m_Handler = m_InputHandler.getCurrentClickedHandler();
         }
 
-        ev.m_data[5] = 1; // consumed
-        target->scrollFromEvent(&ev);
+        if (ev.m_Handler) {
+            ev.m_Handler->handleEvent(&ev);
+        }
     }
 }
 
@@ -1286,7 +1311,7 @@ bool Context::frame(bool draw)
     CanvasRecord::Sweep(m_DrawnWidth, m_DrawnHeight);
 
     /* Before the callbacks: they see what was scrolled, and so does the layout */
-    this->scrollLatched();
+    this->triggerEvents();
     this->bounce();
 
     /* Call requestAnimationFrame */
@@ -2683,9 +2708,6 @@ bool Context::frame(bool draw)
         this->requestFrame();
     }
 
-    this->triggerEvents();
-    m_InputHandler.clear();
-
     m_UI->makeMainGLCurrent();
 #ifndef NIDIUM_WINDOW_RENDERER
     /* Making a texture left its own framebuffer : the frame wouldn't be shown (macOS), nor read */
@@ -2698,31 +2720,6 @@ bool Context::frame(bool draw)
     m_Stats.resize  = 0;
 
     return drawn;
-}
-
-/*
-    The mouse events of the frame, each to the canvas at the top of the ones that are under it (which the walk
-    found, CanvasHandler::dispatchMouseEvents()).
-
-    A button that is held keeps the mouse : the window still gets what it does when it goes out
-    of it (SDL captures the mouse while a button is down), but no canvas is there. These moves,
-    and the release, are for the canvas that was pressed, with the place they have : a scroll bar
-    that is dragged further than the edge of the window, a selection, a slider go on.
-*/
-void Context::triggerEvents()
-{
-    for (InputEvent &ev : *m_InputHandler.getEvents()) {
-        const bool held = ev.getType() == InputEvent::kMouseMove_Type
-                          || (ev.getType() == InputEvent::kMouseClickRelease_Type && ev.m_data[0] == 1);
-
-        if (!ev.m_Handler && held) {
-            ev.m_Handler = m_InputHandler.getCurrentClickedHandler();
-        }
-
-        if (ev.m_Handler) {
-            ev.m_Handler->handleEvent(&ev);
-        }
-    }
 }
 
 #ifndef NIDIUM_WINDOW_RENDERER

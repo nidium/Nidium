@@ -186,7 +186,7 @@ void TouchScroll::decide()
 
     bool answered = ctx->getInputHandler()->getScrollGestures() != m_AskedAt;
 
-    /* An event is given to the canvases by the second frame that follows : later than that, nothing took it */
+    /* An event is given to the canvases by the frame that follows : later than that, nothing took it */
     if (!answered && ctx->getFrameCount() < m_AskedFrame + 4) {
         return;
     }

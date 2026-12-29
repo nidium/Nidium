@@ -891,6 +891,108 @@ window.addEventListener("load", async () => {
             sheet.remove();
         }
         /* }}} */
+
+        /* {{{ The mouse of the system (window.mouse()) : who gets it, and when */
+        {
+            const host = document.createElement("div"), frame = () => new Promise((done) => requestAnimationFrame(done));
+
+            host.style.cssText = "position: fixed; left: 0; top: 0; width: 400px; height: 400px; background: #fff";
+            document.body.append(host);
+
+            const show = async (html) => {
+                host.innerHTML = html;
+                await draw();
+                await draw();
+            };
+            /* What is said to be there, by an event that went all the way */
+            const at = async (x, y) => {
+                let id = "nothing";
+                const listen = (e) => { id = e.target.id || "host"; };
+
+                host.addEventListener("pointermove", listen);
+                window.mouse("move", x, y);
+                await frame();
+                host.removeEventListener("pointermove", listen);
+
+                return id;
+            };
+
+            await show("<div id='a' style='position: absolute; left: 0; top: 0; width: 20px; height: 20px; background: rgb(0, 0, 200)'></div>");
+
+            const a = document.getElementById("a"), heard = [];
+
+            host.addEventListener("pointermove", (e) => {
+                heard.push(e.clientX);
+                a.style.left = e.clientX + "px";
+            });
+
+            /* Before the callbacks of the frame that follows, and what it changes is in the picture of this frame */
+            for (const x of [100, 140, 180]) {
+                window.mouse("move", x, 10);
+                await frame();
+                check(`a move is heard by the next frame, ${x}`, heard.at(-1), x);
+                document.getScreenData();
+                check(`what follows the mouse is there at this frame, ${x}`, a.getBoundingClientRect().left, x);
+            }
+
+            /* All of them, in their order */
+            heard.length = 0;
+            [10, 20, 30].forEach((x) => window.mouse("move", x, 10));
+            await frame();
+            check("several moves in a frame", heard.join(), "10,20,30");
+
+            /* A button that is held keeps the mouse, out of the window too */
+            const drag = [];
+
+            await show("<div id='d' style='width: 50px; height: 50px; background: rgb(0, 200, 0)'></div>");
+            const d = document.getElementById("d");
+
+            d.addEventListener("pointerdown", (e) => { d.setPointerCapture(e.pointerId); drag.push("down"); });
+            d.addEventListener("pointermove", (e) => { if (e.buttons) drag.push(e.clientX); });
+            d.addEventListener("pointerup", () => drag.push("up"));
+            d.addEventListener("click", () => drag.push("click"));
+            window.mouse("move", 20, 20);
+            window.mouse("down", 20, 20);
+            window.mouse("move", 200, 20);
+            window.mouse("move", -30, 20);
+            window.mouse("up", -30, 20);
+            await frame();
+            check("a drag out of the window, in one frame", drag.filter((what) => what !== "click").join(), "down,200,-30,up");
+
+            await show(`<div id='turned' style='position: absolute; left: 100px; top: 100px; width: 100px; height: 20px; transform: rotate(90deg); background: red'></div>
+                <div id='clip' style='position: absolute; left: 0; top: 200px; width: 50px; height: 50px; overflow: hidden'><div id='in' style='width: 200px; height: 200px'></div></div>
+                <div id='open' style='position: absolute; left: 0; top: 270px; width: 20px; height: 20px'><div id='out' style='position: absolute; left: 60px; top: 0; width: 20px; height: 20px'></div></div>
+                <div id='low' style='position: absolute; left: 200px; top: 200px; width: 50px; height: 50px'></div>
+                <div id='none' style='position: absolute; left: 200px; top: 200px; width: 50px; height: 50px; pointer-events: none'></div>`);
+            check("turned", await at(150, 70), "turned");
+            check("where it was before it's turned", await at(105, 105), "host");
+            check("in what clips", await at(40, 240), "in");
+            check("clipped", await at(60, 240), "host");
+            check("out of its parent", await at(70, 280), "out");
+            check("under what has no mouse", await at(220, 220), "low");
+
+            /* A long list that scrolls, whose rows are found without going through all of them */
+            await show(`<div id='list' style='position: absolute; left: 0; top: 0; width: 200px; height: 200px; overflow: auto'>
+                ${Array.from({ length: 500 }, (_, i) => `<div id='row${i}' style='height: 20px'></div>`).join("")}</div>`);
+            check("a row", await at(50, 45), "row2");
+            document.getElementById("list").scrollTop = 6000;
+            await draw();
+            check("a row, scrolled", await at(50, 45), "row302");
+            document.getElementById("list").scrollTop = 0;
+            await draw();
+            check("a row, scrolled back", await at(50, 199), "row9");
+
+            /* The canvas that has the mouse goes while it's told */
+            await show("<div id='gone' style='width: 50px; height: 50px'></div>");
+            document.getElementById("gone").addEventListener("pointermove", () => { host.innerHTML = "<div id='after' style='width: 50px; height: 50px'></div>"; });
+            window.mouse("move", 10, 10);
+            window.mouse("move", 11, 11);
+            await frame();
+            await draw();
+            check("after an element that a move removes", await at(12, 12), "after");
+            host.remove();
+        }
+        /* }}} */
     } catch (e) {
         console.log("  FAIL exception: " + e + "\n" + e.stack);
     }

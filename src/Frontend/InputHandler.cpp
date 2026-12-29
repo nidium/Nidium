@@ -6,19 +6,15 @@ namespace Frontend {
 
 void InputHandler::clear()
 {
-    m_InputEvents->clear();
-
-    /*
-        Switch pending events & processed events
-    */
-    std::vector<InputEvent> *tmp = m_InputEvents;
-    m_InputEvents = m_PendingInputEvents;
-    m_PendingInputEvents = tmp;
+    m_InputEvents.clear();
 }
 
 void InputHandler::forget(const Graphics::CanvasHandler *handler)
 {
-    for (InputEvent &ev : *m_InputEvents) {
+    /* The ones that wait have no canvas yet */
+    for (Taken *taken = m_Taken; taken; taken = taken->m_Outer) {
+        InputEvent &ev = taken->event;
+
         if (ev.m_Handler == handler) {
             ev.m_Handler = nullptr;
         }

@@ -361,6 +361,27 @@ Hides the window in the Dock or the taskbar, as its button does. The application
 
 See also: [`restore()`](#restore)
 
+### mouse()
+
+```ts
+mouse(phase: string, x: number, y: number, button?: number): void
+```
+
+Simulates the mouse of the system, for tests. The element under the mouse gets the events at the start of the next frame.
+
+- `phase`: `"move"`, `"down"` or `"up"`
+- `x`: Horizontal position in the window
+- `y`: Vertical position in the window
+- `button`: 1 for the left button, 2 for the middle one, 3 for the right one. Default: `1`
+
+```js
+window.mouse("move", 100, 40);
+window.mouse("down", 100, 40);
+window.mouse("up", 100, 40);
+```
+
+See also: [`scrollWheel()`](#scrollwheel)
+
 ### nativeModule()
 
 ```ts

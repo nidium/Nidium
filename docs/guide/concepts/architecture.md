@@ -82,16 +82,18 @@ message arrived, a window event came, or a `requestAnimationFrame()` callback is
 
 When a frame runs, it goes through these steps, in order:
 
-1. the `requestAnimationFrame()` callbacks (in the order they were registered; they receive the time at which the
+1. the events of the mouse, the wheel and touch, each for the element under it. What you change in a listener is
+   in the picture of this frame, so there is no need to wait for a `requestAnimationFrame()` to follow the mouse,
+2. the `requestAnimationFrame()` callbacks (in the order they were registered; they receive the time at which the
    frame will be displayed, on the `performance.now()` clock),
-2. the DOM changes are applied (styles computed again, canvases created or updated, once per frame),
-3. the layout (Yoga) of every canvas whose layout changed, then the text placement, then the layout again if text
+3. the DOM changes are applied (styles computed again, canvases created or updated, once per frame),
+4. the layout (Yoga) of every canvas whose layout changed, then the text placement, then the layout again if text
    moved something (up to 4 times),
-4. the `paint` events of the canvases that asked for one (`requestPaint()` in the DOM),
-5. the composition: nidium lists the content of each canvas with its position, clip and opacity, and compares this
+5. the `paint` events of the canvases that asked for one (`requestPaint()` in the DOM),
+6. the composition: nidium lists the content of each canvas with its position, clip and opacity, and compares this
    list with that of the last frame drawn. **If nothing visible changed, nothing is drawn and the window isn't
    presented.**
-6. otherwise the parts of the window that changed are drawn (Metal, Direct3D) or the whole window (OpenGL), and presented.
+7. otherwise the parts of the window that changed are drawn (Metal, Direct3D) or the whole window (OpenGL), and presented.
 
 `document.getFrameStats()` returns the number of frames run and drawn (useful in tests).
 

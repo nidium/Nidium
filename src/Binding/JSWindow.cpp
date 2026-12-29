@@ -1375,6 +1375,32 @@ void JSWindow::JS_scrollWheel(v8::Isolate *cx, double x, double y, double dx, do
 }
 
 /*
+    mouse(phase, x, y, [button]) : the mouse, as the system gives it ("move", "down", "up"), for tests : it goes the way of a
+    real one, to the canvas that is under it
+*/
+void JSWindow::JS_mouse(v8::Isolate *cx,
+                        v8::Local<v8::String> phase,
+                        double x,
+                        double y,
+                        std::optional<int32_t> button)
+{
+    JSAutoByteString name(cx, phase);
+    const char *what = name.ptr() ? name.ptr() : "";
+    Interface::UIInterface *ui
+        = Context::GetObject<Frontend::Context>(cx)->getUI();
+
+    if (strcmp(what, "down") == 0 || strcmp(what, "up") == 0) {
+        ui->mouseButton(x, y, strcmp(what, "down") == 0, button.value_or(1), 1,
+                        false);
+    } else {
+        ui->mouseMoved(x, y, x - m_MouseX, y - m_MouseY, false);
+    }
+
+    m_MouseX = x;
+    m_MouseY = y;
+}
+
+/*
     touch(phase, id, x, y) : a finger of a touch screen, as the system gives one ("start", "move",
     "end", "cancel"), for tests : the application gets it, its mouse and what scrolls with it
 */
@@ -2400,6 +2426,7 @@ JSFunctionSpec *JSWindow::ListMethods()
             CLASSMAPPER_FN_TYPED(JSWindow, stopTextInput),
             CLASSMAPPER_FN_TYPED(JSWindow, setTextInputState),
             CLASSMAPPER_FN_TYPED(JSWindow, setTextInputLayout),
+            CLASSMAPPER_FN_TYPED(JSWindow, mouse),
             CLASSMAPPER_FN_TYPED(JSWindow, touch),
             CLASSMAPPER_FN_TYPED(JSWindow, scrollWheel),
             CLASSMAPPER_FN_TYPED(JSWindow, dragsWindowAt),
