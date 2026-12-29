@@ -66,10 +66,22 @@ and keeps waking frames. `display` on a Debian desktop, 14 runs each way (2026-1
 every one of them about the mouse ("which is over the box", "its thumb is dragged", "a cursor that changes under
 the mouse", "a document at rest runs no frame", "events"...), none of which failed once in the second.
 
-Left after that, about one run in 14: three checks of the animations ("a value that is set takes it back", "a
-transform out of view runs no frame", "and only takes what it sets"), and "with an object", which reads
-`object.x` and the left of a box as two arguments of one call while the animation keeps running between them.
-Those are the suite's own races, not the mouse, and they aren't looked into.
+Left after that, in 2 of 38 runs: "with an object", and once the three checks of the animations around it ("a value
+that is set takes it back", "and only takes what it sets", "a transform out of view runs no frame").
+
+"with an object" animates an object and a style in one block and compares them. They are never consistent while it
+runs: the object is written and the style is resolved at different points of the frame, so the two are a tick apart,
+and which leads depends on where the frame is sampled. Measured on the same 100 ms animation, 100 px wide, frames of
+8 ms (2026-12-29): from `requestAnimationFrame` the style trails the object by exactly one tick (`left` at each frame
+is the `5 + x * 10` of the frame before), while from the `setTimeout` the check uses it leads by 2 to 24 px, `left`
+landing in 60-64 across runs where `x` ranges over 3.1 to 5.6. A margin of 20 px is two and a half ticks of that
+animation, so the skew plus one long frame cleared it; the check takes the default of `near` now, 40, which a real
+decoupling (around 60 px) still fails. 24 runs after it, all at 725 of 726.
+
+The other three haven't been seen since, in 48 runs, and aren't explained. Reading the code, the pair sits in a
+sequence whose waits (150 ms, a 60 ms animation, then 20 ms) have to finish inside the 400 ms of an animation that
+both checks need to be still playing, which would fail them together as they failed together; that is a reading,
+not something measured.
 
 `display/index.nml` is a window of 400 by 660, and `pixel(x, y)` in `display.js` reads it: a sample has to be inside
 it, whatever the box it is about. One at 403 was read as the pixel 400 to its left on the row below, which happened
