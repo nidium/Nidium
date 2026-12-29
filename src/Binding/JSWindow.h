@@ -129,8 +129,7 @@ public:
 
     void initDataBase();
 
-    static JSWindow *
-    RegisterObject(v8::Isolate *cx, int width, int height, v8::Local<v8::Object> doc);
+    static JSWindow *RegisterObject(v8::Isolate *cx);
 
     static JSWindow *GetObject(v8::Isolate *cx);
     static JSWindow *GetObject(NidiumJS *njs);

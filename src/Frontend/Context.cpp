@@ -533,7 +533,7 @@ void Context::setUIObject(Interface::UIInterface *ui)
 
     this->initStats();
     this->initHandlers(ui->getWidth(), ui->getHeight());
-    this->loadNativeObjects(ui->getWidth(), ui->getHeight());
+    this->loadNativeObjects();
 }
 
 
@@ -549,7 +549,7 @@ void Context::fontsChanged(const std::string &family)
     }
 }
 
-void Context::loadNativeObjects(int width, int height)
+void Context::loadNativeObjects()
 {
     assert(m_UI != NULL);
 
@@ -573,8 +573,8 @@ void Context::loadNativeObjects(int width, int height)
 #ifdef NIDIUM_WEBGL_ENABLED
     JSWebGLRenderingContext::RegisterAllObjects(cx);
 #endif
-    v8::Local<v8::Object> docObj = JSDocument::RegisterObject(cx);
-    m_JSWindow = JSWindow::RegisterObject(cx, width, height, docObj);
+    JSDocument::RegisterObject(cx);
+    m_JSWindow = JSWindow::RegisterObject(cx);
 #ifdef NIDIUM_WEBGPU
     JSWebGPU::RegisterObject(cx);
 #endif
