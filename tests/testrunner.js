@@ -44,7 +44,7 @@ function clear() {
     }
 
     // Clear the root canvas
-    document.canvas.ctx.clearRect(0, 0, document.canvas.layoutWidth, document.canvas.layoutHeight);
+    document.canvas.getContext("2d").clearRect(0, 0, document.canvas.layoutWidth, document.canvas.layoutHeight);
 }
 
 function sanitize(str) {
