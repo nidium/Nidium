@@ -75,7 +75,13 @@ async function draw() {
 
 function pixel(x, y) {
     const ratio = screen.width / innerWidth;
-    const i = (Math.round(y * ratio) * screen.width + Math.round(x * ratio)) * 4;
+    const column = Math.round(x * ratio), row = Math.round(y * ratio);
+    const i = (row * screen.width + column) * 4;
+
+    /* A column past the right edge would be read as one of the row below : say so instead */
+    if (column < 0 || row < 0 || column >= screen.width || row >= screen.height) {
+        return `(${x},${y}) is outside the window`;
+    }
 
     return `${screen.data[i]},${screen.data[i + 1]},${screen.data[i + 2]}`;
 }
@@ -1553,8 +1559,9 @@ window.addEventListener("load", async () => {
         ctx.fillRect(10, 0, 10, 10);
         await draw();
         check("the box of a <canvas>", rect(bitmap), "300,300 110x60");
+        /* The box is 110 wide at 300, so it ends past the window (400) : the last of the blue is sampled at 399 */
         check("its bitmap is stretched to what is inside its box",
-              `${pixel(330, 330)} | ${pixel(380, 330)} | ${pixel(403, 353)} | ${pixel(303, 330)} | ${pixel(301, 330)}`,
+              `${pixel(330, 330)} | ${pixel(380, 330)} | ${pixel(399, 353)} | ${pixel(303, 330)} | ${pixel(301, 330)}`,
               "255,0,0 | 0,0,255 | 0,0,255 | 255,255,255 | 0,0,0");
         check("a unit is a pixel of the bitmap", `${alpha(ctx, 9, 9)} | ${alpha(ctx, 19, 9)}`, "255,0,0,255 | 0,0,255,255");
 
