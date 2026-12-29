@@ -803,6 +803,10 @@ void Context::requestFrame()
 
 bool Context::isWindowDragAt(double x, double y) const
 {
+    if (m_UI->isResizeEdge(x, y)) {
+        return false;
+    }
+
     /* The last canvas drawn at this point is the one that shows there */
     for (auto region = m_DragRegions.rbegin(); region != m_DragRegions.rend(); ++region) {
         if (region->rect.contains(x, y)) {

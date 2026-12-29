@@ -32,6 +32,7 @@ public:
     void setTitleBarRGBAColor(uint8_t r, uint8_t g, uint8_t b, uint8_t a);
     void setWindowControlsOffset(double x, double y);
     void setTitleBarHidden(int buttonsX, int buttonsY) override;
+    bool isResizeEdge(double x, double y) override;
     void setApplicationName(const char *name) override;
     /* The menus of the nib say "Nidium" */
     static void NameMenus(NSString *name);

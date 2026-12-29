@@ -104,6 +104,15 @@ if (windows) {
 } else {
     const [x, y, width, height] = rect();
 
+    /* The system resizes the window from its edges, and from further at its corners, whatever the bar says */
+    const drags = (points) => points.map(([x, y]) => window.dragsWindowAt(x, y));
+
+    bar.style.cssText = "left: 0; top: 0; width: 600px; height: 40px";
+    await wait(100);
+    check("edges", drags([[300, 0], [300, 2], [1, 30], [599, 30], [5, 5], [14, 6], [595, 5], [586, 6]]), Array(8).fill(false));
+    check("inside them", drags([[300, 4], [20, 5], [580, 5], [5, 20], [595, 20], [12, 12], [588, 12]]), Array(7).fill(true));
+    bar.style.cssText = "";
+    await wait(100);
     check("area", [x > 50 && x < 100, y, x + width, height > 20 && height < 60], [true, 0, 600, true]);
 }
 

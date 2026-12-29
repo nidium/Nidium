@@ -667,6 +667,34 @@ void UICocoaInterface::setTitleBarHidden(int buttonsX, int buttonsY)
     }
 }
 
+/*
+    AppKit resizes a window from a few points around its edges, inside too, and from more at its corners. It only knows of the
+    presses that setTitleBarHidden() lets go : a bar that moves the window is at the top of it, up to the corners.
+    Nothing public says how far : measured on macOS 27 (notes/applications.md)
+*/
+bool UICocoaInterface::isResizeEdge(double x, double y)
+{
+    static const double kEdge = 3, kCorner = 16, kCornerDepth = 9;
+
+    if (!m_TitleBarHidden || !m_Win) {
+        return false;
+    }
+
+    NSWindow *window             = NidiumCocoaWindow(m_Win);
+    const NSWindowStyleMask mask = [window styleMask];
+
+    if ((mask & NSWindowStyleMaskResizable) == 0
+        || (mask & NSWindowStyleMaskFullScreen) != 0) {
+        return false;
+    }
+
+    const NSSize size = [[window contentView] bounds].size;
+    const double dx = std::min(x, size.width - x), dy = std::min(y, size.height - y);
+    const double near = std::min(dx, dy), far = std::max(dx, dy);
+
+    return near < kEdge || (near < kCornerDepth && far < kCorner);
+}
+
 void UICocoaInterface::applyTitleBar()
 {
     if (!m_TitleBarHidden || !m_Win) {

@@ -131,6 +131,9 @@ where the window can be dragged does the same as on a title bar (zoom or minimiz
 settings). With native canvases it's a property: `canvas.windowDrag = true`, `false`, or `null` to follow the
 parent. `window.dragsWindowAt(x, y)` returns true if a press at a point would move the window.
 
+The edges of a window that can be resized stay the system's: a few points at the top of a bar, and a little more at the
+corners, resize the window.
+
 Leave room for the buttons: they hide what is under them. In CSS, `env(titlebar-area-x)`, `env(titlebar-area-y)`,
 `env(titlebar-area-width)` and `env(titlebar-area-height)` are the part of the top of the window they leave, on the
 right on macOS and on the left on Windows. The second value of `env()` is used where the window has a title bar, and in

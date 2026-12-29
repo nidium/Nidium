@@ -161,7 +161,10 @@ framework and don't run anymore).
   and AppKit moves a window from its title bar whatever is under it (a slider of the application there moved
   the window, 2026-12-18). So the window isn't movable (`setMovable:NO` in `applyTitleBar()`), and the monitor
   of the presses (`setTitleBarHidden()`) starts the move itself where `isWindowDragAt()` says so
-  (`performWindowDragWithEvent:`, which a window that isn't movable still does), before SDL sees the press. `window.dragsWindowAt(x, y)` is
+  (`performWindowDragWithEvent:`, which a window that isn't movable still does), before SDL sees the press. The edges
+  aren't its: AppKit resizes from 4 points outside to 3 inside, and at the corners up to 16 along an edge and 9 deep (asked to a window, macOS 27:
+  `_resizeDirectionForMouseLocation:`, private, so the numbers are written in `isResizeEdge()`). Until 2026-12-29 a bar at the top took these presses: only
+  the points outside of the window resized it from there. `window.dragsWindowAt(x, y)` is
   the same question, for tests. The root canvas
   follows, the layout is computed again and a frame is drawn at each step of the resize (with Metal, AppKit sends
   it with the new size of the window: sent before, it was stretched for a moment and boxes wobbled). A

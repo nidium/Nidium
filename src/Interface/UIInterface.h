@@ -314,6 +314,15 @@ public:
     virtual void setTitleBarHidden(int buttonsX, int buttonsY){};
 
     /*
+        Whether a press at this point of a window without title bar is for the system, which
+        resizes the window from there, whatever the application says (Context::isWindowDragAt())
+    */
+    virtual bool isResizeEdge(double x, double y)
+    {
+        return false;
+    }
+
+    /*
         The buttons of a window without title bar (window.titleBarButtons) : without them (the application has its
         own), or the color of what they show where nidium draws them, which otherwise follows what is under them
     */
