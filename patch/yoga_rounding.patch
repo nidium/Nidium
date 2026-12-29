@@ -1,0 +1,179 @@
+diff -ru a/yoga/YGNodeLayout.cpp b/yoga/YGNodeLayout.cpp
+--- a/yoga/YGNodeLayout.cpp	2026-12-29 10:19:07
++++ b/yoga/YGNodeLayout.cpp	2026-12-29 10:19:54
+@@ -45,11 +45,11 @@
+ } // namespace
+ 
+ float YGNodeLayoutGetLeft(const YGNodeConstRef node) {
+-  return resolveRef(node)->getLayout().position(PhysicalEdge::Left);
++  return resolveRef(node)->getLayout().roundedPosition(PhysicalEdge::Left);
+ }
+ 
+ float YGNodeLayoutGetTop(const YGNodeConstRef node) {
+-  return resolveRef(node)->getLayout().position(PhysicalEdge::Top);
++  return resolveRef(node)->getLayout().roundedPosition(PhysicalEdge::Top);
+ }
+ 
+ float YGNodeLayoutGetRight(const YGNodeConstRef node) {
+diff -ru a/yoga/algorithm/CalculateLayout.cpp b/yoga/algorithm/CalculateLayout.cpp
+--- a/yoga/algorithm/CalculateLayout.cpp	2026-12-29 10:19:07
++++ b/yoga/algorithm/CalculateLayout.cpp	2026-12-29 10:19:07
+@@ -3286,6 +3286,7 @@
+ 
+     node->setHasNewLayout(true);
+     node->setDirty(false);
++    node->markForRounding(cachedResults == nullptr);
+   }
+ 
+   layout->generationCount = generationCount;
+diff -ru a/yoga/algorithm/PixelGrid.cpp b/yoga/algorithm/PixelGrid.cpp
+--- a/yoga/algorithm/PixelGrid.cpp	2026-12-29 10:19:07
++++ b/yoga/algorithm/PixelGrid.cpp	2026-12-29 10:19:54
+@@ -84,8 +84,8 @@
+   const double nodeLeft = node->getLayout().position(PhysicalEdge::Left);
+   const double nodeTop = node->getLayout().position(PhysicalEdge::Top);
+ 
+-  const double nodeWidth = node->getLayout().dimension(Dimension::Width);
+-  const double nodeHeight = node->getLayout().dimension(Dimension::Height);
++  const double nodeWidth = node->getLayout().rawDimension(Dimension::Width);
++  const double nodeHeight = node->getLayout().rawDimension(Dimension::Height);
+ 
+   const double absoluteNodeLeft = absoluteLeft + nodeLeft;
+   const double absoluteNodeTop = absoluteTop + nodeTop;
+@@ -98,13 +98,13 @@
+     // size as this could lead to unwanted text truncation.
+     const bool textRounding = node->getNodeType() == NodeType::Text;
+ 
+-    node->setLayoutPosition(
+-        roundValueToPixelGrid(nodeLeft, pointScaleFactor, false, textRounding),
+-        PhysicalEdge::Left);
++    node->getLayout().setRoundedPosition(
++        PhysicalEdge::Left,
++        roundValueToPixelGrid(nodeLeft, pointScaleFactor, false, textRounding));
+ 
+-    node->setLayoutPosition(
+-        roundValueToPixelGrid(nodeTop, pointScaleFactor, false, textRounding),
+-        PhysicalEdge::Top);
++    node->getLayout().setRoundedPosition(
++        PhysicalEdge::Top,
++        roundValueToPixelGrid(nodeTop, pointScaleFactor, false, textRounding));
+ 
+     // We multiply dimension by scale factor and if the result is close to the
+     // whole number, we don't have any fraction To verify if the result is close
+@@ -149,6 +149,17 @@
+   }
+ 
+   if constexpr (withSubtree) {
++    // nidium: nothing below was laid out and it's all where it was: it's
++    // rounded already. Without this each layout goes through the whole tree.
++    auto& layout = node->getLayout();
++    if (!layout.needsRounding && layout.roundedLeft == absoluteNodeLeft &&
++        layout.roundedTop == absoluteNodeTop) {
++      return;
++    }
++    layout.needsRounding = false;
++    layout.roundedLeft = absoluteNodeLeft;
++    layout.roundedTop = absoluteNodeTop;
++
+     for (yoga::Node* child : node->getChildren()) {
+       if (child->getOwner() != node) {
+         continue;
+diff -ru a/yoga/node/LayoutResults.h b/yoga/node/LayoutResults.h
+--- a/yoga/node/LayoutResults.h	2026-12-29 10:19:07
++++ b/yoga/node/LayoutResults.h	2026-12-29 10:19:54
+@@ -8,6 +8,7 @@
+ #pragma once
+ 
+ #include <array>
++#include <limits>
+ 
+ #include <yoga/YGMacros.h>
+ #include <yoga/debug/AssertFatal.h>
+@@ -65,6 +66,15 @@
+   uint32_t configVersion = 0;
+   Direction lastOwnerDirection = Direction::Inherit;
+ 
++  // nidium: something below was laid out, or placed, since the children were
++  // rounded to the pixel grid. Set with all the ancestors
++  // (Node::markForRounding()), so that the rounding finds it from the root.
++  bool needsRounding = false;
++  // nidium: the origin the children were rounded for, before this node was
++  // rounded itself. No number: they never were.
++  double roundedLeft = std::numeric_limits<double>::quiet_NaN();
++  double roundedTop = std::numeric_limits<double>::quiet_NaN();
++
+   uint32_t nextCachedMeasurementsIndex = 0;
+   std::array<CachedMeasurement, MaxCachedMeasurements> cachedMeasurements = {};
+ 
+@@ -149,6 +159,17 @@
+     position_[yoga::to_underlying(physicalEdge)] = dimension;
+   }
+ 
++  // nidium: position() is never rounded, as rawDimension(): what is rounded
++  // twice, when only something else was laid out, can end a pixel away. Left
++  // and top only.
++  float roundedPosition(PhysicalEdge physicalEdge) const {
++    return roundedPosition_[yoga::to_underlying(physicalEdge)];
++  }
++
++  void setRoundedPosition(PhysicalEdge physicalEdge, float position) {
++    roundedPosition_[yoga::to_underlying(physicalEdge)] = position;
++  }
++
+   float margin(PhysicalEdge physicalEdge) const {
+     return margin_[yoga::to_underlying(physicalEdge)];
+   }
+@@ -187,6 +208,7 @@
+   std::array<float, 2> measuredDimensions_ = {{YGUndefined, YGUndefined}};
+   std::array<float, 2> rawDimensions_ = {{YGUndefined, YGUndefined}};
+   std::array<float, 4> position_ = {};
++  std::array<float, 2> roundedPosition_ = {};
+   std::array<float, 4> margin_ = {};
+   std::array<float, 4> border_ = {};
+   std::array<float, 4> padding_ = {};
+diff -ru a/yoga/node/Node.cpp b/yoga/node/Node.cpp
+--- a/yoga/node/Node.cpp
++++ b/yoga/node/Node.cpp
+@@ -267,6 +267,9 @@
+ 
+ void Node::setLayoutPosition(float position, PhysicalEdge edge) {
+   layout_.setPosition(edge, position);
++  if (edge == PhysicalEdge::Left || edge == PhysicalEdge::Top) {
++    layout_.setRoundedPosition(edge, position);
++  }
+ }
+ 
+ void Node::setLayoutMeasuredDimension(
+@@ -456,6 +459,19 @@
+       child->cloneChildrenIfNeeded();
+     }
+     i += 1;
++  }
++}
++
++void Node::markForRounding(bool children) {
++  if (children) {
++    layout_.needsRounding = true;
++  }
++  // An owner may only be measured in this pass, then answered from its cache:
++  // a layout for a baseline, or of what is absolute in a static node
++  for (Node* owner = getOwner();
++       owner != nullptr && !owner->layout_.needsRounding;
++       owner = owner->getOwner()) {
++    owner->layout_.needsRounding = true;
+   }
+ }
+ 
+diff -ru a/yoga/node/Node.h b/yoga/node/Node.h
+--- a/yoga/node/Node.h
++++ b/yoga/node/Node.h
+@@ -303,6 +303,9 @@
+   void setLayoutBorder(float border, PhysicalEdge edge);
+   void setLayoutPadding(float padding, PhysicalEdge edge);
+   void setLayoutPosition(float position, PhysicalEdge edge);
++  // nidium: the layout of this node was just written, not rounded. |children|:
++  // the one of its children too.
++  void markForRounding(bool children);
+   void setPosition(Direction direction, float ownerWidth, float ownerHeight);
+ 
+   // Other methods

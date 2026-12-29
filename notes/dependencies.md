@@ -52,6 +52,16 @@ anymore (unused or dead recipes), libnotify is the one of the system, loaded whe
   - An item that says its basis (`flex: 0 1 40px`) isn't smaller than its automatic minimum when nothing is flexed either
     (`minOfFlexBasis`). Only these are asked: the basis of the others is their content.
   - In a column as high as what it has, a basis in pixels is the height of the item, and one in percents its content, not its `height`.
+- `patch/yoga_rounding.patch` (2026-12-29), the rounding to the pixel grid (`PixelGrid.cpp`). Yoga lays out only what changed, then rounds every node:
+  1.4 ms for any change in a document of 43,000 elements, 2 to 3 when the memory is cold, 96% of it there. (Upstream only skips the children
+  that belong to another tree, for who copies its nodes at each change.) Two parts:
+  - A node whose children weren't laid out and whose origin is the one of the last time isn't gone through. `Node::markForRounding()` says what was laid
+    out, up to the root: a mark on the node alone isn't enough, a child is laid out for its baseline while its parent is only measured, then the
+    parent is answered from its cache. `hasNewLayout` can't tell: Yoga sets it for what comes from the cache too.
+  - `position()` isn't rounded anymore, `roundedPosition()` is what `YGNodeLayoutGetLeft()` and `Top()` give, and the sizes are rounded from
+    `rawDimension()`. Yoga rounded again what it had rounded, so a box could be a pixel away after a change elsewhere.
+  The same change is 0.1 to 0.26 ms, with the styles. `tests/yoga/changes.cpp`: random trees that change against the same laid out from nothing, 99.7%
+  the same (55% without the patch; what is left is in the caches of Yoga: sizes a fraction apart, that the rounding shows more often). To propose upstream.
 - `tests/yoga/compare.py` lays out random trees with one or more Yogas and with Chrome (its header says how): to run at
   each update. 2026-12-26, trees of 1,500 that differ from Chrome, with minimums of 0, then automatic ones: one line of items 217 and 217,
   nested boxes 450 and 400, ratios 98 and 394. What is left is in the roadmap.
