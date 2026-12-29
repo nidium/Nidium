@@ -813,13 +813,14 @@ fn keyframes_of_another_sheet() {
     let mut doc = doc(".a { width: 10px; animation: late 1s linear infinite } .b { animation: none } i::before { content: \"\"; animation: late 1s linear infinite }");
     let root = add(&mut doc, 0, "div", "");
     let (a, b) = (add(&mut doc, root, "p", "a"), add(&mut doc, root, "p", "b"));
+    let i = add(&mut doc, root, "i", "");
 
     for _ in 0..50 {
         add(&mut doc, root, "p", "");
     }
 
     at(&mut doc, 1.);
-    assert_eq!(doc.computed(a, "width"), "10px");
+    assert_eq!((doc.computed(a, "width"), doc.computed_pseudo(i, "before", "width")), ("10px".into(), "auto".into()));
 
     doc.add_sheet("@keyframes late { from { width: 0px } to { width: 100px } }", false, "", "", 0);
 
@@ -827,6 +828,8 @@ fn keyframes_of_another_sheet() {
     assert!((1..=5).contains(&doc.flush()));
     at(&mut doc, 1.5);
     assert_eq!((doc.computed(a, "width"), doc.computed(b, "width")), ("50px".into(), "auto".into()));
+    /* (the time of the animation of a pseudo-element doesn't go on in the host: it's at its start) */
+    assert_eq!(doc.computed_pseudo(i, "before", "width"), "0px");
 
     let second = doc.add_sheet("@keyframes late { from { width: 0px } to { width: 200px } }", false, "", "", 0);
 
@@ -837,6 +840,150 @@ fn keyframes_of_another_sheet() {
     doc.flush();
     at(&mut doc, 1.8);
     assert_eq!(doc.computed(a, "width"), "80px");
+}
+
+/// The declarations that are directly in a scope are for its root, whatever tells it
+#[test]
+fn declarations_of_a_scope_are_for_its_root() {
+    for start in [".a", "#a", "[data-s=\"1\"]", "div", ".a, .none", ":is(.a)"] {
+        let mut doc = doc(&format!("@scope ({start}) {{ width: 5px; & {{ height: 6px }} p {{ width: 7px }} :scope {{ top: 8px }} }}"));
+        let body = add(&mut doc, 0, "body", "");
+        let root = add(&mut doc, body, "div", "a");
+        let p = add(&mut doc, root, "p", "");
+
+        doc.set_id(root, "a");
+        doc.set_attribute(root, "data-s", Some("1"));
+        doc.flush();
+        assert_eq!(["width", "height", "top"].map(|name| doc.computed(root, name)), ["5px", "6px", "8px"], "{start}");
+        assert_eq!(["width", "height", "top"].map(|name| doc.computed(p, name)), ["7px", "auto", "auto"], "{start}");
+    }
+}
+
+/// An element that becomes the root of a scope, or isn't anymore
+#[test]
+fn what_becomes_the_root_of_a_scope() {
+    for (start, how) in [("[data-s]", "attribute"), ("[data-s=\"0\"]", "attribute"), (".r", "class"), ("#r", "id")] {
+        for inside in ["width: 5px", ":scope { width: 5px }", "& { width: 5px }", "p { width: 5px }"] {
+            let mut doc = doc(&format!("@scope ({start}) {{ {inside} }}"));
+            let top = add(&mut doc, 0, "div", "");
+            let root = add(&mut doc, top, "div", "");
+            let p = add(&mut doc, root, "p", "");
+            let which = if inside.starts_with('p') { p } else { root };
+
+            for (is_root, width) in [(false, "auto"), (true, "5px"), (false, "auto")] {
+                match how {
+                    "attribute" => doc.set_attribute(root, "data-s", is_root.then_some("0")),
+                    "class" => doc.set_classes(root, if is_root { "r" } else { "" }),
+                    _ => doc.set_id(root, if is_root { "r" } else { "" }),
+                }
+
+                doc.flush();
+                assert_eq!(doc.computed(which, "width"), width, "{start} {{ {inside} }}");
+            }
+        }
+    }
+}
+
+/// A root that isn't told by a value that is equal: the one of the selector isn't the one of the element
+#[test]
+fn a_root_by_a_part_of_a_value() {
+    for (start, value) in [("[data-s^=\"de\"]", "design"), ("[data-s=\"design\" i]", "DESIGN"), ("[data-s~=\"b\"]", "a b c"),
+                           ("[data-s|=\"en\"]", "en-us"), ("[data-s$=\"gn\"]", "design"), ("[data-s*=\"sig\"]", "design")] {
+        for depth in [1, 2, 6] {
+            let mut doc = doc(&format!("@scope ({start}) {{ p {{ width: 5px }} }}"));
+            let body = add(&mut doc, 0, "body", "");
+            let found = [value, "other", value, "other"].map(|value| {
+                let mut parent = add(&mut doc, body, "div", "");
+
+                doc.set_attribute(parent, "data-s", Some(value));
+
+                for _ in 1..depth {
+                    parent = add(&mut doc, parent, "div", "");
+                }
+
+                add(&mut doc, parent, "p", "")
+            });
+
+            doc.flush();
+            assert_eq!(found.map(|p| doc.computed(p, "width")), ["5px", "auto", "5px", "auto"], "{start} at {depth}");
+        }
+    }
+}
+
+/// Cousins, one of them under the limit of the scope: their parents have the same style, they don't
+#[test]
+fn a_limit_between_cousins() {
+    for limit in ["[data-t]", "[data-t=\"1\"]", ":scope > [data-t]"] {
+        let mut doc = doc(&format!("@scope (.a) to ({limit}) {{ p {{ width: 5px }} }}"));
+        let a = add(&mut doc, 0, "div", "a");
+        let parents = [(); 3].map(|_| add(&mut doc, a, "div", ""));
+        let all = parents.map(|one| add(&mut doc, one, "p", ""));
+
+        doc.set_attribute(parents[1], "data-t", Some("1"));
+        doc.flush();
+        assert_eq!(all.map(|p| doc.computed(p, "width")), ["5px", "auto", "5px"], "{limit}");
+    }
+}
+
+/// What a sheet has besides the rules of a scope is for the whole document, even written in the scope
+#[test]
+fn a_sheet_of_a_scope_has_more_than_it() {
+    const REGISTERED: &str = "@property --w { syntax: \"<length>\"; inherits: false; initial-value: 9px }";
+
+    for css in [format!("@scope (.s) {{ p {{ top: 1px }} }} {REGISTERED}"), format!("@scope (.s) {{ p {{ top: 1px }} {REGISTERED} }}"),
+                "@scope (.s) { p { top: 1px } } .out { width: 9px }".into(),
+                "@scope (.s) { p { top: 1px } } @media (min-width: 1px) { .out { width: 9px } }".into(),
+                "@scope (.s) { p { top: 1px } } @layer x { .out { width: 9px !important } }".into(),
+                "@scope (.s) { p { top: 1px } } @scope (.t) { .out { width: 9px } }".into(),
+                "@scope (.s) { p { top: 1px } } @scope (div) { .out { width: 9px } }".into()] {
+        let mut doc = doc(".out { width: var(--w) }");
+        let body = add(&mut doc, 0, "div", "");
+        let (s, t) = (add(&mut doc, body, "div", "s"), add(&mut doc, body, "div", "t"));
+        let out = add(&mut doc, t, "p", "out");
+
+        add(&mut doc, s, "p", "");
+        doc.flush();
+
+        let sheet = doc.add_sheet(&css, false, "", "", 0);
+
+        doc.flush();
+        assert_eq!(doc.computed(out, "width"), "9px", "{css}");
+        doc.remove_sheet(sheet);
+        doc.flush();
+        assert_eq!(doc.computed(out, "width"), "auto", "{css}: gone");
+    }
+
+    /* The keyframes too */
+    let mut doc = doc(".a { animation: late 1s linear infinite }");
+    let (s, t) = (add(&mut doc, 0, "div", "s"), add(&mut doc, 0, "div", ""));
+    let all = [s, t].map(|parent| add(&mut doc, parent, "p", "a"));
+
+    at(&mut doc, 1.);
+    doc.add_sheet("@scope (.s) { @keyframes late { from { width: 0px } to { width: 100px } } }", false, "", "", 0);
+    doc.flush();
+    at(&mut doc, 1.5);
+    assert_eq!(all.map(|p| doc.computed(p, "width")), ["50px", "50px"]);
+}
+
+/// "zoom" is in the lengths of a style, not in their text: the same struct has other values in a style with another one
+#[test]
+fn styles_of_another_zoom_have_everything_to_read() {
+    let mut doc = doc(".z { zoom: 2; width: 10px; font-size: 16px } .f { width: 20px; font-size: 32px } .g { width: 20px; font-size: 32px; opacity: 0.5 }");
+    let root = add(&mut doc, 0, "div", "");
+    let [z, f, g] = ["z", "f", "g"].map(|classes| add(&mut doc, root, "div", classes));
+
+    doc.flush();
+    assert_eq!([z, f].map(|one| doc.computed(one, "width")), ["10px", "20px"]);
+
+    let key = doc.retain_style(f);
+
+    assert_eq!(doc.style_changes(key, z), u32::MAX);
+    assert_ne!(doc.style_changes(key, g), u32::MAX, "with the same zoom, only what differs");
+    /* And the same element, later */
+    doc.set_classes(f, "z");
+    doc.flush();
+    assert_eq!(doc.style_changes(key, f), u32::MAX);
+    doc.release_style(key);
 }
 
 /// Another size of the window : only what counts in vw, or what a media query says, is styled again

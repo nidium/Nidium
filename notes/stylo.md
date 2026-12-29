@@ -186,14 +186,11 @@ own sheets could be that, without the DOM of shadow trees.
   class that changes costs the same (10 us).
 
 **Many scopes** (`patch/stylo_scope.patch`, 2026-12-28: an application with a `<style>` and a `@scope` for each of its 429 documents, all
-with the same classes, so that each element has hundreds of candidate rules). Stylo went up to the document for each one:
+with the same classes, so that each element has hundreds of candidate rules). Stylo went up to the document for each one. What made each
+test cheaper (hashes of the root and of the values of attributes in the filter of the ancestors) was removed the day after: with the index below
+it gained nothing (the same times for a real document, the same styles for random ones), but for a root that is a list of attributes with
+a value, which isn't in the index: 1,010 ms instead of 712 for 498 of them. What is left of it:
 
-- The filter of the ancestors was only asked for what is *around* the root. It's asked for the root too (`AncestorHashes::with_subject()`),
-  as the root is an ancestor, unless it's the element itself, which is then tried alone. A rule where `:scope` is before a combinator
-  (all but the ones that say `:scope`) never is about the root itself: `is_inside_scope_root()`, not a field of `Rule`, whose
-  size matters (40 bytes, a test of Stylo).
-- The filter has the names of the attributes, not their values: `[data-scope="x"]` was in it for everything. It has both now
-  (`attr_value_hash()`, `each_attr_value()`; not over 64 bytes).
 - To share a style, all the scopes were worked out for both elements, each time, when the root is an id or an attribute.
   `have_same_scope_roots()` first goes up from both to what they are both in: when nothing on the way can be a root, they are in
   the same ones. With a limit (`to (...)`) in any scope of the document, it's as before.
@@ -214,6 +211,16 @@ rules for `*`, `div` and `svg`). Each test was cheap, but an element was still t
   the elements that name them: Stylo assumed all of them did, out of Gecko.
 - A bug of Stylo: the root of a scope that is in another root of the same scope could share its style with an element that isn't
   a root, `:scope` rules included. `revalidate_scopes()` also compares whether the element is itself the root.
+- Another one: declarations that are directly in a scope weren't applied to what became its root later (`SheetRebuildKind::CascadeOnly`: no
+  invalidation data, as if a style rule around them had made it).
+
+What it costs: 50,300 elements with one `@scope`, the first styles take 17 ms instead of 12 (each element looks for the roots around it). Without
+`@scope`, nothing.
+
+Firefox has most of these costs too (the code is shared; looked at on 2026-12-29): a cache of the roots and the names of attributes came with its version 164
+(bugs 2101792 and 2102101), a sheet with `@scope` still styles everything again, and only the part about `@keyframes` is Servo's. None of it
+was in servo/stylo yet, and what goes by the name of an attribute wouldn't tell our scopes apart. When Stylo is updated: `ScopeSubjectMap.attributes` may go,
+and `invalidation/stylesheets.rs` and `stylist.rs` will conflict.
 
 `Doc::flush()`: 1,250 ms before, 110 after. In nidium, up to the first places: 1,130 ms, then 260 (with what follows). With the designs added
 10 at a time: 16.3 s in all and 900 ms for the longest, then 0.5 s and 22 ms.
@@ -221,6 +228,7 @@ rules for `*`, `div` and `svg`). Each test was cheap, but an element was still t
 **A new element starts from a style that was read** (2026-12-29): writing its computed values as text was as long as the rest. `Styler::alike()`
 gives the last style read for the same rules (`rulesKey`: the rules without the style attribute), or the last one, and only what differs is asked,
 as when a style changes. Compared with everything read again: no difference in the 45,000 styles of that document nor in the pages of `tests/dom`.
+With another `zoom`, `style_changes()` says that everything differs: the lengths of the structs have the zoom, their text doesn't.
 
 Not done: the threads of Stylo. A try gave 206 ms instead of 1,110 with 6 threads, before all this; there is much less to share now, and
 `Node::flags` and `Has::siblings` are written while the elements are styled.
@@ -230,5 +238,5 @@ without a root matches nothing, which was true of a rule that was dropped.
 
 Tests: `scope_is_from_its_root_to_its_limit()`, `scope_roots_are_found_wherever_they_are()`, `scopes_are_not_shared()`, `scopes_are_found_by_what_their_root_has()`
 (random documents, with the roots in `:is()` or not: only one of the two uses the index), `sheets_of_scopes_come_and_go()` (random changes, against
-a document made at once), `keyframes_of_another_sheet()` and `an_island_has_none_of_the_styles_around()` in the host, and a third of the rules of
+a document made at once), `keyframes_of_another_sheet()`, `what_becomes_the_root_of_a_scope()`, `a_sheet_of_a_scope_has_more_than_it()` and `an_island_has_none_of_the_styles_around()` in the host, and a third of the rules of
 `tests/dom/styles` are in one, with or without a limit.

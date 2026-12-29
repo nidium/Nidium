@@ -2182,12 +2182,18 @@ impl Doc {
     /// font, inherited_box, inherited_svg, inherited_table, inherited_text, inherited_ui, list, margin, outline,
     /// padding, position, svg, table, text, ui), then the bit 29 for object-fit and object-position (with the one of position)
     /// and the bit 30 for the custom properties. Every bit when one of
-    /// the two isn't known.
+    /// the two isn't known, or with another zoom.
     pub fn style_changes(&self, key: usize, index: u32) -> u32 {
         let new = self.nodes[index as usize].data.get().and_then(|data| data.styles.get_primary().cloned());
         let (Some(old), Some(new)) = (self.kept.get(&key), new) else {
             return u32::MAX;
         };
+
+        /* The lengths of a struct have the zoom, their text doesn't: equal structs aren't the same values */
+        if old.effective_zoom != new.effective_zoom {
+            return u32::MAX;
+        }
+
         let mut changes = 0;
 
         macro_rules! compare {
