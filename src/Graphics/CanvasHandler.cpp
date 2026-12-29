@@ -1443,12 +1443,6 @@ void CanvasHandler::place()
         return;
     }
 
-    /* As getDimensions() does for layerize() */
-    if (!HasFractionalPixels()) {
-        left = floorf(left);
-        top  = floorf(top);
-    }
-
     float fromLeft = m_Parent->m_ChildrenLeft,
           fromTop  = m_Parent->m_ChildrenTop;
 

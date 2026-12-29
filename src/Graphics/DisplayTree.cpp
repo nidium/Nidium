@@ -1025,8 +1025,8 @@ bool DisplayNode::offset(const DisplayNode *from, SkRect *rect)
             break;
         }
 
-        left += std::floor(canvas->getComputedLeft());
-        top += std::floor(canvas->getComputedTop());
+        left += canvas->getComputedLeft();
+        top += canvas->getComputedTop();
     }
 
     if (until && until != host) {

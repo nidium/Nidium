@@ -401,7 +401,7 @@ public:
     }
 
     /*
-        Get the real dimensions computed by Yoga
+        Get the real dimensions computed by Yoga, that are on the pixels of the display (half points with a ratio of 2)
     */
     bool getDimensions(float *width, float *height,
         float *left = nullptr, float *top = nullptr,
@@ -438,22 +438,6 @@ public:
 
         if (atop) {
             *atop = p_Top.getCachedValue();
-        }
-
-        /* The layout is on the pixels of the display : a whole point isn't, on one with a scale of 125% */
-        if (HasFractionalPixels()) {
-            return true;
-        }
-
-        *width = ceilf(*width);
-        *height = ceilf(*height);
-
-        if (left) {
-            *left = floorf(*left);
-        }
-
-        if (top) {
-            *top = floorf(*top);
         }
 
         return true;

@@ -243,7 +243,8 @@ smoothed", which wants 8 samples), every suite of `tests/dom/run.sh` but `dev`, 
     path), and paint again if they can. A bitmap of the DOM has a ratio of 1: nothing to do. WebGL and WebGPU get another buffer, as when resized.
   - Yoga rounds to the new pixels, everything is styled again (a line is a whole number of pixels), the DOM tells `resize` and the media queries.
 - A scale that isn't a whole number (`CanvasHandler::HasFractionalPixels()`): the places and the sizes of the layout are kept as Yoga rounded them, on the
-  pixels. With 1 and 2 they are still rounded to whole points (`getDimensions()`, since 2017). The coating of a box is then a multiple of 4 points, for
+  pixels, as with any other scale: since 2026-12-29 half a point is a place with a ratio of 2 (`getDimensions()` rounded the places down and the sizes up
+  to whole points, "temporary" since 2017, so what Yoga had made touch didn't). The coating of a box is then a multiple of 4 points, for
   the image it can be kept as to start on a pixel. Against Edge at 125%, the ink of the text is within 2%.
 
 ## Vulkan (`NIDIUM_VULKAN`)
