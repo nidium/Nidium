@@ -384,6 +384,21 @@ void NML::onGetContent(const char *data, size_t len)
 
     if (data[len] != '\0') {
         data_nullterminated = static_cast<char *>(malloc(len + 1));
+
+        /*
+            Nothing of the file can be read without it, so this ends the application the
+            way a file that isn't NML does, a few lines down. Nothing is torn down here:
+            `applicationFailed()` reaches `Core::Utils::Exit(1)`, which is `[[noreturn]]`,
+            so the stream and the assets of the lines after it are never reached -- the
+            `return` is there because `applicationFailed()` is virtual and its signature
+            doesn't say so.
+        */
+        if (data_nullterminated == NULL) {
+            Interface::__NidiumUI->applicationFailed(
+                "there is no memory for its file");
+            return;
+        }
+
         memcpy(data_nullterminated, data, len);
         data_nullterminated[len] = '\0';
         needRelease              = true;
