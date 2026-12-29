@@ -1,0 +1,55 @@
+--- a/yoga/algorithm/PixelGrid.cpp	2026-12-29 10:19:54
++++ b/yoga/algorithm/PixelGrid.cpp	2026-12-29 10:41:15
+@@ -98,13 +98,27 @@
+     // size as this could lead to unwanted text truncation.
+     const bool textRounding = node->getNodeType() == NodeType::Text;
+ 
++    // nidium: a node is placed from the same edges its size is rounded from
++    // (https://github.com/facebook/yoga/pull/2068), and the edge of its owner:
++    // two that touch still do. For a text too, as nothing is rounded twice.
++    const double roundedNodeLeft = roundValueToPixelGridDouble(
++        absoluteNodeLeft, pointScaleFactor, false, textRounding);
++    const double roundedNodeTop = roundValueToPixelGridDouble(
++        absoluteNodeTop, pointScaleFactor, false, textRounding);
++
+     node->getLayout().setRoundedPosition(
+         PhysicalEdge::Left,
+-        roundValueToPixelGrid(nodeLeft, pointScaleFactor, false, textRounding));
++        static_cast<float>(
++            roundedNodeLeft -
++            roundValueToPixelGridDouble(
++                absoluteLeft, pointScaleFactor, false, false)));
+ 
+     node->getLayout().setRoundedPosition(
+         PhysicalEdge::Top,
+-        roundValueToPixelGrid(nodeTop, pointScaleFactor, false, textRounding));
++        static_cast<float>(
++            roundedNodeTop -
++            roundValueToPixelGridDouble(
++                absoluteTop, pointScaleFactor, false, false)));
+ 
+     // We multiply dimension by scale factor and if the result is close to the
+     // whole number, we don't have any fraction To verify if the result is close
+@@ -128,11 +142,7 @@
+                       pointScaleFactor,
+                       textRounding,
+                       false) -
+-                  roundValueToPixelGridDouble(
+-                      absoluteNodeLeft,
+-                      pointScaleFactor,
+-                      false,
+-                      textRounding)));
++                  roundedNodeLeft));
+ 
+     node->getLayout().setDimension(
+         Dimension::Height,
+@@ -144,8 +154,7 @@
+                       pointScaleFactor,
+                       textRounding,
+                       false) -
+-                  roundValueToPixelGridDouble(
+-                      absoluteNodeTop, pointScaleFactor, false, textRounding)));
++                  roundedNodeTop));
+   }
+ 
+   if constexpr (withSubtree) {

@@ -62,6 +62,9 @@ anymore (unused or dead recipes), libnotify is the one of the system, loaded whe
     `rawDimension()`. Yoga rounded again what it had rounded, so a box could be a pixel away after a change elsewhere.
   The same change is 0.1 to 0.26 ms, with the styles. `tests/yoga/changes.cpp`: random trees that change against the same laid out from nothing, 99.7%
   the same (55% without the patch; what is left is in the caches of Yoga: sizes a fraction apart, that the rounding shows more often). To propose upstream.
+- `patch/yoga_rounding_edges.patch` (2026-12-29), https://github.com/facebook/yoga/pull/2068 (open) on top of the one before: a node is placed from the edges its
+  size is rounded from, less the one of its owner. A box at `bottom: 0` ended a pixel before its parent when that one is at a fraction of a pixel.
+  Upstream leaves the texts as they were (they moved at each layout, rounded again); with the raw positions they follow too. To drop when it's merged.
 - `tests/yoga/compare.py` lays out random trees with one or more Yogas and with Chrome (its header says how): to run at
   each update. 2026-12-26, trees of 1,500 that differ from Chrome, with minimums of 0, then automatic ones: one line of items 217 and 217,
   nested boxes 450 and 400, ratios 98 and 394. What is left is in the roadmap.

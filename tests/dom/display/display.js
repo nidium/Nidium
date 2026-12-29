@@ -4548,6 +4548,44 @@ window.addEventListener("load", async () => {
         }
         /* }}} */
 
+        /* {{{ The pixels of a box and of what is in it : the edges that touch do, wherever they are */
+        {
+            const host = document.createElement("div");
+            let apart = 0;
+
+            host.style.cssText = "position: absolute; left: 0; top: 0; width: 300px; height: 300px";
+            host.innerHTML = '<div style="position: absolute"><div style="position: absolute; right: 0; bottom: 0; width: 10.3px; height: 7.7px"></div></div>';
+            document.body.append(host);
+
+            const box = host.firstChild;
+
+            for (let i = 0; i < 20; i++) {
+                box.style.left = `${3 + i * 0.13}px`;
+                box.style.top = `${5 + i * 0.17}px`;
+                box.style.width = `${50 + i * 0.29}px`;
+                box.style.height = `${40 + i * 0.37}px`;
+                await frames(2);
+
+                const a = box.getBoundingClientRect(), b = box.firstChild.getBoundingClientRect();
+
+                apart += Math.abs(a.right - b.right) > 0.001 || Math.abs(a.bottom - b.bottom) > 0.001;
+            }
+
+            check("layout : what is at the end of a box, at fractions of a pixel", apart, 0);
+
+            /* Half a point is a pixel, with two of them in a point */
+            if (window.devicePixelRatio === 2) {
+                host.style.background = "rgb(255, 255, 255)";
+                box.style.cssText = "position: absolute; left: 10.5px; top: 20.5px; width: 10.5px; height: 10px; background: rgb(255, 0, 0)";
+                box.innerHTML = "";
+                await draw();
+                check("layout : a box at half a point", [[10, 25], [10.5, 25], [20.5, 25], [21, 25], [15, 20], [15, 20.5], [15, 30], [15, 30.5]].map(([x, y]) => pixel(x, y) === "255,0,0" ? 1 : 0).join(""), "01100110");
+            }
+
+            host.remove();
+        }
+        /* }}} */
+
         /* {{{ will-change: transform : drawn from a texture while it moves, and as usual when it doesn't (Graphics/KeptTextures.h) */
         {
             const host = document.createElement("div"), kept = () => document.getFrameStats().kept;
