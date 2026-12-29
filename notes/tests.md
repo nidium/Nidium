@@ -32,7 +32,10 @@ tests or applications nobody listens to sets it, as `tests/dom/run.sh` does.
 `NIDIUM_HIDDEN_WINDOW=1` never shows the window (nor, on macOS, a dialog: what `System::alert()` says goes to stderr), and on macOS the application has no icon and doesn't come to the
 front (`UIInterface::createWindow()`): everything else runs as usual, frames are drawn at each refresh and the
 window can be read back (`getScreenData()`), so the tests that read pixels pass with it. For test runs on a
-desktop somebody uses: `tests/webgl/run.sh` starts hundreds of them.
+desktop somebody uses: `tests/webgl/run.sh` starts hundreds of them. `tests/dom/run.sh` sets it itself, and for the
+DOM it isn't a convenience but what makes the suites repeatable (see its README): the mouse of whoever is at the
+desk lands on the window otherwise, and the suites drive a mouse of their own. `NIDIUM_HIDDEN_WINDOW=0` to watch
+them anyway.
 
 `tests/webgl` runs the WebGL conformance tests of Khronos against the WebGL of nidium (see its README):
 `setup.sh` fetches them, `run.sh` runs the 940 pages of WebGL 1, each in its own hidden nidium, and compares
