@@ -181,7 +181,7 @@ void CanvasHandler::drawTo(SkCanvas *canvas,
         effect->draw(canvas, width, height, this->getBackgroundRadius(), backdrop, area.topLeft(), pixels, opacity);
     }
 
-    if (m_Context) {
+    if (m_Context && !this->isCovered()) {
         const float ratio = m_Context->getPixelRatio();
         CanvasContext::Composed info;
         bool flat;

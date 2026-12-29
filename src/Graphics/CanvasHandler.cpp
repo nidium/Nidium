@@ -836,6 +836,34 @@ bool CanvasHandler::drawsInside(const SkPicture *picture, bool now)
     return m_Inside;
 }
 
+/*
+    A color that one of its canvases, of the same size and opaque, hides : it isn't drawn. Each of the two would have a part
+    of its opacity where their edge is in the middle of a pixel (a transform), and the color would show around the other.
+*/
+bool CanvasHandler::isCovered() const
+{
+    if (!m_Box || !m_Children || m_BackgroundEffect || !m_Box->isOnlyColor()) {
+        return false;
+    }
+
+    const CanvasHandler *child = m_Children;
+
+    while (child && !child->isDrawn()) {
+        child = child->m_Next;
+    }
+
+    return child && child->m_Box && child->m_Box->isOpaque() && child->hasInk()
+           && child->p_Opacity == 1 && !child->isTransformed()
+           && child->m_CoordPosition != COORD_ABSOLUTE
+           && child->m_CoordPosition != COORD_FIXED
+           && YGNodeLayoutGetLeft(child->m_YogaRef) == this->shownScroll(false)
+           && YGNodeLayoutGetTop(child->m_YogaRef) == this->shownScroll(true)
+           && YGNodeLayoutGetWidth(child->m_YogaRef)
+                  == YGNodeLayoutGetWidth(m_YogaRef)
+           && YGNodeLayoutGetHeight(child->m_YogaRef)
+                  == YGNodeLayoutGetHeight(m_YogaRef);
+}
+
 void CanvasHandler::tellWindow(const LayerizeContext &layerContext, bool drag)
 {
     if (m_NidiumContext->tracksDragRegions()
@@ -1218,7 +1246,8 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
             }
 
             /* Nothing to compose without a context, but what is drawn behind the canvas */
-            if (m_Context || this->getBackgroundEffect()) {
+            if ((m_Context || this->getBackgroundEffect())
+                && !this->isCovered()) {
                 if (m_Context) {
                     m_Context->markFrame(frame);
                 }

@@ -537,6 +537,15 @@ Pan at 19%: 8.3 / 8.3, processor 57% / 36%. No frame above 11 ms, but one of
 20 to 35 ms 10 s after the start: the collection of V8 that compacts, not this. Five minutes of pans and zooms: the memory of the process stays at 1.27 GB. `getFrameStats().kept` counts the textures made, `NIDIUM_NO_KEPT_TEXTURE=1` to compare. Tests: the last
 section of `tests/dom/display`.
 
+## A background that is hidden (`CanvasHandler::isCovered()`, 2026-12-29)
+
+A box that only has a color, whose first child that is drawn has the same place, the same size and an opaque background without rounded corners, isn't
+in the list of what is drawn (`layerize()`, `drawTo()`). It's for the pixels more than for the time: where their edge is in the middle of a pixel (a
+transform), each has a part of its opacity, and the color of the parent showed around the child. Chrome 159 does the same (measured: nothing of the parent
+with one child that covers it, a line with two halves). Nothing is remembered: it's looked at by each walk, on the child it goes to next. Pan of 43,000
+elements that are all drawn: 18.5 to 19.1 ms with it, 18.9 to 19.2 without. A parent with a shadow, a border, a text or an image is drawn as
+before (they are in the same record as its color), and so is one that several children cover together.
+
 ## An element as an image (`Graphics/Capture.*`, 2026-12-26)
 
 `node.toImage()` (and `element.toImage()`, `dom/geometry.js`) draws a canvas and all it has on a surface of its own, at any

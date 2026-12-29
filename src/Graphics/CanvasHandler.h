@@ -1007,6 +1007,8 @@ public:
         this one (not for a canvas drawn at each frame)
     */
     bool drawsInside(const SkPicture *picture, bool now);
+    /* Nothing of it can be seen, see there */
+    bool isCovered() const;
     /* Where its image is drawn, in pixels from its corner (the one of its coating). |origin| : CanvasContext::Composed */
     SkRect imageRect(const SkImage *image, const SkIPoint &origin, float ratio) const;
     /* }}} */

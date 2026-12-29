@@ -119,6 +119,15 @@ public:
         return m_Style.get();
     }
 
+    /* It paints a color in its box, and nothing else */
+    bool isOnlyColor() const;
+    /* Nothing shows through its box */
+    bool isOpaque() const
+    {
+        return m_Style && (m_Style->background >> 24) == 0xff
+               && m_Style->radius <= 0 && m_ScaleX == 1 && m_ScaleY == 1;
+    }
+
     void paint() override;
 
     sk_sp<SkPicture> composePicture(double opacity, bool *flat, bool larger) override;

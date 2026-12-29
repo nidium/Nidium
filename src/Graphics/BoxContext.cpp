@@ -151,6 +151,14 @@ void BoxContext::PaintStyle(SkiaContext *skia, const BoxStyle &style, double wid
     }
 }
 
+bool BoxContext::isOnlyColor() const
+{
+    return m_Style && !m_Style->layers && m_Style->shadows.empty()
+           && !m_Style->effect && !m_Style->hasBorders()
+           && m_Style->outlineWidth <= 0 && !m_Content
+           && !(m_Text && m_Text->hasText());
+}
+
 bool BoxContext::placeText(float width,
                            float height,
                            const float insets[4],

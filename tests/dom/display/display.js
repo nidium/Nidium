@@ -4633,6 +4633,74 @@ window.addEventListener("load", async () => {
         }
         /* }}} */
 
+        /* {{{ A background that a child of the same size hides isn't drawn : it would show around it, where their edge is between two pixels */
+        {
+            const host = document.createElement("div");
+
+            host.style.cssText = "position: fixed; left: 0; top: 0; width: 200px; height: 200px; background: rgb(0, 0, 90)";
+            document.body.append(host);
+
+            /* The pixels with some of the white of the parent, that nothing else has */
+            const white = async () => {
+                await draw();
+
+                const ratio = screen.width / innerWidth;
+                let count = 0;
+
+                for (let y = 0; y < 200 * ratio; y++) {
+                    for (let x = 0; x < 200 * ratio; x++) {
+                        count += screen.data[(y * screen.width + x) * 4 + 1] > 2;
+                    }
+                }
+
+                return count;
+            };
+            const build = (parent, child, around = "", inside = "") => {
+                host.innerHTML = `<div style="position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: translate(20.13px, 20.13px) ${around}">
+                    <div style="width: 100px; height: 60px; background: rgb(255, 255, 255); ${parent}"><div style="height: 100%; background: rgb(80, 0, 0); ${child}">${inside}</div></div></div>`;
+
+                return host.firstElementChild.firstElementChild;
+            };
+
+            for (const [name, parent, child, around, inside] of [["", "", ""], ["scaled", "", "", "scale(0.713)"], ["turned", "", "", "rotate(20deg)"], ["that clips", "overflow: hidden", ""],
+                ["by one that is hidden too", "", "background: rgb(0, 255, 0)", "", '<div style="height: 100%; background: rgb(80, 0, 0)"></div>']]) {
+                build(parent, child, around, inside);
+                check(`a background that is hidden ${name}`, await white(), 0);
+            }
+
+            for (const [name, parent, child] of [["rounded", "", "border-radius: 10px"], ["translucent", "", "background: rgb(80 0 0 / 50%)"], ["opacity", "", "opacity: 0.5"], ["hidden", "", "visibility: hidden"],
+                ["none", "", "display: none"], ["lower", "", "height: 90%"], ["moved", "", "transform: translateX(10px)"], ["at another place", "", "position: relative; left: 10px"], ["in a padding", "padding: 5px", ""],
+                ["a gradient that ends", "", "background: linear-gradient(rgb(80, 0, 0), transparent)"]]) {
+                build(parent, child);
+                check(`a background that shows : ${name}`, await white() > 100, true);
+            }
+
+            /* What it shows of itself but its color stays */
+            build("box-shadow: 0 0 0 4px rgb(0, 255, 0)", "");
+            check("a background that is hidden, with a shadow", await white() > 100, true);
+
+            /* It comes back with what hid it */
+            const box = build("overflow: hidden", "height: 100%");
+            const seen = [await white()];
+
+            for (const [name, value] of [["height", "50%"], ["height", "100%"], ["opacity", "0.5"], ["opacity", ""], ["borderRadius", "8px"], ["borderRadius", ""], ["background", "transparent"], ["background", "rgb(80, 0, 0)"]]) {
+                box.firstElementChild.style[name] = value;
+                seen.push(await white());
+            }
+
+            box.insertAdjacentHTML("beforeend", '<div style="height: 30px"></div>');
+            seen.push(await white());
+            box.style.overflow = "auto";
+            await draw();
+            box.scrollTop = 20;
+            seen.push(await white());
+            box.firstElementChild.remove();
+            seen.push(await white());
+            check("a background, when what hides it changes", seen.map((count) => (count > 100 ? 1 : count ? "?" : 0)).join(""), "010101010011");
+            host.remove();
+        }
+        /* }}} */
+
         /* {{{ will-change: transform : drawn from a texture while it moves, and as usual when it doesn't (Graphics/KeptTextures.h) */
         {
             const host = document.createElement("div"), kept = () => document.getFrameStats().kept;
