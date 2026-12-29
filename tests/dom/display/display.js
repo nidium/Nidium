@@ -3134,7 +3134,15 @@ window.addEventListener("load", async () => {
                     await wait(time);
                     return document.getFrameStats().frames - frames;
                 };
-                const quiet = async () => { await draw(); await wait(50); return await run() < 6; };
+                /* (what it counted, when there were too many : "true" says nothing about how far off it is) */
+                const quiet = async () => {
+                    await draw();
+                    await wait(50);
+
+                    const frames = await run();
+
+                    return frames < 6 || `${frames} frames in 250 ms`;
+                };
                 const more = document.createElement("style");
 
                 more.textContent = `
@@ -3517,7 +3525,11 @@ window.addEventListener("load", async () => {
                 /* The last one that sets a property has it */
                 box = make("one");
                 a = go(400, () => { box.style.inset = "100px auto auto 100px"; });
-                await wait(150);
+                /* Where it is, not how long was waited for : the two checks after this one need it to still play,
+                   and a timer that came late or a frame that was lost ended it first, about one run in 40 */
+                only(box).pause();
+                only(box).currentTime = 150;
+                only(box).play();
                 const left = parseFloat(shown(box, "left"));
                 let b = go(60, () => { box.style.left = "0px"; });
                 check("another block starts from what shows", `${left > 5} ${near(shown(box, "left"), left, 0.01)}`, "true true");
