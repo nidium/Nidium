@@ -9,6 +9,9 @@
 cd "$(dirname "$0")/../.." || exit 1
 # The tests play files that have sound : nothing of it goes out
 export NIDIUM_MUTE=1
+# The mouse of whoever is at the desk is over the window otherwise, and the suites drive their own
+# (NIDIUM_HIDDEN_WINDOW=0 to watch them: the window is read back either way)
+export NIDIUM_HIDDEN_WINDOW=${NIDIUM_HIDDEN_WINDOW:-1}
 # bin/ has the bundle on macOS, the executable itself elsewhere
 nidium=${NIDIUM:-bin/nidium.app/Contents/MacOS/nidium}
 [ -n "$NIDIUM" ] || [ -x "$nidium" ] || nidium=bin/nidium

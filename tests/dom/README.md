@@ -58,6 +58,19 @@ also why the line with `<b>bold</b>` in it is 19 on both and "block with margin,
 whose height comes from a line of text can't be the same number everywhere; this one is left as it is, for the
 reference platform.
 
+`run.sh` hides the window (`NIDIUM_HIDDEN_WINDOW`, [tests.md](../../notes/tests.md)). The suites set the position of
+the mouse themselves and read what the hover, the cursor and the scroll bars do with it, so a real pointer over the
+window is a second mouse nobody accounts for: it holds a hover target, keeps a scroll bar shown, changes the cursor
+and keeps waking frames. `display` on a Debian desktop, 14 runs each way (2026-12-29): 5 of 14 reached its expected
+725 of 726 with the window shown, 13 of 14 with it hidden, and the 42 checks that failed across the first set were
+every one of them about the mouse ("which is over the box", "its thumb is dragged", "a cursor that changes under
+the mouse", "a document at rest runs no frame", "events"...), none of which failed once in the second.
+
+Left after that, about one run in 14: three checks of the animations ("a value that is set takes it back", "a
+transform out of view runs no frame", "and only takes what it sets"), and "with an object", which reads
+`object.x` and the left of a box as two arguments of one call while the animation keeps running between them.
+Those are the suite's own races, not the mouse, and they aren't looked into.
+
 `display/index.nml` is a window of 400 by 660, and `pixel(x, y)` in `display.js` reads it: a sample has to be inside
 it, whatever the box it is about. One at 403 was read as the pixel 400 to its left on the row below, which happened
 to be blue where the display has two pixels per point and the seam between a green button and a blue one where it
