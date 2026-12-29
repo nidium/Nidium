@@ -19,6 +19,11 @@ framework and don't run anymore).
 - An `Assets::Item` owns its name, its tag, its URL and its content (2026-12-29, issue #30). Two things to keep: without content `get()` gives
   null, which `NML::onAssetsItemReady()` reads to skip an item that failed; and no URL (an inline script, never downloaded) isn't an empty one
   (`src=""`, which fails to open and ends its item: the list would wait for it for ever).
+- What `Assets` still waits for is counted by `m_Nitems`, and the count goes with the nodes of its pending list
+  (2026-12-29): `addToPendingList()` raises it, and only `pendingListUpdate()`, walking those nodes, brings it back
+  down. An item counted without a node would hold the count above zero for ever, so `m_AssetsReady()` would never
+  be called and the application would wait instead of starting without the asset -- which is why an allocation
+  that fails there drops the item whole, its count included, rather than keeping a half-queued one.
 - The ends of lines are the ones of XML: `"\r\n"` and a `"\r"` alone are `"\n"` (`NormalizeLineEnds()` in
   `NML.cpp`, before rapidxml, which keeps them, for the NML file and `NML.parse()`). A file written on Windows had
   `"\r\n"` in its text (the value of a `<textarea>`) until 2026-12-20.
