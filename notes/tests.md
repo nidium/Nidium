@@ -49,6 +49,35 @@ C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by 
 `libnidiumcore-unittests` (149 tests, 150 on Windows) and `network-unittests` (100 tests; 99 on Linux and 91 on Windows, which lack what some need) in the directory of the executables, all pass on macOS, Linux and Windows.
 Two runs of the suites at once (server and frontend) listen on the same ports: tests of sockets and servers then fail.
 
+## What has to be installed
+
+None of this is in the repository, and a suite that needs it fails without saying so (done on Debian 13,
+2026-12-29):
+
+- **The tests server**, for the network suites of `jsunittest` and nothing else. Its README has both ways; without
+  Docker:
+
+  ```sh
+  cd tests/tests-server
+  python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # autobahn, pyOpenSSL, service-identity, Twisted
+  .venv/bin/python server.py --ssl                                     # 8888, and 8443 with the certificate beside it
+  ```
+
+  `.venv` is ignored by git. The 39 tests of HTTP, the sockets and `Image.src` fail without it.
+
+- **`tests/dom/setup.sh`**, once, for `run.sh wpt`, `targets` and `dev`. It does two unrelated things: a sparse
+  `git clone` of web-platform-tests at a pinned commit into `tests/dom/wpt/` (218 MB, a minute or two; without it
+  every file of `wpt` reports `Failed to open`), then `npm ci` in `tests/dom/apps/` for React, Vue, three.js and
+  the Vite toolchain. All four targets need that second half, not only the two a `vite.config.ts` has built for
+  them: `vue-todo` imports `vue` and `three-scene` imports `three/webgpu` from `node_modules`, so they fail to load
+  without it.
+
+  The script is `set -e` and the `npm ci` is its last line, so where git is there but npm isn't (a `node` on its own
+  isn't enough, `npx` comes with npm) run everything but that line and `wpt` runs; `targets` and `dev` can't.
+
+- Where glvnd has **more than one EGL**, the frontend needs `__EGL_VENDOR_LIBRARY_FILENAMES` pointed at one of them
+  for anything that draws with WebGL to pass (Linux in [platforms.md](platforms.md) says which and why).
+
 ## On Windows (2026-12-25)
 
 The frontend needs the session of somebody who is logged in, even with a hidden window (`notes/skia.md`): over ssh, a scheduled task
