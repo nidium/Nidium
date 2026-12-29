@@ -3573,7 +3573,13 @@ window.addEventListener("load", async () => {
                 check("out of the document, it's set", `${alone.style.left} ${await a.finished}`, "5px true");
                 a = Animate({ duration: 100, ease: linear }, (o) => { o.x = 10; box.style.left = "105px"; }, object);
                 await wait(60);
-                check("with an object", `${object.x > 0 && object.x < 10} ${near(shown(box, "left"), 5 + object.x * 10, 20)}`, "true true");
+                /*
+                    The object and the style it set are read one tick apart, and which of them leads depends on
+                    where the frame is sampled from : the object was ahead by a frame from requestAnimationFrame
+                    and behind it from this timer (8 px of this animation, 100 px in 100 ms). What is checked is
+                    that the two move together, so the margin is the default one, a few frames.
+                */
+                check("with an object", `${object.x > 0 && object.x < 10} ${near(shown(box, "left"), 5 + object.x * 10)}`, "true true");
                 check("both end", `${await a.finished} ${object.x} ${shown(box, "left")}`, "true 10 105px");
                 a = go(200, () => {
                     b = go(1000, () => { box.style.top = "50px"; });
