@@ -412,12 +412,19 @@ one found:
   `frame()` asks, `composePicture()` and `composeImage()`), and the version of the background effects.
 - Never while something moves as a whole (`m_Moving`), when a texture of `will-change` waits (`finishFrame()`), after `forceDraw()`, nor when a
   canvas can't say what it shows.
-- `getWalk()` counts these frames too, `getPlacement()` doesn't (nothing was placed). `KeptTextures` and `CanvasRecord::Sweep()` only see the frames that
-  walk: they count how long ago something was seen.
+- `getWalk()` counts these frames too, `getPlacement()` doesn't (nothing was placed).
+- **What takes several frames has to say that it isn't finished**, or it waits for the next change: `more` at the end of `frame()` asks for another
+  frame, and makes it go through the canvases. `KeptTextures::finishFrame()` says it for its textures, `CanvasRecord::Waits()` for the images of the records
+  (still for 3 frames before one is made, not used for 3 frames before it's given back). Without it, the first version kept 13.7 MB of shadows
+  that were hidden, and made the images of 2,400 shadows in the third frame of the first scroll, 46 ms (17 since; found by a review, the same day).
+- What counts frames has to know which ones: `KeptTextures::m_Frame` is the walks (was it in the last one?), `m_Current` the frames of the application (what
+  a surface is marked with), `s_Frame` both (`Rested()`: how often something changes).
+- `document.getFrameStats().walked` counts the frames that went through the canvases, for the tests.
 
 With `NIDIUM_VERIFY_REDRAW=1` the walk is done all the same, and a frame that would have stopped when it had something else to show prints
 `[redraw] MISMATCH ... nothing told it`. It found the scroll that is pulled past its end. What it can't find is what the walk does besides the list:
-`setKept()`, whose textures are made after a walk. Tests: `A window at rest shows what changes` (BackgroundEffect.js), and all the others.
+`setKept()`, whose textures are made after a walk. Tests: `A window at rest shows what changes`, `A window that comes to rest finishes what it started`
+(BackgroundEffect.js), and all the others.
 
 The document of sick, all of it in the window (52,500 elements, M5 Max, CPU of the process for a frame): at rest 14.1 ms before, 0.35 after. One
 box that moves over it: 14.6 before, 10.1 to 10.9 after (what the effects read, "Background effects"), half in the walk, half in the list.

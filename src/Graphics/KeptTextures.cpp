@@ -159,11 +159,14 @@ void KeptTextures::TouchKept(Kept *kept)
     kept->touched = true;
 
     if (kept->touchedFrame != s_Frame) {
+        const uint64_t now = Utils::GetTick();
+
         kept->changes      = s_Frame - kept->touchedFrame <= kSameChangeWithin
+                                     && now < kept->touchedAt + kOftenAgo
                                  ? kept->changes + 1
                                  : 1;
         kept->touchedFrame = s_Frame;
-        kept->touchedAt    = Utils::GetTick();
+        kept->touchedAt    = now;
     }
 }
 
@@ -276,7 +279,7 @@ void KeptTextures::look(Kept *kept)
     CanvasHandler *canvas = kept->canvas;
     Look look;
 
-    look.frame = m_Frame;
+    look.frame = m_Current;
     LookIn(canvas, &look, true);
 
     const BoxStyle *style = canvas->boxStyle();
@@ -357,10 +360,11 @@ bool KeptTextures::fresh(Kept *kept)
 // }}}
 
 // {{{ The walk
-void KeptTextures::startFrame(uint64_t frame, float ratio)
+void KeptTextures::startFrame(uint64_t walk, uint64_t frame, float ratio)
 {
     s_Frame++;
-    m_Frame   = frame;
+    m_Frame   = walk;
+    m_Current = frame;
     m_Now     = m_Kept.empty() ? 0 : Utils::GetTick();
     m_Ratio   = ratio;
     m_Settles = kSettleCost;

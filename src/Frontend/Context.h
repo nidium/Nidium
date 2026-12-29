@@ -197,6 +197,12 @@ public:
         return m_MovingCount;
     }
 
+    /* The frames that went through the canvases : the others found that nothing had changed (isAtRest()) */
+    uint64_t getWalkedFrameCount() const
+    {
+        return m_WalkedFrames;
+    }
+
     uint64_t getBackdropCount() const
     {
         return m_BackdropCount;

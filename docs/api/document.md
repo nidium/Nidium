@@ -67,6 +67,8 @@ See also: [`Canvas.idx`](canvas.md#idx)
 getFrameStats(): {
   /** The frames that were run */
   frames: number
+  /** The frames that went through the canvases: something may have changed, or had to be finished */
+  walked: number
   /** The frames that drew the window */
   drawn: number
   /** The frames that only drew a part of the window */

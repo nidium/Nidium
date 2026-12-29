@@ -119,7 +119,13 @@ public:
     static bool CheckLayout(Kept *kept);
 
     /* {{{ The walk (CanvasHandler::layerize()) */
-    void startFrame(uint64_t frame, float ratio);
+    /* |walk| : how many frames went through the canvases. |frame| : how many were run, what a surface is marked with */
+    void startFrame(uint64_t walk, uint64_t frame, float ratio);
+    /* A frame that doesn't go through the canvases (Context::isAtRest()) : time goes on for what changes from time to time */
+    static void Rested()
+    {
+        s_Frame++;
+    }
     /*
         The texture |kept| is drawn from at this frame, null : it's drawn as usual. |toWindow| : from where the layout puts it
         to the window, both in points.
@@ -196,6 +202,8 @@ private:
     /* The ones that show in the frame */
     std::vector<Kept *> m_Shown;
     uint64_t m_Frame = 0, m_Now = 0;
+    /* The one of the application, for CanvasContext::markFrame() */
+    uint64_t m_Current = 0;
     /* The last frame where one moved */
     uint64_t m_MovedFrame = 0;
     /* When the scale of one changed */

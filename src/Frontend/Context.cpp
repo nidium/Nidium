@@ -1438,6 +1438,7 @@ bool Context::frame(bool draw)
         m_RootHandler->m_MousePosition.consumed = true;
         m_RootHandler->m_MousePosition.xrel     = 0;
         m_RootHandler->m_MousePosition.yrel     = 0;
+        KeptTextures::Rested();
 
         return this->endFrame(false);
     }
@@ -1460,7 +1461,7 @@ bool Context::frame(bool draw)
     m_Walking = true;
     m_UnderButtons = m_WindowBackground;
     m_KeptTextures->startFrame(
-        m_WalkedFrames,
+        m_WalkedFrames, this->getCurrentFrame(),
         Interface::SystemInterface::GetInstance()->backingStorePixelRatio());
     m_RootHandler->layerize(ctx, compList, draw, getCurrentFrame());
     m_Walking = false;
@@ -2858,9 +2859,12 @@ bool Context::frame(bool draw)
 #endif
     }
 
-    const bool more = draw
-                      && m_KeptTextures->finishFrame(
-                          rootctx->getSkiaContext()->getCanvas()->imageInfo());
+    /* Something isn't finished, that only a frame like this one goes on with */
+    const bool more
+        = draw
+          && (m_KeptTextures->finishFrame(
+                  rootctx->getSkiaContext()->getCanvas()->imageInfo())
+              || CanvasRecord::Waits());
 
     if (more) {
         this->requestFrame();

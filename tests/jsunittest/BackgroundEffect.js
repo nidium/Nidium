@@ -388,4 +388,38 @@ test("A window at rest shows what changes", async (root) => {
     }
 });
 
+/* What takes several frames is finished, and then nothing goes on */
+test("A window that comes to rest finishes what it started", async (root) => {
+    const holder = place(root, 0, 0, 400, 300), before = window.cacheUsage;
+    const images = () => window.cacheUsage - before;
+    /* 30 shadows that are kept as images, of 100 by 100 points at least */
+    const size = 30 * (100 * window.devicePixelRatio) ** 2 * 4;
+
+    for (let i = 0; i < 30; i++) {
+        place(holder, (i % 10) * 30, Math.floor(i / 10) * 60, 100, 100, { background: "#ffffff", shadows: [{ color: "#000000", blur: 8, y: 2 }] });
+    }
+
+    await wait(300);
+    Assert(images() > size * .9, `the images of the shadows are made at rest : ${images()} of ${size}`);
+
+    holder.hide();
+    await wait(300);
+    Assert(images() < size / 2, `and given back once they are hidden : ${images()} of ${size}`);
+
+    const { frames, walked } = document.getFrameStats();
+
+    for (let i = 0; i < 20; i++) {
+        await frame();
+    }
+
+    const after = document.getFrameStats();
+
+    Assert(after.frames - frames >= 19, "frames go on");
+
+    /* (it goes through them at each frame, to compare) */
+    if (!(await import("node:process")).default.env.NIDIUM_VERIFY_REDRAW) {
+        Assert(after.walked - walked <= 1, `nothing goes through the canvases anymore : ${after.walked - walked}`);
+    }
+});
+
 })();

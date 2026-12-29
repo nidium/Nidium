@@ -327,6 +327,8 @@ v8::Local<v8::Object> JSDocument::JS_getFrameStats(v8::Isolate *cx)
     }
 
     v8::Local<v8::Value> frames = v8::Number::New(cx, static_cast<double>(nctx->getFrameCount()));
+    v8::Local<v8::Value> walked
+        = v8::Number::New(cx, static_cast<double>(nctx->getWalkedFrameCount()));
     v8::Local<v8::Value> drawn = v8::Number::New(cx, static_cast<double>(nctx->getDrawnFrameCount()));
     v8::Local<v8::Value> partial = v8::Number::New(cx, static_cast<double>(nctx->getPartialFrameCount()));
     v8::Local<v8::Value> pixels = v8::Number::New(cx, static_cast<double>(nctx->getPixelsDrawn()));
@@ -337,6 +339,7 @@ v8::Local<v8::Object> JSDocument::JS_getFrameStats(v8::Isolate *cx)
     v8::Local<v8::Value> mismatches = v8::Number::New(cx, static_cast<double>(nctx->getRedrawMismatches()));
 
     if (!JSUtils::SetProperty(cx, stats, "frames", frames)
+        || !JSUtils::SetProperty(cx, stats, "walked", walked)
         || !JSUtils::SetProperty(cx, stats, "drawn", drawn)
         || !JSUtils::SetProperty(cx, stats, "partial", partial)
         || !JSUtils::SetProperty(cx, stats, "pixels", pixels)

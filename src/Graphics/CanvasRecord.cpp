@@ -49,6 +49,9 @@ static std::unordered_map<uint32_t, RecordImage> &RecordImages()
 }
 
 static uint64_t g_RecordFrame = 0;
+/* The textures that this frame used, and whether a record is counting the frames before it has one (Waits()) */
+static size_t g_UsedImages = 0;
+static bool g_Counting     = false;
 /* The pixels a texture can have : two windows, as what moves as a whole (Context::canKeep()) */
 static float g_MostRecordPixels = 0;
 /* What every GPU can do, a side */
@@ -66,7 +69,10 @@ sk_sp<SkImage> CanvasRecord::image() const
         return nullptr;
     }
 
-    found->second.used = g_RecordFrame;
+    if (found->second.used != g_RecordFrame) {
+        found->second.used = g_RecordFrame;
+        g_UsedImages++;
+    }
 
     return found->second.image;
 }
@@ -74,7 +80,12 @@ sk_sp<SkImage> CanvasRecord::image() const
 void CanvasRecord::changed(const SkPicture *before)
 {
     if (before && before != picture.get()) {
-        RecordImages().erase(before->uniqueID());
+        auto found = RecordImages().find(before->uniqueID());
+
+        if (found != RecordImages().end()) {
+            g_UsedImages -= found->second.used == g_RecordFrame ? 1 : 0;
+            RecordImages().erase(found);
+        }
     }
 
     frames = 0;
@@ -85,6 +96,8 @@ void CanvasRecord::Sweep(int width, int height)
     auto &images = RecordImages();
 
     g_RecordFrame++;
+    g_UsedImages       = 0;
+    g_Counting         = false;
     g_MostRecordPixels = 2.f * width * height;
 
     for (auto it = images.begin(); it != images.end();) {
@@ -97,6 +110,11 @@ void CanvasRecord::Sweep(int width, int height)
     }
 }
 
+bool CanvasRecord::Waits()
+{
+    return g_Counting || g_UsedImages < RecordImages().size();
+}
+
 sk_sp<SkImage> CanvasRecord::cache(bool translucent)
 {
     if (!picture) {
@@ -107,15 +125,19 @@ sk_sp<SkImage> CanvasRecord::cache(bool translucent)
         return kept;
     }
 
+    /* Translucent, it's drawn in a layer at each frame unless it's one shape */
+    const bool worth = cost >= NIDIUM_RECORD_CACHE_COST
+                       || (translucent && this->needsLayer());
+
     /* Still for a few frames (and it stays so when its texture was given back) */
     if (frames < NIDIUM_RECORD_CACHE_FRAMES) {
         frames++;
+        g_Counting = g_Counting || worth;
 
         return nullptr;
     }
 
-    /* Translucent, it's drawn in a layer at each frame unless it's one shape */
-    if (cost < NIDIUM_RECORD_CACHE_COST && !(translucent && this->needsLayer())) {
+    if (!worth) {
         return nullptr;
     }
 
@@ -143,6 +165,7 @@ sk_sp<SkImage> CanvasRecord::cache(bool translucent)
     sk_sp<SkImage> image = ImageOfSurface(surface.get());
 
     RecordImages()[picture->uniqueID()] = RecordImage{ image, g_RecordFrame };
+    g_UsedImages++;
 
     return image;
 }
@@ -150,6 +173,7 @@ sk_sp<SkImage> CanvasRecord::cache(bool translucent)
 void CanvasRecord::ForgetImages()
 {
     RecordImages().clear();
+    g_UsedImages = 0;
 }
 
 size_t CanvasRecord::ImageBytes()

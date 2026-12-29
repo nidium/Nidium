@@ -157,6 +157,11 @@ struct CanvasRecord
         |width|, |height| : the window, in pixels. No texture is much larger.
     */
     static void Sweep(int width, int height);
+    /*
+        After the composition : a texture waits to be given back, or a record to be still for long enough to have one. Only the
+        frames that go through the canvases do it (Context::isAtRest()), so another one is needed.
+    */
+    static bool Waits();
     /* The textures are the ones of a GPU that is gone */
     static void ForgetImages();
     /* The memory they have */
