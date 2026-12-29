@@ -85,7 +85,15 @@ System::System() : m_SystemUIReady(false), m_EmbedPath(nullptr)
 
         m_EmbedPath = static_cast<char *>(malloc(sizeof(char) * size));
 
-        snprintf(m_EmbedPath, size, "%s/%s", dir, embed);
+        /*
+            Without it `m_EmbedPath` keeps the null it was given, which is
+            already what a `readlink()` that says nothing leaves behind:
+            `getEmbedDirectory()` answers null either way, instead of writing
+            through a pointer that isn't there.
+        */
+        if (m_EmbedPath != nullptr) {
+            snprintf(m_EmbedPath, size, "%s/%s", dir, embed);
+        }
     }
 }
 
