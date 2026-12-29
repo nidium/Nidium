@@ -282,25 +282,23 @@ void System::sendNotification(const char *title,
 const char *System::execute(const char *cmd)
 {
     char buffer[128];
-    FILE *fp;
-    std::string *result = new std::string();
+    FILE *fp = popen(cmd, "r");
 
-    fp = popen(cmd, "r");
     if (fp == nullptr) {
         return nullptr;
     }
 
+    m_Output.clear();
+
     while (!feof(fp)) {
-        if (fgets(buffer, 128, fp) != nullptr) {
-            result->append(buffer);
+        if (fgets(buffer, sizeof(buffer), fp) != nullptr) {
+            m_Output.append(buffer);
         }
     }
 
     pclose(fp);
 
-    // FIXME : Memory leak, caller should have to free the
-    // memory but osx implementation is different from linux
-    return result->c_str();
+    return m_Output.c_str();
 }
 // }}}
 
