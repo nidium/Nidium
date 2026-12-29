@@ -113,6 +113,16 @@ struct TransformScope
     Rect inside        = {};
     uint64_t innerId   = 0;
 
+    /*
+        Once for all that is drawn in it, by the frame that goes through the list (Context::measureScopes()) : |toWindow| in pixels, the
+        scales of |toWindow| and of |asked|. |straight| : nothing is turned up to the window, and |seen| is what the clips
+        around it leave, in its own pixels.
+    */
+    SkMatrix pixels;
+    float scale = 1, askedScale = 1;
+    bool straight = false;
+    SkRect seen;
+
     /* A point of the window in the layout. False when what is there is clipped */
     bool fromWindow(double *x, double *y) const;
 };

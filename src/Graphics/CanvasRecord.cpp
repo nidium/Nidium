@@ -135,13 +135,14 @@ sk_sp<SkImage> CanvasRecord::cache(bool translucent)
         return nullptr;
     }
 
-    if (sk_sp<SkImage> kept = this->image()) {
-        return kept;
-    }
-
     /* Translucent, it's drawn in a layer at each frame unless it's one shape */
     const bool worth = cost >= NIDIUM_RECORD_CACHE_COST
                        || (translucent && this->needsLayer());
+
+    /* (nearly none is, and looking for an image costs more than that) */
+    if (sk_sp<SkImage> kept = worth ? this->image() : nullptr) {
+        return kept;
+    }
 
     /* Still for a few frames (and it stays so when its texture was given back) */
     if (frames < NIDIUM_RECORD_CACHE_FRAMES) {

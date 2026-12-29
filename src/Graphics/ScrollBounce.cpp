@@ -106,12 +106,19 @@ bool CanvasHandler::bounces(bool vertical) const
 
 double CanvasHandler::shownScroll(bool vertical) const
 {
-    const double ratio = Interface::SystemInterface::GetInstance()->backingStorePixelRatio();
-    double position    = vertical ? m_Content.scrollTop : m_Content.scrollLeft;
+    double position = vertical ? m_Content.scrollTop : m_Content.scrollLeft;
 
     if (m_Bounce && m_Bounce->isVertical() == vertical) {
         position += m_Bounce->shown();
     }
+
+    if (position == 0) {
+        /* Nearly all of them, twice at each frame */
+        return 0;
+    }
+
+    const double ratio
+        = Interface::SystemInterface::GetInstance()->backingStorePixelRatio();
 
     /* (a script can put it anywhere) */
     return std::round(position * ratio) / ratio;

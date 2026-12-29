@@ -490,6 +490,11 @@ Tests: `Canvas out of the clip, what it has` (CanvasPixels.js: places asked, som
 by its layout, shown, made opaque, what is scrolled), the list of `tests/dom/display`. Each fails when its part is
 taken out (the flag of Yoga ignored, `spilled()` or `place()` that do nothing).
 
+What a small move costs among many boxes (2026-12-29, 50,000 boxes in 500 scopes, one that moves: 9.8 ms of CPU a frame, then 7.1; 5.6 and 5.3 with
+43,000 elements of sick) is the walk (160 ns an element) and the list. What is the same for all that a scope has is worked out once
+(`Context::measureScopes()`: its matrix in pixels, its scales, what the clips around it leave of it, unless it's turned), two lists are compared once, and
+what doesn't drag the window is only in the list of the drag regions when it's over what does. What is left needs a list that is kept by subtree.
+
 ## The opacity of a group (2026-12-24)
 
 The opacity of a canvas is the one of it and all it has, at once, as in CSS and UIKit (until then it was multiplied into

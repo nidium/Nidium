@@ -15,6 +15,8 @@
 #include <stdbool.h>
 #include <string.h>
 #include <math.h>
+#include <algorithm>
+#include <optional>
 
 #include "Interface/SystemInterface.h"
 #include "Binding/JSCanvas2DContext.h"
@@ -151,9 +153,20 @@ SkMatrix InPixels(const SkMatrix &matrix, float ratio)
     return pixels;
 }
 
+/* As SkIRect::Intersects(), which is a call : asked for each canvas and each part of the window that is drawn */
+inline bool Meet(const SkIRect &a, const SkIRect &b)
+{
+    return std::max(a.fLeft, b.fLeft) < std::min(a.fRight, b.fRight)
+           && std::max(a.fTop, b.fTop) < std::min(a.fBottom, b.fBottom);
+}
+
 /* Does what is around |scope| cut something of |area|, which is in it (in pixels) */
 bool ClippedAround(const Nidium::Graphics::TransformScope *scope, SkRect area, float ratio)
 {
+    if (scope && scope->straight) {
+        return !scope->seen.contains(area);
+    }
+
     for (; scope; scope = scope->outer) {
         area = InPixels(scope->own, ratio).mapRect(area);
 
@@ -345,6 +358,49 @@ bool Context::movesAsOne(const Graphics::CanvasHandler *canvas, bool moved, bool
     moving.frame = m_FrameCount;
 
     return !moving.refused;
+}
+
+void Context::measureScopes(float ratio)
+{
+    /* Without a clip : larger than any canvas */
+    static constexpr float kAll = 1e9f;
+
+    /* The one around a scope was made before it */
+    for (Graphics::TransformScope &scope : m_Scopes) {
+        scope.pixels     = InPixels(scope.toWindow, ratio);
+        scope.scale      = scope.toWindow.getMaxScale();
+        scope.askedScale = scope.asked.getMaxScale();
+
+        SkRect seen = scope.outer ? scope.outer->seen
+                                  : SkRect::MakeLTRB(-kAll, -kAll, kAll, kAll);
+
+        scope.straight = (!scope.outer || scope.outer->straight)
+                         && scope.own.isScaleTranslate();
+
+        if (!scope.straight) {
+            continue;
+        }
+
+        if (scope.clips) {
+            /* What fills what clips it isn't cut, whatever the roundings : a 64th of a pixel of the window is nothing */
+            const float slack
+                = scope.outer ? 1 / (64 * std::max(scope.outer->scale, 1e-6f))
+                              : 1.f / 64;
+            const SkRect clip = SkRect::MakeLTRB(
+                scope.clip.m_fLeft * ratio, scope.clip.m_fTop * ratio,
+                scope.clip.m_fRight * ratio, scope.clip.m_fBottom * ratio);
+
+            if (!seen.intersect(clip.makeOutset(slack, slack))) {
+                seen.setEmpty();
+            }
+        }
+
+        const std::optional<SkMatrix> back
+            = InPixels(scope.own, ratio).invert();
+
+        scope.straight = back.has_value();
+        scope.seen     = back ? back->mapRect(seen) : SkRect::MakeEmpty();
+    }
 }
 
 int Context::addGroup(const Graphics::CanvasHandler *canvas, float opacity, int outer, size_t first)
@@ -1466,6 +1522,7 @@ bool Context::frame(bool draw)
 
     /* Build the composition list, and the list of what shows for isWindowDragAt() */
     m_DragRegions.clear();
+    m_DragArea = SkRect::MakeEmpty();
     m_Scopes.clear();
     m_Groups.clear();
     m_Units.clear();
@@ -1507,6 +1564,8 @@ bool Context::frame(bool draw)
         /* Alone, it's drawn with its opacity. A few that don't touch each other too : it's known once they are placed */
         group.live = group.end - group.first > 1;
     }
+
+    this->measureScopes(ratio);
 
     for (size_t i = 0; i < compList.size(); i++) {
         const ComposeContext &com = compList[i];
@@ -1555,8 +1614,8 @@ bool Context::frame(bool draw)
 
         if (com.scope) {
             key.transform = com.scope->id;
-            toWindow      = InPixels(com.scope->toWindow, ratio);
-            const float scale = com.scope->toWindow.getMaxScale();
+            toWindow          = com.scope->pixels;
+            const float scale = com.scope->scale;
 
             larger = larger || scale > 1.001f || scale < 0.5f;
         }
@@ -1585,7 +1644,7 @@ bool Context::frame(bool draw)
                                         kept.bounds.width() * ratio,
                                         kept.bounds.height() * ratio);
 
-            const float scale = com.scope ? com.scope->asked.getMaxScale() : 1;
+            const float scale = com.scope ? com.scope->askedScale : 1;
 
             item.smaller = kept.scale > scale * ratio * 1.01f;
 
@@ -1883,7 +1942,7 @@ bool Context::frame(bool draw)
             }
 
             /* Not much larger than its texture, nor so small that pixels of it are skipped */
-            const float wanted = unit.scope ? unit.scope->toWindow.getMaxScale() : 1;
+            const float wanted = unit.scope ? unit.scope->scale : 1;
 
             if (moving.image && moving.drawn == content && wanted <= moving.scale * 1.1f && wanted >= moving.scale / 2) {
                 moving.changes = 0;
@@ -2038,7 +2097,8 @@ bool Context::frame(bool draw)
         under = mix(under, static_cast<uint64_t>(read.right()) << 32 | static_cast<uint32_t>(read.bottom()));
 
         auto reads = [&read](const int32_t *bounds) {
-            return SkIRect::Intersects(read, SkIRect::MakeLTRB(bounds[0], bounds[1], bounds[2], bounds[3]));
+            return Meet(read, SkIRect::MakeLTRB(bounds[0], bounds[1], bounds[2],
+                                                bounds[3]));
         };
 
         if (unknown < i) {
@@ -2097,9 +2157,11 @@ bool Context::frame(bool draw)
         The pixels that differ between two frames : where the canvases that
         changed (content, place, clip, opacity), came or went were and are.
         False when it can't be told : the order of the canvases changed.
+        The ones before |first| are the same.
     */
     auto damageBetween = [](const std::vector<Composition> &before,
-                            const std::vector<Composition> &after, SkRegion *out) {
+                            const std::vector<Composition> &after, size_t first,
+                            SkRegion *out) {
         std::vector<SkIRect> rects;
 
         auto addBounds = [&rects](const int32_t *bounds) {
@@ -2133,12 +2195,12 @@ bool Context::frame(bool draw)
         /* Most of the time : the same canvases, some were drawn or moved */
         bool aligned = before.size() == after.size();
 
-        for (size_t i = 0; aligned && i < before.size(); i++) {
+        for (size_t i = first; aligned && i < before.size(); i++) {
             aligned = before[i].context == after[i].context;
         }
 
         if (aligned) {
-            for (size_t i = 0; i < before.size(); i++) {
+            for (size_t i = first; i < before.size(); i++) {
                 if (!(before[i] == after[i])) {
                     addChange(before[i], after[i]);
                 }
@@ -2214,7 +2276,13 @@ bool Context::frame(bool draw)
         a hidden canvas) costs the layout and this list, not a frame.
     */
     bool sameSize = windowSize.width() == m_DrawnWidth && windowSize.height() == m_DrawnHeight;
-    bool same     = known && !m_ForceDraw && draw && sameSize && composition == m_Drawn;
+    /* The first canvas that isn't what it was */
+    const size_t changed = std::mismatch(composition.begin(), composition.end(),
+                                         m_Drawn.begin(), m_Drawn.end())
+                               .first
+                           - composition.begin();
+    bool same = known && !m_ForceDraw && draw && sameSize
+                && changed == composition.size() && changed == m_Drawn.size();
     bool drawn    = !same || m_DrawnTimes < NIDIUM_FRAMES_TO_FILL_WINDOW || continuous;
 
     if (atRest && !same) {
@@ -2251,7 +2319,7 @@ bool Context::frame(bool draw)
 
     if (drawn && !same && known && !m_ForceDraw && draw && sameSize && !continuous && !noPartial
         && m_DrawnTimes > 0) {
-        whole = !damageBetween(m_Drawn, composition, &damage);
+        whole = !damageBetween(m_Drawn, composition, changed, &damage);
 
         if (!whole && damage.isEmpty()) {
             /* What changed has no pixel in the window (out of its clip, no size) */
@@ -2584,7 +2652,7 @@ bool Context::frame(bool draw)
                 CanvasContext *canvasctx  = com.handler->m_Context;
                 const Composed &item      = composed[i];
 
-                if (area && !SkIRect::Intersects(item.bounds, *area)) {
+                if (area && !Meet(item.bounds, *area)) {
                     /* Not in this part of the window */
                     continue;
                 }
@@ -2629,7 +2697,7 @@ bool Context::frame(bool draw)
                     SkMatrix pixels = SkMatrix::Translate(item.box.left(), item.box.top());
 
                     if (com.scope) {
-                        pixels.postConcat(InPixels(com.scope->toWindow, ratio));
+                        pixels.postConcat(com.scope->pixels);
                     }
 
                     pixels.preScale(ratio, ratio);

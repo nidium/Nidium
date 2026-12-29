@@ -247,6 +247,19 @@ public:
     }
     void addDragRegion(const Graphics::Rect &rect, bool drag)
     {
+        const SkRect area = SkRect::MakeLTRB(rect.m_fLeft, rect.m_fTop,
+                                             rect.m_fRight, rect.m_fBottom);
+
+        if (drag) {
+            m_DragArea.join(area);
+        } else if (area.left() > m_DragArea.right()
+                   || area.right() < m_DragArea.left()
+                   || area.top() > m_DragArea.bottom()
+                   || area.bottom() < m_DragArea.top()) {
+            /* What doesn't drag only matters over what does : nothing else is asked of the list */
+            return;
+        }
+
         m_DragRegions.push_back({ rect, drag });
     }
     bool isWindowDragAt(double x, double y) const;
@@ -583,6 +596,7 @@ private:
     std::unique_ptr<Graphics::KeptTextures> m_KeptTextures;
     /* Of the last walk. They don't move : the list of the canvases points to them */
     std::deque<Graphics::TransformScope> m_Scopes;
+    void measureScopes(float ratio);
     /* Frames drawn with m_Drawn */
     int m_DrawnTimes             = 0;
     int m_DrawnWidth             = 0;
@@ -608,6 +622,8 @@ private:
         bool drag;
     };
     std::vector<DragRegion> m_DragRegions;
+    /* Around the ones that drag */
+    SkRect m_DragArea = SkRect::MakeEmpty();
     std::vector<Graphics::DisplayTree *> m_DisplayTrees;
     bool m_TrackDragRegions = false;
 
