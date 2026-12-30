@@ -107,6 +107,15 @@ where it wants more; and `Paragraph characters` gets a caret 31.08 high where th
 that need `skdiff` pass since the visual tests take their canvas through `getContext()`, which is what the 5 of an
 earlier count were: those two, and these three.
 
+The debug build gives the same numbers (2026-12-30, `notes/bindings.md` for the run): frontend 654 of 657 with
+these three and the same assertions, server 316/316, `reload` 1/1. Its only output of its own is
+`[INFO:UIInterface] (SDLUIInterface.cpp:261) OpenGL version : 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1`, which a
+Debug build prints because it raises the level of the logger to `APE_LOG_DEBUG` (`src/Core/Context.cpp:40`);
+`NIDIUM_VERBOSITY=0` puts it back to the one of a release, which the runner wants -- its summary is placed with
+carriage returns and a line printed into it garbles the box. `NIDIUM_GL_DEBUG`, on by default there, logged no
+`GLError`: it reads `GL_SAMPLER_BINDING` (`src/Binding/JSCanvas2DContext.cpp:1570`), which needs GL 3.3 where
+SDL asks for 3.2 core, and Mesa grants 4.5.
+
 `dev` is 10 of 12, though not quite "every run": one run of 2026-12-30 gave 11, with only "the
 server starts again" left, and the next gave 10 again, so one of the two comes and goes. Both: "the script of a component: only it starts again" leaves the counter at
 the 7 it had instead of the 1 the changed `ref()` gives it, so the script of the component wasn't run again, and

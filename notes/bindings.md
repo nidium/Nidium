@@ -235,3 +235,18 @@ cmake --preset debug -DNIDIUM_SERVER_NO_FORK=ON && cmake --build --preset debug
 NIDIUM_V8_FLAGS="--gc-interval=200" ../../bin-debug/nidium-server unittests.js ...
 # also --stress-compaction, --stress-incremental-marking --verify-heap, --stress-scavenge=50
 ```
+
+The preset names no compiler: on Linux everything is built with clang (`tools/ci/linux-env.sh` exports
+`CC=clang CXX=clang++`), and a configure without them in the environment takes the `cc` and `c++` of the system,
+gcc again since 2026-12-30 (`notes/build.md`) -- `src/Binding/JSThread.cpp:208` then doesn't compile. Give them
+to the preset: `-DCMAKE_C_COMPILER=/usr/bin/clang -DCMAKE_CXX_COMPILER=/usr/bin/clang++`.
+
+Run on Debian 13 (x86_64, clang 19, Mesa 25.0.7) on 2026-12-30, the first one written down on Linux and the
+first anywhere with its counts: `Display` 23/23 on its own and under each flag above, the server 316/316 plain
+and with `--gc-interval=200`, the frontend 654 of 657 (the three of `notes/tests.md`, the same assertions as the
+release build) and `tests/dom/run.sh reload` 1/1. Nothing aborted: no `Assertion ... failed`, no "a native
+returned false without throwing" (`src/Binding/JSApi.h:585`, which only a Debug build compiles), no fatal error
+of V8. `--stress-incremental-marking --verify-heap` takes 68 s where the suite takes 12; the whole set is five
+minutes. Building it is the cost: V8 again, an hour of its own on 40 cores (`build/deps/v8/out/debug`, 1.18 GB
+for `libv8_monolith.a`, mostly the `*-tq-csa.cc` of Torque at 272 MB of compiler each), then three minutes for
+the rest and 46 seconds for nidium.

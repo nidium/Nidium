@@ -37,7 +37,15 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
   `ffbuild/config.log`). It is given `--cc` and `--cxx` now, as the Windows build always named `clang-cl`.
   Nothing else asked for gcc: V8 is built with the clang of the system, which `tools/v8/build.sh` arranges as
   the directory GN expects (`build/deps/v8/out/clang`, symbolic links into `/usr/lib/llvm-19` on Linux), and the
-  others are built by cmake with the compiler it was given.
+  others are built by cmake with the compiler it was given. gcc came back on 2026-12-30 (`/usr/bin/c++` is the
+  g++ 14.2 of Debian again), so a configure that doesn't name the compilers picks it over clang and
+  `src/Binding/JSThread.cpp:208` stops the build: `new struct nidium_thread_msg{ nullptr, 0 }`, which the grammar
+  of C++ doesn't allow in a new-type-id (a type may not be defined there) and which only clang takes.
+- Changing the compiler changes `NIDIUM_DEPS_ENV`, so every dependency is built again -- the stamps hash it. It
+  costs about three minutes, not an hour: the ones cmake builds keep the compiler of their own cache and do
+  nothing, and `tools/v8/build.sh` unsets `CC` and `CXX` before it reads `clang -print-resource-dir`, so its
+  `args.gn` is the same and its ninja has "no work to do" (2026-12-30). What really builds again are the ones
+  with their own configure (OpenSSL, FFmpeg) and the small cmake ones.
 - A dependency is fetched again when its description or one of its patches changes, and built again when its commands,
   a dependency or a watched file (`cmake/skia`, `cmake/angle`, `cmake/yoga`, `tools/v8`) changes: the stamps in
   `build/deps/.stamp` are hashes of all that, and ninja reruns cmake when one of these files changes. To force a
