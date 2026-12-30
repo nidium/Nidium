@@ -76,7 +76,7 @@ An application is an `.nml` file (markup with `<meta>`, `<assets>` and `<layout>
   2D](../graphics/canvas.md). You can mix the two: a DOM `<canvas>` provides the same contexts.
 
 An application written for Vite (TypeScript, JSX, Vue single file components, CommonJS packages such as React) is
-built into an NML file by `vite-plugin-nidium`: see [Building with Vite](vite.md).
+built into an NML file by `@nidium/vite-plugin`: see [Building with Vite](vite.md).
 
 ## Markup is XML
 
@@ -91,7 +91,7 @@ There is **no HTML parser**. The `<layout>` of an NML file, and the markup you p
 
 React and Vue create their nodes one by one, so this rarely matters. Two cases do: `dangerouslySetInnerHTML` and
 `v-html` must get XML, and Vue's compiler turns static parts of templates into HTML strings, so build Vue
-applications with `compilerOptions: { hoistStatic: false }` (`vite-plugin-nidium` sets it). There is no `DOMParser`
+applications with `compilerOptions: { hoistStatic: false }` (`@nidium/vite-plugin` sets it). There is no `DOMParser`
 or `XMLSerializer`.
 
 ## URLs and paths

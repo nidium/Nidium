@@ -159,7 +159,7 @@ nidium only has ES modules: there is no `require()`, `module.exports` or CommonJ
   `module`, then `main`, then falls back to `index.js`.
 - **npm packages**: packages published as ES modules (Vue, three.js) work as they are: run `npm install` in the
   application directory and import them. A CommonJS file is read as a module, where `module` and `require` don't
-  exist, so a package that is only CommonJS (React) needs a bundler: Vite with `vite-plugin-nidium` ([Building with
+  exist, so a package that is only CommonJS (React) needs a bundler: Vite with `@nidium/vite-plugin` ([Building with
   Vite](../getting-started/vite.md)).
 - Each location is evaluated once. `import` isn't confined to the application directory.
 

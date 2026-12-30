@@ -1,5 +1,5 @@
 /*
-    The dev server of Vite with vite-plugin-nidium: an application is changed while nidium runs it, as somebody who
+    The dev server of Vite with @nidium/vite-plugin: an application is changed while nidium runs it, as somebody who
     writes it does. Run by tests/dom/run.sh dev ($NIDIUM is the executable).
 */
 

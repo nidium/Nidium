@@ -121,7 +121,7 @@ import * as THREE from "three/webgpu";
 ```
 
 A package that is only CommonJS (React, as npm publishes it) can't be imported: build the application with a
-bundler that writes ES modules. With `tools/vite-plugin-nidium`, Vite builds a nidium application (an NML file and
+bundler that writes ES modules. With `@nidium/vite-plugin`, Vite builds a nidium application (an NML file and
 its modules), and supports TypeScript, JSX and Vue single-file components: see its `README.md`.
 
 Packages read `process.env.NODE_ENV` to choose between their development and production builds. It's

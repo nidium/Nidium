@@ -95,7 +95,7 @@ document.getElementById("minus").addEventListener("click", () => { count.textCon
 - `<meta>` describes the window: `<title>`, `<viewport>WxH</viewport>`, `<resizable>true</resizable>`.
 
 For React and Vue applications, see [React and Vue](react-and-vue.md). An application written for Vite is built into
-an NML file by `vite-plugin-nidium`: see [Building with Vite](../getting-started/vite.md).
+an NML file by `@nidium/vite-plugin`: see [Building with Vite](../getting-started/vite.md).
 
 ## When things happen
 

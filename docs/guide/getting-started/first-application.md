@@ -265,7 +265,7 @@ with native canvases, with the display tree and with the DOM.
   `main`). Packages published as ES modules (Vue, three.js) are imported as they are: run `npm install` in the
   application's directory and import them.
 - A CommonJS package (React), JSX, TypeScript and Vue single file components need a build: Vite with
-  `vite-plugin-nidium` writes an NML file and ES modules ([Building with Vite](vite.md)).
+  `@nidium/vite-plugin` writes an NML file and ES modules ([Building with Vite](vite.md)).
 - Node's built-in modules (`fs`, `path`, `http`...) don't exist: nidium has its own APIs (`File`, `HTTP`, `Socket`).
 
 Details: [Globals and threads](../system/system.md), and [React and Vue](../dom/react-and-vue.md) for these and other

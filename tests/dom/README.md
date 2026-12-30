@@ -8,7 +8,7 @@ What tells how far the DOM of nidium (`src/Embed`) is from what the frameworks o
   stages (load, render, attributes, click, list, input, keys, unmount). "keys" is the user typing: the focus, then
   what nidium gets from the keyboard.
   - `apps/react-todo`: React with JSX and TypeScript (`src/main.tsx`, a stylesheet it imports), built by Vite with
-    `vite-plugin-nidium` (`tools/`): React from npm is CommonJS, which nidium doesn't read.
+    `@nidium/vite-plugin` (`tools/`): React from npm is CommonJS, which nidium doesn't read.
   - `apps/vue-sfc`: Vue with single file components in TypeScript (`<script setup lang="ts">`, `<style scoped>`,
     a static part the compiler would give to `innerHTML`), built by Vite too.
   - `apps/vue-todo`: Vue from npm as published (ES modules), with render functions, and no build.

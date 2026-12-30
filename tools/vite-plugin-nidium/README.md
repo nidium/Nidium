@@ -1,4 +1,4 @@
-# vite-plugin-nidium
+# @nidium/vite-plugin
 
 Builds a [Vite](https://vite.dev) application into an application of nidium: `vite build` writes an NML file
 (`dist/index.nml`) next to the ES modules, the stylesheets and the files Vite made. Everything Vite compiles works
@@ -8,13 +8,13 @@ as it does for a browser: TypeScript, the single file components of Vue (`<templ
 
 ## Use
 
-The plugin isn't on npm: install it from the checkout of nidium.
+[nidium](https://www.nidium.org) has to be installed too. With a checkout of nidium, the plugin can come from it: `npm install --save-dev /path/to/nidium/tools/vite-plugin-nidium`.
 
 ```sh
 npm create vite@latest my-app -- --template vue-ts     # or react-ts, vanilla-ts...
 cd my-app
 npm install
-npm install --save-dev /path/to/nidium/tools/vite-plugin-nidium
+npm install --save-dev @nidium/vite-plugin
 ```
 
 `vite.config.ts`:
@@ -22,7 +22,7 @@ npm install --save-dev /path/to/nidium/tools/vite-plugin-nidium
 ```ts
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
-import nidium from "vite-plugin-nidium";
+import nidium from "@nidium/vite-plugin";
 
 export default defineConfig({
     plugins: [vue(), nidium({ width: 1024, height: 768 })]
@@ -80,8 +80,8 @@ NIDIUM=/path/to/nidium/bin/nidium.app npx vite
   everything), and `build.modulePreload` is off (the modules are files of the disk). The ones the
   configuration sets are kept.
 - The modules of nidium itself (`import DB from "DB"`, `"VM"`) aren't packages of npm: they stay
-  imports in the build, nidium gives them when the application runs. `vite-plugin-nidium/client` has their
-  types: `"types": ["vite/client", "vite-plugin-nidium/client"]` in the `compilerOptions` of `tsconfig.json`.
+  imports in the build, nidium gives them when the application runs. `@nidium/vite-plugin/client` has their
+  types: `"types": ["vite/client", "@nidium/vite-plugin/client"]` in the `compilerOptions` of `tsconfig.json`.
 - The compiler of Vue writes the parts of a template that never change as HTML strings given to `innerHTML`,
   which nidium reads as XML (`<br>` isn't): the plugin sets `hoistStatic: false` for `@vitejs/plugin-vue`, so that
   every node is created one by one, unless the configuration says otherwise.
@@ -99,7 +99,7 @@ NIDIUM=/path/to/nidium/bin/nidium.app npx vite
 
 ## What nidium doesn't have
 
-What the DOM of nidium is (`docs/guide/dom`): the DOM and the CSS that React and Vue need, not a browser. No grid,
+What the DOM of nidium is ([its guide](https://github.com/nidium/Nidium/blob/master/docs/guide/dom/overview.md)): the DOM and the CSS that React and Vue need, not a browser. No grid,
 no floats, no `z-index`.
 
 ## Tests

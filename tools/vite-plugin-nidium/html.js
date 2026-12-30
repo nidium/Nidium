@@ -316,7 +316,7 @@ export function htmlToNML(html, options = {}, warn = () => {}) {
     const content = body.children.map(writeNode).join("").trim();
 
     return [
-        "<!-- Made by vite-plugin-nidium from the HTML page Vite built -->",
+        "<!-- Made by @nidium/vite-plugin from the HTML page Vite built -->",
         "<application>",
         "    <meta>",
         ...meta,

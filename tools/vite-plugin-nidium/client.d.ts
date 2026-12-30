@@ -1,7 +1,7 @@
 /*
     Types of the modules of nidium an application imports by their name. In tsconfig.json:
 
-        "compilerOptions": { "types": ["vite/client", "vite-plugin-nidium/client"] }
+        "compilerOptions": { "types": ["vite/client", "@nidium/vite-plugin/client"] }
 */
 
 declare module "DB" {

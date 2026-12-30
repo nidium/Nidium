@@ -46,7 +46,7 @@ function add() {
     </ul>
     <p v-else class="empty">nothing to do</p>
     <p class="count">{{ left }} left</p>
-    <!-- Static markup: the compiler of Vue would write it as HTML for innerHTML (see vite-plugin-nidium) -->
+    <!-- Static markup: the compiler of Vue would write it as HTML for innerHTML (see @nidium/vite-plugin) -->
     <footer class="help">
         <p>Click a todo to mark it done,<br>click <b>x</b> to remove it.</p>
         <hr>

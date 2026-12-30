@@ -173,3 +173,10 @@ and the application, verify (`codesign --verify --deep --strict`, the runtime fl
 `tests/cli/macos.sh [nidium.app]` runs it end to end with ad hoc signatures (83 checks; the CI runs it), with a build that embeds
 (`cmake --preset release -B build/embed -DNIDIUM_EMBED=ON -DNIDIUM_SERVER=OFF -DNIDIUM_BIN_DIR=$PWD/bin-embed`). Not
 run yet: a Developer ID signature and a notarization (this Mac has no Developer ID certificate, 2026-12-20).
+
+## The Vite plugin on npm
+
+`@nidium/vite-plugin` is `tools/vite-plugin-nidium` (the directory kept its name), in the `nidium` organization of npm, with its own version: raise it in its
+`package.json`, then `npm publish` from that directory (`npm login` before; `publishConfig` makes it public). A version that was published can't be replaced.
+Before: `npm pack`, and the tarball installed in a new application of `npm create vite` (built, and with the dev server): the tests use the directory through a
+link, so they don't see a file that `files` forgets. Applications that have it by `file:` under its old name, `vite-plugin-nidium`, still work.

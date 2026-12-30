@@ -4,7 +4,7 @@ title: Building with Vite
 
 # Building with Vite
 
-`tools/vite-plugin-nidium` makes `vite build` write a nidium application: an NML file for each HTML page
+The Vite plugin of nidium, `@nidium/vite-plugin`, makes `vite build` write a nidium application: an NML file for each HTML page
 (`dist/index.nml`), next to the ES modules, the stylesheets and the other files Vite makes. Everything Vite
 compiles for a browser works: TypeScript, Vue single file components (`<script setup lang="ts">`,
 `<style scoped>`), JSX, CSS imported by a module, images, and npm packages, including CommonJS packages (Vite turns
@@ -20,13 +20,11 @@ output.
 
 ## Setup
 
-The plugin isn't on npm: install it from your nidium checkout.
-
 ```sh
 npm create vite@latest my-app -- --template vue-ts     # or react-ts, vanilla-ts...
 cd my-app
 npm install
-npm install --save-dev /path/to/nidium/tools/vite-plugin-nidium
+npm install --save-dev @nidium/vite-plugin
 ```
 
 `vite.config.ts`:
@@ -34,7 +32,7 @@ npm install --save-dev /path/to/nidium/tools/vite-plugin-nidium
 ```ts
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
-import nidium from "vite-plugin-nidium";
+import nidium from "@nidium/vite-plugin";
 
 export default defineConfig({
     plugins: [vue(), nidium({ width: 1024, height: 768 })]
@@ -111,8 +109,8 @@ can open yourself: `nidium http://127.0.0.1:5173/index.nml`.
   parts of templates as HTML strings for `innerHTML`, which nidium reads as XML. Don't set it back.
 - A Vite build is a production build, with `process.env.NODE_ENV` set to `"production"`.
 - nidium's own modules (`import DB from "DB"`, `"VM"`) and [the ones of Node.js it has](../system/modules.md#the-modules-of-nodejs) stay as imports in the build: nidium provides them
-  when the application runs. Their types are in `vite-plugin-nidium/client`: add it to `compilerOptions.types` in
-  `tsconfig.json` (`["vite/client", "vite-plugin-nidium/client"]`).
+  when the application runs. Their types are in `@nidium/vite-plugin/client`: add it to `compilerOptions.types` in
+  `tsconfig.json` (`["vite/client", "@nidium/vite-plugin/client"]`).
 
 ## Pitfalls
 

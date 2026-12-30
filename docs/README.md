@@ -32,7 +32,7 @@ what exists and what doesn't, how each part behaves and what it costs. It doesn'
 canvases, the display tree, and the DOM.
 
 An application written with Vite (TypeScript, Vue single file components, JSX, React) is built into an NML file
-by `vite-plugin-nidium`: see [Building with Vite](guide/getting-started/vite.md).
+by `@nidium/vite-plugin`: see [Building with Vite](guide/getting-started/vite.md).
 
 The framework of 2016 (elements that were canvases, NSS styles, `.nc` components) was removed in December 2026.
 
@@ -94,7 +94,7 @@ The framework of 2016 (elements that were canvases, NSS styles, `.nc` components
 | [How nidium is designed](guide/concepts/architecture.md) | the design: loop, frames, canvases, composition, threads, GC, platforms |
 | [Performance](guide/concepts/performance.md) | rules and numbers |
 | [Coming from the browser](guide/getting-started/from-the-browser.md) | differences from a browser, API equivalents |
-| [Building with Vite](guide/getting-started/vite.md) | building an application with Vite and `vite-plugin-nidium` |
+| [Building with Vite](guide/getting-started/vite.md) | building an application with Vite and `@nidium/vite-plugin` |
 | [Canvas and 2D](guide/graphics/canvas.md) | `Canvas`, layout, events, the 2D context, shaders |
 | [Animation](guide/graphics/animation.md) | `Animate()`: canvases, objects, numbers in a text, easings, springs |
 | [Text](guide/graphics/text.md) | `Paragraph`, `TextStyle`, fonts |
@@ -118,7 +118,7 @@ The framework of 2016 (elements that were canvases, NSS styles, `.nc` components
 4. There is no `XMLHttpRequest`, `IndexedDB` or `Worker`: use `fetch()` (without streams), `DB`,
    `Thread` ([Coming from the browser](guide/getting-started/from-the-browser.md) has the equivalents).
 5. React (CommonJS on npm), JSX, TypeScript and Vue single file components need a build: Vite with
-   `vite-plugin-nidium` ([Building with Vite](guide/getting-started/vite.md)). Vue alone runs without a build, imported from `node_modules` (render
+   `@nidium/vite-plugin` ([Building with Vite](guide/getting-started/vite.md)). Vue alone runs without a build, imported from `node_modules` (render
    functions, or its runtime template compiler).
 6. The DOM's layout is **flexbox only** (a block is a flex column): no grid, floats, tables or `z-index`.
 7. An idle application must draw nothing: stop animation loops when there is nothing to animate.

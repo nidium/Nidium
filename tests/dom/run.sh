@@ -42,7 +42,7 @@ fi
 
 # The stages each target is expected to pass (all of them) : raise them when the DOM gets better.
 # One that says SKIPPED needs what this build doesn't have (three-scene : WebGPU, or the WebGL 2 its renderer falls back to).
-# A target with a vite.config.ts is built by Vite first (vite-plugin-nidium, in tools/), after its types are
+# A target with a vite.config.ts is built by Vite first (@nidium/vite-plugin, in tools/), after its types are
 # checked : it runs from its dist/ directory.
 if [ "$what" = all ] || [ "$what" = targets ]; then
     for target in react-todo:8 vue-todo:8 vue-sfc:8 three-scene:9; do

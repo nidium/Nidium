@@ -14,7 +14,7 @@
     "@types/react-dom": "19.3.0",
     "typescript": "6.0.3",
     "vite": "8.4.2",
-    "vite-plugin-nidium": "file:../../../tools/vite-plugin-nidium",
+    "@nidium/vite-plugin": "file:../../../tools/vite-plugin-nidium",
     "vue-tsc": "3.4.1"
   }
 }

@@ -1,8 +1,23 @@
 {
-  "name": "vite-plugin-nidium",
+  "name": "@nidium/vite-plugin",
   "version": "0.1.0",
   "description": "Builds a Vite application into an application of nidium (an NML file next to its ES modules)",
   "license": "MIT",
+  "homepage": "https://www.nidium.org",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nidium/Nidium.git",
+    "directory": "tools/vite-plugin-nidium"
+  },
+  "bugs": "https://github.com/nidium/Nidium/issues",
+  "keywords": [
+    "nidium",
+    "vite",
+    "vite-plugin",
+    "vue",
+    "react",
+    "desktop"
+  ],
   "type": "module",
   "main": "./index.js",
   "types": "./index.d.ts",
@@ -28,5 +43,8 @@
   },
   "peerDependencies": {
     "vite": ">=6"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

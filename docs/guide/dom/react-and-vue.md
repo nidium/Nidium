@@ -17,7 +17,7 @@ differently](#what-an-application-must-do-differently) before you port an existi
 
 ## Choosing a setup
 
-- **With Vite** (recommended): `vite-plugin-nidium` builds your project into an application nidium opens, and gives you
+- **With Vite** (recommended): `@nidium/vite-plugin` builds your project into an application nidium opens, and gives you
   hot reload during development. It's the way to use React, JSX, TypeScript and Vue single file components (`.vue`).
 - **Without a build**: Vue can be imported directly from `node_modules`, with render functions or templates compiled
   when the application runs.
@@ -41,14 +41,14 @@ my-app/
   src/main.tsx         (or main.ts and .vue files)
   vite.config.ts
   package.json
-  node_modules/        npm install react react-dom (or vue), vite, and vite-plugin-nidium from tools/
+  node_modules/        npm install react react-dom (or vue), vite and @nidium/vite-plugin
 ```
 
 ```sh
 npm create vite@latest my-app -- --template react-ts     # or vue-ts
 cd my-app
 npm install
-npm install --save-dev /path/to/nidium/tools/vite-plugin-nidium
+npm install --save-dev @nidium/vite-plugin
 npx vite build
 /path/to/nidium/bin/nidium.app/Contents/MacOS/nidium dist/index.nml     # nidium dist/index.nml with an installed nidium
 ```
@@ -69,7 +69,7 @@ For the options, and how the plugin works, see [Building with Vite](../getting-s
 
 ```ts
 import { defineConfig } from "vite";
-import nidium from "vite-plugin-nidium";
+import nidium from "@nidium/vite-plugin";
 
 export default defineConfig({
     plugins: [nidium({ width: 480, height: 640 })]
@@ -151,7 +151,7 @@ file by hand. Vite with the plugin writes it for you.
 ```ts
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
-import nidium from "vite-plugin-nidium";
+import nidium from "@nidium/vite-plugin";
 
 export default defineConfig({
     plugins: [vue(), nidium({ width: 480, height: 640 })]
@@ -257,11 +257,11 @@ paragraphs with `<br>` and an `<input disabled>`).
 - `process.env.NODE_ENV` is `"development"` unless the process environment sets it:
   `NODE_ENV=production ./bin/nidium.app/Contents/MacOS/nidium my-app/index.nml` uses Vue's production build (smaller,
   faster, no warnings).
-- Templates compiled in Node without `vite-plugin-nidium` (`@vue/compiler-sfc`, `@vitejs/plugin-vue` alone) need
+- Templates compiled in Node without `@nidium/vite-plugin` (`@vue/compiler-sfc`, `@vitejs/plugin-vue` alone) need
   `hoistStatic: false`, which the plugin sets:
 
 ```js
-// vite.config.js, without vite-plugin-nidium
+// vite.config.js, without @nidium/vite-plugin
 import vue from "@vitejs/plugin-vue";
 export default { plugins: [vue({ template: { compilerOptions: { hoistStatic: false } } })] };
 ```
@@ -280,7 +280,7 @@ For Solid, keep the closing tags and the quotes:
 ```js
 import { defineConfig } from "vite";
 import solid from "vite-plugin-solid";
-import nidium from "vite-plugin-nidium";
+import nidium from "@nidium/vite-plugin";
 
 export default defineConfig({
     plugins: [
@@ -295,7 +295,7 @@ For Svelte, create the nodes one by one rather than from HTML:
 ```js
 import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
-import nidium from "vite-plugin-nidium";
+import nidium from "@nidium/vite-plugin";
 
 export default defineConfig({
     plugins: [

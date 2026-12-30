@@ -4,7 +4,7 @@
    that can be found in the LICENSE file.
 */
 
-/* React from npm (CommonJS) with JSX and TypeScript, built by Vite (vite-plugin-nidium) */
+/* React from npm (CommonJS) with JSX and TypeScript, built by Vite (@nidium/vite-plugin) */
 import { useEffect, useMemo, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
