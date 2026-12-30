@@ -43,6 +43,17 @@ framework and don't run anymore).
   isn't a script inside `<assets>`, and at the same level, which a release build shows (`Context.cpp` sets the
   logger to `APE_LOG_ERROR` there). Only the children of `<application>` are looked at, not a `<script>` deeper
   in the layout.
+- A child of `<application>` is matched on its whole name (`NML::loadData()`): only as many characters as the
+  child's name has were compared until 2026-12-30, so `<a>` was taken for `<assets>` and the scripts written in
+  it ran, `<m>` for `<meta>`. The table ends with an entry that has no name, for what matched nothing, and it is
+  reached through `processed` rather than by a comparison.
+- What keeps an application from loading says so on the console, not only in a dialog. `System::alert()` writes
+  the message to stderr before anything else and opens no dialog when the window is hidden
+  (`SystemInterface::HidesWindow()`); macOS and Windows did that already, Linux got it on 2026-12-30. Before, a
+  parse error on a machine with a display blocked in `gtk_dialog_run()` with nothing printed at all, so a test, a
+  CI job or a piped run looked like a freeze instead of a file that doesn't parse. The message names the tag that
+  failed and what is wrong with it (`NMLErrorString()`, the codes of `nidium_xml_ret_t`); it was the string
+  "NML ERROR" and a number on stdout.
 - What an NML file names (`<script src>`, `<link href>`) is read through `Path`, which `NML.cpp` chroots to the
   directory of the file (`Path::Chroot()`): `src="../x.js"` isn't loaded, and nothing says so (found
   2026-12-20). An `import "../x.js"` of a module isn't held to it.

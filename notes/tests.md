@@ -29,7 +29,8 @@ image of) one started before they were added.
 
 `NIDIUM_MUTE=1` makes the audio output silent (the graph runs as usual, the samples that go out are zeros): what runs
 tests or applications nobody listens to sets it, as `tests/dom/run.sh` does.
-`NIDIUM_HIDDEN_WINDOW=1` never shows the window (nor, on macOS, a dialog: what `System::alert()` says goes to stderr), and on macOS the application has no icon and doesn't come to the
+`NIDIUM_HIDDEN_WINDOW=1` never shows the window (nor a dialog, on the three platforms since 2026-12-30: what
+`System::alert()` says goes to stderr, which it now does whether or not a dialog follows), and on macOS the application has no icon and doesn't come to the
 front (`UIInterface::createWindow()`): everything else runs as usual, frames are drawn at each refresh and the
 window can be read back (`getScreenData()`), so the tests that read pixels pass with it. For test runs on a
 desktop somebody uses: `tests/webgl/run.sh` starts hundreds of them. `tests/dom/run.sh` sets it itself, and for the
