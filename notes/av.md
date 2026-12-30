@@ -64,6 +64,9 @@ constraint, and a work interval of the audio system that each round starts and f
 fraction of a millisecond from time to time was given a slow core at a low frequency. Measured on 2026-12-21 with four
 `custom-source` nodes that add eight sines, blocks of 256 frames (5.3 ms), two runs of each: a round 148-163 µs with
 the priority alone and 63-70 µs with the deadline (99%: 252-264 and 111-113, the worst: 277-294 and 122-131).
+On Linux it has neither: `Core::PrioritizeThread()` does nothing there (`Core/Thread.cpp`, where it says why), a
+thread being unable to raise its own priority without `CAP_SYS_NICE`. So the queue runs at the priority of
+everything else and what it measures above is the macOS figure, not a figure for Linux, where nobody has taken one.
 
 On macOS cubeb plays with its backend in Rust (`AudioContext.backend` is `"cubeb/audiounit-rust"`), the one
 Firefox uses and the only one that is maintained: a repository of its own, fetched as a dependency, copied
