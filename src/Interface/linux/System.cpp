@@ -162,6 +162,38 @@ const char *System::getUserDirectory()
     return retHome;
 }
 
+/*
+    The browser or the mail program of the desktop, the one GIO answers with
+    (gtk_show_uri_on_window()): not xdg-open, which the distributions nidium is tried on
+    don't all install (tools/ci/linux-distro-test.sh), and no shell for the URL to pass
+    through. macOS and Windows have had this; Linux did nothing at all until 2026-12-30.
+*/
+void System::openURLInBrowser(const char *url)
+{
+    /* Only what a browser or a mail program opens : anything else could be a program to run */
+    if (strncasecmp(url, "http://", 7) != 0
+        && strncasecmp(url, "https://", 8) != 0
+        && strncasecmp(url, "mailto:", 7) != 0) {
+        return;
+    }
+
+    /* Its own GTK, as this is answered before a window exists too */
+    if (!this->initSystemUI()) {
+        return;
+    }
+
+    GError *error = nullptr;
+
+    if (!gtk_show_uri_on_window(nullptr, url, GDK_CURRENT_TIME, &error)) {
+        ndm_logf(NDM_LOG_ERROR, "System", "Can't open %s : %s", url,
+                 error ? error->message : "nothing answers for it");
+    }
+
+    if (error) {
+        g_error_free(error);
+    }
+}
+
 void System::alert(const char *message, AlertType type)
 {
     /*

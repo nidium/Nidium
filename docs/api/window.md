@@ -480,7 +480,8 @@ window.saveFileDialog({ name: "Drawing.json", types: ["json"] }, async (path) =>
 openURL(url: string): void
 ```
 
-Opens a URL in the user's browser. On Windows, only `http:`, `https:` and `mailto:` URLs are opened. Does nothing on Linux.
+Opens a URL in the user's browser. On Linux and Windows, only `http:`, `https:` and `mailto:` URLs are opened:
+another scheme could name a program to run. Nothing opens where the desktop has no program registered for the URL.
 
 ### quit()
 

@@ -22,6 +22,7 @@ public:
     const char *getCacheDirectory();
     const char *getEmbedDirectory();
     const char *getUserDirectory();
+    void openURLInBrowser(const char *url);
     void alert(const char *message, AlertType type = ALERT_INFO);
     bool initSystemUI();
     bool systemUIReady() const

@@ -85,6 +85,16 @@ What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   (`gtk_disable_setlocale()`): with a decimal comma (fr_FR, de_DE...) `strtod()` and `printf()` would read
   and write "0,5", and no `rgba()` color nor length would parse. nidium-server does the same since 2026-12-30
   (`src/Server/app/main.cpp`). What the language of the user is doesn't come from here: see below.
+- `System::openURLInBrowser()`, what `window.openURL()` calls, hands the URL to the program the desktop has
+  registered for it, through `gtk_show_uri_on_window()` -- GIO, and no `xdg-open`, which none of the nine
+  distributions of `tools/ci/linux-distro-test.sh` installs. GTK is already linked, so nothing of what the
+  executable needs changes (`readelf -d`), and the URL is an argument and never a line for a shell. Only
+  `http:`, `https:` and `mailto:` are passed, the case ignored, as on Windows: another scheme could name a
+  program to run, and macOS is the one platform that passes everything. Linux had no body for it at all until
+  2026-12-30 -- the empty one of `SystemInterface` answered, so `window.openURL()` did nothing and said nothing.
+  A desktop with nothing registered for the URL is logged now, rather than passing in silence. Checked with a
+  program of its own put in an `XDG_DATA_HOME` of a test, which was given the URL unchanged, with `;` in it and
+  all: a scheme that isn't one of the three never reached it.
 - `System::execute()`, what `window.exec()` runs, keeps its output in `m_Output`, a member of the `System` of the
   platform like the one of Windows: it returns `m_Output.c_str()`, good until the next call, and `JSWindow::JS_exec`
   copies it into a JS string at once. It returned the `c_str()` of a `std::string` it had allocated until
