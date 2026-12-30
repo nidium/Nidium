@@ -11,6 +11,8 @@
 #include <stdbool.h>
 #include <signal.h>
 
+#include "Interface/UIInterface.h"
+
 #include "Binding/JSNode.h"
 #include "Binding/JSUtils.h"
 #include "Core/Messages.h"

@@ -19,6 +19,11 @@ cmake --build --preset release    # -> bin/nidium.app and bin/nidium-server
 - The targets are in `src/CMakeLists.txt` (and `src/libapenetwork/CMakeLists.txt`, which also builds alone with the
   libraries of the system). `libnidiumcore` is built once per product (`nidiumcore-server`, `nidiumcore-frontend`):
   some of its files depend on `NIDIUM_PRODUCT_FRONTEND`.
+- `src/Macros.h` is given to every file of both products (`-include`, `src/CMakeLists.txt`): it has `__FILENAME__`
+  and the `ndm_log*` macros, and nothing of the window. It included `Interface/UIInterface.h` until 2026-12-30, so
+  each of the 69 files of `nidiumcore-server` compiled the window of the frontend; what the files of the frontend
+  needed of it was the declaration of `Frontend::Context` it carried along, which `Graphics/CanvasHandler.h` makes
+  itself now. `ninja -t deps` says what a target compiles, and no file of the server reaches `Interface/` anymore.
 - The dependencies are described in `cmake/Dependencies.cmake` with `nidium_dependency()` (`cmake/NidiumDependency.cmake`):
   an archive (URL + SHA-256) or a fetch command, patches, shell commands, and what nidium uses. They are downloaded and
   built **when cmake configures**, in `build/deps` (shared by all the presets, `NIDIUM_DEPS_DIR`), and used through the
