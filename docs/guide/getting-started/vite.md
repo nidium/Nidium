@@ -91,6 +91,7 @@ can open yourself: `nidium http://127.0.0.1:5173/index.nml`.
 | `title` | the `<title>` of the page | window title |
 | `identifier` | | `<identifier>` of the NML file: set it if the application uses `private://` |
 | `icon` | `icon.png`, if it's there | `<icon>` of the NML file: the icon of the application, a file of `public/` |
+| `documents` | | the files the application opens, `[{ extension, name, icon, type }]` (`<document>`), for `nidium build` on macOS: see [Its documents](macos.md#its-documents) |
 | `keepHtml` | `false` | keep `index.html` next to `index.nml` |
 | `run` | `false` | start nidium with the dev server, or after each build |
 | `nidium` | `$NIDIUM`, then `nidium` | the executable for `run` |

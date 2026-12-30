@@ -211,7 +211,7 @@ function writeScript(script) {
 /* }}} */
 
 /*
-    |options| : { width, height, resizable, minWidth, minHeight, orientation, statusBar, titleBar, windowButtons, identifier, title }
+    |options| : { width, height, resizable, minWidth, minHeight, orientation, statusBar, titleBar, windowButtons, identifier, icon, documents, title }
 */
 export function htmlToNML(html, options = {}, warn = () => {}) {
     const root = parse(html, warn);
@@ -298,6 +298,13 @@ export function htmlToNML(html, options = {}, warn = () => {}) {
     /* public/icon.png is found without it */
     if (options.icon) {
         meta.push(`        <icon>${escapeText(options.icon)}</icon>`);
+    }
+
+    /* The files the application opens: `nidium build` declares them to macOS */
+    for (const document of options.documents || []) {
+        const attrs = ["extension", "name", "icon", "type"].filter((name) => document[name]).map((name) => [name, document[name]]);
+
+        meta.push(`        <document${writeAttributes(attrs)}/>`);
     }
 
     const assets = scripts

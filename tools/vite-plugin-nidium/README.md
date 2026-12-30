@@ -61,6 +61,7 @@ NIDIUM=/path/to/nidium/bin/nidium.app npx vite
 | `title` | the `<title>` of the page | title of the window |
 | `identifier` | | `<identifier>` of the NML file |
 | `icon` | `icon.png`, if it's there | `<icon>` of the NML file: the icon of the application, a file of `public/` |
+| `documents` | | the files the application opens, `[{ extension, name, icon, type }]` (`<document>`), for `nidium build` on macOS |
 | `keepHtml` | `false` | keep `index.html` next to `index.nml` |
 | `run` | `false` | start nidium with the dev server, or after each build |
 | `nidium` | `$NIDIUM`, then `nidium` | the executable for `run` |

@@ -1,5 +1,16 @@
 import type { Plugin } from "vite";
 
+export interface NidiumDocument {
+    /** Without its dot: "notes" */
+    extension: string;
+    /** What the Finder calls these files (default: the name of the application, then "Document") */
+    name?: string;
+    /** Their icon, a file of public/ (default: macOS makes one from the icon of the application) */
+    icon?: string;
+    /** The type of the file when it isn't the application's own: "public.png" */
+    type?: string;
+}
+
 export interface NidiumOptions {
     /** Size of the window, in points (default 1024 x 768) */
     width?: number;
@@ -30,6 +41,8 @@ export interface NidiumOptions {
     identifier?: string;
     /** <icon> of the NML file, a file of public/ (default "icon.png", if it's there) */
     icon?: string;
+    /** The files the application opens, one <document> of the NML file each: `nidium build` declares them to macOS */
+    documents?: NidiumDocument[];
     /** Title of the window, instead of the <title> of the page */
     title?: string;
     /** Keep the HTML pages next to the NML files (default false) */
