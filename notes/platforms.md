@@ -110,9 +110,15 @@ What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   "If you specify an empty array for this parameter, the Save panel raises an exception" says the
   documentation of `allowedFileTypes`, and `window.openFileDialog([], cb)` arrives exactly there,
   since an empty array of JS isn't null and `JS_openFileDialog()` then hands over a list holding
-  one NULL. Windows has guarded that since before (`WindowsUIInterface.cpp:895`); Linux does not,
-  and adds a `GtkFileFilter` carrying no pattern at all (`X11UIInterface.cpp:115`), which is a
-  difference nobody has answered for yet. `UIConsole.mm` read what a process writes as ASCII, so a
+  one NULL. Windows has guarded that since before (`WindowsUIInterface.cpp:895`), and Linux
+  since the next day: it added a `GtkFileFilter` carrying no pattern at all, and a filter with
+  none lets no file through, so the dialog showed an empty directory and nothing could be
+  chosen. The filter now reaches the chooser only once it has a pattern, and is dropped
+  otherwise -- `gtk_file_filter_new()` answers a floating reference (`GtkFileFilter` derives
+  from `GInitiallyUnowned`, asked of the GTK of this machine rather than remembered), so
+  nothing taking it means `g_object_ref_sink()` and then `g_object_unref()`. What the dialog
+  shows is all that changes, so nothing of it is in a test: it was read, compiled and reasoned
+  about, no more. `UIConsole.mm` read what a process writes as ASCII, so a
   line with one character outside it became nil and was dropped, and it leaked the string besides;
   it reads UTF-8 now, falls back to Latin-1 for a read that ends in the middle of a character (the
   whole of that chunk is then mojibake rather than lost -- carrying the tail over to the next

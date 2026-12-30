@@ -107,13 +107,25 @@ void UIX11Interface::openFileDialog(const char *files[],
             free(name);
         }
 
+        /*
+            Only one that got a pattern : a filter that has none lets no file through, so the
+            dialog showed an empty directory and nothing could be chosen at all.
+            window.openFileDialog([], cb) reaches this -- an array of JS that is empty isn't
+            null, so JS_openFileDialog() hands over a list of one NULL and the loop above adds
+            nothing. macOS (CocoaUIInterface.mm) and Windows (WindowsUIInterface.cpp) ask the
+            same question before they set theirs (2026-12-30).
+        */
         if (nameLength > 0) {
             gtk_file_filter_set_name(GTK_FILE_FILTER(filter),
                                      (const gchar *)names);
-        }
 
-        gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(dialog),
-                                    GTK_FILE_FILTER(filter));
+            gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(dialog),
+                                        GTK_FILE_FILTER(filter));
+        } else {
+            /* Nothing took its floating reference : sink it to drop it */
+            g_object_ref_sink(filter);
+            g_object_unref(filter);
+        }
     }
 
     gtk_file_chooser_set_select_multiple(GTK_FILE_CHOOSER(dialog), TRUE);
