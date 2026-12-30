@@ -625,6 +625,9 @@ it: the board is larger than any texture. The page says which elements are worth
   pixels of that texture. In something that fades or moves as a whole for another reason, it isn't done.
 - A window that is resized counts as a move (2026-12-30, `windowResized()`): its image is a new one, all of it is drawn again at each size. The board of sick with all its
   52,000 elements in view: 80 ms a size before (98% of it drawing), 5 to 6 after. `Context::sizeChanged()` tells it: the frame doesn't know its size before it's drawn.
+- Within half a second of a move a frame gives 1 ms to the textures instead of 3 (2026-12-30, `kMakeTimeMoved`): `present()` waits for the GPU, about 0.35 ms a texture, which `kMakeTime` doesn't count, so
+  a zoom that hesitates more than 100 ms got frames of 13 to 24 ms (seen in the recording of a real pinch). Zooms with pauses of 105 to 300 ms on the board of sick, frames over 12.5 ms: 28 to 31 of 1,055
+  before, 10 or 11 of 1,074 after (MacBook at 120 Hz). What stopped is drawn as it is meanwhile, so it is sharp as soon; a move that starts again before they are all made shows more of the older textures.
 - What changes: `touched()`, called by `spilled()`, `invalidate()`, the scroll, the opacity (told to the parent: its own opacity and transform
   aren't in the texture). The flag of Yoga for a new layout isn't enough: it's also set for what is next to something that
   changed, and all the pages were made again; `LayoutOf()` compares the places (from its corner: where it is itself doesn't count). Whoever clears that

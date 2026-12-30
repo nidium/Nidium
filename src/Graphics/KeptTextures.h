@@ -213,6 +213,8 @@ private:
     uint64_t m_MovedFrame = 0;
     /* When the scale of one changed */
     uint64_t m_ScaledAt = 0;
+    /* When one moved */
+    uint64_t m_MovedAt  = 0;
     float m_Ratio       = 1;
     /* Since the frame before */
     bool m_Resized = false;

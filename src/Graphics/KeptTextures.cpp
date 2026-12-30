@@ -45,6 +45,12 @@ static constexpr float kSmallPixels = 24 * 1024;
 static constexpr float kMostSide = 8192;
 /* The time and the windows of pixels a frame gives to the textures */
 static constexpr uint64_t kMakeTime = 3 * kMillisecond;
+/*
+    Just after a move the next one may be about to come : the GPU takes two or three times
+    as long as what is counted here, and the frame waits for it to be shown
+*/
+static constexpr uint64_t kMakeTimeMoved = kMillisecond,
+                          kMovedLately   = 500 * kMillisecond;
 static constexpr float kMakeWindows = 1.5f;
 /* All of them : a few windows, within these */
 static constexpr size_t kBudgetWindows = 8, kLeastBudget = 64 << 20,
@@ -401,6 +407,7 @@ const KeptTexture *KeptTextures::textureFor(Kept *kept,
         kept->movedAt = m_Now;
         kept->moves   = true;
         m_MovedFrame  = m_Frame;
+        m_MovedAt     = m_Now;
     }
 
     kept->seen   = m_Frame;
@@ -633,6 +640,8 @@ bool KeptTextures::finishFrame(const SkImageInfo &info)
     /* Something waits for another frame */
     bool more = false, moves = false, changes = false;
     int made = 0;
+    const uint64_t time
+        = m_Now < m_MovedAt + kMovedLately ? kMakeTimeMoved : kMakeTime;
     /* They would be of a scale that is gone at the next frame, for the ones that come in the window too */
     const bool settled = m_Now >= m_ScaledAt + kSettled;
 
@@ -640,7 +649,7 @@ bool KeptTextures::finishFrame(const SkImageInfo &info)
     auto enough = [&]() {
         return made > 0
                && (m_MovedFrame == m_Frame || room <= 0
-                   || Utils::GetTick() - start > kMakeTime);
+                   || Utils::GetTick() - start > time);
     };
 
     auto areaOf = [](const Kept *kept) {
