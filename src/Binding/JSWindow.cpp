@@ -16,6 +16,8 @@
 #include "Binding/JSFile.h"
 #include "Binding/JSUtils.h"
 
+#include "Core/System.h"
+
 #include "Interface/SystemInterface.h"
 #include "Interface/UIInterface.h"
 
@@ -2476,7 +2478,7 @@ JSWindow *JSWindow::RegisterObject(v8::Isolate *cx,
 
     /* What navigator.language says */
     v8::Local<v8::String> jLanguage
-        = JSUtils::NewString(cx, Interface::SystemInterface::GetInstance()->getLanguage());
+        = JSUtils::NewString(cx, Core::System::GetLanguage().c_str());
     JSUtils::DefineProperty(cx, nidiumObj, "language", jLanguage,
                       JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
 

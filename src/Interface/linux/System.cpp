@@ -240,44 +240,6 @@ bool System::initSystemUI()
     return true;
 }
 
-/*
-    The language of the messages as a BCP 47 tag ("fr-FR"), from the name of
-    the locale ("fr_FR.UTF-8@euro"). "en-US" when no language is set ("C").
-*/
-const char *System::getLanguage()
-{
-    static char tag[64];
-
-    const char *locale = setlocale(LC_MESSAGES, NULL);
-    size_t i           = 0;
-
-    if (!locale) {
-        return "en-US";
-    }
-
-    for (; locale[i] != '\0' && locale[i] != '.' && locale[i] != '@'
-           && i < sizeof(tag) - 1; i++) {
-        char c = locale[i];
-
-        if (c == '_') {
-            c = '-';
-        } else if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
-                     || (c >= '0' && c <= '9'))) {
-            return "en-US";
-        }
-
-        tag[i] = c;
-    }
-
-    tag[i] = '\0';
-
-    if (i < 2 || strcmp(tag, "POSIX") == 0) {
-        return "en-US";
-    }
-
-    return tag;
-}
-
 void System::sendNotification(const char *title,
                               const char *content,
                               bool sound)

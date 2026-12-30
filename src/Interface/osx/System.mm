@@ -218,24 +218,6 @@ void System::alert(const char *message, AlertType type)
 }
 
 
-/* Kept : what asks for the language may keep it, and a string of Cocoa only lasts until the end of the turn */
-const char *System::getLanguage()
-{
-    static char *tag = nullptr;
-
-    if (tag) {
-        return tag;
-    }
-
-    /* firstObject, as the system may have none : objectAtIndex: raises there */
-    NSString *language = [[NSLocale preferredLanguages] firstObject];
-
-    /* UTF8String, as a tag of a language isn't always of ASCII, and "en-US" like the other platforms */
-    tag = strdup(language ? [language UTF8String] : "en-US");
-
-    return tag;
-}
-
 void System::sendNotification(const char *title, const char *content, bool sound)
 {
     NSUserNotification *notification = [[NSUserNotification alloc] init];

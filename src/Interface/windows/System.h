@@ -35,10 +35,9 @@ public:
     const char *getEmbedDirectory() override;
     const char *getUserDirectory() override;
     void alert(const char *message, AlertType type = ALERT_INFO) override;
-    const char *getLanguage() override;
 
 private:
-    std::string m_Embed, m_Cache, m_User, m_Language, m_Output;
+    std::string m_Embed, m_Cache, m_User, m_Output;
 };
 
 } // namespace Interface

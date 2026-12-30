@@ -120,21 +120,6 @@ const char *System::getUserDirectory()
     return m_User.c_str();
 }
 
-const char *System::getLanguage()
-{
-    if (m_Language.empty()) {
-        wchar_t names[512] = L"";
-        ULONG count = 0, size = 512;
-
-        /* The one of what the system displays, the first of the list */
-        m_Language = GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &count, names, &size) && count > 0
-                         ? ToUTF8(names)
-                         : "en-US";
-    }
-
-    return m_Language.c_str();
-}
-
 void System::alert(const char *message, AlertType type)
 {
     fprintf(stderr, "%s\n", message);

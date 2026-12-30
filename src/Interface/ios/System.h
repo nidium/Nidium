@@ -32,7 +32,6 @@ public:
     const char *getEmbedDirectory() override;
     const char *getUserDirectory() override;
     void openURLInBrowser(const char *url) override;
-    const char *getLanguage() override;
     /* Logged : an alert of UIKit doesn't wait, and nothing here is written to wait for it */
     void alert(const char *message, AlertType type = ALERT_INFO) override;
 
@@ -40,7 +39,6 @@ private:
     char m_EmbedPath[MAXPATHLEN];
     char m_CachePath[MAXPATHLEN];
     char m_UserPath[MAXPATHLEN];
-    char m_Language[64];
 };
 
 } // namespace Interface

@@ -28,7 +28,6 @@ public:
     {
         return m_SystemUIReady;
     }
-    const char *getLanguage();
     void sendNotification(const char *title, const char *content, bool sound);
     const char *execute(const char *cmd);
 

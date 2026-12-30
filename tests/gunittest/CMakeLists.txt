@@ -21,6 +21,7 @@ add_executable(libnidiumcore-unittests
     path.cpp
     sharedmessages.cpp
     streaminterface.cpp
+    system.cpp
     taskmanager.cpp
     utils.cpp
 

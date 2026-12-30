@@ -41,9 +41,6 @@ System::System()
         NSString *documents
             = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
         CopyPath(documents, m_UserPath, "/");
-
-        NSString *language = [NSLocale preferredLanguages].firstObject;
-        snprintf(m_Language, sizeof(m_Language), "%s", language ? language.UTF8String : "en");
     }
 }
 
@@ -78,11 +75,6 @@ void System::openURLInBrowser(const char *url)
             });
         }
     }
-}
-
-const char *System::getLanguage()
-{
-    return m_Language;
 }
 
 void System::alert(const char *message, AlertType type)

@@ -83,8 +83,8 @@ What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   stderr before either check, so what a run with no window has to say is said whatever happens.
 - `main()` sets the locale of the user but keeps `LC_NUMERIC` to "C", and GTK is told not to set it
   (`gtk_disable_setlocale()`): with a decimal comma (fr_FR, de_DE...) `strtod()` and `printf()` would read
-  and write "0,5", and no `rgba()` color nor length would parse. `navigator.language` (`__nidium__.language`, the frontend's) is a BCP 47 tag made from
-  `LC_MESSAGES` ("fr_FR.UTF-8" gives "fr-FR").
+  and write "0,5", and no `rgba()` color nor length would parse. nidium-server does the same since 2026-12-30
+  (`src/Server/app/main.cpp`). What the language of the user is doesn't come from here: see below.
 - `System::execute()`, what `window.exec()` runs, keeps its output in `m_Output`, a member of the `System` of the
   platform like the one of Windows: it returns `m_Output.c_str()`, good until the next call, and `JSWindow::JS_exec`
   copies it into a JS string at once. It returned the `c_str()` of a `std::string` it had allocated until
@@ -104,12 +104,18 @@ What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   the same thing in a `std::string` and has none of this. Its destructor frees the buffer since 2026-12-29; until
   then nothing did, which LeakSanitizer never showed, as the `System` is made once and outlives everything, so the
   buffer it still points to is reachable rather than lost -- counting the allocations against the frees shows it.
-- `System::getLanguage()` of macOS handed out the `cStringUsingEncoding:NSASCIIStringEncoding` of an autoreleased
-  `NSString` until 2026-12-30, as the directories of that file did until 2026-12-19: its one caller
-  (`JSWindow::RegisterObject`) copies it into a JS string inside the same call, so nothing ever read it too late,
-  but the pointer was Cocoa's to free and a tag that isn't of ASCII gave NULL. It is `strdup()`ed and kept now,
-  like `getCacheDirectory()` and the two beside it, and `objectAtIndex:0`, which raises when the system gives no
-  language at all, is `firstObject` with "en-US" behind it, as Linux and Windows have (iOS says "en").
+- **The language of the user** is `Core::System::GetLanguage()` since 2026-12-30, a `std::string` of a BCP 47 tag
+  that both products link (`core_sources`); `SystemInterface` had a `getLanguage()` with a body on each of the four
+  platforms until then, and `__nidium__.language` was its only caller anywhere (`JSWindow::RegisterObject`), which
+  is what issue 33 was about. Of the environment on a system of POSIX (`LC_ALL`, `LC_MESSAGES`, `LANG`, in that
+  order) and no longer of `setlocale(LC_MESSAGES, NULL)`: `setlocale()` answers "C" for a locale whose data the
+  system hasn't got installed, so a desktop asking for `fr_FR.UTF-8` where only `en_US` is generated read "en-US",
+  while ICU answered "fr-FR" to `Intl` in the same process -- the two agree now. nidium-server never called
+  `setlocale()` at all, so moving the old body as it was would have answered "en-US" there for everybody. Apple
+  asks `CFLocaleCopyPreferredLanguages()` (an application started from the Finder has no `LANG`; CoreFoundation is
+  linked into both products for it, iOS included) and Windows `GetUserPreferredUILanguages()`. "en-US" is what
+  every platform answers when the system names none, "C" and "POSIX" included. `tests/gunittest/system.cpp` has
+  the environment it reads, platform by platform.
 - `cwd()` and the two of the virtual keyboard left `SystemInterface` on 2026-12-30: `cwd()` was implemented by the
   four platforms and called by none (what JS reads comes from `Core::System` through `node:process`), and the
   keyboard had no body anywhere. `MAXPATHLEN` went with it, but `<sys/param.h>` stays in `linux/System.cpp`: it is
