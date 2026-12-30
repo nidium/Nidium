@@ -120,13 +120,6 @@ const char *System::getUserDirectory()
     return m_User.c_str();
 }
 
-const char *System::cwd()
-{
-    m_Cwd = Core::FileSystem::WorkingDir();
-
-    return m_Cwd.c_str();
-}
-
 const char *System::getLanguage()
 {
     if (m_Language.empty()) {

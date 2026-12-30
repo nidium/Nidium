@@ -28,7 +28,6 @@ public:
     const char *getEmbedDirectory();
     const char *getUserDirectory();
     void openURLInBrowser(const char *url);
-    const char *cwd();
     const char *getLanguage();
     void alert(const char *message, AlertType type = ALERT_INFO);
     void sendNotification(const char *title,

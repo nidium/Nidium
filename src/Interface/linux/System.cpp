@@ -240,15 +240,6 @@ bool System::initSystemUI()
     return true;
 }
 
-
-const char *System::cwd()
-{
-    static char dir[MAXPATHLEN];
-
-    getcwd(dir, MAXPATHLEN);
-
-    return dir;
-}
 /*
     The language of the messages as a BCP 47 tag ("fr-FR"), from the name of
     the locale ("fr_FR.UTF-8@euro"). "en-US" when no language is set ("C").

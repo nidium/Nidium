@@ -218,15 +218,6 @@ void System::alert(const char *message, AlertType type)
 }
 
 
-const char *System::cwd()
-{
-    static char dir[MAXPATHLEN];
-
-    getcwd(dir, MAXPATHLEN);
-
-    return dir;
-}
-
 const char *System::getLanguage()
 {
     NSString* language = [[NSLocale preferredLanguages] objectAtIndex:0];

@@ -98,6 +98,10 @@ What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   the same thing in a `std::string` and has none of this. Its destructor frees the buffer since 2026-12-29; until
   then nothing did, which LeakSanitizer never showed, as the `System` is made once and outlives everything, so the
   buffer it still points to is reachable rather than lost -- counting the allocations against the frees shows it.
+- `cwd()` and the two of the virtual keyboard left `SystemInterface` on 2026-12-30: `cwd()` was implemented by the
+  four platforms and called by none (what JS reads comes from `Core::System` through `node:process`), and the
+  keyboard had no body anywhere. `MAXPATHLEN` went with it, but `<sys/param.h>` stays in `linux/System.cpp`: it is
+  what `PATH_MAX`, which `getEmbedDirectory()` uses, arrives through.
 
 ## iOS
 

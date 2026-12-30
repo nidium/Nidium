@@ -80,17 +80,6 @@ void System::openURLInBrowser(const char *url)
     }
 }
 
-const char *System::cwd()
-{
-    static char dir[MAXPATHLEN];
-
-    if (!getcwd(dir, MAXPATHLEN)) {
-        dir[0] = '\0';
-    }
-
-    return dir;
-}
-
 const char *System::getLanguage()
 {
     return m_Language;
