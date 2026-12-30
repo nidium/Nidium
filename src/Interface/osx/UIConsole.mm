@@ -135,9 +135,21 @@
 {
     NSFileHandle *pipeReadHandle = notification.object;
     [pipeReadHandle readInBackgroundAndNotify];
-    NSString *str = [[NSString alloc] initWithData: [[notification userInfo] objectForKey: NSFileHandleNotificationDataItem] encoding: NSASCIIStringEncoding];
+    NSData *data = [[notification userInfo] objectForKey: NSFileHandleNotificationDataItem];
+    /*
+        UTF-8, which is what nidium writes, and ASCII until 2026-12-30 : a line holding one
+        character outside ASCII answered nil and was dropped. A read can also end in the
+        middle of a character of several bytes, which answers nil as well, so Latin-1 behind
+        it -- it accepts any byte, so what was written is shown rather than lost.
+    */
+    NSString *str = [[NSString alloc] initWithData: data encoding: NSUTF8StringEncoding];
+
+    if (!str) {
+        str = [[NSString alloc] initWithData: data encoding: NSISOLatin1StringEncoding];
+    }
 
     [self log:str];
+    [str release];
 }
 
 @end

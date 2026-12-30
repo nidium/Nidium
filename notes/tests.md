@@ -97,7 +97,7 @@ None of this is in the repository, and a suite that needs it fails without sayin
 ## What the suites give on Debian 13 (2026-12-29)
 
 With the window hidden, the EGL of Mesa named, and the packages of `tests/dom/apps` installed: `display` 726/726,
-`styles` 75200/75200, `interact` 137/137, `reload` 1/1, `wpt` 22041/36677 over 1121 files (`better=0 worse=0`),
+`styles` 75200/75200, `interact` 155/155, `reload` 1/1, `wpt` 22041/36677 over 1121 files (`better=0 worse=0`),
 `targets` 8/8, 8/8, 8/8 and 9/9, and the frontend of `jsunittest` 649 of 652.
 
 Those 3 are a font and the rasterizer, and they say which in the exception they throw: `Canvas2D font of another
@@ -106,7 +106,8 @@ where it wants more; and `Paragraph characters` gets a caret 31.08 high where th
 that need `skdiff` pass since the visual tests take their canvas through `getContext()`, which is what the 5 of an
 earlier count were: those two, and these three.
 
-`dev` is 10 of 12, the same two every run: "the script of a component: only it starts again" leaves the counter at
+`dev` is 10 of 12, though not quite "every run": one run of 2026-12-30 gave 11, with only "the
+server starts again" left, and the next gave 10 again, so one of the two comes and goes. Both: "the script of a component: only it starts again" leaves the counter at
 the 7 it had instead of the 1 the changed `ref()` gives it, so the script of the component wasn't run again, and
 "the server starts again" never sees the page load again after `vite.config.ts` changes, with
 `The server is being restarted or closed` and a `main.ts` answered with HTML in the log. Vite is the 8.4.2 the

@@ -103,10 +103,22 @@ What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   `objc_terminate`. iOS asked `@()` and checked the URL it got back but not the string in
   between, which is the step that raises; it has both since the same day, though nothing can
   reach it there either.
-  Two more `NSASCIIStringEncoding` of the same family are still there and are not openURL's:
-  `CocoaUIInterface.mm` builds the list of extensions of a file dialog with it, where nil would
-  reach `addObject:` and raise, and `UIConsole.mm` reads what a process writes with it, where a
-  line holding one character outside ASCII becomes nil and is dropped. Linux had no body for it at all until
+  The two others of the same family went the same day. `CocoaUIInterface::openFileDialog()`
+  built the extensions of its dialog with `NSASCIIStringEncoding`, so `window.openFileDialog(["ü"],
+  cb)` -- one line of an application -- gave nil to `addObject:`, which raises; it reads UTF-8 now,
+  as `saveFileDialog()` beside it always did. Neither panel is given an empty list any more either:
+  "If you specify an empty array for this parameter, the Save panel raises an exception" says the
+  documentation of `allowedFileTypes`, and `window.openFileDialog([], cb)` arrives exactly there,
+  since an empty array of JS isn't null and `JS_openFileDialog()` then hands over a list holding
+  one NULL. Windows has guarded that since before (`WindowsUIInterface.cpp:895`); Linux does not,
+  and adds a `GtkFileFilter` carrying no pattern at all (`X11UIInterface.cpp:115`), which is a
+  difference nobody has answered for yet. `UIConsole.mm` read what a process writes as ASCII, so a
+  line with one character outside it became nil and was dropped, and it leaked the string besides;
+  it reads UTF-8 now, falls back to Latin-1 for a read that ends in the middle of a character (the
+  whole of that chunk is then mojibake rather than lost -- carrying the tail over to the next
+  notification is what would be exact), and releases it. Nothing of that runs today: the observer
+  is registered only by `attachToStdout()`, and both of its calls are commented out
+  (`UIConsole.mm:165`, `Frontend/app/osx/AppDelegate.mm:180`). Linux had no body for it at all until
   2026-12-30 -- the empty one of `SystemInterface` answered, so `window.openURL()` did nothing and said nothing.
   A desktop with nothing registered for the URL is logged now, rather than passing in silence. Checked with a
   program of its own put in an `XDG_DATA_HOME` of a test, which was given the URL unchanged, with `;` in it and
