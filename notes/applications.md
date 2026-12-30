@@ -156,9 +156,10 @@ framework and don't run anymore).
   takes and puts them again after each resize: AppKit moves them back, and SDL resets the style of the window).
   Such a window is moved from what the application says: `canvas.windowDrag` (true, false, or null for what the
   parent says), which `app-region: drag | no-drag` sets in a standard application (`--nidium-app-region` for Stylo, which `ComputedDisplayStyle.cpp` reads; links and
-  form controls are `no-drag` in the default stylesheet). Each frame lists the canvases that show with what they
-  say (`Context::addDragRegion()`, only once a canvas said something), and the hit test of SDL
-  (`SDL_SetWindowHitTest()` in `SDLUIInterface::onNMLLoaded()`) asks `Context::isWindowDragAt()` at each press: SDL
+  form controls are `no-drag` in the default stylesheet). The hit test of SDL
+  (`SDL_SetWindowHitTest()` in `SDLUIInterface::onNMLLoaded()`) asks `Context::isWindowDragAt()` at each press, which finds the canvas at the top there
+  (`CanvasHandler::hit()`, as for the mouse, but whatever `pointer-events` says) and what it or its closest parent says (until 2026-12-30 each frame made
+  a list of the regions, and a page over one was walked whole at each frame: 9 ms instead of 2 for 50,000 boxes): SDL
   then lets AppKit move the window, and the press isn't one for the application. Without title bar it isn't
   SDL that moves it: the title bar that shows nothing is as wide as the window and as high as the buttons need,
   and AppKit moves a window from its title bar whatever is under it (a slider of the application there moved

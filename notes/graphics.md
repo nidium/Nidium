@@ -125,7 +125,8 @@ A row that changes while it's away forgets the height it had (`Stale()`: a close
 a list whose width changes measures its rows again. A position
 set to `scrollHeight` is the end until the frame settles (`DisplayScroll::atEnd`, `holdEnds()`), in any box that scrolls.
 Not solved: a list whose width follows its content only knows the rows that were made; a jump far into a list of unknown
-heights lands where the guess says, and `scrollHeight` is a guess too.
+heights lands where the guess says, and `scrollHeight` is a guess too. What is out of the flow isn't a row: 500 boxes of 100 absolute ones were 500 lists
+to look at, 0.7 ms a frame where nothing changed (2026-12-30; 0.08 now).
 
 **What is seen stays** (scroll anchoring, 2026-12-22, `holdAnchors()` in `DisplayScroll.cpp`). Each box that scrolls has an anchor: the
 first thing seen in it, inside of what is larger than half of what is seen and starts above it (`AnchorOf()`), and where it was in
@@ -499,8 +500,7 @@ taken out (the flag of Yoga ignored, `spilled()` or `place()` that do nothing).
 
 What a small move costs among many boxes (2026-12-29, 50,000 boxes in 500 scopes, one that moves: 9.8 ms of CPU a frame, then 7.1; 5.6 and 5.3 with
 43,000 elements of sick) is the walk (160 ns an element) and the list. What is the same for all that a scope has is worked out once
-(`Context::measureScopes()`: its matrix in pixels, its scales, what the clips around it leave of it, unless it's turned), two lists are compared once, and
-what doesn't drag the window is only in the list of the drag regions when it's over what does. What is left needs a list that is kept by subtree.
+(`Context::measureScopes()`: its matrix in pixels, its scales, what the clips around it leave of it, unless it's turned), and two lists are compared once. What is left needs a list that is kept by subtree.
 
 ## The sections of the list (`Frontend::FrameSection`, 2026-12-30)
 
@@ -519,14 +519,14 @@ A section is made by the second walk that finds the same thing: what moves at ea
 
 **When it's still good** (`InSection`, `Context::takeSection()`), all of:
 
-- what the walk gives it is the same, a hash (`KeyOf()`: place, clip, `TransformScope::id`, drag, pixels of the display, the GPU);
+- what the walk gives it is the same, a hash (`KeyOf()`: place, clip, `TransformScope::id`, pixels of the display, the GPU);
 - nothing in it changed: `CanvasHandler::changed()`, that `touched()`, `spilled()` and `invalidate()` call, writes when on the canvas, its run and all its parents. It
   stops at the first one that has it since the last walk. **Whatever changes what a canvas shows without the layout has to call one of them**;
 - the layout didn't go into it: `YGNodeGetHasNewLayoutInside()`, a flag we add to Yoga (`patch/yoga_inside.patch`). `YGNodeGetHasNewLayout()` is also set for what is
   answered from the cache, and reading the one of each child cost 3 ms for 50,000. For a run, the places of its children too (a hash);
 - its canvases show what they showed, for the ones that don't tell: a `<canvas>` that records, and a box whose record can go to a texture or back
   (`CanvasRecord::isCostly()`; asking is also what counts its frames and keeps its texture from `Sweep()`). One a script draws in all the time isn't tried for 30 walks;
-- it isn't over what drags the window, nor under its buttons.
+- it isn't under the buttons of the window, when they are drawn here.
 
 **What is never in one**, and makes the canvases around it walked: an effect behind a canvas (it reads all that is under it), a canvas that is kept (`will-change`, itself can be
 one when it's drawn as usual) or that moves as a whole, one that is translucent and has others, a `<canvas>` with a surface (its image would be copied when a script draws).
@@ -607,8 +607,8 @@ it: the board is larger than any texture. The page says which elements are worth
 `CanvasHandler::setKept()`. `Context::m_KeptTextures` has a `Kept` for each.
 
 - At rest everything is drawn as usual. When the matrix of one changes, the walk asks `textureFor()` and doesn't go into the canvas
-  (`DrawnKept` in `layerize()`): one item of the list, `ComposeContext::kept`. It still goes in when the mouse is over it or when it has something
-  that drags the window, then replaces what was listed. 100 ms without a move and they go back to the usual drawing, 1,500 canvases a
+  (`DrawnKept` in `layerize()`): one item of the list, `ComposeContext::kept`. It still goes in when it's under the buttons of the window
+  (the ones that are drawn here), then replaces what was listed. 100 ms without a move and they go back to the usual drawing, 1,500 canvases a
   frame (`kSettleCost`): all at once was a frame of 40 ms, too late for a move that starts again.
 - The textures are made after the frame is drawn (`finishFrame()`): 3 ms or 1.5 windows of pixels a frame, one while something moves, the ones of the
   window first, the others by their distance to it. `sharp` has the scale it's shown at, `small` 24k pixels, for a zoom out and what
@@ -623,6 +623,7 @@ it: the board is larger than any texture. The page says which elements are worth
   When it's a pixel wider than its texture that one is stretched: its texts are a bit softer until it stops, its sides are the same.
   A page too small for a texture has it too, so what it's in doesn't move as one texture when it's mostly such pages (`tooSmall`): it would be on the
   pixels of that texture. In something that fades or moves as a whole for another reason, it isn't done.
+  Checked again 2026-12-30, now that a color that is covered isn't drawn (`isCovered()`): without it no light line in the test, but 477 pixels of the sides change when the move ends.
 - A window that is resized counts as a move (2026-12-30, `windowResized()`): its image is a new one, all of it is drawn again at each size. The board of sick with all its
   52,000 elements in view: 80 ms a size before (98% of it drawing), 5 to 6 after. `Context::sizeChanged()` tells it: the frame doesn't know its size before it's drawn.
 - Within half a second of a move a frame gives 1 ms to the textures instead of 3 (2026-12-30, `kMakeTimeMoved`): `present()` waits for the GPU, about 0.35 ms a texture, which `kMakeTime` doesn't count, so
@@ -729,6 +730,8 @@ removed the late frames. What was hit:
 A board of 52,000 elements zoomed by pinches of 20 frames with pauses of 0.15 to 0.35 s, two M5 machines: 4 to 12 late frames of 280 without, 1 to 3 with; from the first event after a pause to
 its frame, 15 to 21 ms (median) without, 9 to 14 with. A longer `kSettled` (300 ms, `KeptTextures.cpp`) was tried: worse without the deadline (what settles kept the
 processor awake), nothing gained with it. `NIDIUM_NO_FRAME_DEADLINE=1` to compare.
+While the user resizes the window all the frames are in one tick, the one of the press: each has a deadline of its own (`UIInterface::frameOfSystem()`). In the one of the
+tick, long past, a size of the board of sick took 9.5 ms; 5.7 now, 4 without any deadline (the hidden window of a test: not measured with a real drag).
 
 ### At rest
 

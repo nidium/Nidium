@@ -879,52 +879,50 @@ bool CanvasHandler::isCovered() const
            && child->m_Box->isOpaque();
 }
 
-void CanvasHandler::tellWindow(const LayerizeContext &layerContext, bool drag)
+/* What the buttons of the window are over, when they are drawn here */
+void CanvasHandler::tellWindow(const LayerizeContext &layerContext)
 {
-    if (m_NidiumContext->tracksDragRegions()
-        || m_NidiumContext->hasWindowButtons()) {
-        Rect seen;
+    if (!m_NidiumContext->hasWindowButtons()) {
+        return;
+    }
 
-        seen.m_fLeft   = p_Left.getCachedValue();
-        seen.m_fTop    = p_Top.getCachedValue();
-        seen.m_fRight  = p_Width.getCachedValue() + seen.m_fLeft;
-        seen.m_fBottom = p_Height.getCachedValue() + seen.m_fTop;
+    Rect seen;
 
-        /* What shows of it, as for the events of the mouse */
-        if (!layerContext.m_Clip
-            || seen.intersect(layerContext.m_Clip->m_fLeft,
-                              layerContext.m_Clip->m_fTop,
-                              layerContext.m_Clip->m_fRight,
-                              layerContext.m_Clip->m_fBottom)) {
-            if (layerContext.m_Scope) {
-                /* The rectangle around it, once it's turned */
-                const SkRect around = layerContext.m_Scope->toWindow.mapRect(
-                    SkRect::MakeLTRB(seen.m_fLeft, seen.m_fTop, seen.m_fRight,
-                                     seen.m_fBottom));
+    seen.m_fLeft   = p_Left.getCachedValue();
+    seen.m_fTop    = p_Top.getCachedValue();
+    seen.m_fRight  = p_Width.getCachedValue() + seen.m_fLeft;
+    seen.m_fBottom = p_Height.getCachedValue() + seen.m_fTop;
 
-                seen.m_fLeft   = around.left();
-                seen.m_fTop    = around.top();
-                seen.m_fRight  = around.right();
-                seen.m_fBottom = around.bottom();
-            }
+    /* What shows of it */
+    if (layerContext.m_Clip
+        && !seen.intersect(
+            layerContext.m_Clip->m_fLeft, layerContext.m_Clip->m_fTop,
+            layerContext.m_Clip->m_fRight, layerContext.m_Clip->m_fBottom)) {
+        return;
+    }
 
-            m_NidiumContext->tellSection(seen, drag);
+    if (layerContext.m_Scope) {
+        /* The rectangle around it, once it's turned */
+        const SkRect around
+            = layerContext.m_Scope->toWindow.mapRect(SkRect::MakeLTRB(
+                seen.m_fLeft, seen.m_fTop, seen.m_fRight, seen.m_fBottom));
 
-            if (m_NidiumContext->tracksDragRegions()) {
-                m_NidiumContext->addDragRegion(seen, drag);
-            }
+        seen.m_fLeft   = around.left();
+        seen.m_fTop    = around.top();
+        seen.m_fRight  = around.right();
+        seen.m_fBottom = around.bottom();
+    }
 
-            if (const BoxStyle *style = this->boxStyle();
-                style && p_Opacity >= 0.5) {
-                m_NidiumContext->paintedUnderButtons(seen, style->mainColor());
-            }
-        }
+    m_NidiumContext->tellSection(seen);
+
+    if (const BoxStyle *style = this->boxStyle(); style && p_Opacity >= 0.5) {
+        m_NidiumContext->paintedUnderButtons(seen, style->mainColor());
     }
 }
 
 /*
     A canvas that is drawn from its texture (KeptTextures) : the walk doesn't go into it, or what it finds there is only for the
-    mouse and for the window. The list has one item for all of it.
+    buttons of the window. The list has one item for all of it.
 */
 class CanvasHandler::DrawnKept
 {
@@ -998,8 +996,7 @@ public:
         m_Item.scope    = context.m_Scope;
         m_Item.group    = context.m_Group;
 
-        if ((kept->saysDrag && nidium->tracksDragRegions())
-            || (nidium->hasWindowButtons() && this->isUnderButtons(context))) {
+        if (nidium->hasWindowButtons() && this->isUnderButtons(context)) {
             /* All of it is walked, but nothing in it is on its own */
             context.m_Whole = true;
 
@@ -1048,7 +1045,6 @@ public:
               SectionSlot *slot,
               const LayerizeContext &context,
               std::vector<ComposeContext> &list,
-              bool drag,
               const float place[4],
               size_t least,
               const Changed &changed)
@@ -1068,7 +1064,7 @@ public:
         slot->section.reset();
         slot->nothing.reset();
 
-        const uint64_t key = KeyOf(context, drag, place, m_Nidium);
+        const uint64_t key = KeyOf(context, place, m_Nidium);
         /* (always asked : it looks at the layout) */
         const bool other = changed(slot->keyAt),
                    still = slot->key == key && !other;
@@ -1134,16 +1130,13 @@ public:
 private:
     /* All that a walk gives to a canvas, and what the pixels are made with */
     static uint64_t KeyOf(const LayerizeContext &context,
-                          bool drag,
                           const float place[4],
                           Frontend::Context *nidium)
     {
         uint64_t key = Mix(
             context.m_Scope ? context.m_Scope->id : 1,
-            (context.m_Clip ? 1 : 0) | (drag ? 2 : 0)
-                | (context.m_InKept ? 4 : 0)
-                | (nidium->tracksDragRegions() ? 8 : 0)
-                | (nidium->hasWindowButtons() ? 16 : 0)
+            (context.m_Clip ? 1 : 0) | (context.m_InKept ? 2 : 0)
+                | (nidium->hasWindowButtons() ? 4 : 0)
                 | static_cast<uint64_t>(SkiaContext::DeviceGeneration()) << 8);
 
         for (float value :
@@ -1298,8 +1291,6 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
 {
     CanvasHandler *cur;
     Rect nclip;
-    /* Dragging the window from here : said by this canvas, or by the closest parent that says */
-    bool drag = m_WindowDrag == kWindowDrag_Inherit ? layerContext.m_Drag : m_WindowDrag == kWindowDrag_Yes;
 
     if (!this->isDrawn()) {
         return;
@@ -1406,7 +1397,6 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
         if (drawnKept.start(layerContext, left, top)) {
             p_Left.setCachedValue(left);
             p_Top.setCachedValue(top);
-            this->tellWindow(layerContext, drag);
 
             return;
         }
@@ -1434,7 +1424,7 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
 
     /* (most have none, a canvas without children first) */
     if (m_Slot) {
-        section.emplace(this, m_Slot.get(), layerContext, found, drag, place,
+        section.emplace(this, m_Slot.get(), layerContext, found, place,
                         kLeastListed / 2, [this](uint64_t since) {
                             return m_ChangedAt > since
                                    || YGNodeGetHasNewLayoutInside(m_YogaRef);
@@ -1530,7 +1520,7 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                 drawn on it : it still gets the paint
                 event during which its context can be created.
             */
-            this->tellWindow(layerContext, drag);
+            this->tellWindow(layerContext);
 
             /* XXX: This could mutate the current state
                of the canvas since it enter the JS */
@@ -1705,7 +1695,6 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                 .m_pTop          = tmpTop + layerContext.m_pTop + offsetTop,
                 .m_Group         = layerContext.m_Group,
                 .m_Clip          = layerContext.m_Clip,
-                .m_Drag          = drag,
                 .m_Scope         = layerContext.m_Scope,
                 .m_Whole         = layerContext.m_Whole,
                 .m_ClippedInside = layerContext.m_ClippedInside,
@@ -1796,7 +1785,7 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                 = contextOf(m_ChildrenScrollLeft, m_ChildrenScrollTop);
             const float from[]
                 = { m_ChildrenScrollLeft, m_ChildrenScrollTop, 0, 0 };
-            InSection part(this, &run->slot, ctx, compList, drag, from, 0,
+            InSection part(this, &run->slot, ctx, compList, from, 0,
                            [&run, laid](uint64_t since) {
                                const bool other = (laid || run->layout == 0)
                                                   && HasOtherLayout(run.get());
@@ -2037,12 +2026,14 @@ bool CanvasHandler::distanceToWindow(float *distance)
 
 void CanvasHandler::spilled(bool inside)
 {
-    this->changed();
-
     if (inside) {
         this->touched();
-    } else if (m_Parent) {
-        m_Parent->touched();
+    } else {
+        this->changed();
+
+        if (m_Parent) {
+            m_Parent->touched();
+        }
     }
 
     /*
@@ -2192,16 +2183,10 @@ void CanvasHandler::absolutePosition(double *left, double *top)
 
 void CanvasHandler::setWindowDrag(WindowDrag drag)
 {
-    if (m_WindowDrag == drag) {
-        return;
+    if (m_WindowDrag != drag) {
+        m_WindowDrag = drag;
+        m_NidiumContext->windowDragSaid();
     }
-
-    m_WindowDrag = drag;
-    this->touched();
-
-    /* The regions are worked out by the frames, from now on */
-    m_NidiumContext->trackDragRegions();
-    m_NidiumContext->requestFrame();
 }
 
 /*

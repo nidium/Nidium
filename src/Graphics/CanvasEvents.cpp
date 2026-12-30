@@ -73,7 +73,7 @@ bool CanvasHandler::hit(double x,
         return false;
     }
 
-    if (m_PointerEvents != kPointerEvents_Inherit) {
+    if (m_PointerEvents != kPointerEvents_Inherit && !found->any) {
         pointer = m_PointerEvents == kPointerEvents_Auto;
     }
 
@@ -124,7 +124,7 @@ bool CanvasHandler::hit(double x,
     }
 
     /* (the canvas of the window is only what the others are in) */
-    if (!inside || !pointer || !m_Parent) {
+    if (!inside || !pointer || (!m_Parent && !found->any)) {
         return false;
     }
 
@@ -136,7 +136,7 @@ bool CanvasHandler::hit(double x,
 
     found->top = this;
 
-    return false;
+    return found->any;
 }
 
 void CanvasHandler::onDrag(InputEvent *ev, CanvasHandler *target, bool end)

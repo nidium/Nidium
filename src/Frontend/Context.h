@@ -238,37 +238,15 @@ public:
     uint64_t nextFrame() const;
 
     /*
-        Where a press drags the window, for a window without title bar : the canvases that show,
-        in the order they are drawn, each with what it says (or what its closest parent that says
-        does, CanvasHandler::setWindowDrag()). Worked out by each frame once a canvas said
-        something; the canvas a point is on is the last one of the list that has it.
+        Whether a press there drags the window, for a window without title bar : what the canvas that shows there says, or its closest
+        parent that says (CanvasHandler::setWindowDrag()), where the last layout put them
     */
-    bool tracksDragRegions() const
-    {
-        return m_TrackDragRegions;
-    }
-    void trackDragRegions()
-    {
-        m_TrackDragRegions = true;
-    }
-    void addDragRegion(const Graphics::Rect &rect, bool drag)
-    {
-        const SkRect area = SkRect::MakeLTRB(rect.m_fLeft, rect.m_fTop,
-                                             rect.m_fRight, rect.m_fBottom);
-
-        if (drag) {
-            m_DragArea.join(area);
-        } else if (area.left() > m_DragArea.right()
-                   || area.right() < m_DragArea.left()
-                   || area.top() > m_DragArea.bottom()
-                   || area.bottom() < m_DragArea.top()) {
-            /* What doesn't drag only matters over what does : nothing else is asked of the list */
-            return;
-        }
-
-        m_DragRegions.push_back({ rect, drag });
-    }
     bool isWindowDragAt(double x, double y) const;
+    /* A canvas says something : until then nothing is looked for */
+    void windowDragSaid()
+    {
+        m_WindowDragSaid = true;
+    }
 
     /*
         The buttons of a window whose title bar isn't drawn by the system (Windows) : over everything, at the top
@@ -413,7 +391,7 @@ public:
     /* A canvas a script draws in : only when it's a record, which is asked for at each frame */
     void foreignInSection(Graphics::CanvasContext *context);
     /* For the places the window is dragged from, and its buttons */
-    void tellSection(const Graphics::Rect &rect, bool drag);
+    void tellSection(const Graphics::Rect &rect);
     /* The canvases this walk found */
     size_t listed() const
     {
@@ -608,7 +586,7 @@ private:
                       bool walks);
     /* For all that is asked in a section. Once per walk */
     SectionState askSection(FrameSection *section, bool walks);
-    bool isToldApart(const SkRect &told) const;
+    bool isUnderButtons(const SkRect &told) const;
     void addSection(const std::shared_ptr<FrameSection> &section,
                     std::vector<Graphics::ComposeContext> &list);
     /* Some of a list : the ones that follow |first|, or |apart| when there are sections among them */
@@ -759,16 +737,8 @@ private:
     uint64_t m_FrameTime         = 0;
     /* The time the callbacks of the last frame were given : the one of the next isn't before */
     uint64_t m_LastFrameTime     = 0;
-    struct DragRegion
-    {
-        Graphics::Rect rect;
-        bool drag;
-    };
-    std::vector<DragRegion> m_DragRegions;
-    /* Around the ones that drag */
-    SkRect m_DragArea = SkRect::MakeEmpty();
     std::vector<Graphics::DisplayTree *> m_DisplayTrees;
-    bool m_TrackDragRegions = false;
+    bool m_WindowDragSaid = false;
 
     Graphics::CanvasHandler *m_ButtonsHandler = nullptr;
     Graphics::BoxWindowButtons m_Buttons;

@@ -101,8 +101,6 @@ struct LayerizeContext
     /* The translucent canvas around, see ComposeContext::group */
     int m_Group;
     Rect *m_Clip;
-    /* A press here drags the window : what the closest parent that says so says */
-    bool m_Drag;
     const TransformScope *m_Scope;
     /*
         What moves as a whole is walked with what is out of the clip too : it's drawn once, whatever shows of it. Only
@@ -121,7 +119,6 @@ struct LayerizeContext
         m_pTop       = 0.;
         m_Group      = -1;
         m_Clip       = NULL;
-        m_Drag       = false;
         m_Scope      = nullptr;
         m_Whole      = m_ClippedInside = false;
         m_InKept                       = false;
@@ -1043,10 +1040,11 @@ public:
 
     void handleEvent(Frontend::InputEvent *ev);
 
-    /* The canvas at the top where a point is, and the one just under it */
+    /* The canvas at the top where a point is, and the one just under it. |any| : only the first, whatever setPointerEvents() says */
     struct Hit
     {
         CanvasHandler *top = nullptr, *under = nullptr;
+        bool any = false;
     };
 
     /*
@@ -1267,7 +1265,7 @@ private:
     /* From the window, in points, whatever clips it. False when it's not displayed */
     bool distanceToWindow(float *distance);
     /* The places the window is dragged from, and what is under its buttons */
-    void tellWindow(const LayerizeContext &layerContext, bool drag);
+    void tellWindow(const LayerizeContext &layerContext);
     /* Its transform at the last walk (TransformScope::id), and how many canvases were drawn in it, and its opacity */
     uint64_t m_ScopeId    = 0;
     size_t m_ScopeContent = 0;

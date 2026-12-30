@@ -514,14 +514,18 @@ void Context::requestFrame()
 
 bool Context::isWindowDragAt(double x, double y) const
 {
-    if (m_UI->isResizeEdge(x, y)) {
+    if (!m_WindowDragSaid || m_UI->isResizeEdge(x, y)) {
         return false;
     }
 
-    /* The last canvas drawn at this point is the one that shows there */
-    for (auto region = m_DragRegions.rbegin(); region != m_DragRegions.rend(); ++region) {
-        if (region->rect.contains(x, y)) {
-            return region->drag;
+    CanvasHandler::Hit hit;
+
+    hit.any = true;
+    m_RootHandler->hit(x, y, 0, 0, true, &hit);
+
+    for (const CanvasHandler *cur = hit.top; cur; cur = cur->getParent()) {
+        if (cur->getWindowDrag() != CanvasHandler::kWindowDrag_Inherit) {
+            return cur->getWindowDrag() == CanvasHandler::kWindowDrag_Yes;
         }
     }
 

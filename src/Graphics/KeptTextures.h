@@ -45,7 +45,7 @@ struct Kept
     /* Something of it changed since it was looked at (look()) : nothing below is true anymore */
     bool touched = true;
     /* The frame that touched it last, when that was, and how many did one after the other */
-    uint64_t touchedFrame = 0, touchedAt = 0;
+    uint64_t touchedFrame = 0, touchedAt = 0; /* (Context::getWalk()) */
     int changes = 0;
     /* It can't be in a texture, or isn't worth one */
     bool refused = false;
@@ -58,8 +58,6 @@ struct Kept
     uint64_t signature = 0;
     /* Where the layout put all of it */
     uint64_t layout = 0;
-    /* What is in it says where the window is dragged from */
-    bool saysDrag = false;
     /* }}} */
 
     /* {{{ Its textures, null when there are none, or not anymore */
@@ -125,11 +123,6 @@ public:
     void windowResized()
     {
         m_Resized = true;
-    }
-    /* A frame that doesn't go through the canvases (Context::isAtRest()) : time goes on for what changes from time to time */
-    static void Rested()
-    {
-        s_Frame++;
     }
     /*
         The texture |kept| is drawn from at this frame, null : it's drawn as usual. |toWindow| : from where the layout puts it
@@ -230,7 +223,6 @@ private:
     sk_sp<SkSurface> m_Last;
 
     static int s_Count;
-    static uint64_t s_Frame;
 };
 
 } // namespace Graphics

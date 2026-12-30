@@ -50,7 +50,9 @@ void DisplayTree::considerRows(DisplayNode *box)
     int count = 0;
 
     for (DisplayNode *child = box->m_First; child && count < kMany; child = child->m_Next) {
-        count += child->m_Kind == DisplayNode::kElement;
+        /* (what is placed on its own isn't a row) */
+        count += child->m_Kind == DisplayNode::kElement
+                 && !(child->m_Style && child->m_Style->outOfFlow);
     }
 
     if (count < kMany) {

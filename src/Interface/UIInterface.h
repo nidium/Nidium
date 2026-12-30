@@ -941,6 +941,11 @@ protected:
 
     /* What HandleEvents() waits then */
     int idleDelay();
+    /*
+        A frame from the loop of the system, that keeps ours while the user resizes the window : the tick it's in is as long as that
+        lasts, so it has a deadline of its own
+    */
+    void frameOfSystem(const std::function<void()> &frame);
     /* Around the tick() of a refresh, for a system that wants to know what has a deadline */
     virtual void tickStarts()
     {

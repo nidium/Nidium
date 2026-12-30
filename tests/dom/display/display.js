@@ -2768,6 +2768,26 @@ window.addEventListener("load", async () => {
             check("nor what says no-drag", window.dragsWindowAt(220, 20), false);
             check("nor the rest of the window", window.dragsWindowAt(280, 200), false);
 
+            /* What shows there, whether it has the mouse or not, where a transform puts it and what clips it lets */
+            const over = document.createElement("div");
+
+            over.style.cssText = "position: absolute; left: 260px; top: 0; width: 20px; height: 40px; pointer-events: none; background: #888";
+            document.body.appendChild(over);
+            await draw();
+            check("nor what is over it without the mouse", `${window.dragsWindowAt(270, 20)} ${window.dragsWindowAt(290, 20)}`, "false true");
+            over.remove();
+
+            for (const kept of ["auto", "transform"]) {
+                bar.style.willChange = kept;
+                bar.style.overflow = "hidden";
+                bar.style.transform = "translate(0, 100px) scale(0.5)";
+                bar.style.transformOrigin = "0 0";
+                await draw();
+                check(`a region that is scaled, will-change: ${kept}`, [[140, 110], [65, 110], [110, 110], [140, 130], [280, 20]]
+                    .map(([x, y]) => window.dragsWindowAt(x, y)).join(" "), "true false false false false");
+            }
+
+            bar.style.transform = bar.style.willChange = bar.style.overflow = "";
             bar.style.appRegion = "none";
             await draw();
             check("a box that doesn't say it anymore", window.dragsWindowAt(280, 20), false);

@@ -24,6 +24,7 @@
 #include "Frontend/InputHandler.h"
 #include "Graphics/GLHeader.h"
 #ifndef NIDIUM_WINDOW_RENDERER
+#include "Graphics/GLState.h"
 #include "Graphics/SkiaContext.h"
 #include "include/gpu/ganesh/GrDirectContext.h"
 #include "include/gpu/ganesh/gl/GrGLTypes.h"
@@ -1183,6 +1184,15 @@ void UIInterface::setWindowSize(int w, int h)
     this->m_Height = h;
 }
 
+void UIInterface::frameOfSystem(const std::function<void()> &frame)
+{
+    this->tickEnds();
+    m_ActedAt = Core::Utils::GetTick();
+    this->tickStarts();
+    frame();
+    this->tickEnds();
+}
+
 void UIInterface::liveResizeUpdate()
 {
     FrameTrace::Count(FrameTrace::LiveUpdates);
@@ -1201,10 +1211,12 @@ void UIInterface::liveResizeUpdate()
     m_NidiumCtx->setFrameTime(0);
     FrameTrace::Count(FrameTrace::Run);
 
-    if (m_NidiumCtx->frame()) {
-        FrameTrace::Count(FrameTrace::Drawn);
-        this->present();
-    }
+    this->frameOfSystem([&] {
+        if (m_NidiumCtx->frame()) {
+            FrameTrace::Count(FrameTrace::Drawn);
+            this->present();
+        }
+    });
 }
 
 void UIInterface::windowResized(int w, int h)
@@ -1222,8 +1234,10 @@ void UIInterface::windowResized(int w, int h)
     FrameTrace::Count(FrameTrace::Resizes);
 
     /* Resize the root canvas, compute the layout and draw a frame */
-    m_NidiumCtx->sizeNeedUpdate();
-    m_NidiumCtx->sizeChanged(w, h);
+    this->frameOfSystem([&] {
+        m_NidiumCtx->sizeNeedUpdate();
+        m_NidiumCtx->sizeChanged(w, h);
+    });
 }
 
 void UIInterface::setWindowFrame(int x, int y, int w, int h)
@@ -1270,7 +1284,7 @@ uint8_t *UIInterface::readScreenPixel(int *readWidth, int *readHeight)
     uint8_t *pixels  = m_ScreenPixels.data();
 
     /* What Skia drew last can be a texture */
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    NIDIUM_GL_CALL_MAIN(BindFramebuffer(GL_FRAMEBUFFER, 0));
     if (GrDirectContext *gr = Graphics::SkiaContext::GetGrContext()) {
         gr->resetContext(kRenderTarget_GrGLBackendState);
     }

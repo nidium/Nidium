@@ -277,9 +277,8 @@ struct FrameSection
     uint64_t askedAt             = 0;
     Context::SectionState answer = Context::kSection_Taken;
     /* }}} */
-    /* The places it told (CanvasHandler::tellWindow()), and one that drags the window */
+    /* The places it told (CanvasHandler::tellWindow()) */
     SkRect told = SkRect::MakeEmpty();
-    bool drags  = false;
     /* Resolved, and whether that has to be done again : a canvas can't tell what it shows, or will be known better */
     bool resolved = false, unknown = false, unsettled = false;
     /* {{{ While it's made */
@@ -823,14 +822,9 @@ Context::SectionState Context::askSection(FrameSection *section, bool walks)
     return answer;
 }
 
-/* Over what drags the window, or under its buttons : the walk says what is there */
-bool Context::isToldApart(const SkRect &told) const
+/* Under the buttons of the window : the walk says what is there */
+bool Context::isUnderButtons(const SkRect &told) const
 {
-    if (m_TrackDragRegions && !m_DragArea.isEmpty()
-        && SkRect::Intersects(told.makeOutset(1, 1), m_DragArea)) {
-        return true;
-    }
-
     const float width = Graphics::BoxWindowButtons::kWidth
                         * Graphics::BoxWindowButtons::kCount;
 
@@ -849,8 +843,7 @@ Context::SectionState Context::takeSection(
 
     /* (one where nothing shows isn't in the list) */
     if ((!section->resolved && !IsNothing(*section)) || section->unsettled
-        || section->unknown || section->drags
-        || this->isToldApart(section->told)) {
+        || section->unknown || this->isUnderButtons(section->told)) {
         return kSection_Other;
     }
 
@@ -990,7 +983,6 @@ bool Context::closeSection(const std::shared_ptr<FrameSection> &section,
 
     if (m_Open) {
         m_Open->told.join(section->told);
-        m_Open->drags   = m_Open->drags || section->drags;
         m_Open->refused = m_Open->refused || section->refused;
         m_Open->never   = m_Open->never || section->never;
         m_Open->scopes.insert(m_Open->scopes.end(), section->scopes.begin(),
@@ -1021,7 +1013,7 @@ void Context::foreignInSection(CanvasContext *context)
     }
 }
 
-void Context::tellSection(const Graphics::Rect &rect, bool drag)
+void Context::tellSection(const Graphics::Rect &rect)
 {
     if (!m_Open) {
         return;
@@ -1031,9 +1023,8 @@ void Context::tellSection(const Graphics::Rect &rect, bool drag)
                                          rect.m_fRight, rect.m_fBottom);
 
     m_Open->told.join(area);
-    m_Open->drags = m_Open->drags || drag;
 
-    if (drag || this->isToldApart(area)) {
+    if (this->isUnderButtons(area)) {
         this->notInSection(true);
     }
 }
@@ -1099,16 +1090,14 @@ void Context::layOut()
     }
 }
 
-/* Goes through the canvases : the list of the ones that show, their transforms, their groups, what drags the window */
+/* Goes through the canvases : the list of the ones that show, their transforms, their groups */
 void Context::walk(Frame &frame)
 {
     LayerizeContext ctx;
 
     ctx.reset();
 
-    /* Build the composition list, and the list of what shows for isWindowDragAt() */
-    m_DragRegions.clear();
-    m_DragArea = SkRect::MakeEmpty();
+    /* Build the composition list */
     m_Scopes.clear();
     m_Groups.clear();
     m_Units.clear();
@@ -2606,7 +2595,7 @@ void Context::compose(Frame &frame, SkCanvas *canvas, const SkIRect *area, bool 
         return;
 #endif
         /* We draw on the UI fbo */
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        NIDIUM_GL_CALL_MAIN(BindFramebuffer(GL_FRAMEBUFFER, 0));
 
         canvasctx->preComposeOn(rootctx, com.left, com.top, com.opacity,
                                 com.scope, com.needClip ? &com.clip : nullptr);
@@ -2805,8 +2794,6 @@ bool Context::frame()
     m_Walk++;
 
     if (atRest && !verifyRest) {
-        KeptTextures::Rested();
-
         return this->endFrame(false);
     }
 
@@ -2962,7 +2949,7 @@ bool Context::endFrame(bool drawn)
     m_UI->makeMainGLCurrent();
 #ifndef NIDIUM_WINDOW_RENDERER
     /* Making a texture left its own framebuffer : the frame wouldn't be shown (macOS), nor read */
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    NIDIUM_GL_CALL_MAIN(BindFramebuffer(GL_FRAMEBUFFER, 0));
 #endif
     /* Skia context is dirty after a call to layerize */
     static_cast<Canvas2DContext *>(m_RootHandler->m_Context)

@@ -57,7 +57,6 @@ static constexpr size_t kBudgetWindows = 8, kLeastBudget = 64 << 20,
                         kMostBudget = 256 << 20;
 
 int KeptTextures::s_Count      = 0;
-uint64_t KeptTextures::s_Frame = 1;
 
 static bool Same(float a, float b)
 {
@@ -159,14 +158,16 @@ void KeptTextures::TouchKept(Kept *kept)
 {
     kept->touched = true;
 
-    if (kept->touchedFrame != s_Frame) {
+    const uint64_t frame = kept->canvas->m_NidiumContext->getWalk();
+
+    if (kept->touchedFrame != frame) {
         const uint64_t now = Utils::GetTick();
 
-        kept->changes      = s_Frame - kept->touchedFrame <= kSameChangeWithin
+        kept->changes      = frame - kept->touchedFrame <= kSameChangeWithin
                                      && now < kept->touchedAt + kOftenAgo
                                  ? kept->changes + 1
                                  : 1;
-        kept->touchedFrame = s_Frame;
+        kept->touchedFrame = frame;
         kept->touchedAt    = now;
     }
 }
@@ -191,7 +192,6 @@ struct KeptTextures::Look
     int cost           = 0;
     bool foreign       = false;
     uint64_t signature = 1;
-    bool saysDrag      = false;
     /* Drawn by OpenGL in the window, or not painted yet by the application */
     bool cannot = false;
     /* What is under it, in it, is read */
@@ -264,11 +264,6 @@ void KeptTextures::LookIn(CanvasHandler *canvas, Look *look, bool itself)
         }
     }
 
-    look->saysDrag
-        = look->saysDrag
-          || (!itself
-              && canvas->m_WindowDrag != CanvasHandler::kWindowDrag_Inherit);
-
     for (CanvasHandler *child = canvas->m_Children; child;
          child                = child->m_Next) {
         LookIn(child, look, false);
@@ -289,8 +284,6 @@ void KeptTextures::look(Kept *kept)
     kept->foreign   = look.foreign;
     kept->signature = look.signature;
     kept->layout    = LayoutOf(canvas);
-    /* (what goes out of it can be dragged too) */
-    kept->saysDrag = look.saysDrag || canvas->m_Overflow;
     /* What reads what is under it finds nothing else than the canvas itself, when that one is opaque */
     kept->refused  = look.cannot
                      || (look.reads
@@ -363,7 +356,6 @@ bool KeptTextures::fresh(Kept *kept)
 // {{{ The walk
 void KeptTextures::startFrame(uint64_t walk, uint64_t frame, float ratio)
 {
-    s_Frame++;
     m_Frame   = walk;
     m_Current = frame;
     m_Now     = m_Kept.empty() ? 0 : Utils::GetTick();
