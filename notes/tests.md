@@ -96,9 +96,10 @@ None of this is in the repository, and a suite that needs it fails without sayin
 
 ## What the suites give on Debian 13 (2026-12-29)
 
-With the window hidden, the EGL of Mesa named, and the packages of `tests/dom/apps` installed: `display` 726/726,
+With the window hidden, the EGL of Mesa named, and the packages of `tests/dom/apps` installed: `display` 789/815
+(the bullet above says what the 26 are; this said 726/726, which was measured before the EGL was named),
 `styles` 75200/75200, `interact` 155/155, `reload` 1/1, `wpt` 22041/36677 over 1121 files (`better=0 worse=0`),
-`targets` 8/8, 8/8, 8/8 and 9/9, and the frontend of `jsunittest` 649 of 652.
+`targets` 8/8, 8/8, 8/8 and 9/9, and the frontend of `jsunittest` 654 of 657 (2026-12-30).
 
 Those 3 are a font and the rasterizer, and they say which in the exception they throw: `Canvas2D font of another
 system` asks for Consolas, which Linux doesn't have; `The edges of a path are smoothed` counts 5 levels of grey

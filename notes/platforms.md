@@ -81,6 +81,15 @@ What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   a run with `NIDIUM_HIDDEN_WINDOW=1` opens no display for a dialog nobody could answer (it did until then, which
   a marker in `initSystemUI()` showed, as neither strace nor a quieter sign of it was at hand). The message is on
   stderr before either check, so what a run with no window has to say is said whatever happens.
+- The dialogs that ask for a file answer with nothing when the window is hidden, decided in
+  `JS_openFileDialog()` and `JS_openDirDialog()` (`AnswerWithNothing()`) rather than per platform,
+  as `JS_saveFileDialog()` has always done. Until 2026-12-30 they opened: the panel of macOS and
+  of Windows hangs off a window that is never on screen, and GTK waits in `gtk_dialog_run()` for
+  somebody to close it, so a test or a CI job put a modal dialog on the desktop of whoever was
+  there and stopped. A marker before `gtk_file_chooser_dialog_new()` showed it printing three
+  times in one hidden run, which is how it was seen without opening one. The callback is called
+  from inside the call there, as it already was on Linux with no display and on a cancel; only
+  macOS answers a dialog later, which is a difference of the three platforms nobody has settled.
 - `main()` sets the locale of the user but keeps `LC_NUMERIC` to "C", and GTK is told not to set it
   (`gtk_disable_setlocale()`): with a decimal comma (fr_FR, de_DE...) `strtod()` and `printf()` would read
   and write "0,5", and no `rgba()` color nor length would parse. nidium-server does the same since 2026-12-30

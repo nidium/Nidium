@@ -704,6 +704,66 @@ if (process.env.NIDIUM_HIDDEN_WINDOW) {
     }, 2000);
 }
 
+Tests.register("Window.openFileDialog (what it refuses)", () => {
+    const throws = (message, ...args) => {
+        let error = null;
+
+        try {
+            window.openFileDialog(...args);
+        } catch (e) {
+            error = e;
+        }
+
+        Assert(error !== null, "should have thrown : " + message);
+        Assert(error.message.includes(message), error.message);
+    };
+    const fn = () => Assert(false, "called");
+
+    throws("must be an array or null", "png", fn);
+    throws("must be an array or null", { 0: "png", length: 1 }, fn);
+    throws("callback must be a function", null, null);
+    throws("callback must be a function", ["png"], 5);
+
+    let error = null;
+
+    try {
+        window.openDirDialog(5);
+    } catch (e) {
+        error = e;
+    }
+
+    Assert(error !== null, "openDirDialog should have thrown");
+    Assert(error.message.includes("callback must be a function"), error.message);
+});
+
+/* Shows a dialog otherwise */
+if (process.env.NIDIUM_HIDDEN_WINDOW) {
+    Tests.registerAsync("Window.openFileDialog (nobody to answer)", (next) => {
+        /*
+            An array that is empty asks for every file, as null does : it is a list of no
+            extension, not a filter that lets nothing through
+        */
+        window.openFileDialog([], (files) => {
+            Assert.equal(Array.isArray(files), true, "an array of files");
+            Assert.equal(files.length, 0);
+
+            window.openFileDialog(["png", "jpg"], (some) => {
+                Assert.equal(some.length, 0);
+
+                /* null is every type, and it was an empty handle that ended the process */
+                window.openFileDialog(null, (every) => {
+                    Assert.equal(every.length, 0);
+
+                    window.openDirDialog((dirs) => {
+                        Assert.equal(dirs.length, 0);
+                        next();
+                    });
+                });
+            });
+        });
+    }, 2000);
+}
+
 /* What the system covers at the edges : nothing on a desktop, the same values as env() in CSS */
 Tests.register("Window.safeAreaInsets", () => {
     const area = window.safeAreaInsets;

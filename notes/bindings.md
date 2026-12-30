@@ -17,6 +17,13 @@ The other natives (`bool JS_foo(v8::Isolate *cx, JSCallArgs &args)`) convert wit
 &a, &b...)`, also chosen by the type of each variable; what isn't given is left untouched. A static native of a
 table that isn't a method of a class is listed as `JSNativeCall<fn>`.
 
+A `v8::Local<v8::Object>` is the one to watch: null and undefined give an **empty handle**, not the null of JS
+(`JSArgs.h`), so a native that asks one of them whether it is null (`obj->IsNull()`) dereferences nothing and
+the process ends. `obj.IsEmpty()` is the question to ask -- `JSHTTP.cpp:104` is the shape -- or the parameter is
+a `v8::Local<v8::Value>`, which is never empty. `window.openFileDialog(null, cb)`, which is how the reference
+asks for every type, ended the process that way until 2026-12-30; `JSUtils::GetArrayLength()` and the helpers
+beside it answer for an empty handle themselves, which is why `window.resizeByUser(null)` only threw.
+
 ## ES modules
 
 ES modules are loaded by `JSModuleLoader` (the load hook of the engine, used by static imports and `import()`):
