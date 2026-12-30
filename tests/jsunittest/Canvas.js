@@ -219,3 +219,35 @@ Tests.register("Canvas.clientWidth of a canvas no layout has seen", function() {
     Assert.equal(auto.clientWidth, 0, "no width of its own, and no layout yet");
     Assert.equal(auto.clientHeight, 0, "no height of its own, and no layout yet");
 });
+
+/*
+    The colors of CSS that a context takes (SkiaContext::ParseColor) : nothing covered any of them
+    until 2026-12-30, when a name with a capital in it was found to give black
+*/
+Tests.register("Canvas2D fillStyle, the colors it reads", function() {
+    var ctx = new Canvas(10, 10).getContext("2d");
+    var read = function(value) {
+        /* Something else first : what isn't read leaves the one before it, which would pass by itself */
+        ctx.fillStyle = "#010203";
+        ctx.fillStyle = value;
+        return ctx.fillStyle;
+    };
+    /* A name is case-insensitive in CSS, and so is the one of a canvas : the table of Skia is in lower case */
+    [["moccasin", "#ffe4b5"], ["Moccasin", "#ffe4b5"], ["MOCCASIN", "#ffe4b5"],
+     ["red", "#ff0000"], ["Red", "#ff0000"], ["RED", "#ff0000"], ["SteelBlue", "#4682b4"],
+     /* Around a name as around the rest : only what came before it was skipped */
+     ["  red", "#ff0000"], ["red  ", "#ff0000"], ["\tred\t", "#ff0000"], [" \t Red \t ", "#ff0000"],
+     /* Neither a name nor anything else it can read: black, and a canvas keeps nothing of the text */
+     ["notacolor", "#000000"], ["", "#000000"], ["#", "#000000"], ["rgb(", "rgba(0, 0, 0, 0.00)"],
+     /* The forms of the documentation, which were never asserted */
+     ["transparent", "rgba(0, 0, 0, 0.00)"], ["TRANSPARENT", "rgba(0, 0, 0, 0.00)"],
+     ["#abc", "#aabbcc"], ["#abcd", "rgba(170, 187, 204, 0.87)"],
+     ["#ffe4b5", "#ffe4b5"], ["#FFE4B5", "#ffe4b5"], ["#ffe4b580", "rgba(255, 228, 181, 0.50)"],
+     ["rgb(220, 20, 60)", "#dc143c"], ["RGB(220, 20, 60)", "#dc143c"], ["rgb(220 20 60)", "#dc143c"],
+     ["rgba(220, 20, 60, 0.5)", "rgba(220, 20, 60, 0.50)"], ["rgb(50%, 10%, 20%)", "#7f1a33"],
+     ["hsl(348, 83%, 47%)", "#dc143c"], ["HSL(348, 83%, 47%)", "#dc143c"],
+     ["hsla(348, 83%, 47%, 0.5)", "rgba(220, 20, 60, 0.50)"]
+    ].forEach(function(test) {
+        Assert.equal(read(test[0]), test[1], JSON.stringify(test[0]));
+    });
+});
