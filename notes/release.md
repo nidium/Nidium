@@ -11,7 +11,7 @@ without one.
 
 On macOS what is packaged is signed for the **hardened runtime**, with the entitlements of
 `resources/osx/nidium.entitlements` (no comment in that file: it's embedded as it is): `allow-jit`, without
-which `JS_Init()` fails (the server then restarts its worker for ever); `disable-library-validation`,
+which `v8::V8::Initialize()` fails (the server then restarts its worker for ever); `disable-library-validation`,
 without which `dlopen()` refuses a native module or a library of ctypes that somebody else signed; the
 microphone. Ad hoc by default; `--sign "Developer ID Application"` signs with that certificate of the
 keychain, and `--notarize [profile]` sends the `.dmg` (and the server, zipped) to Apple, waits, and

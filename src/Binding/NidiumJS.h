@@ -11,8 +11,6 @@
     V8 isn't told about weigh (the textures of WebGL, sockets, files), see maybeGC()
 */
 #define NIDIUM_GC_PERIOD_MS 10000
-/* Time given to each slice of a collection */
-#define NIDIUM_GC_SLICE_MS 2
 /* A collection that gives back the memory it can runs after this idle time */
 #define NIDIUM_GC_SHRINK_IDLE_MS 10000
 

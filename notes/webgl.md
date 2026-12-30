@@ -26,7 +26,7 @@ The binding (`Binding/JSWebGL.{h,cpp}` and what is generated):
     this context, not deleted), then calls OpenGL. When the method and a function of ANGLE have the same name,
     the same number of parameters and types that pair, the call is generated (`gl.clear()` is `GL_Clear()`);
     otherwise the native calls a method of `WebGLContext` written by hand in `JSWebGL.cpp`, which has the
-    name of the one of the IDL and typed parameters (`void bindBuffer(JSContext *, GLenum, JSWebGLBuffer *)`):
+    name of the one of the IDL and typed parameters (`void bindBuffer(v8::Isolate *, GLenum, JSWebGLBuffer *)`):
     `rules.BY_HAND` lists them, with the reason.
   - `tools/webgl/rules.py` has everything that isn't deduced, as for WebGPU: what is by hand, the functions
     whose name differs (`GL_FUNCTIONS`), what a lost context returns (`LOST_RESULTS`), the extensions
