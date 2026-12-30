@@ -1253,6 +1253,29 @@ window.addEventListener("load", async () => {
         await draw();
         check("translucent as a whole", `${close(pixel(202, 515), blended([0, 0, 200], 0.5, underBorder))} ${close(pixel(215, 515), blended([200, 0, 0], 0.5))}`,
               "true true");
+        /*
+            And over what a child element draws, which is what issue 71 asked for : the opacity is the one of
+            the box and its children composed, not one that each of them is drawn with. So the background of
+            the parent is not seen through an opaque child -- here the child would carry the green of its
+            parent (127,63,0 instead of 127,0,0) if each node were drawn with the 0.5 of its own.
+        */
+        {
+            const outer = document.createElement("div");
+
+            /* Black of its own under the two, so what is behind it in the window doesn't come into it */
+            outer.style.cssText = "position: absolute; left: 20px; top: 600px; width: 40px; height: 40px; background: rgb(0, 0, 0)";
+            outer.innerHTML = '<div style="position: absolute; left: 5px; top: 5px; width: 30px; height: 30px;'
+                              + ' background: rgb(0, 254, 0); opacity: 0.5">'
+                              + '<div style="position: absolute; left: 5px; top: 5px; width: 20px; height: 20px;'
+                              + ' background: rgb(254, 0, 0)"></div></div>';
+            document.body.appendChild(outer);
+            await draw();
+            /* Half of the color of the child, then half of the one of its parent where the child isn't */
+            check("a child of a translucent box", `${close(pixel(40, 620), [127, 0, 0])} ${close(pixel(52, 632), [0, 127, 0])}`,
+                  "true true");
+            outer.remove();
+            await draw();
+        }
         mover.style.opacity = "1";
         /* What can't be told from the values alone is computed as before */
         mover.setAttribute("style", moved + "; --wide: 44px");

@@ -86,6 +86,12 @@ None of this is in the repository, and a suite that needs it fails without sayin
 
 - Where glvnd has **more than one EGL**, the frontend needs `__EGL_VENDOR_LIBRARY_FILENAMES` pointed at one of them
   for anything that draws with WebGL to pass (Linux in [platforms.md](platforms.md) says which and why).
+  `tests/dom/run.sh` doesn't set it, and without it the suites that read the window back say nothing about EGL:
+  every pixel comes out white, so `display` gave 26 of its checks as failures with colors like `255,255,255,
+  expected 30,60,200`, and `interact` the same, which reads exactly like a regression in what paints. With it,
+  `display` is 789 of 815 on this machine and `interact` passes; the 26 that are left are the `will-change`
+  ones, which ask for pixels that were not drawn again and get thousands on llvmpipe (2026-12-30). Export it
+  before `run.sh`, as for the other suites.
 
 ## What the suites give on Debian 13 (2026-12-29)
 
