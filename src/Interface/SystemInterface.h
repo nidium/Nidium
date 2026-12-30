@@ -75,11 +75,6 @@ public:
     }
     virtual ~SystemInterface(){};
 
-    virtual void print(const char *buf)
-    {
-        fwrite(buf, 1, strlen(buf), stdout);
-    }
-
 private:
     void operator=(System const &);
 
