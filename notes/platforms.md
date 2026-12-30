@@ -98,6 +98,12 @@ What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   the same thing in a `std::string` and has none of this. Its destructor frees the buffer since 2026-12-29; until
   then nothing did, which LeakSanitizer never showed, as the `System` is made once and outlives everything, so the
   buffer it still points to is reachable rather than lost -- counting the allocations against the frees shows it.
+- `System::getLanguage()` of macOS handed out the `cStringUsingEncoding:NSASCIIStringEncoding` of an autoreleased
+  `NSString` until 2026-12-30, as the directories of that file did until 2026-12-19: its one caller
+  (`JSWindow::RegisterObject`) copies it into a JS string inside the same call, so nothing ever read it too late,
+  but the pointer was Cocoa's to free and a tag that isn't of ASCII gave NULL. It is `strdup()`ed and kept now,
+  like `getCacheDirectory()` and the two beside it, and `objectAtIndex:0`, which raises when the system gives no
+  language at all, is `firstObject` with "en-US" behind it, as Linux and Windows have (iOS says "en").
 - `cwd()` and the two of the virtual keyboard left `SystemInterface` on 2026-12-30: `cwd()` was implemented by the
   four platforms and called by none (what JS reads comes from `Core::System` through `node:process`), and the
   keyboard had no body anywhere. `MAXPATHLEN` went with it, but `<sys/param.h>` stays in `linux/System.cpp`: it is
