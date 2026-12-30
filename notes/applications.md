@@ -32,6 +32,14 @@ framework and don't run anymore).
   isn't a script inside `<assets>`, and at the same level, which a release build shows (`Context.cpp` sets the
   logger to `APE_LOG_ERROR` there). Only the children of `<application>` are looked at, not a `<script>` deeper
   in the layout.
+- A child of `<application>` is matched on its whole name (`NML::loadData()`): only as many characters as the
+  child's name has were compared until 2026-12-30, so `<a>` was taken for `<assets>` and the scripts written in
+  it ran, `<m>` for `<meta>`. The table ends with an entry that has no name, for what matched nothing, and it is
+  reached through `processed` rather than by a comparison.
+- What keeps an application from loading names the tag that failed and what is wrong with it
+  (`NMLErrorString()`, the codes of `nidium_xml_ret_t`): it was the string "NML ERROR" and the number of the code,
+  on stdout and in the dialog, until 2026-12-30. It is `System::alert()` that carries it, so where that message
+  comes out, and whether a dialog opens for it at all, is the platform's (`notes/platforms.md`).
 - What an NML file names (`<script src>`, `<link href>`) is read through `Path`, which `NML.cpp` chroots to the
   directory of the file (`Path::Chroot()`): `src="../x.js"` isn't loaded, and nothing says so (found
   2026-12-20). An `import "../x.js"` of a module isn't held to it.
