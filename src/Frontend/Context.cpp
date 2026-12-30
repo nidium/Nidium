@@ -373,6 +373,7 @@ void Context::sizeChanged(int w, int h)
     }
 
     m_SizeDirty = false;
+    m_KeptTextures->windowResized();
 
     /* Skia GL */
     this->getRootHandler()->setSize(static_cast<int>(w), static_cast<int>(h));

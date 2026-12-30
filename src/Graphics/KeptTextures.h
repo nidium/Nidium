@@ -121,6 +121,11 @@ public:
     /* {{{ The walk (CanvasHandler::layerize()) */
     /* |walk| : how many frames went through the canvases. |frame| : how many were run, what a surface is marked with */
     void startFrame(uint64_t walk, uint64_t frame, float ratio);
+    /* The window has another size : all of it is drawn again, as when they move */
+    void windowResized()
+    {
+        m_Resized = true;
+    }
     /* A frame that doesn't go through the canvases (Context::isAtRest()) : time goes on for what changes from time to time */
     static void Rested()
     {
@@ -209,6 +214,8 @@ private:
     /* When the scale of one changed */
     uint64_t m_ScaledAt = 0;
     float m_Ratio       = 1;
+    /* Since the frame before */
+    bool m_Resized = false;
     /* What can still be drawn without a texture in the frame : of what stopped, and of what has no texture that is good enough */
     int m_Settles = 0, m_Direct = 0;
     size_t m_Cost = 0, m_Skipped = 0;

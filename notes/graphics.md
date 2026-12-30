@@ -623,6 +623,8 @@ it: the board is larger than any texture. The page says which elements are worth
   When it's a pixel wider than its texture that one is stretched: its texts are a bit softer until it stops, its sides are the same.
   A page too small for a texture has it too, so what it's in doesn't move as one texture when it's mostly such pages (`tooSmall`): it would be on the
   pixels of that texture. In something that fades or moves as a whole for another reason, it isn't done.
+- A window that is resized counts as a move (2026-12-30, `windowResized()`): its image is a new one, all of it is drawn again at each size. The board of sick with all its
+  52,000 elements in view: 80 ms a size before (98% of it drawing), 5 to 6 after. `Context::sizeChanged()` tells it: the frame doesn't know its size before it's drawn.
 - What changes: `touched()`, called by `spilled()`, `invalidate()`, the scroll, the opacity (told to the parent: its own opacity and transform
   aren't in the texture). The flag of Yoga for a new layout isn't enough: it's also set for what is next to something that
   changed, and all the pages were made again; `LayoutOf()` compares the places (from its corner: where it is itself doesn't count). Whoever clears that

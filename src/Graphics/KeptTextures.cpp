@@ -397,7 +397,7 @@ const KeptTexture *KeptTextures::textureFor(Kept *kept,
         }
     }
 
-    if (moved) {
+    if (moved || m_Resized) {
         kept->movedAt = m_Now;
         kept->moves   = true;
         m_MovedFrame  = m_Frame;
@@ -616,6 +616,8 @@ bool KeptTextures::make(Kept *kept, KeptTexture *into, float scale)
 
 bool KeptTextures::finishFrame(const SkImageInfo &info)
 {
+    m_Resized = false;
+
     if (m_Kept.empty()) {
         return false;
     }

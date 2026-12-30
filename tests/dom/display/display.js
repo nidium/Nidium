@@ -4999,6 +4999,25 @@ window.addEventListener("load", async () => {
             check("will-change : where its elements are", pages()[0].firstChild.getBoundingClientRect().left, 40);
             host.style.width = "";
 
+            /* A window that is resized is drawn from the textures too, then as usual */
+            await fill(inside);
+            at(3, 5);
+            await draw();
+            await wait(400);
+
+            const size = [window.innerWidth, window.innerHeight], resized = [];
+
+            for (const pause of [0, 400]) {
+                window.resizeByUser([size[0] + 20, size[1], ...size]);
+                await frames(3);
+                await wait(pause);
+                await draw();
+                resized.push(await without(40));
+                await wait(400);
+            }
+
+            check("will-change : while the window is resized, and after", `${window.innerWidth === size[0]} ${resized}`, "true 0,0");
+
             /* As a transform, it's what the absolute boxes in it are placed from */
             host.insertAdjacentHTML("beforeend", '<div class="k-off" style="margin: 50px 0 0 70px; width: 50px; height: 50px"><div style="position: absolute; left: 5px; top: 6px; width: 10px; height: 10px"></div></div>');
             await frames(3);
