@@ -315,6 +315,9 @@ void Context::deviceLost()
 #ifdef NIDIUM_GRAPHITE
     m_Moving.clear();
     m_KeptTextures->forget();
+    m_Drawn.clear();
+    m_DrawnSections.clear();
+    m_AtRest = AtRest();
     m_VerifySurface.reset();
 
     SkiaGPU *gpu = SkiaContext::ReplaceGrContext(this);
@@ -1028,6 +1031,10 @@ v8::Local<v8::Object> Context::ReadStructuredCloneOp(v8::Isolate *cx,
 Context::~Context()
 {
     m_VerifySurface.reset();
+    /* (the sections have images) */
+    m_Drawn.clear();
+    m_DrawnSections.clear();
+    m_AtRest = AtRest();
 
     m_ContextCache.emptyCache();
 

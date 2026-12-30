@@ -45,6 +45,9 @@ namespace Binding {
 class JSCanvas;
 class Canvas2DContext;
 }
+namespace Frontend {
+struct FrameSection;
+}
 namespace Graphics {
 
 class CanvasHandler;
@@ -63,6 +66,10 @@ struct Kept;
 struct KeptTexture;
 class KeptTextures;
 
+/*
+    One canvas of the list of a frame. Or, with |section|, all the ones a walk found in |handler|, itself with them, which are what
+    this one would find (Frontend::FrameSection).
+*/
 struct ComposeContext
 {
     CanvasHandler *handler;
@@ -83,6 +90,7 @@ struct ComposeContext
     const KeptTexture *kept = nullptr;
     /* In one that is kept : its record isn't put in a texture of its own, which would be left as soon as something moves */
     bool inKept = false;
+    Frontend::FrameSection *section = nullptr;
 };
 
 struct LayerizeContext
@@ -475,6 +483,7 @@ public:
     void setPropDisplay(bool state) override
     {
         p_Display.set(state);
+        this->changed();
 
         YGNodeStyleSetDisplay(m_YogaRef, state ? YGDisplayFlex : YGDisplayNone);
     }
@@ -939,6 +948,8 @@ public:
         spilled() and invalidate() do it
     */
     void touched();
+    /* As touched(), for what isn't in the texture of a canvas that is kept : its parents have something else in them (see Section) */
+    void changed();
     /*
         Another number each time a canvas is another, or the layout : the walk would find what it found when it's the same. What
         is drawn by a script in its context isn't in it, nor a background effect that has other uniforms : these are asked.
@@ -946,6 +957,11 @@ public:
     static uint64_t Changes()
     {
         return s_Changes;
+    }
+    /* A walk starts : what changes from now on is for the next one */
+    static void StartWalk()
+    {
+        s_WalkedAt = s_Changes;
     }
     /* A box of CSS : only setBox() changes what it shows */
     bool isBox() const
@@ -1085,6 +1101,56 @@ private:
     /* How many canvases have one : the point of an event is only worked out when there are */
     static int s_Transforms;
     static inline uint64_t s_Changes = 0;
+    /* |s_Changes| when the last walk started */
+    static inline uint64_t s_WalkedAt = 0;
+    /*
+        For a part of the list a walk found, that the next ones take as it is (Frontend::FrameSection) : what the last one was given (its
+        place, its clip, 0 : unknown), and |s_Changes| then. The section is owned by what the window shows.
+    */
+    struct SectionSlot
+    {
+        uint64_t key   = 0;
+        uint64_t keyAt = 0;
+        /* It has what can't be in a section, until something changes */
+        bool never = false;
+        /* A script draws in it all the time : not tried before this walk */
+        uint64_t from = 0;
+        std::weak_ptr<Frontend::FrameSection> section;
+        /* One where nothing shows, that isn't in the list */
+        std::shared_ptr<Frontend::FrameSection> nothing;
+    };
+    /*
+        Some of the many children of a canvas, one after the other : they are walked as if they were in a canvas of their own, so that
+        the others are left as they are when one changes. Each of them has it.
+    */
+    struct Run
+    {
+        CanvasHandler *first = nullptr, *last = nullptr;
+        int count          = 0;
+        uint64_t changedAt = 0;
+        /* Where the layout put them */
+        uint64_t layout = 0;
+        SectionSlot slot;
+        /* What they gave to their parent at the last walk (addInk(), ContentExtent) */
+        float ink[4]  = { 0, 0, 0, 0 };
+        bool inkKnown = false;
+        int right = 0, bottom = 0;
+    };
+    std::shared_ptr<Run> m_Run;
+    /* Children without one, when there are enough of them : makeRuns() */
+    bool m_RunsMissing = false;
+    void makeRuns();
+    /* A child is there, or won't be anymore */
+    void joinRun(CanvasHandler *child);
+    static void LeaveRun(CanvasHandler *child);
+    /* Was one of them placed somewhere else, or something in it, since the last time */
+    static bool HasOtherLayout(Run *run);
+    /* How many canvases the last walk listed in it, and what it keeps when there are enough */
+    uint32_t m_Listed = 0;
+    std::unique_ptr<SectionSlot> m_Slot;
+    /* |s_Changes| when something in it changed last */
+    uint64_t m_ChangedAt = 0;
+    class InSection;
     /* Nothing of it shows : a scale of 0 */
     bool isFlattened() const
     {

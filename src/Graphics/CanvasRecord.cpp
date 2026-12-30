@@ -129,15 +129,20 @@ bool CanvasRecord::Waits()
     return g_Counting || g_UsedImages < RecordImages().size();
 }
 
+bool CanvasRecord::isCostly(bool translucent) const
+{
+    /* Translucent, it's drawn in a layer at each frame unless it's one shape */
+    return cost >= NIDIUM_RECORD_CACHE_COST
+           || (translucent && this->needsLayer());
+}
+
 sk_sp<SkImage> CanvasRecord::cache(bool translucent)
 {
     if (!picture) {
         return nullptr;
     }
 
-    /* Translucent, it's drawn in a layer at each frame unless it's one shape */
-    const bool worth = cost >= NIDIUM_RECORD_CACHE_COST
-                       || (translucent && this->needsLayer());
+    const bool worth = this->isCostly(translucent);
 
     /* (nearly none is, and looking for an image costs more than that) */
     if (sk_sp<SkImage> kept = worth ? this->image() : nullptr) {

@@ -472,7 +472,7 @@ true (`m_InkKnown`) until something changes in it:
 
 Not known (always walked): a canvas that has a child placed in the window (`position: "absolute"` of the canvases)
 or zoomed. The pixel grid can move what a clean subtree has by a pixel when a parent moves by less (Yoga rounds
-again the whole tree, without the flag): the clip is tested a point further than what is drawn.
+again the whole tree; with the flag since 2026-12-30, `patch/yoga_inside.patch`): the clip is tested a point further than what is drawn.
 
 What isn't walked keeps its size and what it scrolls (the layout is the same), but not its place, which changes
 when a parent scrolls: `CanvasHandler::place()` works it out when it's asked (`getPropLeftAbsolute()`,
@@ -501,6 +501,56 @@ What a small move costs among many boxes (2026-12-29, 50,000 boxes in 500 scopes
 43,000 elements of sick) is the walk (160 ns an element) and the list. What is the same for all that a scope has is worked out once
 (`Context::measureScopes()`: its matrix in pixels, its scales, what the clips around it leave of it, unless it's turned), two lists are compared once, and
 what doesn't drag the window is only in the list of the drag regions when it's over what does. What is left needs a list that is kept by subtree.
+
+## The sections of the list (`Frontend::FrameSection`, 2026-12-30)
+
+A frame where one thing changes goes through what changed, whatever the page has. What a walk found in a canvas, with what each of them
+shows and where (`Composed`, `Composition`), is a *section*: one item in the lists of the next frames, that isn't walked, resolved nor
+compared, and that `compose()` only goes into where the window is drawn again. Sections can be in one another.
+
+**Which ones.** Nothing in the application says it. Two kinds, through the same `CanvasHandler::InSection`:
+
+- a canvas where the last walk listed 16 others or more (`m_Listed`, `m_Slot`);
+- a run of siblings (`CanvasHandler::Run`): the children of a canvas that has 64 or more are walked by 32, as if each run was in a canvas
+  of its own. Without them a page of 1,500 cards, or one box with 20,000, gained nothing. A child that comes joins the run next to it, over 64 a run
+  is made again (`joinRun()`, `LeaveRun()`, `makeRuns()`).
+
+A section is made by the second walk that finds the same thing: what moves at each frame never has one, nor what it's in, and costs what it did.
+
+**When it's still good** (`InSection`, `Context::takeSection()`), all of:
+
+- what the walk gives it is the same, a hash (`KeyOf()`: place, clip, `TransformScope::id`, drag, pixels of the display, the GPU);
+- nothing in it changed: `CanvasHandler::changed()`, that `touched()`, `spilled()` and `invalidate()` call, writes when on the canvas, its run and all its parents. It
+  stops at the first one that has it since the last walk. **Whatever changes what a canvas shows without the layout has to call one of them**;
+- the layout didn't go into it: `YGNodeGetHasNewLayoutInside()`, a flag we add to Yoga (`patch/yoga_inside.patch`). `YGNodeGetHasNewLayout()` is also set for what is
+  answered from the cache, and reading the one of each child cost 3 ms for 50,000. For a run, the places of its children too (a hash);
+- its canvases show what they showed, for the ones that don't tell: a `<canvas>` that records, and a box whose record can go to a texture or back
+  (`CanvasRecord::isCostly()`; asking is also what counts its frames and keeps its texture from `Sweep()`). One a script draws in all the time isn't tried for 30 walks;
+- it isn't over what drags the window, nor under its buttons.
+
+**What is never in one**, and makes the canvases around it walked: an effect behind a canvas (it reads all that is under it), a canvas that is kept (`will-change`, itself can be
+one when it's drawn as usual) or that moves as a whole, one that is translucent and has others, a `<canvas>` with a surface (its image would be copied when a script draws).
+What is next to them still has its sections.
+
+**Who holds what.** The sections of `m_Drawn` are in `m_DrawnSections`, the ones in another are in that one; canvases only have a weak pointer. So `m_Drawn` is replaced at each frame that is
+walked, even one that shows the same. A section has its scopes (`shared_ptr`, `TransformScope::around`). The items of the lists stay plain data: a `shared_ptr` in each cost 7% of a frame where all moves.
+
+**Comparing** (`Expand()`): after what is the same at both ends, the sections that only one of the two lists has are replaced by what they have, so a section that is
+made or lost isn't a change.
+
+`NIDIUM_VERIFY_REDRAW=1` walks and resolves again each section it could have taken and compares: "something changed in a section, and nothing told it".
+`NIDIUM_NO_SECTIONS=1` goes through everything. Test: `tests/dom/run.sh changes`, random changes of a page with both, and the pictures of the first compared (`compare.py`) with the
+ones where every canvas is walked; breaking `changed()` on purpose makes both fail.
+
+Measured with `tests/bench/many` (nothing in it says `will-change`; M5 Max, hidden window), millions of instructions of the process for a frame, before and after:
+
+| | 50,000 boxes in 500 | 1,500 cards (19,500 elements) |
+|---|---|---|
+| a color changes | 83, 2 | 33, 2 to 5 |
+| its place changes (a layout) | 87, 4 | 43, 12 |
+| everything moves | 595, 598 (3% more cycles) | 404, 407 (4%) |
+
+A board of a design tool (52,000 elements, then 156,000), one light that turns around a page: 13.1 and 18.7 ms of processor a frame before, 5.1 and 5.4 after.
 
 ## The opacity of a group (2026-12-24)
 

@@ -4,6 +4,7 @@
    that can be found in the LICENSE file.
 */
 #include "Graphics/KeptTextures.h"
+#include "Graphics/Hash.h"
 
 #include <algorithm>
 #include <cmath>
@@ -51,12 +52,6 @@ static constexpr size_t kBudgetWindows = 8, kLeastBudget = 64 << 20,
 
 int KeptTextures::s_Count      = 0;
 uint64_t KeptTextures::s_Frame = 1;
-
-static uint64_t Mix(uint64_t hash, uint64_t value)
-{
-    return (hash ^ (value + 0x9e3779b97f4a7c15ULL + (hash << 6) + (hash >> 2)))
-           * 0xff51afd7ed558ccdULL;
-}
 
 static bool Same(float a, float b)
 {

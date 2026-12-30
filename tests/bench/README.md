@@ -37,6 +37,9 @@ on a surface (its `main.js` says how it's run): what is painted again when rows 
 pictures, clips...), `animate/` a page of the DOM that moves without a script (transitions, and a large panel). Their
 `.js` says the options.
 
+`many/` is one small thing that changes at each frame among 20,000 to 50,000 elements that don't (boxes, cards, `<canvas>`...): what a
+frame costs should follow what changed, not what the page has. Its `main.js` says the pages and the cases.
+
 `webgl/` draws a few scenes with WebGL 1 (many objects, many triangles, a heavy shader, uploads, uniforms, many canvases) and gives the
 median time of a frame, until the GPU is done, for each: to compare two builds (its `main.js` says what is measured).
 

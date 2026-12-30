@@ -88,7 +88,7 @@ struct CanvasTransform
     What a canvas with a transform and all it has are drawn in, made by the walk of a frame. The places of the canvases,
     and their clips, are the ones of the layout : |own| goes from there to the scope around it, |toWindow| to the window.
 */
-struct TransformScope
+struct TransformScope : std::enable_shared_from_this<TransformScope>
 {
     SkMatrix own, toWindow;
     /*
@@ -97,8 +97,9 @@ struct TransformScope
     */
     bool onPixels = false;
     SkMatrix asked;
-    /* The scope around it, null for the window */
+    /* The scope around it, null for the window. It lives as long as this one, that a section can keep */
     const TransformScope *outer;
+    std::shared_ptr<const TransformScope> around;
     /* What clips it, in the scope around it */
     bool clips;
     Rect clip;
@@ -114,7 +115,7 @@ struct TransformScope
     uint64_t innerId   = 0;
 
     /*
-        Once for all that is drawn in it, by the frame that goes through the list (Context::measureScopes()) : |toWindow| in pixels, the
+        Once for all that is drawn in it, when the walk makes it (Context::addScope()) : |toWindow| in pixels, the
         scales of |toWindow| and of |asked|. |straight| : nothing is turned up to the window, and |seen| is what the clips
         around it leave, in its own pixels.
     */

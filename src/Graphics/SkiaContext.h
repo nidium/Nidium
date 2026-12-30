@@ -142,6 +142,8 @@ struct CanvasRecord
         canvas) and it didn't change for a few frames.
     */
     sk_sp<SkImage> cache(bool translucent);
+    /* cache() can give an image, now or after a few frames */
+    bool isCostly(bool translucent) const;
 
     /* |picture| drawn in a texture by cache(), or null */
     sk_sp<SkImage> image() const;

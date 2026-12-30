@@ -1,0 +1,8 @@
+<application>
+    <meta>
+        <title>many</title>
+        <viewport>1200x900</viewport>
+        <identifier>org.nidium.bench.many</identifier>
+    </meta>
+    <assets><script type="module" src="main.js"></script></assets>
+</application>

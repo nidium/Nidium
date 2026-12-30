@@ -69,7 +69,7 @@ cd tests/jsunittest
 ../../bin/nidium-server unittests.js --file File/File.js                  # a single suite
 cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests.nml --frontend
 
-tests/dom/run.sh wpt|interact|display|styles|targets|reload|dev    # the DOM (see tests/dom/README.md)
+tests/dom/run.sh wpt|interact|display|styles|changes|targets|reload|dev    # the DOM (see tests/dom/README.md)
 tests/webgl/run.sh [--version 2]                        # WebGL conformance (see tests/webgl/README.md)
 ```
 
@@ -86,7 +86,7 @@ What to run after a change, beyond the suites of what changed:
 | What draws (canvases, compositor, Skia, WebGL, WebGPU) | the frontend tests of the OpenGL build (`build/gl`, `-DNIDIUM_METAL=OFF`: `notes/skia.md`; it draws with Ganesh), and a run with `NIDIUM_VERIFY_REDRAW=1` |
 | Something static, or what lives with the window or the isolate | `tests/dom/run.sh reload` (also with `build/gl` and the debug V8) |
 | `src/AV` | its suites with the other output (`-DNIDIUM_AUDIO_BACKEND=portaudio`: `notes/av.md`) |
-| The display tree, `dom/display.js` | `tests/dom/run.sh interact`, `display`, `styles`, `targets` |
+| The display tree, `dom/display.js`, the walk or the steps of a frame | `tests/dom/run.sh interact`, `display`, `styles`, `targets`, `changes` |
 | The host of Stylo | `cargo test --release --locked --lib` in `tools/stylo-host`, then `run.sh styles` |
 | The module loader, the Vite plugin | `tests/dom/run.sh dev` |
 | `ape_websocket.c` | `tests/autobahn/run.sh` (Docker): 301 of 301 on each side |

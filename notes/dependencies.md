@@ -71,6 +71,9 @@ anymore (unused or dead recipes), libnotify is the one of the system, loaded whe
   377 with plain percentages. `ToLength()` (`ComputedDisplayStyle.cpp`) reads what Stylo computes, with the parser of the backgrounds
   (`BoxLength::Parse()`), the steps of a transition between the two units included. `min()`, `max()` and `clamp()` with a percentage aren't done.
   When a unit of Yoga is compared somewhere, `YGUnitCalc` counts as a size that is given.
+- `patch/yoga_inside.patch` (2026-12-30), on top of the ones of the rounding: `YGNodeGetHasNewLayoutInside()`, the layout went through the children of a node, or
+  rounding moved something in it, since it was set to false. `YGNodeGetHasNewLayout()` doesn't tell the first from an answer of the cache, and wasn't set at all by the second.
+  What reads it: "The sections of the list" in `notes/graphics.md`.
 - `tests/yoga/compare.py` lays out random trees with one or more Yogas and with Chrome (its header says how): to run at
   each update. 2026-12-26, trees of 1,500 that differ from Chrome, with minimums of 0, then automatic ones: one line of items 217 and 217,
   nested boxes 450 and 400, ratios 98 and 394. What is left is in the roadmap.

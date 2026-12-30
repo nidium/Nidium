@@ -126,6 +126,12 @@ public:
 
     void paint() override;
 
+    /* What it displays can go from its record to an image of it, or back, though nothing of it changed */
+    bool canBeImage(bool translucent) const
+    {
+        return m_Record.picture && m_Record.isCostly(translucent);
+    }
+
     sk_sp<SkPicture> composePicture(double opacity, bool *flat, bool larger) override;
     sk_sp<SkImage> composeImage(Composed *info) override;
 

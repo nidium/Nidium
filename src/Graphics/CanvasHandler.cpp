@@ -4,6 +4,7 @@
    that can be found in the LICENSE file.
 */
 #include <cmath>
+#include <optional>
 #include "include/core/SkBBHFactory.h"
 #include "include/core/SkPicture.h"
 #include "include/core/SkPictureRecorder.h"
@@ -23,6 +24,7 @@
 #include "Graphics/BoxContext.h"
 #include "Graphics/BoxLayers.h"
 #include "Graphics/DisplayTree.h"
+#include "Graphics/Hash.h"
 #include "Graphics/KeptTextures.h"
 #include "Graphics/NodeMemory.h"
 #include "Graphics/Paragraph.h"
@@ -579,6 +581,7 @@ void CanvasHandler::insertBefore(CanvasHandler *insert, CanvasHandler *ref)
 
     insert->m_Parent = this;
     m_nChildren++;
+    this->joinRun(insert);
     this->spilled();
     m_RowsFrom = nullptr;
 }
@@ -634,6 +637,7 @@ void CanvasHandler::addChild(CanvasHandler *insert,
 
     insert->m_Parent = this;
     m_nChildren++;
+    this->joinRun(insert);
     this->spilled();
     m_RowsFrom = nullptr;
 
@@ -652,6 +656,8 @@ void CanvasHandler::removeFromParent(bool willBeAdopted)
     if (!willBeAdopted && inputHandler->getCurrentClickedHandler() == this) {
         inputHandler->setCurrentClickedHandler(nullptr);
     }
+
+    LeaveRun(this);
 
     if (m_Parent->m_Children == this) {
         m_Parent->m_Children = m_Next;
@@ -723,7 +729,7 @@ public:
         }
 
         m_Counts                = transformed || m_Group >= 0 || m_Unit >= 0;
-        m_From                  = list.size();
+        m_ListedBefore          = nidium->listed();
         m_KeptBefore            = nidium->keptTextures().cost();
         m_SkippedBefore         = nidium->keptTextures().skipped();
         canvas->m_ScopeId       = scope;
@@ -738,8 +744,9 @@ public:
                 = m_Canvas->m_NidiumContext->keptTextures();
             const size_t kept = textures.cost() - m_KeptBefore;
 
-            m_Canvas->m_ScopeContent
-                = m_List.size() - m_From + textures.skipped() - m_SkippedBefore;
+            m_Canvas->m_ScopeContent = m_Canvas->m_NidiumContext->listed()
+                                       - m_ListedBefore + textures.skipped()
+                                       - m_SkippedBefore;
 
             if (m_Canvas->m_ScopeContent > 0) {
                 /* (it is itself, when it's kept) */
@@ -762,7 +769,7 @@ public:
 private:
     CanvasHandler *m_Canvas;
     const std::vector<ComposeContext> &m_List;
-    size_t m_From = 0, m_KeptBefore = 0, m_SkippedBefore = 0;
+    size_t m_ListedBefore = 0, m_KeptBefore = 0, m_SkippedBefore = 0;
     int m_Group = -1, m_Unit = -1;
     bool m_Counts = false;
 };
@@ -780,7 +787,7 @@ void CanvasHandler::takeSize(float width, float height)
         p_Height.setCachedValue(height);
         this->deviceSetSize(width, height);
         m_NeedPaint = true;
-        s_Changes++;
+        this->changed();
     }
 
     /* (the flag of Yoga is for layerize() to clear) */
@@ -901,6 +908,8 @@ void CanvasHandler::tellWindow(const LayerizeContext &layerContext, bool drag)
                 seen.m_fBottom = around.bottom();
             }
 
+            m_NidiumContext->tellSection(seen, drag);
+
             if (m_NidiumContext->tracksDragRegions()) {
                 m_NidiumContext->addDragRegion(seen, drag);
             }
@@ -930,6 +939,7 @@ public:
         if (m_Item.kept) {
             m_List.resize(m_From, m_Item);
             m_Canvas->m_NidiumContext->leaveInside(m_Groups);
+            m_Canvas->m_NidiumContext->setListed(m_Listed + 1);
             m_List.push_back(m_Item);
         }
     }
@@ -943,6 +953,9 @@ public:
         Frontend::Context *nidium = m_Canvas->m_NidiumContext;
         KeptTextures &textures    = nidium->keptTextures();
         Kept *kept                = m_Canvas->m_Kept;
+
+        /* Each walk has to see it */
+        nidium->notInSection(true);
 
         if (!context.m_Whole) {
             const SkRect box = SkRect::MakeXYWH(
@@ -974,6 +987,7 @@ public:
 
         m_From   = m_List.size();
         m_Groups = nidium->groupsInside();
+        m_Listed = nidium->listed();
 
         m_Item.handler  = m_Canvas;
         m_Item.left     = left;
@@ -1014,11 +1028,272 @@ private:
     CanvasHandler *m_Canvas;
     std::vector<ComposeContext> &m_List;
     ComposeContext m_Item = {};
-    size_t m_From = 0, m_Groups = 0;
+    size_t m_From = 0, m_Groups = 0, m_Listed = 0;
 };
 
+/*
+    What the walk finds in a canvas that has many is kept, and is one item of the list of the next frames, for as long as nothing in
+    it changes and it's given the same place and the same clip : they go through what changed, whatever the rest is. It's kept from
+    the second walk that finds the same : what moves at each frame costs what it did.
+*/
+class CanvasHandler::InSection
+{
+public:
+    /*
+        |changed| : since |keyAt| of the slot, whether what is in it is another one. |slot| : null when it's not worth it. |list| is where
+        it goes.
+    */
+    template<typename Changed>
+    InSection(CanvasHandler *canvas,
+              SectionSlot *slot,
+              const LayerizeContext &context,
+              std::vector<ComposeContext> &list,
+              bool drag,
+              const float place[4],
+              size_t least,
+              const Changed &changed)
+        : m_Nidium(canvas->m_NidiumContext), m_Slot(slot), m_Outer(list),
+          m_List(&list), m_Least(least)
+    {
+        /* NIDIUM_NO_SECTIONS=1 goes through all the canvases (to compare) */
+        static const bool never = getenv("NIDIUM_NO_SECTIONS") != nullptr;
+
+        if (!slot || never) {
+            return;
+        }
+
+        const std::shared_ptr<Frontend::FrameSection> before
+            = slot->nothing ? slot->nothing : slot->section.lock();
+
+        slot->section.reset();
+        slot->nothing.reset();
+
+        const uint64_t key = KeyOf(context, drag, place, m_Nidium);
+        /* (always asked : it looks at the layout) */
+        const bool other = changed(slot->keyAt),
+                   still = slot->key == key && !other;
+
+        slot->key   = key;
+        slot->keyAt = s_WalkedAt;
+
+        if (!still) {
+            slot->never = false;
+            return;
+        }
+
+        bool verified = false;
+
+        if (before) {
+            switch (m_Nidium->takeSection(before, list)) {
+                case Frontend::Context::kSection_Taken:
+                    this->keep(before);
+                    m_Taken = true;
+                    return;
+                case Frontend::Context::kSection_Drawn:
+                    /* It costs as much as going through it when it's for nothing each time */
+                    slot->from = m_Nidium->getWalk() + 30;
+                    return;
+                case Frontend::Context::kSection_Verify:
+                    verified = true;
+                    break;
+                case Frontend::Context::kSection_Other:
+                    break;
+            }
+        }
+
+        if (!slot->never && m_Nidium->getWalk() >= slot->from) {
+            m_Section = m_Nidium->openSection(
+                canvas, context.m_Scope, verified ? before : nullptr, &m_List);
+        }
+    }
+
+    ~InSection()
+    {
+        if (m_Section
+            && m_Nidium->closeSection(m_Section, m_Outer, m_Least,
+                                      &m_Slot->never)) {
+            this->keep(m_Section);
+        }
+    }
+
+    InSection(const InSection &)            = delete;
+    InSection &operator=(const InSection &) = delete;
+
+    /* It's in the list, there is nothing to walk for */
+    bool isTaken() const
+    {
+        return m_Taken;
+    }
+
+    /* Where what is found goes */
+    std::vector<ComposeContext> &list() const
+    {
+        return *m_List;
+    }
+
+private:
+    /* All that a walk gives to a canvas, and what the pixels are made with */
+    static uint64_t KeyOf(const LayerizeContext &context,
+                          bool drag,
+                          const float place[4],
+                          Frontend::Context *nidium)
+    {
+        uint64_t key = Mix(
+            context.m_Scope ? context.m_Scope->id : 1,
+            (context.m_Clip ? 1 : 0) | (drag ? 2 : 0)
+                | (context.m_InKept ? 4 : 0)
+                | (nidium->tracksDragRegions() ? 8 : 0)
+                | (nidium->hasWindowButtons() ? 16 : 0)
+                | static_cast<uint64_t>(SkiaContext::DeviceGeneration()) << 8);
+
+        for (float value :
+             { context.m_pLeft, context.m_pTop, place[0], place[1], place[2],
+               place[3], nidium->keptTextures().ratio() }) {
+            key = MixFloat(key, value);
+        }
+
+        if (const Rect *clip = context.m_Clip) {
+            for (double value : { clip->m_fLeft, clip->m_fTop, clip->m_fRight,
+                                  clip->m_fBottom }) {
+                key = MixFloat(key, static_cast<float>(value));
+            }
+        }
+
+        return key ? key : 1;
+    }
+
+    void keep(const std::shared_ptr<Frontend::FrameSection> &section)
+    {
+        m_Slot->section = section;
+
+        if (Frontend::Context::IsNothing(*section)) {
+            m_Slot->nothing = section;
+        }
+    }
+
+    Frontend::Context *m_Nidium;
+    SectionSlot *m_Slot;
+    std::vector<ComposeContext> &m_Outer;
+    std::vector<ComposeContext> *m_List;
+    std::shared_ptr<Frontend::FrameSection> m_Section;
+    size_t m_Least;
+    bool m_Taken = false;
+};
+
+/* How many children a run has when it's made, and at most, and the children it takes for them to be worth it */
+static constexpr int kRun = 32, kMostRun = 64, kManyChildren = 64;
+
+void CanvasHandler::makeRuns()
+{
+    std::shared_ptr<Run> run;
+
+    m_RunsMissing = false;
+
+    for (CanvasHandler *child = m_Children; child; child = child->m_Next) {
+        if (child->m_Run) {
+            run = nullptr;
+            continue;
+        }
+
+        if (!run || run->count == kRun) {
+            run            = std::make_shared<Run>();
+            run->first     = child;
+            run->changedAt = s_Changes;
+        }
+
+        run->last = child;
+        run->count++;
+        child->m_Run = run;
+    }
+}
+
+void CanvasHandler::joinRun(CanvasHandler *child)
+{
+    const CanvasHandler *before = child->m_Prev, *after = child->m_Next;
+    std::shared_ptr<Run> run = before && before->m_Run ? before->m_Run
+                               : after                 ? after->m_Run
+                                                       : nullptr;
+
+    child->m_Run = run;
+
+    if (!run) {
+        m_RunsMissing = true;
+        return;
+    }
+
+    if (run->first == after) {
+        run->first = child;
+    }
+
+    if (run->last == before) {
+        run->last = child;
+    }
+
+    run->changedAt = ++s_Changes;
+
+    if (++run->count > kMostRun) {
+        /* Others are made of it */
+        CanvasHandler *next = run->first;
+
+        for (int i = run->count; i > 0; i--, next = next->m_Next) {
+            next->m_Run = nullptr;
+        }
+
+        m_RunsMissing = true;
+    }
+}
+
+/* (while it's still between its siblings) */
+void CanvasHandler::LeaveRun(CanvasHandler *child)
+{
+    const std::shared_ptr<Run> run = std::move(child->m_Run);
+
+    child->m_Run = nullptr;
+
+    if (!run) {
+        return;
+    }
+
+    if (run->first == child) {
+        run->first = child->m_Next;
+    }
+
+    if (run->last == child) {
+        run->last = child->m_Prev;
+    }
+
+    run->count--;
+    run->changedAt = ++s_Changes;
+}
+
+bool CanvasHandler::HasOtherLayout(Run *run)
+{
+    uint64_t hash = 1;
+    bool other    = false;
+    int left      = run->count;
+
+    for (const CanvasHandler *child = run->first; child && left > 0;
+         child                      = child->m_Next, left--) {
+        for (float edge : { YGNodeLayoutGetLeft(child->m_YogaRef),
+                            YGNodeLayoutGetTop(child->m_YogaRef),
+                            YGNodeLayoutGetWidth(child->m_YogaRef),
+                            YGNodeLayoutGetHeight(child->m_YogaRef) }) {
+            hash = MixFloat(hash, edge);
+        }
+
+        other = other
+                || (child->m_nChildren > 0
+                    && YGNodeGetHasNewLayoutInside(child->m_YogaRef));
+    }
+
+    other       = other || hash != run->layout;
+    run->layout = hash;
+
+    return other;
+}
+
 void CanvasHandler::layerize(LayerizeContext &layerContext,
-                             std::vector<ComposeContext> &compList,
+                             std::vector<ComposeContext> &found,
                              uint64_t frame)
 {
     CanvasHandler *cur;
@@ -1122,7 +1397,7 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
         }
     }
 
-    DrawnKept drawnKept(this, compList);
+    DrawnKept drawnKept(this, found);
 
     if (m_Kept && layerContext.m_Layer && m_CoordPosition != COORD_ABSOLUTE) {
         const float left = layerContext.m_pLeft + tmpLeft,
@@ -1138,7 +1413,56 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
     }
 
     /* What the canvases it has make with it, whatever returns from here */
-    Whole whole(this, layerContext, compList, nwidth, nheight);
+    Whole whole(this, layerContext, found, nwidth, nheight);
+
+    /* Fewer canvases cost nothing to go through */
+    static constexpr uint32_t kLeastListed = 16;
+    const float place[] = { tmpLeft, tmpTop, nwidth, nheight };
+    /* What moves or is translucent as a whole is for each walk, and the canvas of the window is all of the list */
+    const bool sections = layerContext.m_Layer && !layerContext.m_Whole
+                          && layerContext.m_Group < 0;
+
+    if (!sections || m_nChildren == 0 || m_Listed < kLeastListed) {
+        if (m_Slot) {
+            m_Slot.reset();
+        }
+    } else if (!m_Slot) {
+        m_Slot = std::make_unique<SectionSlot>();
+    }
+
+    std::optional<InSection> section;
+
+    /* (most have none, a canvas without children first) */
+    if (m_Slot) {
+        section.emplace(this, m_Slot.get(), layerContext, found, drag, place,
+                        kLeastListed / 2, [this](uint64_t since) {
+                            return m_ChangedAt > since
+                                   || YGNodeGetHasNewLayoutInside(m_YogaRef);
+                        });
+    }
+
+    if (section && section->isTaken()) {
+        p_Left.setCachedValue(
+            (m_CoordPosition != COORD_ABSOLUTE ? layerContext.m_pLeft : 0.)
+            + tmpLeft);
+        p_Top.setCachedValue(
+            (m_CoordPosition != COORD_ABSOLUTE ? layerContext.m_pTop : 0.)
+            + tmpTop);
+
+        if (m_Kept) {
+            KeptTextures::CheckLayout(m_Kept);
+        }
+
+        YGNodeSetHasNewLayout(m_YogaRef, false);
+
+        return;
+    }
+
+    const size_t listedBefore = m_NidiumContext->listed();
+
+    m_Listed = 0;
+
+    std::vector<ComposeContext> &compList = section ? section->list() : found;
 
     /*
         This is the base surface on top of the window frame buffer
@@ -1228,7 +1552,17 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                     m_Context->markFrame(frame);
                 }
 
+                if (!m_NidiumContext->isInSection()) {
+                    /* Nothing to tell */
+                } else if (this->getBackgroundEffect()) {
+                    /* What it reads is under it, in the whole list */
+                    m_NidiumContext->notInSection(true);
+                } else if (!m_Box) {
+                    m_NidiumContext->foreignInSection(m_Context);
+                }
+
                 compList.push_back(std::move(compctx));
+                m_NidiumContext->setListed(m_NidiumContext->listed() + 1);
             }
         }
     }
@@ -1364,6 +1698,78 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
             ink[3]            = YGNodeLayoutGetHeight(m_YogaRef) + m_InkBottom;
         }
 
+        auto contextOf = [&](float offsetLeft, float offsetTop) {
+            return LayerizeContext{
+                .m_Layer         = layerContext.m_Layer,
+                .m_pLeft         = tmpLeft + layerContext.m_pLeft + offsetLeft,
+                .m_pTop          = tmpTop + layerContext.m_pTop + offsetTop,
+                .m_Group         = layerContext.m_Group,
+                .m_Clip          = layerContext.m_Clip,
+                .m_Drag          = drag,
+                .m_Scope         = layerContext.m_Scope,
+                .m_Whole         = layerContext.m_Whole,
+                .m_ClippedInside = layerContext.m_ClippedInside,
+                .m_Inside        = layerContext.m_Inside,
+                .m_InKept        = layerContext.m_InKept
+            };
+        };
+
+        auto walkChild
+            = [&](CanvasHandler *child, std::vector<ComposeContext> &list,
+                  float *around, bool *known, ContentExtent *extent) {
+                  const bool scrolled = child->m_CoordPosition != COORD_FIXED;
+                  const float offsetLeft = scrolled ? m_ChildrenScrollLeft : 0,
+                              offsetTop  = scrolled ? m_ChildrenScrollTop : 0;
+                  LayerizeContext ctx    = contextOf(offsetLeft, offsetTop);
+
+                  child->layerize(ctx, list, frame);
+
+                  if (*known && !child->addInk(offsetLeft, offsetTop, around)) {
+                      *known = false;
+                  }
+
+                  /*
+                Incrementaly check the bottom/right most children
+                in order to compute the contentHeight/Width
+            */
+                  if (ContentExtent::Counts(child)) {
+                      extent->add(child);
+                  }
+                  /* restore the old clip (layerize could have altered it) */
+                  if (layerContext.m_Clip != NULL) {
+                      memcpy(layerContext.m_Clip, &tmpClip, sizeof(Rect));
+                  }
+              };
+
+        const bool runs = sections && m_nChildren >= kManyChildren;
+        const bool laid = YGNodeGetHasNewLayoutInside(m_YogaRef);
+
+        if (sections) {
+            /* (the next walk that has sections looks at it) */
+            YGNodeSetHasNewLayoutInside(m_YogaRef, false);
+        }
+
+        if (sections && !runs && m_Children->m_Run) {
+            /* There aren't as many anymore */
+            for (CanvasHandler *child = m_Children; child;
+                 child                = child->m_Next) {
+                child->m_Run = nullptr;
+            }
+
+            m_RunsMissing = true;
+        }
+
+        if (runs) {
+            if (m_RunsMissing) {
+                this->makeRuns();
+            }
+
+            if (inRows && cur->m_Run) {
+                /* All of it, or nothing */
+                cur = cur->m_Run->first;
+            }
+        }
+
         /* Occlusion culling */
         for (; cur != NULL; cur = cur->m_Next) {
             if (inRows) {
@@ -1378,48 +1784,79 @@ void CanvasHandler::layerize(LayerizeContext &layerContext,
                 }
             }
 
-            float offsetLeft = 0, offsetTop = 0;
-            if (cur->m_CoordPosition != COORD_FIXED) {
-                offsetLeft = m_ChildrenScrollLeft;
-                offsetTop  = m_ChildrenScrollTop;
+            /* The one that has it stays there, whatever a listener does */
+            const std::shared_ptr<Run> run = runs ? cur->m_Run : nullptr;
+
+            if (!run || run->first != cur) {
+                walkChild(cur, compList, ink, &inkKnown, &content);
+                continue;
             }
 
-            struct LayerizeContext ctx
-                = { .m_Layer   = layerContext.m_Layer,
-                    .m_pLeft   = tmpLeft + layerContext.m_pLeft + offsetLeft,
-                    .m_pTop    = tmpTop + layerContext.m_pTop + offsetTop,
-                    .m_Group   = layerContext.m_Group,
-                    .m_Clip    = layerContext.m_Clip,
-                    .m_Drag    = drag,
-                    .m_Scope   = layerContext.m_Scope,
-                    .m_Whole   = layerContext.m_Whole,
-                    .m_ClippedInside = layerContext.m_ClippedInside,
-                    .m_Inside        = layerContext.m_Inside,
-                    .m_InKept        = layerContext.m_InKept };
+            LayerizeContext ctx
+                = contextOf(m_ChildrenScrollLeft, m_ChildrenScrollTop);
+            const float from[]
+                = { m_ChildrenScrollLeft, m_ChildrenScrollTop, 0, 0 };
+            InSection part(this, &run->slot, ctx, compList, drag, from, 0,
+                           [&run, laid](uint64_t since) {
+                               const bool other = (laid || run->layout == 0)
+                                                  && HasOtherLayout(run.get());
 
-            cur->layerize(ctx, compList, frame);
+                               return other || run->changedAt > since;
+                           });
 
-            if (inkKnown && !cur->addInk(offsetLeft, offsetTop, ink)) {
-                inkKnown = false;
+            if (part.isTaken()) {
+                if (laid) {
+                    CanvasHandler *child = run->first;
+
+                    for (int left = run->count; child && left > 0;
+                         child    = child->m_Next, left--) {
+                        if (child->m_Kept) {
+                            KeptTextures::CheckLayout(child->m_Kept);
+                        }
+
+                        YGNodeSetHasNewLayout(child->m_YogaRef, false);
+                    }
+                }
+
+                cur = run->last;
+            } else {
+                ContentExtent extent = content;
+                float around[4] = { INFINITY, INFINITY, -INFINITY, -INFINITY };
+                bool known      = true;
+
+                extent.right = extent.bottom = 0;
+
+                for (;; cur = cur->m_Next) {
+                    walkChild(cur, part.list(), around, &known, &extent);
+
+                    if (!cur->m_Next || cur->m_Next->m_Run != run) {
+                        break;
+                    }
+                }
+
+                std::copy(around, around + 4, run->ink);
+                run->inkKnown = known;
+                run->right    = extent.right;
+                run->bottom   = extent.bottom;
             }
 
-            /*
-                Incrementaly check the bottom/right most children
-                in order to compute the contentHeight/Width
-            */
-            if (ContentExtent::Counts(cur)) {
-                content.add(cur);
-            }
-            /* restore the old clip (layerize could have altered it) */
-            if (layerContext.m_Clip != NULL) {
-                memcpy(layerContext.m_Clip, &tmpClip, sizeof(Rect));
-            }
+            /* The first that isn't in the rows is in it */
+            inRows = inRows && !(m_RowsEnd && m_RowsEnd->m_Run == run);
+
+            ink[0]         = nidium_min(ink[0], run->ink[0]);
+            ink[1]         = nidium_min(ink[1], run->ink[1]);
+            ink[2]         = nidium_max(ink[2], run->ink[2]);
+            ink[3]         = nidium_max(ink[3], run->ink[3]);
+            inkKnown       = inkKnown && run->inkKnown;
+            content.right  = nidium_max(content.right, run->right);
+            content.bottom = nidium_max(content.bottom, run->bottom);
         }
     }
     if (!sameRows) {
         this->findRows();
     }
 
+    m_Listed = static_cast<uint32_t>(m_NidiumContext->listed() - listedBefore);
     m_InkKnown  = inkKnown;
     m_InkLeft   = -ink[0];
     m_InkTop    = -ink[1];
@@ -1500,8 +1937,23 @@ void CanvasHandler::place()
 
 void CanvasHandler::touched()
 {
-    s_Changes++;
+    this->changed();
     KeptTextures::Touched(this);
+}
+
+void CanvasHandler::changed()
+{
+    s_Changes++;
+
+    /* One that changed since the last walk told its parents (a new parent was told too, by addChild()) */
+    for (CanvasHandler *cur = this; cur && cur->m_ChangedAt <= s_WalkedAt;
+         cur                = cur->m_Parent) {
+        cur->m_ChangedAt = s_Changes;
+
+        if (cur->m_Run) {
+            cur->m_Run->changedAt = s_Changes;
+        }
+    }
 }
 
 void CanvasHandler::setKept(bool kept)
@@ -1517,7 +1969,7 @@ void CanvasHandler::setKept(bool kept)
     }
 
     /* (nothing else shows, but the walk is what finds the ones that need a texture) */
-    s_Changes++;
+    this->changed();
     m_NidiumContext->requestFrame();
 }
 
@@ -1585,7 +2037,7 @@ bool CanvasHandler::distanceToWindow(float *distance)
 
 void CanvasHandler::spilled(bool inside)
 {
-    s_Changes++;
+    this->changed();
 
     if (inside) {
         this->touched();
@@ -2191,7 +2643,7 @@ void CanvasHandler::setPropOpacity(float val)
     }
 
     if (val != p_Opacity) {
-        s_Changes++;
+        this->changed();
 
         if (m_Parent) {
             /* (its own is the one its texture is drawn with) */
@@ -2338,11 +2790,11 @@ void CanvasHandler::setContext(CanvasContext *context)
     if (previous && previous != this && previous->m_Context == context) {
         /* The context of another canvas : that one doesn't have it anymore */
         previous->m_Context = nullptr;
+        previous->changed();
     }
 
     this->detachContext();
-
-    s_Changes++;
+    this->changed();
     m_Context = context;
     m_Context->setHandler(this);
     m_Context->translate(p_Coating, p_Coating);
@@ -2354,7 +2806,7 @@ void CanvasHandler::detachContext()
         m_Context->setHandler(nullptr);
     }
 
-    s_Changes++;
+    this->changed();
     m_Context = nullptr;
     m_Box.reset();
 }

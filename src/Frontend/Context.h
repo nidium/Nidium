@@ -59,6 +59,9 @@ class NidiumJS;
 class JSWindow;
 }
 namespace Frontend {
+struct FrameSection;
+}
+namespace Frontend {
 
 class NML;
 
@@ -375,6 +378,52 @@ public:
         the same.
     */
     bool movesAsOne(const Graphics::CanvasHandler *canvas, bool moved, bool translucent, size_t content);
+    /* {{{ The sections of the list (FrameSection), for CanvasHandler::InSection */
+    enum SectionState {
+        /* It's in the list */
+        kSection_Taken,
+        /* What it has can be another : to walk */
+        kSection_Other,
+        /* A script drew in one of its canvases */
+        kSection_Drawn,
+        /* It could have been, and is made again to be compared (NIDIUM_VERIFY_REDRAW) */
+        kSection_Verify
+    };
+    SectionState takeSection(const std::shared_ptr<FrameSection> &section,
+                             std::vector<Graphics::ComposeContext> &list);
+    /* What the walk finds from here goes in |list|. |like| : what it has to be the same as, if any */
+    std::shared_ptr<FrameSection> openSection(
+        Graphics::CanvasHandler *canvas,
+        const Graphics::TransformScope *scope,
+        const std::shared_ptr<FrameSection> &like,
+        std::vector<Graphics::ComposeContext> **list);
+    /* False when it can't be one, or has fewer than |least| : what was found is in |list|. |never| : nor until something changes */
+    bool closeSection(const std::shared_ptr<FrameSection> &section,
+                      std::vector<Graphics::ComposeContext> &list,
+                      size_t least,
+                      bool *never);
+    /* No canvas shows in it */
+    static bool IsNothing(const FrameSection &section);
+    bool isInSection() const
+    {
+        return m_Open != nullptr;
+    }
+    /* What was found can't be in a section. |stays| : for as long as it's there */
+    void notInSection(bool stays);
+    /* A canvas a script draws in : only when it's a record, which is asked for at each frame */
+    void foreignInSection(Graphics::CanvasContext *context);
+    /* For the places the window is dragged from, and its buttons */
+    void tellSection(const Graphics::Rect &rect, bool drag);
+    /* The canvases this walk found */
+    size_t listed() const
+    {
+        return m_Listed;
+    }
+    void setListed(size_t listed)
+    {
+        m_Listed = listed;
+    }
+    /* }}} */
     /* For the walk, with the place in the list where it starts : they return their index, and end at |end| */
     int addGroup(const Graphics::CanvasHandler *canvas, float opacity, int outer, size_t first);
     int addUnit(const Graphics::CanvasHandler *canvas, const Graphics::TransformScope *scope, const Graphics::Rect *clip,
@@ -467,7 +516,8 @@ private:
             kPicture = kRecord | kImage,
             /* It has nothing to show yet */
             kNothing = 8,
-            kKept    = 16
+            kKept    = 16,
+            kSection = 32
         };
 
         const void *context;
@@ -494,6 +544,8 @@ private:
         uint64_t moving = 0;
         /* The translucent canvases it's in, and which ones are layers. 0 without */
         uint64_t group = 0;
+        /* Many canvases at once : |bounds| is what they can change */
+        FrameSection *section = nullptr;
 
         bool operator==(const Composition &) const = default;
 
@@ -515,6 +567,9 @@ private:
     };
 
     std::vector<Composition> m_Drawn;
+    /* The sections of |m_Drawn|, the ones of the list that is being made, and the ones that are in one of them are in that one */
+    using Sections = std::vector<std::shared_ptr<FrameSection>>;
+    Sections m_DrawnSections, m_WalkSections;
 
     /*
         What the last walk found is still what a walk would find, as long as nothing changes : the frame stops there, it goes
@@ -530,15 +585,56 @@ private:
             size_t index;
             uint64_t effect;
             bool translucent, larger;
+            /* A box whose record can be put in a texture, or not anymore : only asked for by a section */
+            bool box;
         };
 
         bool known       = false;
         uint64_t changes = 0;
         float ratio      = 0;
         std::vector<Asked> asked;
+        /* The sections of |m_Drawn| that have some */
+        std::vector<FrameSection *> sections;
     };
 
     AtRest m_AtRest;
+    friend struct FrameSection;
+    /* The one the walk is in, the innermost */
+    FrameSection *m_Open = nullptr;
+    size_t m_Listed      = 0;
+    /* It displays what |shown| says. |walks| : for a frame that goes through the canvases, the boxes are asked too */
+    bool showsTheSame(const AtRest::Asked &one,
+                      const Composition &shown,
+                      bool walks);
+    /* For all that is asked in a section. Once per walk */
+    SectionState askSection(FrameSection *section, bool walks);
+    bool isToldApart(const SkRect &told) const;
+    void addSection(const std::shared_ptr<FrameSection> &section,
+                    std::vector<Graphics::ComposeContext> &list);
+    /* Some of a list : the ones that follow |first|, or |apart| when there are sections among them */
+    struct Items
+    {
+        const Composition *first = nullptr;
+        size_t count             = 0;
+        std::vector<const Composition *> apart;
+
+        size_t size() const
+        {
+            return count;
+        }
+        const Composition &operator[](size_t i) const
+        {
+            return first ? first[i] : *apart[i];
+        }
+    };
+    static void Expand(const std::vector<Composition> &before,
+                       const std::vector<Composition> &after,
+                       size_t first,
+                       Items *from,
+                       Items *to);
+    static bool SameItems(const Items &before,
+                          const Items &after,
+                          bool pictures);
     bool isAtRest(const SkISize &window);
     bool endFrame(bool drawn);
     /* The frames that went through the canvases */
@@ -555,6 +651,13 @@ private:
     void layOut();
     void walk(Frame &frame);
     void resolve(Frame &frame);
+    void resolveItem(Frame &frame,
+                     const Graphics::ComposeContext &com,
+                     size_t index,
+                     Composed &item,
+                     Composition &key,
+                     FrameSection *in);
+    void resolveSection(Frame &frame, FrameSection *section);
     void openGroups(const Frame &frame);
     void settleUnits(const Frame &frame);
     void settleGroups(Frame &frame);
@@ -572,9 +675,8 @@ private:
                               const SkISize &window,
                               Composed *item,
                               Composition *key);
-    static bool DamageBetween(const std::vector<Composition> &before,
-                              const std::vector<Composition> &after,
-                              size_t first,
+    static bool DamageBetween(const Items &before,
+                              const Items &after,
                               SkRegion *out);
 
     /* What moves as a whole, see movesAsOne() */
@@ -635,9 +737,9 @@ private:
     std::vector<Unit> m_Units;
     uint64_t m_MovingCount = 0;
     std::unique_ptr<Graphics::KeptTextures> m_KeptTextures;
-    /* Of the last walk. They don't move : the list of the canvases points to them */
-    std::deque<Graphics::TransformScope> m_Scopes;
-    void measureScopes(float ratio);
+    /* Of the last walk. The list of the canvases points to them, a section keeps its own */
+    std::vector<std::shared_ptr<Graphics::TransformScope>> m_Scopes;
+    static void MeasureScope(Graphics::TransformScope &scope, float ratio);
     /* Frames drawn with m_Drawn */
     int m_DrawnTimes             = 0;
     int m_DrawnWidth             = 0;

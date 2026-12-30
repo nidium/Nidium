@@ -1,0 +1,165 @@
+diff --color -ru a/yoga/YGNode.cpp b/yoga/YGNode.cpp
+--- a/yoga/YGNode.cpp	2026-12-30 01:29:32
++++ b/yoga/YGNode.cpp	2026-12-30 01:29:32
+@@ -104,6 +104,14 @@
+   resolveRef(node)->setHasNewLayout(hasNewLayout);
+ }
+ 
++bool YGNodeGetHasNewLayoutInside(YGNodeConstRef node) {
++  return resolveRef(node)->getHasNewLayoutInside();
++}
++
++void YGNodeSetHasNewLayoutInside(YGNodeRef node, bool hasNewLayoutInside) {
++  resolveRef(node)->setHasNewLayoutInside(hasNewLayoutInside);
++}
++
+ bool YGNodeIsDirty(YGNodeConstRef node) {
+   return resolveRef(node)->isDirty();
+ }
+diff --color -ru a/yoga/YGNode.h b/yoga/YGNode.h
+--- a/yoga/YGNode.h	2026-12-30 01:29:32
++++ b/yoga/YGNode.h	2026-12-30 01:29:32
+@@ -92,6 +92,15 @@
+ YG_EXPORT void YGNodeSetHasNewLayout(YGNodeRef node, bool hasNewLayout);
+ 
+ /**
++ * Whether the layout went through the children of a node, or moved one of them
++ * by rounding it, since this was set to false.
++ */
++YG_EXPORT bool YGNodeGetHasNewLayoutInside(YGNodeConstRef node);
++YG_EXPORT void YGNodeSetHasNewLayoutInside(
++    YGNodeRef node,
++    bool hasNewLayoutInside);
++
++/**
+  * Whether the node's layout results are dirty due to it or its children
+  * changing.
+  */
+diff --color -ru a/yoga/algorithm/CalculateLayout.cpp b/yoga/algorithm/CalculateLayout.cpp
+--- a/yoga/algorithm/CalculateLayout.cpp	2026-12-30 01:29:32
++++ b/yoga/algorithm/CalculateLayout.cpp	2026-12-30 01:29:32
+@@ -351,6 +351,7 @@
+   node->setLayoutDimension(0, Dimension::Width);
+   node->setLayoutDimension(0, Dimension::Height);
+   node->setHasNewLayout(true);
++  node->setHasNewLayoutInside(true);
+ 
+   // A display: none subtree is zeroed out on every layout pass of its parent.
+   // Most of it is usually still zeroed out from an earlier pass, but owned by
+@@ -380,6 +381,7 @@
+         child->setLayoutDimension(0, Dimension::Height);
+         if (didPerformLayout) {
+           child->setHasNewLayout(true);
++          child->setHasNewLayoutInside(true);
+         }
+         child->setDirty(false);
+         child->cloneChildrenIfNeeded();
+diff --color -ru a/yoga/algorithm/PixelGrid.cpp b/yoga/algorithm/PixelGrid.cpp
+--- a/yoga/algorithm/PixelGrid.cpp	2026-12-30 01:29:32
++++ b/yoga/algorithm/PixelGrid.cpp	2026-12-30 01:29:32
+@@ -73,8 +73,9 @@
+       : scaledValue / pointScaleFactor;
+ }
+ 
++// True when something of the node, or in it, isn't where it was
+ template <bool withSubtree>
+-void roundLayoutResults(
++bool roundLayoutResults(
+     yoga::Node* const node,
+     const double absoluteLeft,
+     const double absoluteTop) {
+@@ -87,6 +88,11 @@
+   const double nodeWidth = node->getLayout().rawDimension(Dimension::Width);
+   const double nodeHeight = node->getLayout().rawDimension(Dimension::Height);
+ 
++  const float wasLeft = node->getLayout().roundedPosition(PhysicalEdge::Left);
++  const float wasTop = node->getLayout().roundedPosition(PhysicalEdge::Top);
++  const float wasWidth = node->getLayout().dimension(Dimension::Width);
++  const float wasHeight = node->getLayout().dimension(Dimension::Height);
++
+   const double absoluteNodeLeft = absoluteLeft + nodeLeft;
+   const double absoluteNodeTop = absoluteTop + nodeTop;
+ 
+@@ -157,14 +163,22 @@
+                   roundedNodeTop));
+   }
+ 
++  const bool moved =
++      node->getLayout().roundedPosition(PhysicalEdge::Left) != wasLeft ||
++      node->getLayout().roundedPosition(PhysicalEdge::Top) != wasTop ||
++      node->getLayout().dimension(Dimension::Width) != wasWidth ||
++      node->getLayout().dimension(Dimension::Height) != wasHeight;
++
+   if constexpr (withSubtree) {
+     // nidium: nothing below was laid out and it's all where it was: it's
+     // rounded already. Without this each layout goes through the whole tree.
+     auto& layout = node->getLayout();
+     if (!layout.needsRounding && layout.roundedLeft == absoluteNodeLeft &&
+         layout.roundedTop == absoluteNodeTop) {
+-      return;
++      return moved;
+     }
++    // It was laid out, or something in it was
++    bool inside = layout.needsRounding;
+     layout.needsRounding = false;
+     layout.roundedLeft = absoluteNodeLeft;
+     layout.roundedTop = absoluteNodeTop;
+@@ -173,9 +187,22 @@
+       if (child->getOwner() != node) {
+         continue;
+       }
+-      roundLayoutResults<true>(child, absoluteNodeLeft, absoluteNodeTop);
++      inside = roundLayoutResults<true>(
++                   child, absoluteNodeLeft, absoluteNodeTop) ||
++          inside;
+     }
++
++    if (inside) {
++      node->setHasNewLayoutInside(true);
++    }
++    if (inside || moved) {
++      // Nothing else tells it for what is only rounded in another way
++      node->setHasNewLayout(true);
++      return true;
++    }
+   }
++
++  return moved;
+ }
+ 
+ } // namespace
+diff --color -ru a/yoga/node/Node.h b/yoga/node/Node.h
+--- a/yoga/node/Node.h	2026-12-30 01:29:32
++++ b/yoga/node/Node.h	2026-12-30 01:29:32
+@@ -60,6 +60,12 @@
+     return hasNewLayout_;
+   }
+ 
++  // nidium: the layout went through its children, or their rounding changed.
++  // A node answered from its cache has a new layout, and nothing new inside.
++  bool getHasNewLayoutInside() const {
++    return hasNewLayoutInside_;
++  }
++
+   NodeType getNodeType() const {
+     return nodeType_;
+   }
+@@ -233,6 +239,10 @@
+     hasNewLayout_ = hasNewLayout;
+   }
+ 
++  void setHasNewLayoutInside(bool hasNewLayoutInside) {
++    hasNewLayoutInside_ = hasNewLayoutInside;
++  }
++
+   void setNodeType(NodeType nodeType) {
+     nodeType_ = nodeType;
+   }
+@@ -386,6 +396,7 @@
+   }
+ 
+   bool hasNewLayout_ : 1 = true;
++  bool hasNewLayoutInside_ : 1 = true;
+   bool isReferenceBaseline_ : 1 = false;
+   bool isDirty_ : 1 = true;
+   bool alwaysFormsContainingBlock_ : 1 = false;

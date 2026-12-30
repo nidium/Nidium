@@ -24,9 +24,11 @@
 
 #include "Binding/JSCanvas2DContext.h"
 #include "Binding/JSWindow.h"
+#include "Graphics/BoxContext.h"
 #include "Graphics/CanvasHandler.h"
 #include "Graphics/DisplayTree.h"
 #include "Graphics/GLHeader.h"
+#include "Graphics/Hash.h"
 #include "Graphics/KeptTextures.h"
 #include "Graphics/NodeMemory.h"
 #include "Graphics/SkiaContext.h"
@@ -85,24 +87,8 @@ protected:
     }
 };
 
-uint64_t Mix(uint64_t hash, uint64_t value)
-{
-    /* The finalizer of splitmix64 */
-    hash += value + 0x9e3779b97f4a7c15;
-    hash = (hash ^ (hash >> 30)) * 0xbf58476d1ce4e5b9;
-    hash = (hash ^ (hash >> 27)) * 0x94d049bb133111eb;
-
-    return hash ^ (hash >> 31);
-}
-
-uint64_t MixFloat(uint64_t hash, float value)
-{
-    uint32_t bits;
-
-    memcpy(&bits, &value, sizeof(bits));
-
-    return Mix(hash, bits);
-}
+using Nidium::Graphics::Mix;
+using Nidium::Graphics::MixFloat;
 
 /* From the pixels of what |matrix| starts from to the ones of where it goes : its lengths are in points */
 SkMatrix InPixels(const SkMatrix &matrix, float ratio)
@@ -225,6 +211,91 @@ namespace Frontend {
 #define NIDIUM_FRAMES_TO_FILL_WINDOW 2
 #endif
 
+/*
+    What each canvas displays, asked before anything is drawn on the
+    window : a record (a canvas without surface), an image (its texture,
+    not a copy), or nothing for the ones with their own OpenGL program
+    (a shader, WebGL), which are drawn directly.
+*/
+struct Context::Composed
+{
+    sk_sp<SkPicture> picture;
+    sk_sp<SkImage> image;
+    /* An image : the part of it that is drawn, and where (pixels of the window) */
+    SkRect src = SkRect::MakeEmpty(), dst = SkRect::MakeEmpty();
+    /* Its clip, if it has one */
+    SkRect clip = SkRect::MakeEmpty();
+    /* In a transform : what of its clip, and of the ones around, cuts something of it. A turned clip costs a lot */
+    bool clipped = false, clippedAround = false;
+    /* A record whose drawing is all in its canvas : not clipped to it either */
+    bool inside = false;
+    /* The rounded box it fills, that cuts its corners. Empty for most */
+    SkRRect rounded;
+    /* The pixels of the window it can change */
+    SkIRect bounds = SkIRect::MakeEmpty();
+    /* Nothing of it is in its clip */
+    bool hidden = false;
+    /* An image that has more pixels than what it's drawn on, and the levels for that */
+    bool smaller = false;
+    /* A record that draws nothing over itself */
+    bool flat = false;
+    /* A context that has nothing to show yet */
+    bool empty = false;
+    /* What is drawn behind it and around its box (pixels of the window), which can be out of its clip */
+    const BackgroundEffect *effect = nullptr;
+    SkRect box                     = SkRect::MakeEmpty();
+    /* The pixels a point of its canvas has, for the effect */
+    SkVector ofPoint = { 1, 1 };
+    /* The pixels under it that the effect reads, empty when it reads none, and what they are made of (0 : unknown) */
+    SkIRect backdrop = SkIRect::MakeEmpty();
+    uint64_t under   = 0;
+};
+
+/*
+    A part of the list of a frame : a canvas and all it has, found by a walk (CanvasHandler::InSection). The next frames have it as one
+    item, already resolved, as long as nothing in it changed. It can have others in it.
+
+    What a frame has to look at in the whole list isn't in one : the effects, that read what is under them, the canvases that
+    are kept (KeptTextures) or that move as a whole, and the translucent ones that have others.
+*/
+struct FrameSection
+{
+    Graphics::CanvasHandler *canvas = nullptr;
+    std::vector<ComposeContext> canvases;
+    std::vector<Context::Composed> composed;
+    std::vector<Context::Composition> composition;
+    /* The sections that are items of it */
+    Context::Sections sections;
+    /* The canvases of the list, with the ones of the sections that are in it */
+    size_t count   = 0;
+    SkIRect bounds = SkIRect::MakeEmpty();
+    /* What its canvases are drawn in */
+    std::vector<std::shared_ptr<const Graphics::TransformScope>> scopes;
+    /* {{{ What is asked at each frame : what its canvases display, and the sections in it where there is something to ask */
+    std::vector<Context::AtRest::Asked> asked;
+    std::vector<FrameSection *> askers;
+    uint64_t askedAt             = 0;
+    Context::SectionState answer = Context::kSection_Taken;
+    /* }}} */
+    /* The places it told (CanvasHandler::tellWindow()), and one that drags the window */
+    SkRect told = SkRect::MakeEmpty();
+    bool drags  = false;
+    /* Resolved, and whether that has to be done again : a canvas can't tell what it shows, or will be known better */
+    bool resolved = false, unknown = false, unsettled = false;
+    /* {{{ While it's made */
+    FrameSection *outer = nullptr;
+    size_t groups = 0, units = 0;
+    bool refused = false, never = false;
+    /* What it has to be the same as (NIDIUM_VERIFY_REDRAW) */
+    std::shared_ptr<FrameSection> like;
+    /* }}} */
+
+    bool asks() const
+    {
+        return !asked.empty() || !askers.empty();
+    }
+};
+
 const Graphics::TransformScope *Context::addScope(
     const SkMatrix &own,
     const Graphics::TransformScope *outer,
@@ -233,7 +304,14 @@ const Graphics::TransformScope *Context::addScope(
     const Graphics::Rect *inside,
     const SkMatrix *onPixels)
 {
-    Graphics::TransformScope &scope = m_Scopes.emplace_back();
+    const auto made = std::make_shared<Graphics::TransformScope>();
+    Graphics::TransformScope &scope = *made;
+
+    m_Scopes.push_back(made);
+
+    if (m_Open) {
+        m_Open->scopes.push_back(made);
+    }
 
     scope.own      = own;
     scope.toWindow = onPixels ? *onPixels
@@ -247,6 +325,7 @@ const Graphics::TransformScope *Context::addScope(
     }
 
     scope.outer    = outer;
+    scope.around   = outer ? outer->shared_from_this() : nullptr;
     scope.clips    = clip != nullptr;
     scope.clip     = clip ? *clip : Graphics::Rect();
     scope.id       = outer ? outer->id : 1;
@@ -277,6 +356,8 @@ const Graphics::TransformScope *Context::addScope(
             }
         }
     }
+
+    MeasureScope(scope, m_KeptTextures->ratio());
 
     return &scope;
 }
@@ -314,6 +395,8 @@ bool Context::movesAsOne(const Graphics::CanvasHandler *canvas, bool moved, bool
 
     Moving &moving = found->second;
 
+    /* Each walk has to see it until it's still */
+    this->notInSection(false);
     moving.still = moved ? 0 : moving.still + 1;
 
     if (moving.still > kMovingStill) {
@@ -328,51 +411,49 @@ bool Context::movesAsOne(const Graphics::CanvasHandler *canvas, bool moved, bool
     return !moving.refused;
 }
 
-void Context::measureScopes(float ratio)
+void Context::MeasureScope(Graphics::TransformScope &scope, float ratio)
 {
     /* Without a clip : larger than any canvas */
     static constexpr float kAll = 1e9f;
 
-    /* The one around a scope was made before it */
-    for (Graphics::TransformScope &scope : m_Scopes) {
-        scope.pixels     = InPixels(scope.toWindow, ratio);
-        scope.scale      = scope.toWindow.getMaxScale();
-        scope.askedScale = scope.asked.getMaxScale();
+    scope.pixels     = InPixels(scope.toWindow, ratio);
+    scope.scale      = scope.toWindow.getMaxScale();
+    scope.askedScale = scope.asked.getMaxScale();
 
-        SkRect seen = scope.outer ? scope.outer->seen
-                                  : SkRect::MakeLTRB(-kAll, -kAll, kAll, kAll);
+    SkRect seen = scope.outer ? scope.outer->seen
+                              : SkRect::MakeLTRB(-kAll, -kAll, kAll, kAll);
 
-        scope.straight = (!scope.outer || scope.outer->straight)
-                         && scope.own.isScaleTranslate();
+    scope.straight = (!scope.outer || scope.outer->straight)
+                     && scope.own.isScaleTranslate();
 
-        if (!scope.straight) {
-            continue;
-        }
-
-        if (scope.clips) {
-            /* What fills what clips it isn't cut, whatever the roundings : a 64th of a pixel of the window is nothing */
-            const float slack
-                = scope.outer ? 1 / (64 * std::max(scope.outer->scale, 1e-6f))
-                              : 1.f / 64;
-            const SkRect clip = SkRect::MakeLTRB(
-                scope.clip.m_fLeft * ratio, scope.clip.m_fTop * ratio,
-                scope.clip.m_fRight * ratio, scope.clip.m_fBottom * ratio);
-
-            if (!seen.intersect(clip.makeOutset(slack, slack))) {
-                seen.setEmpty();
-            }
-        }
-
-        const std::optional<SkMatrix> back
-            = InPixels(scope.own, ratio).invert();
-
-        scope.straight = back.has_value();
-        scope.seen     = back ? back->mapRect(seen) : SkRect::MakeEmpty();
+    if (!scope.straight) {
+        return;
     }
+
+    if (scope.clips) {
+        /* What fills what clips it isn't cut, whatever the roundings : a 64th of a pixel of the window is nothing */
+        const float slack = scope.outer
+                                ? 1 / (64 * std::max(scope.outer->scale, 1e-6f))
+                                : 1.f / 64;
+        const SkRect clip = SkRect::MakeLTRB(
+            scope.clip.m_fLeft * ratio, scope.clip.m_fTop * ratio,
+            scope.clip.m_fRight * ratio, scope.clip.m_fBottom * ratio);
+
+        if (!seen.intersect(clip.makeOutset(slack, slack))) {
+            seen.setEmpty();
+        }
+    }
+
+    const std::optional<SkMatrix> back = InPixels(scope.own, ratio).invert();
+
+    scope.straight = back.has_value();
+    scope.seen     = back ? back->mapRect(seen) : SkRect::MakeEmpty();
 }
+
 
 int Context::addGroup(const Graphics::CanvasHandler *canvas, float opacity, int outer, size_t first)
 {
+    this->notInSection(true);
     m_Groups.push_back({ canvas, opacity, outer, first, first, true, SkRect::MakeEmpty() });
 
     return static_cast<int>(m_Groups.size()) - 1;
@@ -381,6 +462,7 @@ int Context::addGroup(const Graphics::CanvasHandler *canvas, float opacity, int 
 int Context::addUnit(const Graphics::CanvasHandler *canvas, const Graphics::TransformScope *scope, const Graphics::Rect *clip,
                      int group, int outer, size_t first)
 {
+    this->notInSection(false);
     m_Units.push_back({ &m_Moving[canvas], scope, clip != nullptr, clip ? *clip : Graphics::Rect(), group, outer, first, first, 0, 1 });
 
     return static_cast<int>(m_Units.size()) - 1;
@@ -496,46 +578,6 @@ static void TraceMemory()
 }
 
 /*
-    What each canvas displays, asked before anything is drawn on the
-    window : a record (a canvas without surface), an image (its texture,
-    not a copy), or nothing for the ones with their own OpenGL program
-    (a shader, WebGL), which are drawn directly.
-*/
-struct Context::Composed
-{
-    sk_sp<SkPicture> picture;
-    sk_sp<SkImage> image;
-    /* An image : the part of it that is drawn, and where (pixels of the window) */
-    SkRect src = SkRect::MakeEmpty(), dst = SkRect::MakeEmpty();
-    /* Its clip, if it has one */
-    SkRect clip = SkRect::MakeEmpty();
-    /* In a transform : what of its clip, and of the ones around, cuts something of it. A turned clip costs a lot */
-    bool clipped = false, clippedAround = false;
-    /* A record whose drawing is all in its canvas : not clipped to it either */
-    bool inside = false;
-    /* The rounded box it fills, that cuts its corners. Empty for most */
-    SkRRect rounded;
-    /* The pixels of the window it can change */
-    SkIRect bounds = SkIRect::MakeEmpty();
-    /* Nothing of it is in its clip */
-    bool hidden = false;
-    /* An image that has more pixels than what it's drawn on, and the levels for that */
-    bool smaller = false;
-    /* A record that draws nothing over itself */
-    bool flat = false;
-    /* A context that has nothing to show yet */
-    bool empty = false;
-    /* What is drawn behind it and around its box (pixels of the window), which can be out of its clip */
-    const BackgroundEffect *effect = nullptr;
-    SkRect box = SkRect::MakeEmpty();
-    /* The pixels a point of its canvas has, for the effect */
-    SkVector ofPoint = { 1, 1 };
-    /* The pixels under it that the effect reads, empty when it reads none, and what they are made of (0 : unknown) */
-    SkIRect backdrop = SkIRect::MakeEmpty();
-    uint64_t under = 0;
-};
-
-/*
     A frame while it's made : what the walk found, then what is worked out of it, step after step (see frame()). Its lists are kept
     from one to the next, hundreds of KB for a window that has a thousand boxes. It's taken out while it's used : a frame can come in
     another (a dialog that a listener opens).
@@ -552,7 +594,7 @@ struct Context::Frame
     float ratio           = 1;
     SkISize window        = SkISize::Make(0, 0);
     /* Every canvas tells whether its pixels changed */
-    bool known = true;
+    bool known = true, unknown = false;
     /* The parts of the window to draw : none means all of it */
     std::vector<SkIRect> areas;
 
@@ -563,7 +605,8 @@ struct Context::Frame
         composition.clear();
         images.clear();
         areas.clear();
-        known = true;
+        known   = true;
+        unknown = false;
     }
 };
 
@@ -686,49 +729,315 @@ bool Context::isAtRest(const SkISize &window)
     }
 
     for (const AtRest::Asked &one : m_AtRest.asked) {
-        const Composition &shown = m_Drawn[one.index];
-        CanvasContext *context   = one.canvas->m_Context;
-
-        if (context != one.context) {
+        if (!this->showsTheSame(one, m_Drawn[one.index], false)) {
             return false;
         }
+    }
 
-        if (one.effect != 0) {
-            const BackgroundEffect *effect = one.canvas->getBackgroundEffect();
-
-            if (!effect || effect->version() != one.effect) {
-                return false;
-            }
-        }
-
-        if (!context || one.canvas->isBox()) {
-            continue;
-        }
-
-        CanvasContext::Composed info;
-        bool flat;
-
-        context->markFrame(this->getCurrentFrame());
-
-        if (sk_sp<SkPicture> picture = context->composePicture(
-                one.translucent ? 0.5 : 1, &flat, one.larger)) {
-            if (!(shown.kind & Composition::kRecord) || shown.content != picture->uniqueID()) {
-                return false;
-            }
-        } else if (sk_sp<SkImage> image = context->composeImage(&info)) {
-            if (!(shown.kind & Composition::kImage) || shown.content != info.content
-                || shown.width != image->width()
-                || shown.height != image->height() || shown.x != info.origin.x()
-                || shown.y != info.origin.y()) {
-                return false;
-            }
-        } else if (!info.empty || !(shown.kind & Composition::kNothing)) {
+    for (FrameSection *section : m_AtRest.sections) {
+        if (this->askSection(section, false) != kSection_Taken) {
             return false;
         }
     }
 
     return true;
 }
+
+bool Context::showsTheSame(const AtRest::Asked &one,
+                           const Composition &shown,
+                           bool walks)
+{
+    CanvasContext *context = one.canvas->m_Context;
+
+    if (context != one.context) {
+        return false;
+    }
+
+    if (one.effect != 0) {
+        const BackgroundEffect *effect = one.canvas->getBackgroundEffect();
+
+        if (!effect || effect->version() != one.effect) {
+            return false;
+        }
+    }
+
+    if (!context || (one.canvas->isBox() && !(one.box && walks))) {
+        return true;
+    }
+
+    CanvasContext::Composed info;
+    bool flat;
+
+    context->markFrame(this->getCurrentFrame());
+
+    if (sk_sp<SkPicture> picture = context->composePicture(
+            one.translucent ? 0.5 : 1, &flat, one.larger)) {
+        if (!(shown.kind & Composition::kRecord)
+            || shown.content != picture->uniqueID()) {
+            return false;
+        }
+    } else if (sk_sp<SkImage> image = context->composeImage(&info)) {
+        if (!(shown.kind & Composition::kImage) || shown.content != info.content
+            || shown.width != image->width() || shown.height != image->height()
+            || shown.x != info.origin.x() || shown.y != info.origin.y()) {
+            return false;
+        }
+    } else if (!info.empty || !(shown.kind & Composition::kNothing)) {
+        return false;
+    }
+
+    return true;
+}
+
+// {{{ The sections of the list
+Context::SectionState Context::askSection(FrameSection *section, bool walks)
+{
+    if (walks && section->askedAt == m_WalkedFrames) {
+        /* (a record is counted each time it's asked, see CanvasRecord::cache()) */
+        return section->answer;
+    }
+
+    SectionState answer = kSection_Taken;
+
+    /* All of them, what they display is marked as used */
+    for (const AtRest::Asked &one : section->asked) {
+        if (!this->showsTheSame(one, section->composition[one.index], walks)
+            && answer != kSection_Drawn) {
+            answer = one.box ? kSection_Other : kSection_Drawn;
+        }
+    }
+
+    for (FrameSection *inner : section->askers) {
+        const SectionState one = this->askSection(inner, walks);
+
+        if (one != kSection_Taken && answer != kSection_Drawn) {
+            answer = one;
+        }
+    }
+
+    if (walks) {
+        section->askedAt = m_WalkedFrames;
+        section->answer  = answer;
+    }
+
+    return answer;
+}
+
+/* Over what drags the window, or under its buttons : the walk says what is there */
+bool Context::isToldApart(const SkRect &told) const
+{
+    if (m_TrackDragRegions && !m_DragArea.isEmpty()
+        && SkRect::Intersects(told.makeOutset(1, 1), m_DragArea)) {
+        return true;
+    }
+
+    const float width = Graphics::BoxWindowButtons::kWidth
+                        * Graphics::BoxWindowButtons::kCount;
+
+    return m_ButtonsHandler
+           && SkRect::Intersects(
+               told, SkRect::MakeXYWH(m_UI->getWidth() - width, 0, width,
+                                      Graphics::BoxWindowButtons::kHeight));
+}
+
+Context::SectionState Context::takeSection(
+    const std::shared_ptr<FrameSection> &section,
+    std::vector<ComposeContext> &list)
+{
+    /* NIDIUM_VERIFY_REDRAW=1 goes through all of them all the same */
+    static const bool verify = getenv("NIDIUM_VERIFY_REDRAW") != nullptr;
+
+    /* (one where nothing shows isn't in the list) */
+    if ((!section->resolved && !IsNothing(*section)) || section->unsettled
+        || section->unknown || section->drags
+        || this->isToldApart(section->told)) {
+        return kSection_Other;
+    }
+
+    if (const SectionState answer = this->askSection(section.get(), true);
+        answer != kSection_Taken) {
+        return answer;
+    }
+
+    if (verify) {
+        return kSection_Verify;
+    }
+
+    this->addSection(section, list);
+    m_Listed += section->count;
+
+    return kSection_Taken;
+}
+
+void Context::addSection(const std::shared_ptr<FrameSection> &section,
+                         std::vector<ComposeContext> &list)
+{
+    if (m_Open) {
+        m_Open->told.join(section->told);
+    }
+
+    if (IsNothing(*section)) {
+        return;
+    }
+
+    ComposeContext item = {};
+
+    item.handler = section->canvas;
+    item.opacity = 1;
+    item.group   = -1;
+    item.section = section.get();
+    list.push_back(item);
+    (m_Open ? m_Open->sections : m_WalkSections).push_back(section);
+}
+
+bool Context::IsNothing(const FrameSection &section)
+{
+    return section.canvases.empty();
+}
+
+/* The same canvases at the same place, before anything is resolved */
+static bool SamePlaces(const FrameSection &a, const FrameSection &b)
+{
+    auto list = [](const auto &self, const FrameSection &section,
+                   std::vector<const ComposeContext *> *out) -> void {
+        for (const ComposeContext &one : section.canvases) {
+            if (one.section) {
+                self(self, *one.section, out);
+            } else {
+                out->push_back(&one);
+            }
+        }
+    };
+    std::vector<const ComposeContext *> before, after;
+
+    list(list, a, &before);
+    list(list, b, &after);
+
+    return std::equal(before.begin(), before.end(), after.begin(), after.end(),
+                      [](const ComposeContext *x, const ComposeContext *y) {
+                          return x->handler == y->handler && x->left == y->left
+                                 && x->top == y->top
+                                 && x->opacity == y->opacity;
+                      });
+}
+
+std::shared_ptr<FrameSection> Context::openSection(
+    CanvasHandler *canvas,
+    const Graphics::TransformScope *scope,
+    const std::shared_ptr<FrameSection> &like,
+    std::vector<ComposeContext> **list)
+{
+    auto section = std::make_shared<FrameSection>();
+
+    section->canvas = canvas;
+    section->count  = m_Listed;
+    section->outer  = m_Open;
+    section->groups = m_Groups.size();
+    section->units  = m_Units.size();
+    section->like   = like;
+
+    if (scope) {
+        section->scopes.push_back(scope->shared_from_this());
+    }
+
+    m_Open = section.get();
+    *list  = &section->canvases;
+
+    return section;
+}
+
+bool Context::closeSection(const std::shared_ptr<FrameSection> &section,
+                           std::vector<ComposeContext> &list,
+                           size_t least,
+                           bool *never)
+{
+    section->count = m_Listed - section->count;
+    m_Open         = section->outer;
+
+    if (!section->refused && section->count >= least) {
+        section->outer = nullptr;
+        this->addSection(section, list);
+
+        return true;
+    }
+
+    /* (a walk can go into what is out of the clip and find there what can't be in one, but not something else that shows) */
+    if (section->like && !SamePlaces(*section->like, *section)) {
+        m_RedrawMismatches++;
+        fprintf(stderr,
+                "[redraw] MISMATCH frame %llu: a section has other canvases, "
+                "and nothing told it\n",
+                static_cast<unsigned long long>(m_FrameCount));
+    }
+
+    const size_t from = list.size();
+
+    Sections &sections = m_Open ? m_Open->sections : m_WalkSections;
+
+    list.insert(list.end(), section->canvases.begin(), section->canvases.end());
+    sections.insert(sections.end(), section->sections.begin(),
+                    section->sections.end());
+
+    for (size_t i = section->groups; i < m_Groups.size(); i++) {
+        m_Groups[i].first += from;
+        m_Groups[i].end += from;
+    }
+
+    for (size_t i = section->units; i < m_Units.size(); i++) {
+        m_Units[i].first += from;
+        m_Units[i].end += from;
+    }
+
+    if (m_Open) {
+        m_Open->told.join(section->told);
+        m_Open->drags   = m_Open->drags || section->drags;
+        m_Open->refused = m_Open->refused || section->refused;
+        m_Open->never   = m_Open->never || section->never;
+        m_Open->scopes.insert(m_Open->scopes.end(), section->scopes.begin(),
+                              section->scopes.end());
+    }
+
+    *never = section->never;
+
+    return false;
+}
+
+void Context::notInSection(bool stays)
+{
+    if (m_Open) {
+        m_Open->refused = true;
+        m_Open->never   = m_Open->never || stays;
+    }
+}
+
+void Context::foreignInSection(CanvasContext *context)
+{
+    bool flat;
+
+    /* An image would be the one of a surface : who draws in it would have to copy it first */
+    if (m_Open && !m_Open->refused
+        && !context->composePicture(1, &flat, true)) {
+        this->notInSection(true);
+    }
+}
+
+void Context::tellSection(const Graphics::Rect &rect, bool drag)
+{
+    if (!m_Open) {
+        return;
+    }
+
+    const SkRect area = SkRect::MakeLTRB(rect.m_fLeft, rect.m_fTop,
+                                         rect.m_fRight, rect.m_fBottom);
+
+    m_Open->told.join(area);
+    m_Open->drags = m_Open->drags || drag;
+
+    if (drag || this->isToldApart(area)) {
+        this->notInSection(true);
+    }
+}
+// }}}
 
 /* The callbacks of the frame, then the layout, and the boxes of the display trees before and after it */
 void Context::layOut()
@@ -805,6 +1114,10 @@ void Context::walk(Frame &frame)
     m_Units.clear();
     m_Placement++;
     m_Walking = true;
+    m_Open    = nullptr;
+    m_Listed  = 0;
+    m_WalkSections.clear();
+    CanvasHandler::StartWalk();
     m_UnderButtons = m_WindowBackground;
     m_KeptTextures->startFrame(
         m_WalkedFrames, this->getCurrentFrame(),
@@ -887,239 +1200,353 @@ void Context::ResolveEffect(const ComposeContext &com, const SkMatrix &toWindow,
 /* What each canvas shows, and where : asked before anything is drawn on the window */
 void Context::resolve(Frame &frame)
 {
-    const auto mix = Mix;
-    const auto mixFloat = MixFloat;
     const std::vector<ComposeContext> &compList = frame.canvases;
     std::vector<Composed> &composed = frame.composed;
     std::vector<Composition> &composition = frame.composition;
-    const float ratio = frame.ratio;
-    const SkISize windowSize = frame.window;
 
     composed.resize(compList.size());
     composition.reserve(compList.size());
     m_AtRest.asked.clear();
+    m_AtRest.sections.clear();
 
     for (Group &group : m_Groups) {
         /* Alone, it's drawn with its opacity. A few that don't touch each other too : it's known once they are placed */
         group.live = group.end - group.first > 1;
     }
 
-    this->measureScopes(ratio);
-
     for (size_t i = 0; i < compList.size(); i++) {
-        const ComposeContext &com = compList[i];
-        CanvasContext *canvasctx  = com.handler->m_Context;
-        Composed &item            = composed[i];
-        /* The records that would be drawn in a layer of their own keep an image */
-        const int in         = com.group;
-        const bool translucent = com.opacity < 1 || (in >= 0 && m_Groups[in].end - m_Groups[in].first <= kApart);
-        SkRect area               = SkRect::MakeEmpty();
+        this->resolveItem(frame, compList[i], i, composed[i],
+                          composition.emplace_back(), nullptr);
+    }
 
-        Composition key = { canvasctx ? static_cast<const void *>(canvasctx) : com.handler, 0, 0, com.left, com.top,
-                            static_cast<float>(com.opacity), { 0, 0, 0, 0 }, 0, 0, 0, 0,
-                            { 0, 0, 0, 0 } };
+    frame.known = !frame.unknown;
+}
 
-        for (int g = com.group; g >= 0; g = m_Groups[g].outer) {
-            key.opacity *= m_Groups[g].opacity;
-            key.group = mixFloat(mix(key.group, reinterpret_cast<uintptr_t>(m_Groups[g].canvas)), m_Groups[g].opacity);
+/* The ones of a section that was just made. The others were, by the frame that made them */
+void Context::resolveSection(Frame &frame, FrameSection *section)
+{
+    const size_t count = section->canvases.size();
+
+    section->composed.resize(count);
+    section->composition.reserve(count);
+
+    for (size_t i = 0; i < count; i++) {
+        this->resolveItem(frame, section->canvases[i], i, section->composed[i],
+                          section->composition.emplace_back(), section);
+        section->bounds.join(section->composed[i].bounds);
+    }
+
+    section->resolved = true;
+
+    if (section->like) {
+        Items before, after;
+
+        Expand(section->like->composition, section->composition, 0, &before,
+               &after);
+
+        if (!SameItems(before, after, true)) {
+            m_RedrawMismatches++;
+            fprintf(stderr,
+                    "[redraw] MISMATCH frame %llu: something changed in a "
+                    "section, and nothing told it\n",
+                    static_cast<unsigned long long>(m_FrameCount));
         }
 
-        if (com.needClip) {
-            key.clip[0] = com.clip.m_fLeft;
-            key.clip[1] = com.clip.m_fTop;
-            key.clip[2] = com.clip.m_fRight;
-            key.clip[3] = com.clip.m_fBottom;
-            key.kind    = Composition::kClipped;
+        section->like = nullptr;
+    }
+}
 
-            if (com.scope) {
-                /* It can be turned, or between two pixels */
-                item.clip = SkRect::MakeLTRB(com.clip.m_fLeft * ratio, com.clip.m_fTop * ratio,
-                                             com.clip.m_fRight * ratio, com.clip.m_fBottom * ratio);
-            } else {
-                /* Whole pixels, as a scissor */
-                item.clip = SkRect::MakeLTRB(
-                    roundf(com.clip.m_fLeft * ratio), roundf(com.clip.m_fTop * ratio),
-                    roundf(com.clip.m_fRight * ratio), roundf(com.clip.m_fBottom * ratio));
-            }
+/* |in| : the section it's in, if any, where it's the item |index| */
+void Context::resolveItem(Frame &frame,
+                          const ComposeContext &com,
+                          size_t index,
+                          Composed &item,
+                          Composition &key,
+                          FrameSection *in)
+{
+    const auto mix           = Mix;
+    const auto mixFloat      = MixFloat;
+    const float ratio        = frame.ratio;
+    const SkISize windowSize = frame.window;
+
+    if (FrameSection *section = com.section) {
+        if (!section->resolved) {
+            this->resolveSection(frame, section);
         }
 
-        /* Everything below is where the layout puts it, but for the bounds */
-        SkMatrix toWindow;
-        /*
-            The image kept of a record has the pixels of its size : it's drawn again when it's shown larger, or much smaller
-            (a board that is zoomed out : gigabytes of images, for a few pixels of each)
-        */
-        bool larger = com.inKept;
+        key.context = section;
+        key.kind    = Composition::kSection;
+        key.opacity = 1;
+        /* (what makes it another one is |section|) */
+        key.content   = section->unknown ? 0 : 1;
+        key.section   = com.section;
+        key.bounds[0] = section->bounds.left();
+        key.bounds[1] = section->bounds.top();
+        key.bounds[2] = section->bounds.right();
+        key.bounds[3] = section->bounds.bottom();
+        item.empty    = true;
+        item.bounds   = section->bounds;
+
+        if (section->asks()) {
+            (in ? in->askers : m_AtRest.sections).push_back(section);
+        }
+
+        if (section->unknown) {
+            (in ? in->unknown : frame.unknown) = true;
+        }
+
+        if (in) {
+            in->unsettled = in->unsettled || section->unsettled;
+        }
+
+        return;
+    }
+
+    CanvasContext *canvasctx = com.handler->m_Context;
+    /* The records that would be drawn in a layer of their own keep an image */
+    const int group = com.group;
+    const bool translucent
+        = com.opacity < 1
+          || (group >= 0
+              && m_Groups[group].end - m_Groups[group].first <= kApart);
+    SkRect area = SkRect::MakeEmpty();
+
+    /* (it's new : the rest is 0) */
+    key.context
+        = canvasctx ? static_cast<const void *>(canvasctx) : com.handler;
+    key.left    = com.left;
+    key.top     = com.top;
+    key.opacity = static_cast<float>(com.opacity);
+
+    for (int g = com.group; g >= 0; g = m_Groups[g].outer) {
+        key.opacity *= m_Groups[g].opacity;
+        key.group = mixFloat(
+            mix(key.group, reinterpret_cast<uintptr_t>(m_Groups[g].canvas)),
+            m_Groups[g].opacity);
+    }
+
+    if (com.needClip) {
+        key.clip[0] = com.clip.m_fLeft;
+        key.clip[1] = com.clip.m_fTop;
+        key.clip[2] = com.clip.m_fRight;
+        key.clip[3] = com.clip.m_fBottom;
+        key.kind    = Composition::kClipped;
 
         if (com.scope) {
-            key.transform = com.scope->id;
-            toWindow          = com.scope->pixels;
-            const float scale = com.scope->scale;
+            /* It can be turned, or between two pixels */
+            item.clip = SkRect::MakeLTRB(
+                com.clip.m_fLeft * ratio, com.clip.m_fTop * ratio,
+                com.clip.m_fRight * ratio, com.clip.m_fBottom * ratio);
+        } else {
+            /* Whole pixels, as a scissor */
+            item.clip = SkRect::MakeLTRB(roundf(com.clip.m_fLeft * ratio),
+                                         roundf(com.clip.m_fTop * ratio),
+                                         roundf(com.clip.m_fRight * ratio),
+                                         roundf(com.clip.m_fBottom * ratio));
+        }
+    }
 
-            larger = larger || scale > 1.001f || scale < 0.5f;
+    /* Everything below is where the layout puts it, but for the bounds */
+    SkMatrix toWindow;
+    /*
+        The image kept of a record has the pixels of its size : it's drawn again when it's shown larger, or much smaller
+        (a board that is zoomed out : gigabytes of images, for a few pixels of each)
+    */
+    bool larger = com.inKept;
+
+    if (com.scope) {
+        key.transform     = com.scope->id;
+        toWindow          = com.scope->pixels;
+        const float scale = com.scope->scale;
+
+        larger = larger || scale > 1.001f || scale < 0.5f;
+    }
+
+    if (const float corner = com.kept ? 0 : com.handler->innerCorner();
+        corner > 0) {
+        const float coating = com.handler->p_Coating;
+
+        key.corner   = corner;
+        item.rounded = SkRRect::MakeRectXY(
+            SkRect::MakeXYWH((com.left + coating) * ratio,
+                             (com.top + coating) * ratio,
+                             com.handler->getComputedWidth() * ratio,
+                             com.handler->getComputedHeight() * ratio),
+            corner * ratio, corner * ratio);
+    }
+
+    if (com.kept) {
+        const KeptTexture &kept = *com.kept;
+
+        key.kind |= Composition::kKept;
+        key.content = kept.image->uniqueID();
+        item.image  = kept.image;
+        item.src = SkRect::MakeIWH(kept.image->width(), kept.image->height());
+        item.dst = SkRect::MakeXYWH((com.left + kept.bounds.left()) * ratio,
+                                    (com.top + kept.bounds.top()) * ratio,
+                                    kept.bounds.width() * ratio,
+                                    kept.bounds.height() * ratio);
+
+        const float scale = com.scope ? com.scope->askedScale : 1;
+
+        item.smaller = kept.scale > scale * ratio * 1.01f;
+
+        area = item.dst;
+
+        if (com.needClip && !com.scope) {
+            item.clipped = !item.clip.contains(area);
+
+            if (!area.intersect(item.clip)) {
+                area.setEmpty();
+            }
+        }
+    } else if (!canvasctx) {
+        /* Only an effect, or the "paint" listener of another canvas took it away (setBox(null)) */
+        item.empty = true;
+        key.kind |= Composition::kNothing;
+        key.content = 1;
+    } else if ((item.picture = canvasctx->composePicture(translucent ? 0.5 : 1,
+                                                         &item.flat, larger))) {
+        /* Another record each time something is drawn */
+        key.kind |= Composition::kRecord;
+        key.content = item.picture->uniqueID();
+
+        if (com.scope) {
+            item.inside = com.handler->drawsInside(item.picture.get(), false);
+
+            if (in && !com.handler->m_InsideKnown) {
+                /* At the next walk */
+                in->unsettled = true;
+            }
         }
 
-        if (const float corner = com.kept ? 0 : com.handler->innerCorner();
-            corner > 0) {
-            const float coating = com.handler->p_Coating;
+        /* Nothing out of the surface it would have */
+        area = item.picture->cullRect().makeOffset(com.left * ratio,
+                                                   com.top * ratio);
 
-            key.corner   = corner;
-            item.rounded = SkRRect::MakeRectXY(
-                SkRect::MakeXYWH((com.left + coating) * ratio, (com.top + coating) * ratio,
-                                 com.handler->getComputedWidth() * ratio, com.handler->getComputedHeight() * ratio),
-                corner * ratio, corner * ratio);
+        if (com.needClip && !com.scope && !area.intersect(item.clip)) {
+            area.setEmpty();
         }
+    } else {
+        CanvasContext::Composed info;
 
-        if (com.kept) {
-            const KeptTexture &kept = *com.kept;
+        if ((item.image = canvasctx->composeImage(&info))) {
+            key.kind |= Composition::kImage;
+            key.content = info.content;
+            key.x       = info.origin.x();
+            key.y       = info.origin.y();
+            key.width   = item.image->width();
+            key.height  = item.image->height();
 
-            key.kind |= Composition::kKept;
-            key.content = kept.image->uniqueID();
-            item.image  = kept.image;
+            const bool stretched = com.handler->hasSurfaceSize();
+
             item.src
-                = SkRect::MakeIWH(kept.image->width(), kept.image->height());
-            item.dst = SkRect::MakeXYWH((com.left + kept.bounds.left()) * ratio,
-                                        (com.top + kept.bounds.top()) * ratio,
-                                        kept.bounds.width() * ratio,
-                                        kept.bounds.height() * ratio);
+                = SkRect::MakeIWH(item.image->width(), item.image->height());
+            item.dst
+                = com.handler->imageRect(item.image.get(), info.origin, ratio)
+                      .makeOffset(stretched ? com.left * ratio
+                                            : OnPixel(com.left * ratio),
+                                  stretched ? com.top * ratio
+                                            : OnPixel(com.top * ratio));
 
-            const float scale = com.scope ? com.scope->askedScale : 1;
+            /* How many pixels of the image a pixel of the window is */
+            float stretchX = 1, stretchY = 1;
 
-            item.smaller = kept.scale > scale * ratio * 1.01f;
+            if (stretched) {
+                key.stretchWidth  = item.dst.width();
+                key.stretchHeight = item.dst.height();
+
+                if (item.dst.isEmpty()) {
+                    item.hidden = true;
+                } else {
+                    stretchX = item.src.width() / item.dst.width();
+                    stretchY = item.src.height() / item.dst.height();
+                }
+            }
+
+            if (item.hidden) {
+                item.dst.setEmpty();
+            } else if (com.scope) {
+                /* Clipped when it's drawn */
+            } else if (com.needClip) {
+                SkRect visible = item.dst;
+
+                if (visible.intersect(item.clip)) {
+                    item.src = SkRect::MakeXYWH(
+                        (visible.left() - item.dst.left()) * stretchX,
+                        (visible.top() - item.dst.top()) * stretchY,
+                        visible.width() * stretchX,
+                        visible.height() * stretchY);
+                    item.dst = visible;
+                } else {
+                    item.hidden = true;
+                    item.dst.setEmpty();
+                }
+            }
 
             area = item.dst;
-
-            if (com.needClip && !com.scope) {
-                item.clipped = !item.clip.contains(area);
-
-                if (!area.intersect(item.clip)) {
-                    area.setEmpty();
-                }
-            }
-        } else if (!canvasctx) {
-            /* Only an effect, or the "paint" listener of another canvas took it away (setBox(null)) */
-            item.empty  = true;
-            key.kind   |= Composition::kNothing;
+        } else if (info.empty) {
+            /* Known, and the same until it has an image */
+            item.empty = true;
+            key.kind |= Composition::kNothing;
             key.content = 1;
-        } else if ((item.picture = canvasctx->composePicture(
-                        translucent ? 0.5 : 1, &item.flat, larger))) {
-            /* Another record each time something is drawn */
-            key.kind |= Composition::kRecord;
-            key.content = item.picture->uniqueID();
+        }
+    }
 
-            if (com.scope) {
-                item.inside = com.handler->drawsInside(item.picture.get(), false);
-            }
+    if (key.content == 0) {
+        bool &unknown = frame.unknown;
 
-            /* Nothing out of the surface it would have */
-            area = item.picture->cullRect().makeOffset(com.left * ratio, com.top * ratio);
+        (in ? in->unknown : unknown) = true;
+    }
 
-            if (com.needClip && !com.scope && !area.intersect(item.clip)) {
-                area.setEmpty();
-            }
+    if (in && canvasctx) {
+        if (!com.handler->isBox()) {
+            /* (not the image of a surface, see foreignInSection()) */
+            in->unsettled = in->unsettled || item.image;
+        } else if (!larger
+                   && static_cast<Graphics::BoxContext *>(canvasctx)
+                          ->canBeImage(translucent)) {
+            in->asked.push_back({ com.handler, canvasctx, index, 0, translucent,
+                                  larger, true });
+        }
+    }
+
+    if (!com.kept) {
+        const BackgroundEffect *effect = com.handler->getBackgroundEffect();
+
+        if (effect || (canvasctx && !com.handler->isBox())) {
+            (in ? in->asked : m_AtRest.asked)
+                .push_back({ com.handler, canvasctx, index,
+                             effect ? effect->version() : 0, translucent,
+                             larger, false });
+        }
+    }
+
+    if (com.scope && !area.isEmpty()) {
+        if (com.needClip) {
+            item.clipped       = !item.clip.contains(area);
+            item.clippedAround = ClippedAround(com.scope, area, ratio);
+        }
+
+        if (com.needClip && !area.intersect(item.clip)) {
+            area.setEmpty();
         } else {
-            CanvasContext::Composed info;
-
-            if ((item.image = canvasctx->composeImage(&info))) {
-                key.kind |= Composition::kImage;
-                key.content = info.content;
-                key.x       = info.origin.x();
-                key.y       = info.origin.y();
-                key.width   = item.image->width();
-                key.height  = item.image->height();
-
-                const bool stretched = com.handler->hasSurfaceSize();
-
-                item.src = SkRect::MakeIWH(item.image->width(), item.image->height());
-                item.dst = com.handler->imageRect(item.image.get(), info.origin, ratio)
-                               .makeOffset(stretched ? com.left * ratio : OnPixel(com.left * ratio),
-                                           stretched ? com.top * ratio : OnPixel(com.top * ratio));
-
-                /* How many pixels of the image a pixel of the window is */
-                float stretchX = 1, stretchY = 1;
-
-                if (stretched) {
-                    key.stretchWidth  = item.dst.width();
-                    key.stretchHeight = item.dst.height();
-
-                    if (item.dst.isEmpty()) {
-                        item.hidden = true;
-                    } else {
-                        stretchX = item.src.width() / item.dst.width();
-                        stretchY = item.src.height() / item.dst.height();
-                    }
-                }
-
-                if (item.hidden) {
-                    item.dst.setEmpty();
-                } else if (com.scope) {
-                    /* Clipped when it's drawn */
-                } else if (com.needClip) {
-                    SkRect visible = item.dst;
-
-                    if (visible.intersect(item.clip)) {
-                        item.src = SkRect::MakeXYWH((visible.left() - item.dst.left()) * stretchX,
-                                                    (visible.top() - item.dst.top()) * stretchY,
-                                                    visible.width() * stretchX,
-                                                    visible.height() * stretchY);
-                        item.dst = visible;
-                    } else {
-                        item.hidden = true;
-                        item.dst.setEmpty();
-                    }
-                }
-
-                area = item.dst;
-            } else if (info.empty) {
-                /* Known, and the same until it has an image */
-                item.empty  = true;
-                key.kind   |= Composition::kNothing;
-                key.content = 1;
-            }
+            area = toWindow.mapRect(area);
         }
+    }
 
-        if (key.content == 0) {
-            frame.known = false;
-        }
+    if (!area.isEmpty()) {
+        /* With the pixels its edges are smoothed on */
+        item.bounds = area.roundOut().makeOutset(1, 1);
 
-        if (!com.kept) {
-            const BackgroundEffect *effect = com.handler->getBackgroundEffect();
+        key.bounds[0] = item.bounds.left();
+        key.bounds[1] = item.bounds.top();
+        key.bounds[2] = item.bounds.right();
+        key.bounds[3] = item.bounds.bottom();
+    }
 
-            if (effect || (canvasctx && !com.handler->isBox())) {
-                m_AtRest.asked.push_back({ com.handler, canvasctx, i,
-                                           effect ? effect->version() : 0,
-                                           translucent, larger });
-            }
-        }
-
-        if (com.scope && !area.isEmpty()) {
-            if (com.needClip) {
-                item.clipped       = !item.clip.contains(area);
-                item.clippedAround = ClippedAround(com.scope, area, ratio);
-            }
-
-            if (com.needClip && !area.intersect(item.clip)) {
-                area.setEmpty();
-            } else {
-                area = toWindow.mapRect(area);
-            }
-        }
-
-        if (!area.isEmpty()) {
-            /* With the pixels its edges are smoothed on */
-            item.bounds = area.roundOut().makeOutset(1, 1);
-
-            key.bounds[0] = item.bounds.left();
-            key.bounds[1] = item.bounds.top();
-            key.bounds[2] = item.bounds.right();
-            key.bounds[3] = item.bounds.bottom();
-        }
-
-        if (!com.kept && com.handler->getBackgroundEffect()) {
-            ResolveEffect(com, toWindow, ratio, windowSize, &item, &key);
-        }
-
-        composition.push_back(key);
+    if (!com.kept && com.handler->getBackgroundEffect()) {
+        ResolveEffect(com, toWindow, ratio, windowSize, &item, &key);
     }
 }
 
@@ -1407,18 +1834,21 @@ void Context::signBackdrops(Frame &frame)
             sure = false;
         }
 
-        for (size_t j = 0; sure && j < i; j++) {
-            if (j % kBlock == 0 && j / kBlock < blocks.size()
-                && !SkIRect::Intersects(read, blocks[j / kBlock])) {
-                j += kBlock - 1;
-                continue;
-            }
-
-            const Composition &before = composition[j];
-
+        auto look = [&](const auto &self, const Composition &before) -> void {
             if (before.content == 0) {
                 sure = false;
-                break;
+                return;
+            }
+
+            if (before.section) {
+                /* One after the other, as if it wasn't one */
+                if (reads(before.bounds)) {
+                    for (const Composition &one : before.section->composition) {
+                        self(self, one);
+                    }
+                }
+
+                return;
             }
 
             if (before.effect != 0 && reads(before.effectBounds)) {
@@ -1433,7 +1863,7 @@ void Context::signBackdrops(Frame &frame)
             }
 
             if (!reads(before.bounds)) {
-                continue;
+                return;
             }
 
             under = mix(under, reinterpret_cast<uintptr_t>(before.context));
@@ -1449,6 +1879,16 @@ void Context::signBackdrops(Frame &frame)
                                  before.corner }) {
                 under = mixFloat(under, value);
             }
+        };
+
+        for (size_t j = 0; sure && j < i; j++) {
+            if (j % kBlock == 0 && j / kBlock < blocks.size()
+                && !SkIRect::Intersects(read, blocks[j / kBlock])) {
+                j += kBlock - 1;
+                continue;
+            }
+
+            look(look, composition[j]);
         }
 
         composition[i].effect = mix(composition[i].effect, under);
@@ -1457,12 +1897,112 @@ void Context::signBackdrops(Frame &frame)
 }
 
 /*
+    The lists of two frames, from |first| (what is before is the same), without the end when that one is the same too. The sections
+    that only one of them has are their canvases, whatever they are in : what is left is compared one by one.
+*/
+void Context::Expand(const std::vector<Composition> &before,
+                     const std::vector<Composition> &after,
+                     size_t first,
+                     Items *from,
+                     Items *to)
+{
+    size_t ends = before.size(), stops = after.size();
+
+    while (ends > first && stops > first
+           && before[ends - 1] == after[stops - 1]) {
+        ends--;
+        stops--;
+    }
+
+    auto isFlat = [first](const std::vector<Composition> &list, size_t end) {
+        return std::none_of(
+            list.begin() + first, list.begin() + end,
+            [](const Composition &item) { return item.section != nullptr; });
+    };
+
+    if (isFlat(before, ends) && isFlat(after, stops)) {
+        *from = { before.data() + first, ends - first, {} };
+        *to   = { after.data() + first, stops - first, {} };
+
+        return;
+    }
+
+    using Known = std::unordered_set<const FrameSection *>;
+
+    auto all = [](const auto &self, const Composition &item,
+                  Known *sections) -> void {
+        if (item.section && sections->insert(item.section).second
+            && !item.section->sections.empty()) {
+            for (const Composition &one : item.section->composition) {
+                self(self, one, sections);
+            }
+        }
+    };
+
+    auto add = [](const auto &self, const Composition &item, const Known &whole,
+                  std::vector<const Composition *> *out) -> void {
+        if (item.section && whole.count(item.section) == 0) {
+            for (const Composition &one : item.section->composition) {
+                self(self, one, whole, out);
+            }
+        } else {
+            out->push_back(&item);
+        }
+    };
+
+    Known later, both;
+
+    for (size_t i = first; i < stops; i++) {
+        all(all, after[i], &later);
+    }
+
+    for (size_t i = first; i < ends; i++) {
+        add(add, before[i], later, &from->apart);
+    }
+
+    for (const Composition *item : from->apart) {
+        if (item->section) {
+            both.insert(item->section);
+        }
+    }
+
+    for (size_t i = first; i < stops; i++) {
+        add(add, after[i], both, &to->apart);
+    }
+
+    from->count = from->apart.size();
+    to->count   = to->apart.size();
+}
+
+/* |pictures| : what is still for a few frames is kept in a texture, the same picture */
+bool Context::SameItems(const Items &before, const Items &after, bool pictures)
+{
+    if (before.size() != after.size()) {
+        return false;
+    }
+
+    for (size_t i = 0; i < before.size(); i++) {
+        const Composition &a = before[i], &b = after[i];
+
+        if (!(a == b)
+            && !(pictures && a.context == b.context
+                 && ((a.kind ^ b.kind) & Composition::kPicture)
+                        == Composition::kPicture)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/*
     The pixels that differ between two frames : where the canvases that
     changed (content, place, clip, opacity), came or went were and are.
     False when it can't be told : the order of the canvases changed.
-    The ones before |first| are the same.
+    The lists are the ones of Expand().
 */
-bool Context::DamageBetween(const std::vector<Composition> &before, const std::vector<Composition> &after, size_t first,
+bool Context::DamageBetween(const Items &before,
+                            const Items &after,
                             SkRegion *out)
 {
     std::vector<SkIRect> rects;
@@ -1498,12 +2038,12 @@ bool Context::DamageBetween(const std::vector<Composition> &before, const std::v
     /* Most of the time : the same canvases, some were drawn or moved */
     bool aligned = before.size() == after.size();
 
-    for (size_t i = first; aligned && i < before.size(); i++) {
+    for (size_t i = 0; aligned && i < before.size(); i++) {
         aligned = before[i].context == after[i].context;
     }
 
     if (aligned) {
-        for (size_t i = first; i < before.size(); i++) {
+        for (size_t i = 0; i < before.size(); i++) {
             if (!(before[i] == after[i])) {
                 addChange(before[i], after[i]);
             }
@@ -1522,7 +2062,8 @@ bool Context::DamageBetween(const std::vector<Composition> &before, const std::v
             }
         }
 
-        for (const Composition &item : after) {
+        for (size_t j = 0; j < after.size(); j++) {
+            const Composition &item = after[j];
             auto found = index.find(item.context);
 
             if (found == index.end()) {
@@ -1863,53 +2404,22 @@ void Context::compose(Frame &frame, SkCanvas *canvas, const SkIRect *area, bool 
         }
     };
 
-    for (size_t i = 0; i < compList.size(); i++) {
-        while (next < m_Units.size() && m_Units[next].end <= i) {
-            next++;
-        }
-
-        if (next < m_Units.size() && m_Units[next].first == i && m_Units[next].moving->image) {
-            /* All of it at once */
-            const Unit &unit     = m_Units[next];
-            const Moving &moving = *unit.moving;
-            SkPaint paint;
-
-            paint.setAntiAlias(true);
-            paint.setAlphaf(unit.opacity);
-            drawImages();
-            layers.enter(unit.outer, true);
-            canvas->save();
-            EnterScope(canvas, unit.scope, ratio, true);
-
-            if (unit.clips) {
-                const SkRect clip = SkRect::MakeLTRB(unit.clip.m_fLeft * ratio, unit.clip.m_fTop * ratio,
-                                                     unit.clip.m_fRight * ratio, unit.clip.m_fBottom * ratio);
-
-                /* Whole pixels when it isn't in a transform, as for the others */
-                canvas->clipRect(unit.scope ? clip : SkRect::Make(clip.round()), unit.scope != nullptr);
-            }
-
-            canvas->drawImageRect(moving.image,
-                                  SkRect::MakeXYWH(moving.place.x(), moving.place.y(), moving.bounds.width() * moving.scale,
-                                                   moving.bounds.height() * moving.scale),
-                                  moving.bounds, SkSamplingOptions(SkFilterMode::kLinear), &paint,
-                                  SkCanvas::kStrict_SrcRectConstraint);
-            canvas->restore();
-
-            m_Stats.composed++;
-            i = unit.end - 1;
-
-            continue;
-        }
-
-        const ComposeContext &com = compList[i];
-        CanvasContext *canvasctx  = com.handler->m_Context;
-        const Composed &item      = composed[i];
-
+    auto drawOne = [&](const auto &self, const ComposeContext &com,
+                       const Composed &item) -> void {
         if (area && !Meet(item.bounds, *area)) {
             /* Not in this part of the window */
-            continue;
+            return;
         }
+
+        if (const FrameSection *section = com.section) {
+            for (size_t j = 0; j < section->canvases.size(); j++) {
+                self(self, section->canvases[j], section->composed[j]);
+            }
+
+            return;
+        }
+
+        CanvasContext *canvasctx = com.handler->m_Context;
 
         m_Stats.composed++;
         enterGroup(com.group);
@@ -1992,11 +2502,11 @@ void Context::compose(Frame &frame, SkCanvas *canvas, const SkIRect *area, bool 
             item.picture->playback(translucent.get());
             translucent->restore();
 
-            continue;
+            return;
         }
 
         if (item.empty) {
-            continue;
+            return;
         }
 
         if (item.picture) {
@@ -2034,12 +2544,12 @@ void Context::compose(Frame &frame, SkCanvas *canvas, const SkIRect *area, bool 
 
             canvas->restore();
 
-            continue;
+            return;
         }
 
         if (item.image) {
             if (item.hidden) {
-                continue;
+                return;
             }
 
             /* (a set of images has no clip of its own for each) */
@@ -2070,7 +2580,7 @@ void Context::compose(Frame &frame, SkCanvas *canvas, const SkIRect *area, bool 
                     &paint, SkCanvas::kFast_SrcRectConstraint);
                 canvas->restore();
 
-                continue;
+                return;
             }
 
             /* Between two pixels the edges are smoothed */
@@ -2082,7 +2592,7 @@ void Context::compose(Frame &frame, SkCanvas *canvas, const SkIRect *area, bool 
                                 aligned ? SkCanvas::kNone_QuadAAFlags
                                         : SkCanvas::kAll_QuadAAFlags);
 
-            continue;
+            return;
         }
 
         drawImages();
@@ -2093,7 +2603,7 @@ void Context::compose(Frame &frame, SkCanvas *canvas, const SkIRect *area, bool 
         rootctx->resetGLContext();
 #ifdef NIDIUM_WINDOW_RENDERER
         /* Nothing has an OpenGL program */
-        continue;
+        return;
 #endif
         /* We draw on the UI fbo */
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -2103,6 +2613,53 @@ void Context::compose(Frame &frame, SkCanvas *canvas, const SkIRect *area, bool 
 
         /* The state of OpenGL isn't the one Skia left */
         rootctx->getSkiaContext()->resetGrBackendContext();
+    };
+
+    for (size_t i = 0; i < compList.size(); i++) {
+        while (next < m_Units.size() && m_Units[next].end <= i) {
+            next++;
+        }
+
+        if (next < m_Units.size() && m_Units[next].first == i
+            && m_Units[next].moving->image) {
+            /* All of it at once */
+            const Unit &unit     = m_Units[next];
+            const Moving &moving = *unit.moving;
+            SkPaint paint;
+
+            paint.setAntiAlias(true);
+            paint.setAlphaf(unit.opacity);
+            drawImages();
+            layers.enter(unit.outer, true);
+            canvas->save();
+            EnterScope(canvas, unit.scope, ratio, true);
+
+            if (unit.clips) {
+                const SkRect clip = SkRect::MakeLTRB(
+                    unit.clip.m_fLeft * ratio, unit.clip.m_fTop * ratio,
+                    unit.clip.m_fRight * ratio, unit.clip.m_fBottom * ratio);
+
+                /* Whole pixels when it isn't in a transform, as for the others */
+                canvas->clipRect(unit.scope ? clip : SkRect::Make(clip.round()),
+                                 unit.scope != nullptr);
+            }
+
+            canvas->drawImageRect(
+                moving.image,
+                SkRect::MakeXYWH(moving.place.x(), moving.place.y(),
+                                 moving.bounds.width() * moving.scale,
+                                 moving.bounds.height() * moving.scale),
+                moving.bounds, SkSamplingOptions(SkFilterMode::kLinear), &paint,
+                SkCanvas::kStrict_SrcRectConstraint);
+            canvas->restore();
+
+            m_Stats.composed++;
+            i = unit.end - 1;
+
+            continue;
+        }
+
+        drawOne(drawOne, compList[i], composed[i]);
     }
 
     drawImages();
@@ -2308,23 +2865,18 @@ bool Context::frame()
                                          m_Drawn.begin(), m_Drawn.end())
                                .first
                            - composition.begin();
-    bool same = frame.known && !m_ForceDraw && sameSize
-                && changed == composition.size() && changed == m_Drawn.size();
+    Items before, after;
+
+    if (changed != composition.size() || changed != m_Drawn.size()) {
+        Expand(m_Drawn, composition, changed, &before, &after);
+    }
+
+    bool same     = frame.known && !m_ForceDraw && sameSize
+                    && SameItems(before, after, false);
     bool drawn    = !same || m_DrawnTimes < NIDIUM_FRAMES_TO_FILL_WINDOW || continuous;
 
     if (atRest && !same) {
-        /* (what is still for a few frames is kept in a texture : the same picture) */
-        const bool other
-            = composition.size() != m_Drawn.size()
-              || !std::equal(composition.begin(), composition.end(),
-                             m_Drawn.begin(),
-                             [](const Composition &a, const Composition &b) {
-                                 return a == b
-                                        || (a.context == b.context
-                                            && ((a.kind ^ b.kind) & Composition::kPicture) == Composition::kPicture);
-                             });
-
-        if (other) {
+        if (!SameItems(before, after, true)) {
             m_RedrawMismatches++;
             fprintf(stderr,
                     "[redraw] MISMATCH frame %llu: something changed, and "
@@ -2346,19 +2898,21 @@ bool Context::frame()
 
     if (drawn && !same && frame.known && !m_ForceDraw && sameSize && !continuous && !noPartial
         && m_DrawnTimes > 0) {
-        whole = !DamageBetween(m_Drawn, composition, changed, &damage);
+        whole = !DamageBetween(before, after, &damage);
 
         if (!whole && damage.isEmpty()) {
             /* What changed has no pixel in the window (out of its clip, no size) */
-            m_Drawn.swap(composition);
             drawn = false;
         }
     }
 #endif
 
+    /* Also when it's the same : the sections can be others, and they are the ones the next walk takes */
+    m_Drawn.swap(composition);
+    m_DrawnSections.swap(m_WalkSections);
+
     if (drawn) {
         m_DrawnTimes = same ? m_DrawnTimes + 1 : 1;
-        m_Drawn.swap(composition);
         m_ForceDraw  = false;
         m_DrawnFrameCount++;
 

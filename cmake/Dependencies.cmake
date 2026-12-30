@@ -715,6 +715,7 @@ nidium_dependency(yoga VERSION d2023f77
     SHA256 877cb6235d68c0e491a78ae1b97733777a2b8a6ff4bf4ee77742e468b7600fdc
     PATCHES ${patches}/yoga_flex_items.patch ${patches}/yoga_rounding.patch
             ${patches}/yoga_rounding_edges.patch ${patches}/yoga_calc.patch
+            ${patches}/yoga_inside.patch
     BUILD_DIR out
     BUILD "${cmake_configure} -DYOGA_SRC='${NIDIUM_DEPS_DIR}/yoga' '${CMAKE_SOURCE_DIR}/cmake/yoga'"
           "${cmake_build}"

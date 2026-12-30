@@ -36,6 +36,8 @@ tests/dom/run.sh interact          # what somebody who uses a document does, thr
                                    # ask
 tests/dom/run.sh styles            # random documents, selectors and changes : the styles of every element have to be the ones
                                    # of the rules it matches() (SEED=<number> and ROUNDS=<number> for other ones)
+tests/dom/run.sh changes           # random changes of a page of thousands of elements : the frames that only go through what changed show
+                                   # what the ones that go through all of it do, twice 250 steps
 tests/dom/run.sh reload            # an application loaded again (Cmd+R) once it's displayed, then while it loads : same picture
 tests/dom/run.sh dev               # the dev server of Vite : an application (dev/app) is changed while nidium runs it
 tests/dom/run.sh bench

@@ -2,7 +2,7 @@
 # Runs the DOM tests : the files of web-platform-tests listed in wpt.expected, the target applications, then
 # what is displayed.
 #
-#   tests/dom/run.sh [wpt|targets|display|interact|styles|reload|dev|bench] [options of wpt-run.js : --filter <text> --verbose --update]
+#   tests/dom/run.sh [wpt|targets|display|interact|styles|changes|reload|dev|bench] [options of wpt-run.js : --filter <text> --verbose --update]
 #
 # NIDIUM=<path of the executable> selects another build (default: bin/). Fails when a file of
 # web-platform-tests passes less tests than wpt.expected says, or when a target passes less stages than below.
@@ -14,7 +14,7 @@ what=all
 status=0
 
 case "$1" in
-    wpt|targets|display|interact|styles|reload|dev|bench) what=$1; shift ;;
+    wpt|targets|display|interact|styles|changes|reload|dev|bench) what=$1; shift ;;
 esac
 
 # run <seconds> <nml> [args] : output of the application, without what macOS logs
@@ -86,6 +86,27 @@ if [ "$what" = all ] || [ "$what" = styles ]; then
     out=$(run 120 styles/index.nml | grep -a -E '^STYLES|FAIL')
     echo "${out:-STYLES did not report}"
     echo "$out" | grep -a '^STYLES' | awk '{ split($2, n, "/"); exit !(n[1] > 0 && n[1] == n[2]) }' || status=1
+fi
+
+# Random changes of a page : the frames that keep what didn't change show what the ones that go through all of it do
+if [ "$what" = all ] || [ "$what" = changes ]; then
+    out=$(mktemp -d)
+    for seed in 1 2; do
+        rm -rf "$out/a" "$out/b"; mkdir "$out/a" "$out/b"
+        run 150 changes/index.nml --seed=$seed --save="$out/a" > "$out/kept" &
+        NIDIUM_NO_SECTIONS=1 run 150 changes/index.nml --seed=$seed --save="$out/b" > "$out/all" &
+        NIDIUM_VERIFY_REDRAW=1 run 150 changes/index.nml --seed=$seed > "$out/verified" &
+        wait
+        told=$(grep -a -c 'nothing told' "$out/verified")
+        wrong=$(python3 "$PWD/tests/dom/changes/compare.py" "$out/a" "$out/b"); same=$?
+        if grep -a -q '^CHANGES done' "$out/kept" && grep -a -q '^CHANGES done' "$out/all" && grep -a -q '^CHANGES done' "$out/verified" \
+            && [ "$told" = 0 ] && [ "$same" = 0 ]; then
+            echo "CHANGES 1/1 seed $seed"
+        else
+            echo "CHANGES 0/1 seed $seed: $wrong, $told changes nothing told"; status=1
+        fi
+    done
+    rm -rf "$out"
 fi
 
 # The application is loaded again (Cmd+R) : 5 times once it's displayed, 30 times while it loads, then it has to

@@ -1,0 +1,9 @@
+<application>
+    <meta>
+        <title>Changes</title>
+        <viewport>800x600</viewport>
+    </meta>
+    <assets>
+        <script type="module" src="changes.js"></script>
+    </assets>
+</application>
