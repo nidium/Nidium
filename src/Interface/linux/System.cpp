@@ -306,10 +306,10 @@ const char *System::execute(const char *cmd)
 
     m_Output.clear();
 
-    while (!feof(fp)) {
-        if (fgets(buffer, sizeof(buffer), fp) != nullptr) {
-            m_Output.append(buffer);
-        }
+    /* Until fgets() answers null, which is the end of the file and an error alike : feof() stays
+       false when a read fails for another reason, and the loop had nothing left to end it */
+    while (fgets(buffer, sizeof(buffer), fp) != nullptr) {
+        m_Output.append(buffer);
     }
 
     pclose(fp);

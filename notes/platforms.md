@@ -90,7 +90,13 @@ What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   copies it into a JS string at once. It returned the `c_str()` of a `std::string` it had allocated until
   2026-12-29, which nobody could free, as the caller only ever got a pointer inside it: a leak of the string and
   its buffer at each call, and of the string alone when `popen()` failed. macOS gives the `UTF8String` of an
-  autoreleased `NSString`, which is what the FIXME meant by the implementations being different.
+  autoreleased `NSString`, which is what the FIXME meant by the implementations being different. It reads with
+  `while (fgets(...) != nullptr)` since 2026-12-30: it looped `while (!feof(fp))` with the `fgets()` inside, and
+  `feof()` only answers true at the end of the file, so a read that failed for any other reason (a signal between
+  `popen()` and the first byte, `EINTR`) left nothing to end the loop -- it spun at full CPU, appending nothing,
+  for as long as the application lived. Nothing in the tests reaches that: `window.exec()` has no test of its own
+  (`tests/testrunner.js:291` runs skdiff through it, which is the happy path), and a read that fails rather than
+  ending cannot be asked for from JS, so the fix is the shape of the loop, not something a test can show.
 - `System::getEmbedDirectory()` can answer null on Linux, and whoever reads it has to take that: the `System` of the
   platform builds `m_EmbedPath` in its constructor from `readlink("/proc/self/exe")`, and leaves the null it was
   given when that says nothing. Since 2026-12-29 an allocation that fails leaves it null too, rather than being
