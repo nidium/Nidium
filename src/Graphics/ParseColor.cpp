@@ -198,7 +198,38 @@ uint32_t SkiaContext::ParseColor(const char *str)
         return 0;
     }
 
-    SkParse::FindColor(str, &color);
+    /*
+        A name, in whatever case it's written and with the spaces that may follow it : the table of Skia is in
+        lower case and `SkParse::FindNamedColor()` compares it byte for byte over the whole string it's given,
+        so "Moccasin", "RED" and "red " were all black until 2026-12-30, while CSS reads a keyword without
+        regard for its case. The longest of them, "lightgoldenrodyellow", has 20 letters: what is longer, or
+        what has anything else in it, is no name and stays black, as before.
+    */
+    char name[24];
+    size_t length = 0;
+
+    for (; length < sizeof(name) - 1; length++) {
+        const char c = str[length];
+
+        if (c >= 'a' && c <= 'z') {
+            name[length] = c;
+        } else if (c >= 'A' && c <= 'Z') {
+            name[length] = c + ('a' - 'A');
+        } else {
+            break;
+        }
+    }
+
+    name[length] = '\0';
+
+    /* Only spaces may follow it, as only spaces could come before it */
+    for (const char *rest = str + length; *rest; rest++) {
+        if (*rest != ' ' && *rest != '\t') {
+            return color;
+        }
+    }
+
+    SkParse::FindColor(name, &color);
 
     return color;
 }
