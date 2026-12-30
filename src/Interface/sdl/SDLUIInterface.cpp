@@ -493,6 +493,31 @@ void SDLUIInterface::handleEvent(const SDL_Event *event)
                               InputEvent::kScrollState_move, 0);
             break;
         }
+        case SDL_EVENT_PINCH_BEGIN:
+            m_PinchScale = 1;
+            break;
+        case SDL_EVENT_PINCH_UPDATE: {
+            float scale = event->pinch.scale;
+
+#ifndef __APPLE__
+            /* X11 and Wayland count from the start of the gesture, and SDL gives it as it is */
+            if (!(scale > 0)) {
+                break;
+            }
+
+            std::swap(scale, m_PinchScale);
+            scale = m_PinchScale / scale;
+#endif
+
+            /* It doesn't say where */
+            SDL_Event at = {};
+
+            at.type = SDL_EVENT_MOUSE_WHEEL;
+            SDL_GetMouseState(&at.wheel.mouse_x, &at.wheel.mouse_y);
+            this->turnEvent(&at);
+            this->pinch(at.wheel.mouse_x, at.wheel.mouse_y, scale);
+            break;
+        }
         case SDL_EVENT_MOUSE_BUTTON_UP:
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
             if (event->button.which != SDL_TOUCH_MOUSEID) {

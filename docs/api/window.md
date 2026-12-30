@@ -492,6 +492,20 @@ Ends the application, once the current script returns.
 
 See also: [`process.exit()`](process.md#exit)
 
+### pinch()
+
+```ts
+pinch(x: number, y: number, scale: number): void
+```
+
+Simulates a pinch on the trackpad, for tests. It sends a [`wheel`](dom/mouseevent.md#wheel) event with `ctrlKey` set.
+
+- `x`: Horizontal position of the mouse
+- `y`: Vertical position of the mouse
+- `scale`: How much the fingers opened: 1.1 zooms in, 0.9 zooms out
+
+See also: [`scrollWheel()`](#scrollwheel)
+
 ### requestAnimationFrame()
 
 ```ts
@@ -547,7 +561,7 @@ See also: [`maximize()`](#maximize), [`minimize()`](#minimize)
 scrollWheel(x: number, y: number, dx: number, dy: number, state?: number, flags?: number): void
 ```
 
-Simulates a scroll from the system, for tests.
+Simulates a scroll from the system, for tests. For a pinch, see [`pinch()`](#pinch).
 
 - `x`: Horizontal position of the mouse
 - `y`: Vertical position of the mouse
@@ -1159,7 +1173,7 @@ _onmousewheel = (event: {
 }) => void
 ```
 
-Called when the wheel or the trackpad scrolls.
+Called when the wheel or the trackpad scrolls, and for a pinch on a trackpad, with `ctrlKey` set.
 
 See also: [`Canvas.mousedown`](canvas.md#mousedown)
 

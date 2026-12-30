@@ -9,6 +9,7 @@
 #include "Interface/sdl/SDLUIInterface.h"
 
 #import <Cocoa/Cocoa.h>
+#include <os/workgroup.h>
 
 #include "UIConsole.h"
 
@@ -66,6 +67,10 @@ public:
     {
         m_DisplayedIn.store(ns);
     }
+    void refreshedEach(uint64_t time)
+    {
+        m_Refresh.store(time);
+    }
 
     struct
     {
@@ -102,6 +107,14 @@ private:
     void startDisplayLink();
     void stopDisplayLink();
     void *m_DisplayLink = nullptr; /* CVDisplayLinkRef */
+
+    void tickStarts() override;
+    void tickEnds() override;
+    os_workgroup_join_token_s m_IntervalToken;
+    bool m_JoinedInterval = false, m_InFrameInterval = false;
+    void leaveFrameInterval();
+    /* The time between two refreshes, in the unit of mach_absolute_time() */
+    std::atomic<uint64_t> m_Refresh{ 0 };
 
     /* At rest : waits |timeout| ns at most, for an event of the system or for what the loop has to do */
     void waitAtRest(int64_t timeout);

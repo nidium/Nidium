@@ -205,3 +205,6 @@ addEventListener("wheel", (event: WheelEvent) => void)
 ```
 
 Fired when the user scrolls with the wheel, or with two fingers on a trackpad.
+
+A pinch on a trackpad (macOS, Linux) is a `wheel` event too, as in browsers: `ctrlKey` is `true`, and `deltaY` is negative when
+the fingers open. `Math.exp(-event.deltaY / 100)` is how much to zoom by. It scrolls nothing.

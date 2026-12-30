@@ -320,7 +320,7 @@ static void SetModifierProps(v8::Isolate *cx,
     event (kScroll_type): this one is for what does something else with the
     wheel (a zoom, a list to flip through).
 */
-void JSWindow::mouseWheel(double xrel, double yrel, int x, int y)
+void JSWindow::mouseWheel(double xrel, double yrel, int x, int y, int modifiers)
 {
 #define EVENT_PROP(name, val)                 \
     JSUtils::DefineProperty(m_Cx, event, name, val, \
@@ -331,7 +331,7 @@ void JSWindow::mouseWheel(double xrel, double yrel, int x, int y)
     InputEvent ev(InputEvent::kMouseWheel_Type, x, y);
     ev.m_ScrollX = xrel;
     ev.m_ScrollY = yrel;
-    ev.m_Modifiers = MouseModifiers(nctx);
+    ev.m_Modifiers = MouseModifiers(nctx) | modifiers;
 
     nctx->getInputHandler()->pushEvent(ev);
 
@@ -1365,6 +1365,12 @@ void JSWindow::JS_scrollWheel(v8::Isolate *cx, double x, double y, double dx, do
 {
     Context::GetObject<Frontend::Context>(cx)->getUI()->scrollWheel(
         x, y, dx, dy, state.value_or(InputEvent::kScrollState_move), flags.value_or(0));
+}
+
+/* pinch(x, y, scale) : two fingers that open (more than 1) or close on the trackpad, for tests */
+void JSWindow::JS_pinch(v8::Isolate *cx, double x, double y, double scale)
+{
+    Context::GetObject<Frontend::Context>(cx)->getUI()->pinch(x, y, scale);
 }
 
 /*
@@ -2422,6 +2428,7 @@ JSFunctionSpec *JSWindow::ListMethods()
             CLASSMAPPER_FN_TYPED(JSWindow, mouse),
             CLASSMAPPER_FN_TYPED(JSWindow, touch),
             CLASSMAPPER_FN_TYPED(JSWindow, scrollWheel),
+            CLASSMAPPER_FN_TYPED(JSWindow, pinch),
             CLASSMAPPER_FN_TYPED(JSWindow, dragsWindowAt),
             CLASSMAPPER_FN_TYPED(JSWindow, minimize),
             CLASSMAPPER_FN_TYPED(JSWindow, maximize),

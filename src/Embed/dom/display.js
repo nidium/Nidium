@@ -2404,7 +2404,7 @@ class Display {
                 const dx = Number(native.xrel) || 0, dy = Number(native.yrel) || 0;
 
                 if (this.fire(target, "wheel", native, { deltaX: -dx, deltaY: -dy, deltaMode: 0 })
-                    && box !== undefined && box.field !== null) {
+                    && !native.ctrlKey && box !== undefined && box.field !== null) {
                     /* The text of a field is scrolled : paintField() keeps it in its limits */
                     box.field.x -= dx;
                     box.field.y -= dy;

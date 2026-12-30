@@ -757,6 +757,8 @@ public:
     /* See UIInterface.cpp: |state| is an InputEvent::ScrollState, |flags| InputEvent::ScrollFlags */
     /* |wheel| : false when it isn't a wheel for the application (its "wheel" event), only what scrolls */
     void scrollWheel(int x, int y, double dx, double dy, int state, int flags, bool wheel = true);
+    /* Two fingers of a trackpad that open or close, with the mouse at (x, y) : |scale| times what it was at the event before */
+    void pinch(int x, int y, double scale);
 
     virtual void quit();
 
@@ -939,6 +941,17 @@ protected:
 
     /* What HandleEvents() waits then */
     int idleDelay();
+    /* Around the tick() of a refresh, for a system that wants to know what has a deadline */
+    virtual void tickStarts()
+    {
+    }
+    virtual void tickEnds()
+    {
+    }
+    /* When the user last did something : the mouse, a key, the fingers */
+    uint64_t m_ActedAt = 0;
+    bool m_InTick      = false;
+    void userActs();
     /* After a tick() */
     void countIdleTick();
     /*

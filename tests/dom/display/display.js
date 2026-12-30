@@ -2461,6 +2461,20 @@ window.addEventListener("load", async () => {
                   `20 ${window.devicePixelRatio >= 2 ? 30.5 : 31}`);
 
             document.removeEventListener("wheel", wheel);
+
+            /* Two fingers that open, then close as much : a wheel with Control, as in browsers. It scrolls nothing */
+            const pinches = [], places = () => `${inner.scrollTop} ${outer.scrollTop}`, before = places();
+            const pinch = (event) => pinches.push(`${event.deltaX},${event.deltaY.toFixed(3)},${event.ctrlKey},${event.clientX},${event.clientY}`);
+
+            document.addEventListener("wheel", pinch);
+            window.pinch(50, 25, 1.1);
+            window.pinch(50, 25, 1 / 1.1);
+            window.pinch(50, 25, 0);
+            await draw();
+            check("a pinch is a wheel with Control", `${pinches.join(" ")} ${places() === before}`,
+                  "0,-9.531,true,50,25 0,9.531,true,50,25 true");
+
+            document.removeEventListener("wheel", pinch);
             outer.remove();
             other.remove();
         }

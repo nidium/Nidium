@@ -711,6 +711,20 @@ buffers are swapped without waiting (swap interval 0), so the loop is never bloc
 `requestAnimationFrame()` callbacks get the time the frame will be displayed at. When the link doesn't tick (display
 asleep, or `NIDIUM_NO_DISPLAY_LINK=1`), the `HandleEvents` timer runs `tick()` every 8ms as before
 
+**A frame has a deadline** (macOS, 2026-12-30, `UICocoaInterface::tickStarts()`). A main thread that works a few milliseconds a frame is put on the efficiency
+cores (95% of its cycles), and a gesture that starts again after 0.2 s had its first frames two or three times longer. While the user does something, and for a second
+after (`UIInterface::userActs()`), the tick is in an `os_workgroup_interval` that ends at 3/4 of the refresh. Found by keeping the processor busy during the pauses, which
+removed the late frames. What was hit:
+- the thread must not stay in the workgroup without an interval that runs: slower than out of it;
+- `CVDisplayLinkGetNominalOutputVideoRefreshPeriod()` says 0 before the link runs: the period is read at each tick of the link;
+- `AudioWorkIntervalCreate()` (the only public way to have one) takes 30 to 40 ms the first time: on another thread, from the first frame;
+- always on, a small animation that never ends goes from 155 to 470 mW, hence only while the user acts. `NSActivityLatencyCritical` and a real-time thread did less;
+- the exact deadline (2.5 to 6 ms) changes nothing.
+
+A board of 52,000 elements zoomed by pinches of 20 frames with pauses of 0.15 to 0.35 s, two M5 machines: 4 to 12 late frames of 280 without, 1 to 3 with; from the first event after a pause to
+its frame, 15 to 21 ms (median) without, 9 to 14 with. A longer `kSettled` (300 ms, `KeptTextures.cpp`) was tried: worse without the deadline (what settles kept the
+processor awake), nothing gained with it. `NIDIUM_NO_FRAME_DEADLINE=1` to compare.
+
 ### At rest
 
 The display stops ticking when nothing is drawn (2026-12-24; iOS since 2026-12-18, [platforms.md](platforms.md)). After

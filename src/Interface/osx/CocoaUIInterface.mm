@@ -12,6 +12,8 @@
 #import <Cocoa/Cocoa.h>
 #import <CoreVideo/CoreVideo.h>
 #import <mach/mach_time.h>
+#import <AudioToolbox/AudioWorkInterval.h>
+#import <os/clock.h>
 
 #import <ape_netlib.h>
 
@@ -203,6 +205,12 @@ static CVReturn Nidium_displayLinkCallback(CVDisplayLinkRef link,
     const uint64_t time  = outputTime->hostTime * timebase.numer / timebase.denom;
 
     ui->displayedIn(time - now->hostTime * timebase.numer / timebase.denom);
+
+    if (outputTime->videoTimeScale > 0) {
+        ui->refreshedEach(1e9 * outputTime->videoRefreshPeriod / outputTime->videoTimeScale * timebase.denom
+                          / timebase.numer);
+    }
+
     ui->displayTick(time);
 
     return kCVReturnSuccess;
@@ -271,6 +279,71 @@ void UICocoaInterface::onDisplayChanged()
 }
 
 #pragma clang diagnostic pop
+
+/*
+    What a frame does has a deadline, which macOS can't guess : a thread that works a few milliseconds from time to time is put on
+    the efficiency cores, and after a pause of a tenth of a second the first frames of a gesture took two or three times longer.
+    Only while the user does something : an animation that never ends takes three times the energy on the other cores.
+    The functions have the name of audio, what they were made public for.
+    NIDIUM_NO_FRAME_DEADLINE=1 does without, to compare.
+*/
+static std::atomic<os_workgroup_interval_t> s_FrameInterval{ nullptr };
+
+void UICocoaInterface::tickStarts()
+{
+    static const bool never      = getenv("NIDIUM_NO_FRAME_DEADLINE") != nullptr;
+    static constexpr uint64_t kActs = 1000000000;
+
+    /* A frame can wait in another one : a dialog of the system, that runs the loop */
+    if (never || m_InFrameInterval) {
+        return;
+    }
+
+    static dispatch_once_t once;
+
+    /* Made by the first frame, not by the first gesture, and elsewhere : the first call takes 40 ms */
+    dispatch_once(&once, ^{
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            s_FrameInterval.store(AudioWorkIntervalCreate("org.nidium.frame", OS_CLOCK_MACH_ABSOLUTE_TIME, nullptr));
+        });
+    });
+
+    /* The rest of the refresh is for the GPU */
+    const uint64_t length = m_Refresh.load() * 3 / 4;
+
+    if (length == 0 || m_ActedAt == 0 || Core::Utils::GetTick() > m_ActedAt + kActs) {
+        /* (in it without a deadline, the thread is slower than out of it) */
+        this->leaveFrameInterval();
+        return;
+    }
+
+    os_workgroup_interval_t interval = s_FrameInterval.load();
+
+    if (!interval || (!m_JoinedInterval && os_workgroup_join(interval, &m_IntervalToken) != 0)) {
+        return;
+    }
+
+    const uint64_t now = mach_absolute_time();
+
+    m_JoinedInterval  = true;
+    m_InFrameInterval = os_workgroup_interval_start(interval, now, now + length, nullptr) == 0;
+}
+
+void UICocoaInterface::leaveFrameInterval()
+{
+    if (m_JoinedInterval) {
+        m_JoinedInterval = false;
+        os_workgroup_leave(s_FrameInterval.load(), &m_IntervalToken);
+    }
+}
+
+void UICocoaInterface::tickEnds()
+{
+    if (m_InFrameInterval) {
+        m_InFrameInterval = false;
+        (void)os_workgroup_interval_finish(s_FrameInterval.load(), nullptr);
+    }
+}
 
 void UICocoaInterface::stopApplication()
 {
@@ -956,6 +1029,9 @@ bool UICocoaInterface::restDisplay()
     if (m_DisplayLink) {
         CVDisplayLinkStop(static_cast<CVDisplayLinkRef>(m_DisplayLink));
     }
+
+    /* No tick will do it */
+    this->leaveFrameInterval();
 
     return true;
 }

@@ -83,6 +83,8 @@ UIInterface::UIInterface()
 */
 void UIInterface::scrollWheel(int x, int y, double dx, double dy, int state, int flags, bool wheel)
 {
+    this->userActs();
+
     if (!m_NidiumCtx) {
         return;
     }
@@ -105,6 +107,25 @@ void UIInterface::scrollWheel(int x, int y, double dx, double dy, int state, int
         }
     }
 
+    m_NidiumCtx->requestFrame();
+}
+
+/*
+    As browsers do it : a "wheel" with Control, whose deltaY is -100 times the logarithm of the scale. It scrolls nothing.
+*/
+void UIInterface::pinch(int x, int y, double scale)
+{
+    this->userActs();
+
+    JSWindow *window
+        = m_NidiumCtx ? JSWindow::GetObject(m_NidiumCtx->getNJS()) : nullptr;
+
+    if (!window || !(scale > 0) || !std::isfinite(scale) || scale == 1) {
+        return;
+    }
+
+    window->mouseWheel(0, 100 * std::log(scale), x, y,
+                       InputEvent::kKeyModifier_Control);
     m_NidiumCtx->requestFrame();
 }
 
@@ -165,6 +186,8 @@ void UIInterface::windowCloseRequested()
 
 void UIInterface::finger(int phase, uint64_t id, float x, float y)
 {
+    this->userActs();
+
     this->pointedBy(true);
 
     /* The number of the finger for the application : the smallest one that is free, from 1 */
@@ -305,6 +328,8 @@ void UIInterface::fingerMomentumEnded()
 
 void UIInterface::mouseMoved(int x, int y, int xrel, int yrel, bool byFinger)
 {
+    this->userActs();
+
     if (!byFinger && (xrel != 0 || yrel != 0)) {
         this->pointedBy(false);
     }
@@ -328,6 +353,8 @@ void UIInterface::mouseButton(int x,
                               int clicks,
                               bool byFinger)
 {
+    this->userActs();
+
     if (byFinger
         && !m_TouchScroll.passes(down ? TouchScroll::kPress
                                       : TouchScroll::kRelease)) {
@@ -362,6 +389,8 @@ void UIInterface::keyEvent(int code,
                            bool repeat,
                            bool up)
 {
+    this->userActs();
+
     /* A modifier key that is released is in |mods| (the key itself) */
     m_KeyModifiers = mods;
     if (up) {
@@ -495,6 +524,16 @@ void UIInterface::displayRefresh(uint64_t time)
     this->tick(time);
 }
 
+void UIInterface::userActs()
+{
+    m_ActedAt = Core::Utils::GetTick();
+
+    if (m_InTick) {
+        /* The events are read in the tick that draws what they change */
+        this->tickStarts();
+    }
+}
+
 /* The loop was woken up, maybe by something else */
 void UIInterface::DisplayWakeup(ape_global *ape, void *arg)
 {
@@ -507,7 +546,11 @@ void UIInterface::DisplayWakeup(ape_global *ape, void *arg)
     uii->m_LastDisplayTick = Core::Utils::GetTick();
     FrameTrace::Count(FrameTrace::Woken);
 
+    uii->m_InTick = true;
+    uii->tickStarts();
     uii->tick(uii->m_DisplayTickTime.load());
+    uii->tickEnds();
+    uii->m_InTick = false;
     uii->countIdleTick();
 }
 

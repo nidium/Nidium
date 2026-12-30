@@ -104,6 +104,8 @@ protected:
         counts in pixels (Windows)
     */
     float m_Unit = 1;
+    /* Of the pinch, since its start */
+    float m_PinchScale = 1;
     /* Rounded so that fromSDL() gives the points back, and covers the last pixels */
     int toSDL(int points) const;
     int fromSDL(int units) const;

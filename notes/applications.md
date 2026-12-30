@@ -65,12 +65,15 @@ framework and don't run anymore).
   that far (`m_InkKnown`) nor the rows of a list away from it: 0.12 µs in a document of 43,000 elements. Compared with what the walk found, on
   820,000 random points of the suites and of that document: the same canvases. Events are taken one by one
   (`InputHandler::Taken`): a listener can run another frame, or delete the canvas. `window.mouse()` sends one, for tests.
+- **A pinch** on a trackpad (2026-12-30, `UIInterface::pinch()`) is what browsers make of it: a `wheel` with `ctrlKey`, `deltaY` = -100 ln(scale), and no scroll.
+  It comes from SDL (`SDL_EVENT_PINCH_*`: macOS, Wayland, X11), which says it differently: the scale since the event before on macOS, since the start of the
+  gesture on Linux (`m_PinchScale`; read in the sources of SDL and the protocols, not tried with a trackpad on Linux). `window.pinch()` for tests.
 - **Scrolling** is what the system says, read as it is. On macOS `UICocoaInterface` listens to the scrolls of
   the window before SDL (a local monitor of `NSEvent`: SDL keeps a tenth of the distance and nothing of the
   gestures) and gives `UIInterface::scrollWheel()` the distance in points (`scrollingDeltaX/Y`: the
   acceleration and the momentum of the system are these numbers; for a wheel, the point delta of the
   `CGEvent`), the phase of the gesture and whether it's its momentum. That makes two events: `kScroll_type`
-  (what scrolls) and `kMouseWheel_Type` (the `mousewheel` of the canvases, the `wheel` of the DOM;
+  (what scrolls; a pinch makes none) and `kMouseWheel_Type` (the `mousewheel` of the canvases, the `wheel` of the DOM;
   `JSWindow::mouseWheel()`, which nothing called from 2017 to December 2026). `CanvasHandler::handleScroll()`
   scrolls the closest canvas, from the one under the mouse up, that can move that way
   (`canScrollBy()`: one at its end lets the one around it scroll), along the axis that moves the most. A

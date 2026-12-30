@@ -279,6 +279,7 @@ its value (`NIDIUM_NO_FRAME_SKIP=0` turns it on).
 | `NIDIUM_TRACE_MEMORY=1` | Prints, at most once a second and only while frames run, the memory the system attributes to the process and the part of their budget the caches use (macOS and iOS). |
 | `NIDIUM_VERIFY_REDRAW` | Each partially drawn frame is compared with a full redraw; a difference prints `[redraw] MISMATCH` and counts in `getFrameStats().mismatches`. Slow; for checking. |
 | `NIDIUM_NO_MOVING_TEXTURE` | Draws the content of a moving panel at each frame instead of keeping it in a texture. |
+| `NIDIUM_NO_FRAME_DEADLINE` | Doesn't tell macOS that a frame has a deadline while the user does something, to compare. |
 | `NIDIUM_NO_SECTIONS` | Goes through every element at each frame instead of only the parts of the page where something changed, to compare. |
 | `NIDIUM_NO_KEPT_TEXTURE` | Draws the elements with `will-change: transform` as the others, to compare. |
 | `NIDIUM_NO_PARTIAL_REDRAW` | Draws the whole window at each frame drawn (macOS, Windows). |

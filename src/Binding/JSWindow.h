@@ -67,7 +67,8 @@ public:
     void onListenerAdded(const char *name) override;
     void windowMouseLeave();
     void resized(int width, int height);
-    void mouseWheel(double xrel, double yrel, int x, int y);
+    /* |modifiers| : held too, for the event (InputEvent::KeyModifiers) */
+    void mouseWheel(double xrel, double yrel, int x, int y, int modifiers = 0);
     void mouseMove(int x, int y, int xrel, int yrel);
     /* What a press or a release of the mouse can be, besides what it says (|flags| of mouseClick()) */
     enum MouseFlags {
@@ -186,6 +187,7 @@ protected:
                   double x,
                   double y);
     bool JS_resizeByUser(v8::Isolate *cx, v8::Local<v8::Object> sizes);
+    void JS_pinch(v8::Isolate *cx, double x, double y, double scale);
     void JS_scrollWheel(v8::Isolate *cx, double x, double y, double dx, double dy,
                         std::optional<int32_t> state, std::optional<int32_t> flags);
     NIDIUM_DECL_JSCALL(exec);
