@@ -128,6 +128,8 @@ console.log(canvas.height) // ---> 100
 console.log(canvas.clientHeight) // ---> 160 (30 coating top + 100 height + 30 coating bottom = 160)
 ```
 
+A canvas with a size of its own has this right away, as above. One that takes its size from the layout instead -- no `height` of its own, a percentage, or its edges, as `document.canvas` does -- reports `0` until the first layout has run; `layoutHeight` has what the last layout gave.
+
 ### clientLeft
 
 ```ts
@@ -158,6 +160,8 @@ canvas.coating = 30; // add a coating (padding) of 30 outside the canvas
 console.log(canvas.width) // ---> 100
 console.log(canvas.clientWidth) // ---> 160 (30 coating left + 100 width + 30 coating right = 160)
 ```
+
+A canvas with a size of its own has this right away, as above. One that takes its size from the layout instead -- no `width` of its own, a percentage, or its edges, as `document.canvas` does -- reports `0` until the first layout has run; `layoutWidth` has what the last layout gave.
 
 ### coating
 
