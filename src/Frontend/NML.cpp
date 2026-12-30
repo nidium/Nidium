@@ -225,8 +225,27 @@ bool NML::loadData(char *data, size_t len, rapidxml::xml_document<> &doc)
             }
         }
 
-        if (!processed && !callNMLCallback(this, m_NmlTags[2].cb, child)) {
-            return false;
+        if (!processed) {
+            /*
+                Everything that isn't <assets> nor <meta> is read as markup, so a <script> put
+                next to them is an element of the layout and never runs : the scripts of an
+                application are the ones in <assets>. nidium took them anywhere until 2017, and
+                such a file still loads whole and shows its window, which leaves nothing to see
+                but an application that does nothing -- hence this line (2026-12-30). A <script>
+                deeper in the layout isn't looked for : only the one written where <assets> goes.
+            */
+            if (child->name_size() == 6
+                && strncasecmp(child->name(), "script", 6) == 0) {
+
+                ndm_logf(NDM_LOG_ERROR, "NML",
+                         "<script> at line %d is ignored: the scripts of an "
+                         "application go in <assets>",
+                         findLine(data, originalStr, child->name()));
+            }
+
+            if (!callNMLCallback(this, m_NmlTags[2].cb, child)) {
+                return false;
+            }
         }
     }
 
