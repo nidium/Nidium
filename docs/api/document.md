@@ -18,8 +18,13 @@ readonly canvas: Canvas
 
 The root canvas. It fills the window and follows its size: add your own canvases to it. Only in an application without the DOM (`<application dom="none">`).
 
+It has no size of its own, so `width` and `height` are `undefined`: they are the size that was set on a canvas, as `width: auto` is in CSS, and this one takes the size of the window from its four edges. Read the size it was given from the window, or from `clientWidth` and `clientHeight` once a frame has run.
+
 ```js
 document.canvas.add(new Canvas(200, 100));
+
+console.log(document.canvas.width); // ---> undefined, it has no size of its own
+console.log(window.innerWidth); // ---> the width it fills
 ```
 
 See also: [`Canvas`](canvas.md), [`Canvas.add()`](canvas.md#add)

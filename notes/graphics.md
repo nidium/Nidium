@@ -139,6 +139,11 @@ and `scrollIntoView()` flush the tree and lay it out when something changed (`Di
 nothing left to lay out. 8 times a frame at most: 200 rows added with `scrollTop = scrollHeight` after each, in a list of 3,000, would lay
 it out 400 times. `clientWidth` and `getBounds()` don't. A canvas places itself again after such a layout
 (`Context::getPlacement()`: it was once per walk, and positions in the window were the ones of the last frame).
+Since they don't, `clientWidth` and `clientHeight` have nothing to give for a canvas whose size comes from the
+layout and that no layout has seen yet: the cached size is NaN until the first one, so they answer 0, as the web
+does for what isn't rendered (until 2026-12-30 the int32 of that NaN went to JS, -2147483648; they were the only
+two getters casting a cached value). A canvas made with a size answers it right away, its cached value being set
+then, and `layoutWidth` has what Yoga gave, which is there before the cached one is.
 
 **What a box scrolls** (`Graphics/DisplayScroll.*`, 2026-12-22). The canvas of the box has the position; `DisplayScroll` has the
 rest, for every box that scrolls whoever draws it, and for the root when the canvas of the tree scrolls (`followHost()`).

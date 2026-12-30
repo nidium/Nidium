@@ -1369,18 +1369,27 @@ bool JSCanvas::JSGetter_pointerEvents(v8::Isolate *cx, JSRval vp)
     return true;
 }
 
+/*
+    0 until the first layout, as clientWidth is on the web for what isn't
+    rendered : the cached value is NaN until then, and the int32 of a NaN is
+    -2147483648, which is what reached JS until 2026-12-30. `layoutWidth` has
+    what Yoga gave, which is there before this is.
+*/
 bool JSCanvas::JSGetter_clientWidth(v8::Isolate *cx, JSRval vp)
 {
-    vp.setInt32(m_CanvasHandler->p_Width.getCachedValue() +
-        (m_CanvasHandler->p_Coating * 2));
+    const float width = m_CanvasHandler->p_Width.getCachedValue();
+
+    vp.setInt32(isnan(width) ? 0 : width + (m_CanvasHandler->p_Coating * 2));
 
     return true;
 }
 
+/* 0 until the first layout, as clientWidth above */
 bool JSCanvas::JSGetter_clientHeight(v8::Isolate *cx, JSRval vp)
 {
-    vp.setInt32(m_CanvasHandler->p_Height.getCachedValue() +
-        (m_CanvasHandler->p_Coating * 2));
+    const float height = m_CanvasHandler->p_Height.getCachedValue();
+
+    vp.setInt32(isnan(height) ? 0 : height + (m_CanvasHandler->p_Coating * 2));
 
     return true;
 }

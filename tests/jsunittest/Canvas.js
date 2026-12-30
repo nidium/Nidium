@@ -201,3 +201,21 @@ Tests.register("Canvas properties that can't be a text", function() {
 
     Assert.equal(ctx.lineCap, "round");
 });
+
+/*
+    #40 : a canvas that takes its size from the layout has none before the first one, and the
+    cached value is NaN until then. The int32 of that NaN was -2147483648, which is what JS got
+    (2026-12-30); 0 is what the web answers for what isn't rendered.
+*/
+Tests.register("Canvas.clientWidth of a canvas no layout has seen", function() {
+    var sized = new Canvas(100, 100);
+
+    /* Its own size, so it has it right away */
+    Assert.equal(sized.clientWidth, 100, "the width it was made with");
+    Assert.equal(sized.clientHeight, 100, "the height it was made with");
+
+    var auto = new Canvas();
+
+    Assert.equal(auto.clientWidth, 0, "no width of its own, and no layout yet");
+    Assert.equal(auto.clientHeight, 0, "no height of its own, and no layout yet");
+});
