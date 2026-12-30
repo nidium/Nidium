@@ -4,10 +4,21 @@
    that can be found in the LICENSE file.
 */
 
-// Nidium frontend can have at most 16ms of delay for the timers because of vsync
-// Under some condition it can even be up to 50ms
-// See : https://github.com/nidium/Nidium/issues/22
+/*
+    A timer waits for the frame : the frontend runs one ahead of the timers in the same turn of
+    the loop (the frame is a timer itself on Linux, a wake-up callback elsewhere; ape_timers_process()
+    comes after both), so a timer is late by whatever the frame costs. Measured on Linux on
+    2026-12-30: 0.14 ms late with nothing drawn, 5 ms with a frame of 3.5 ms, and 52 ms with one of
+    16.5 ms, which is where "more than 16ms" comes from. Not vsync, though issue 22 and this file
+    said so for ten years: the loop draws 120 frames a second on a 59.95 Hz screen, and
+    __GL_SYNC_TO_VBLANK=0 changes none of it.
+    See : https://github.com/nidium/Nidium/issues/22
+*/
 const TIMEOUT_THRESHOLD = 16*8;
+
+/* kTimerNestingClamp and kTimerClampMs of src/Binding/JSGlobal.cpp */
+const TIMER_NESTING_CLAMP = 5;
+const TIMER_CLAMP_MS      = 4;
 
 Tests.registerAsync("Global.setTimeout", function(next) {
     var tries = 0;
@@ -143,3 +154,52 @@ if (typeof WebAssembly != "undefined") Tests.registerAsync("setTimeout - after W
     Assert.equal(latest < 300, true, latest + " ms");
     next();
 }, 6000);
+
+
+/*
+    The delays of a chain, on performance.now(), which reads the clock the scheduler reads
+    (JSGlobal::TimeSinceOrigin -> Utils::GetTick -> monotonic_time_ns, what ape_timers_process()
+    samples). The two tests above measure with Date.now(), whole milliseconds, which is too coarse
+    to see any of this.
+
+    A timer made by a timer is one level deeper, and past the fifth a delay under 4 ms becomes 4 ms,
+    as in a browser, so that a setTimeout(f, 0) calling itself doesn't keep the loop busy. A chain of
+    setTimeout(0) has that signature: the first five run as soon as the loop gets to them (0.00 to
+    1.87 ms measured), the ones after 4 ms apart (4.06 to 4.24 ms). Both halves are asserted, because
+    each holds something different in place:
+      - that no minimum delay comes back. JSGlobal.cpp made every delay at least 8 ms, in both
+        products, from the first commit of 2016 until 2026-12-19.
+      - that the clamp which stops the loop spinning stays.
+*/
+Tests.registerAsync("Global.setTimeout, the delays of a chain", function(next) {
+    const chain = TIMER_NESTING_CLAMP + 7, delays = [];
+
+    (function step() {
+        const armed = performance.now();
+
+        setTimeout(function() {
+            delays.push(performance.now() - armed);
+
+            if (delays.length < chain) {
+                step();
+                return;
+            }
+
+            console.log(`delays=${delays.map((d) => d.toFixed(2)).join(" ")}ms`);
+
+            const soonest = Math.min(...delays.slice(0, TIMER_NESTING_CLAMP));
+            Assert(soonest < TIMER_CLAMP_MS,
+                    `none of the first ${TIMER_NESTING_CLAMP} timers ran before the clamp of ${TIMER_CLAMP_MS}ms `
+                    + `(soonest ${soonest.toFixed(2)}ms): a minimum delay is back`);
+
+            /* Late is allowed, a machine that does something else stops for a while; early is not */
+            const nested = delays.slice(TIMER_NESTING_CLAMP);
+            const early = nested.filter((d) => d < TIMER_CLAMP_MS - 0.5);
+            Assert.equal(early.length, 0,
+                    `${early.length} of the nested timers ran before the ${TIMER_CLAMP_MS}ms clamp `
+                    + `(${nested.map((d) => d.toFixed(2)).join(" ")}ms): a timer that makes the next one at 0 `
+                    + `can keep the loop busy`);
+            next();
+        }, 0);
+    })();
+}, 4000);

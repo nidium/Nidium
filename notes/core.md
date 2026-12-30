@@ -72,6 +72,18 @@ interval is one deeper at each call, and waits 1 ms at least (the delay its call
 would end it). They waited 8 ms at least since 2016, so `setTimeout(f, 0)` ran about once per frame at 120 Hz.
 `setImmediate()` is a timer of 0 ms, without the minimum: in the order of the calls, and one made by another runs at the next turn.
 
+How late they are, measured on Linux on 2026-12-30 with `performance.now()` (which reads the clock
+`ape_timers_process()` samples, where `Date.now()` gives whole milliseconds): 0.14 ms when nothing is drawn, in the
+frontend as in the server, and `setInterval(10)` holds 10.00 ms over 100 ticks. A frontend that draws is another
+matter, the frame running before the timers in the same turn (`ape_timers_process()` comes after the wake up
+callbacks, and on Linux the frame is a timer of the loop itself): with a frame of 3.5 ms a timer is 5 ms late and
+`setInterval(10)` misses by 16.9 ms once in twenty, with one of 16.5 ms it is 52 ms late and the interval fires
+every 67 ms. That is what issue 22 reports. It isn't vsync, which that issue and `JS_timers.js` said for ten
+years: the loop draws 120 frames a second on a screen of 59.95 Hz (`ticks 120 (by the timer 120)` under
+`NIDIUM_TRACE_FRAMES=1`: the 8 ms timer of `HandleEvents` paces it, not the screen), and `__GL_SYNC_TO_VBLANK=0`
+changes neither the frames nor the lateness. What a timer waits for is the work of the frame, so it is the cost of
+a frame that bounds it.
+
 Sockets have `TCP_NODELAY`. A message written in several parts goes between `APE_socket_cork()` and
 `APE_socket_uncork()`: it's then one packet and one TLS record (up to 64 kB, more is sent directly).
 
