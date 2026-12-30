@@ -154,11 +154,26 @@ const char *System::getUserDirectory()
 
 void System::alert(const char *message, AlertType type)
 {
+    /*
+        On the console first, always : the dialog below blocks in gtk_dialog_run() until somebody
+        closes it, so a run with nobody to close it (a test, a CI job, a pipe) hung with nothing
+        printed at all -- an NML file that doesn't parse looked like a freeze. The message went to
+        stderr only where GTK had no display to open at all (2026-12-30).
+    */
+    fprintf(stderr, "%s\n", message);
+
+    /*
+        No window on screen to answer a dialog, as on macOS and on Windows. Before GTK, as
+        initSystemUI() opens the display : a run that shows nothing has no use for it
+    */
+    if (HidesWindow()) {
+        return;
+    }
+
     // SystemUI (GTK/QT) must be initialized after SDL (or GTK crash)
     // Since System::alert() can be called before SDL is initialized
     // we initialize system UI on the fly if needed
     if (!this->initSystemUI()) {
-        fprintf(stderr, "%s\n", message);
         return;
     }
 
