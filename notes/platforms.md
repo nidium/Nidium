@@ -88,9 +88,25 @@ What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
 - `System::openURLInBrowser()`, what `window.openURL()` calls, hands the URL to the program the desktop has
   registered for it, through `gtk_show_uri_on_window()` -- GIO, and no `xdg-open`, which none of the nine
   distributions of `tools/ci/linux-distro-test.sh` installs. GTK is already linked, so nothing of what the
-  executable needs changes (`readelf -d`), and the URL is an argument and never a line for a shell. Only
-  `http:`, `https:` and `mailto:` are passed, the case ignored, as on Windows: another scheme could name a
-  program to run, and macOS is the one platform that passes everything. Linux had no body for it at all until
+  executable needs changes (`readelf -d`), and the URL is an argument and never a line for a shell. Which URL
+  is passed on is `SystemInterface::OpensInBrowser()`, one check for the four platforms since 2026-12-30
+  (beside `HidesWindow()`, and hand-rolled rather than `strncasecmp()`, which on Windows arrives with
+  `windows.h` behind it): `http:`, `https:` and `mailto:`, the case of the scheme ignored, because another
+  scheme could name a program for the desktop to run and the URL comes from an application. Windows and Linux
+  each had a copy of it and macOS and iOS had none. macOS read the URL as ASCII
+  (`NSASCIIStringEncoding`) until the same day and handed what it got to `[NSURL URLWithString:]`
+  without looking: a URL outside ASCII gave nil there, and nil raises `NSInvalidArgumentException`,
+  which nothing catches. It is `@(url)` now -- UTF-8, which is what a string of JS is encoded to
+  (`JSAutoByteString`), which encodes with `kReplaceInvalidUtf8`, so what an application sends
+  is always valid and the nil is for a C++ caller rather than for anything JS can say. Nothing
+  catches that exception: nidium runs its own loop, not `[NSApp run]`, so it reaches
+  `objc_terminate`. iOS asked `@()` and checked the URL it got back but not the string in
+  between, which is the step that raises; it has both since the same day, though nothing can
+  reach it there either.
+  Two more `NSASCIIStringEncoding` of the same family are still there and are not openURL's:
+  `CocoaUIInterface.mm` builds the list of extensions of a file dialog with it, where nil would
+  reach `addObject:` and raise, and `UIConsole.mm` reads what a process writes with it, where a
+  line holding one character outside ASCII becomes nil and is dropped. Linux had no body for it at all until
   2026-12-30 -- the empty one of `SystemInterface` answered, so `window.openURL()` did nothing and said nothing.
   A desktop with nothing registered for the URL is logged now, rather than passing in silence. Checked with a
   program of its own put in an `XDG_DATA_HOME` of a test, which was given the URL unchanged, with `;` in it and

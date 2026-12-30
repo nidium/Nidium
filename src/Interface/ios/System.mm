@@ -66,8 +66,14 @@ const char *System::getUserDirectory()
 
 void System::openURLInBrowser(const char *url)
 {
+    if (!SystemInterface::OpensInBrowser(url)) {
+        return;
+    }
+
     @autoreleasepool {
-        NSURL *nsurl = [NSURL URLWithString:@(url)];
+        /* The string before the URL, as on macOS : URLWithString: raises on nil */
+        NSString *str = @(url);
+        NSURL *nsurl  = str ? [NSURL URLWithString:str] : nil;
 
         if (nsurl) {
             dispatch_async(dispatch_get_main_queue(), ^{

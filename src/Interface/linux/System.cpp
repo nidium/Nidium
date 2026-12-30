@@ -170,10 +170,7 @@ const char *System::getUserDirectory()
 */
 void System::openURLInBrowser(const char *url)
 {
-    /* Only what a browser or a mail program opens : anything else could be a program to run */
-    if (strncasecmp(url, "http://", 7) != 0
-        && strncasecmp(url, "https://", 8) != 0
-        && strncasecmp(url, "mailto:", 7) != 0) {
+    if (!SystemInterface::OpensInBrowser(url)) {
         return;
     }
 

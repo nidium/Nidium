@@ -159,7 +159,7 @@ positive away from the user; `e.x`, `e.y`). `window.scrollWheel()` simulates a s
 | `openDirDialog(callback)` | Lets the user pick a directory (macOS and Windows; on Linux it's the file dialog). |
 | `alert(message)` | A modal alert box: the loop is blocked until it's closed. |
 | `notify(title, body, sound)` | Shows a system notification; `sound` is a boolean. Does nothing on Windows yet. |
-| `openURL(url)` | Opens a URL in the system browser (on Linux and Windows, only `http:`, `https:` and `mailto:` ones) |
+| `openURL(url)` | Opens a URL in the system browser (only `http:`, `https:` and `mailto:` ones) |
 | `exec(command)` | Runs a shell command (`/bin/sh -c`, `cmd /c` on Windows) and returns its standard output. Blocks the loop until it ends. |
 | `setSystemTray({ icon, menu })` | Shows an icon in the menu bar (macOS only; does nothing on Windows and Linux): `icon` an `Image`, `menu` an array of `{ title, id }`. A click calls `window._onsystemtrayclick({ id })`. |
 

@@ -69,9 +69,44 @@ public:
 
         return hidden && *hidden && strcmp(hidden, "0") != 0;
     }
+    /*
+        Whether openURLInBrowser() passes a URL on. Only what a browser or a mail program
+        opens : another scheme could name a program for the desktop to run, and the URL
+        comes from an application (window.openURL()). Every platform answers the same.
+    */
+    static bool OpensInBrowser(const char *url)
+    {
+        return url
+               && (SystemInterface::HasScheme(url, "http://")
+                   || SystemInterface::HasScheme(url, "https://")
+                   || SystemInterface::HasScheme(url, "mailto:"));
+    }
     virtual ~SystemInterface(){};
 
 private:
+    /*
+        "HTTPS://" has the scheme "https://" : what names a scheme is of ASCII and its case
+        means nothing (RFC 3986). Not strncasecmp(), which on Windows comes with Core/Port.h
+        and windows.h behind it, and this header is read by much of the frontend.
+    */
+    static bool HasScheme(const char *url, const char *scheme)
+    {
+        for (size_t i = 0; scheme[i] != '\0'; i++) {
+            char c = url[i];
+
+            if (c >= 'A' && c <= 'Z') {
+                c += 'a' - 'A';
+            }
+
+            /* A URL shorter than the scheme ends here, at its own '\0' */
+            if (c != scheme[i]) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     void operator=(System const &);
 
 protected:
