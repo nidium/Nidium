@@ -23,6 +23,13 @@ Three calls of JS over two virtuals of `UIInterface`:
 | `window.openDirDialog(fn)` | `openFileDialog()` | directories, `OpenFileOptions::directories` |
 | `window.saveFileDialog(options, fn)` | `saveFileDialog()` | where to save one file, which isn't made |
 
+| Platform | Open | Save | Picks a directory |
+|---|---|---|---|
+| macOS | `NSOpenPanel`, a sheet | `NSSavePanel`, a sheet | `setCanChooseDirectories:` |
+| Linux | `gtk_file_chooser_dialog_new()`, modal | the same, `ACTION_SAVE` | `ACTION_SELECT_FOLDER` |
+| Windows | `IFileOpenDialog`, modal | `IFileSaveDialog` | `FOS_PICKFOLDERS` |
+| iOS | `UIDocumentPickerViewController`, a sheet | the picker, for a directory | `UTTypeFolder` |
+
 Both virtuals have the same shape since 2026-12-31: a struct of options in, and a `std::function` that is called
 with what was chosen -- paths as `std::string`, owned by the caller of the callback and copied by whoever keeps
 them. `openFileDialog()` took `const char *files[]`, a C function pointer, a `void *` and a bitfield of
@@ -39,6 +46,12 @@ What every platform owes the binding:
   `OpenFileOptions` says which rather than carrying the two booleans `NSOpenPanel` takes.
 - **An empty list of types asks for every file.** It is not a filter that lets nothing through: GTK showed an
   empty directory, and AppKit raises for an empty `allowedFileTypes`.
+- **A path can be read and written whenever the application likes.** iOS is the one that has to work for this:
+  a file is asked for as a copy the system puts in the application's own storage, and the scope of a directory
+  that was picked is taken and never given back ([platforms.md](platforms.md)).
+- **No platform answers by default.** Both virtuals are pure. `saveFileDialog()` had a default that answered
+  "no path", and iOS inherited it for a year without anybody noticing: an application can't tell that from a
+  user who cancelled.
 
 What the binding owes JS, in `JSWindow`:
 

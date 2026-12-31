@@ -51,6 +51,12 @@ public:
     void quitApplication() override;
     void openFileDialog(const OpenFileOptions &options,
                         std::function<void(const std::vector<std::string> &paths)> done) override;
+    /*
+        No panel of iOS asks where to save : the picker asks for a directory, and the name goes
+        in it. The file isn't made, as everywhere else
+    */
+    void saveFileDialog(const SaveFileOptions &options,
+                        std::function<void(const char *path)> done) override;
     UIConsole *getConsole(bool create = false, bool *created = NULL) override
     {
         return nullptr;
@@ -69,6 +75,16 @@ public:
         m_Pasted    = text;
         m_HasPasted = true;
     }
+
+    /*
+        The picker of the system, for the three dialogs. |name| not empty : a directory is asked
+        for and the file of that name in it is the answer (saveFileDialog())
+    */
+    void pickDocuments(const std::vector<std::string> &types,
+                       bool directories,
+                       bool multiple,
+                       const std::string &name,
+                       std::function<void(const std::vector<std::string> &paths)> done);
 
     /* From the main thread : given to the application at the next tick */
     void queueEvent(std::function<void()> event);

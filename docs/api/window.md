@@ -425,8 +425,8 @@ openDirDialog(fn: (files: File[]) => void): void
 Lets the user pick a directory.
 
 - `fn`: Called with the choice, after `openDirDialog()` returned. It must be a function
-  - `files`: The directory, in an array. Empty when the user cancels, when the window is hidden
-    (`NIDIUM_HIDDEN_WINDOW`: nobody is there to answer), and always on iOS, which has no file dialog yet
+  - `files`: The directory, in an array. Empty when the user cancels, and when the window is hidden
+    (`NIDIUM_HIDDEN_WINDOW`: nobody is there to answer)
 
 ### openFileDialog()
 
@@ -438,8 +438,9 @@ Lets the user pick files.
 
 - `types`: The extensions the user can pick, or null for all. An array that is empty asks for all too
 - `fn`: Called with the choice, after `openFileDialog()` returned. It must be a function
-  - `files`: The files. Empty when the user cancels, when the window is hidden
-    (`NIDIUM_HIDDEN_WINDOW`: nobody is there to answer), and always on iOS, which has no file dialog yet
+  - `files`: The files. Empty when the user cancels, and when the window is hidden
+    (`NIDIUM_HIDDEN_WINDOW`: nobody is there to answer). On iOS they are copies the system put in the
+    application's own storage, not the files that were picked
 
 ```js
 window.openFileDialog(["png", "jpg"], (files) => {
@@ -464,7 +465,8 @@ Asks the user where to save a file. The file isn't created nor written: do it wi
   - `directory`: The path of the directory it opens in. By default, the system chooses
   - `types`: The extensions the file can have. The first one is added to a name that has none of them
 - `fn`: Called with the choice, after `saveFileDialog()` returned
-  - `path`: The absolute path of the file, or null when the user cancels. Always null on iOS, which has no file dialog yet
+  - `path`: The absolute path of the file, or null when the user cancels. On iOS the user picks the directory
+    and `name` is the file in it, since the system has no panel that asks where to save
 
 The system asks before it gives the path of a file that exists: writing to it replaces it.
 

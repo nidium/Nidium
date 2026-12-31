@@ -366,9 +366,27 @@ the lists of the system. A key is its `UIKey`: the letters and digits are the on
   the `HandleEvents` timer from running frames: the GPU can't be used there. Measured in the simulator: 0% of the
   processor there, and the window drawn again when the application comes back. A memory warning runs the GC and
   empties the caches of Skia (its textures, its glyphs).
-- **The rest** of `UIInterface`: the clipboard is `UIPasteboard`, `openFileDialog()` and `saveFileDialog()` give nothing (TODO: a
-  document picker), `quitApplication()` ends the process (only tests ask for it), alerts are logged. The cache is
-  `Library/Caches/nidium`, the user directory `Documents`.
+- **The rest** of `UIInterface`: the clipboard is `UIPasteboard`, `quitApplication()` ends the process (only
+  tests ask for it), alerts are logged. The cache is `Library/Caches/nidium`, the user directory `Documents`.
+- **The file dialogs** are `UIDocumentPickerViewController`, since 2026-12-31; they answered with nothing until
+  then (`/* TODO: UIDocumentPickerViewController */`), and `saveFileDialog()` wasn't even overridden -- the
+  default of `UIInterface` answered "no path", which an application can't tell from a user who cancelled. That
+  default is gone: the virtual is pure, as `openFileDialog()` always was.
+  A file is asked for with `UIDocumentPickerModeImport` (`asCopy:YES`), so the system puts a copy in the
+  application's own temporary directory and the path needs no security scope to be read or written -- which is
+  what the path of the other three platforms promises. A directory can't be copied, so it is taken as it is
+  (`UIDocumentPickerModeOpen`) and `startAccessingSecurityScopedResource` is called and never stopped: the
+  application is given a path and reads it whenever it likes.
+  iOS has no panel that asks where to save, so `saveFileDialog()` asks for the directory and puts
+  `options.name` in it (`Untitled` when there is none), with `WithExtension()` as Windows does. Nothing asks
+  about a file that is already there: a picker of a directory doesn't list what is in it, so there is nothing to
+  ask about before the application writes, and the other platforms ask because their panel knows the name.
+  The extensions become `UTType`s (`UniformTypeIdentifiers`, linked for this, iOS 14), and an older system is
+  offered `public.item` instead -- `CMAKE_OSX_DEPLOYMENT_TARGET` is one variable for macOS 11 and iOS 11, which
+  nobody has split. The delegate keeps itself while the picker is up (the file has no ARC, and `-delegate` is
+  weak) and answers exactly once: a sheet swiped away calls no delegate of the picker, only
+  `presentationControllerDidDismiss:`, so it listens to both.
+  None of this was compiled or run: there is no Mac on this machine (2026-12-31).
 - **The application run** is the NML given as the first argument (relative to `Documents` if it isn't absolute
   nor a URL), else `embed://default.nml`. In the simulator a path of the Mac can be given: `xcrun simctl install <device> bin-ios-sim/nidium.app`, then
   `SIMCTL_CHILD_NIDIUM_MUTE=1 xcrun simctl launch <device> org.nidium.app ~/dev/nidium-demo/demos/dom-showcase/index.nml`

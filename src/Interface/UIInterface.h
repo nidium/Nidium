@@ -464,12 +464,12 @@ public:
     };
     /*
         Asks where to save a file, which isn't made. |done| gets its path, null when there is none :
-        before this returns, where the dialog has a loop of its own, or later
+        before this returns, where the dialog has a loop of its own, or later.
+        Pure, as openFileDialog() is : a default that answered with no path made the platform that
+        had none of this look like a user who cancelled, and iOS went that way for a year
     */
     virtual void saveFileDialog(const SaveFileOptions &options, std::function<void(const char *path)> done)
-    {
-        done(nullptr);
-    }
+        = 0;
     /*
         Documents the system asks the application to open (absolute paths). They wait for the application to
         listen to "openfiles" : the ones that start it come before its JS runs

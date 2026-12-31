@@ -165,8 +165,10 @@ positive away from the user; `e.x`, `e.y`). `window.scrollWheel()` simulates a s
 
 The three file dialogs always call their callback after they returned, at the next turn of the loop, whichever
 system it is. On macOS they are sheets: the loop keeps running while one is open. On Windows and Linux (GTK) they
-are modal, and the loop is blocked until one is answered. On iOS there is no file dialog yet (the callback gets an
-empty array, or `null` for `saveFileDialog()`), `alert()` only writes to the log, and `exec()` doesn't exist.
+are modal, and the loop is blocked until one is answered. On iOS they are the document picker of the system: it
+hands the application a copy of the files that were picked, and `saveFileDialog()` asks for a directory and puts
+`name` in it, since iOS has no panel that asks where to save. There, `alert()` only writes to the log and
+`exec()` doesn't exist.
 
 ## Documents opened with the application
 
