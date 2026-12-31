@@ -152,7 +152,9 @@ full screen, where there are no buttons:
 
 For buttons of your own, `window.titleBarButtons = "none"` removes the ones of the window, and
 [`window.minimize()`](../../api/window.md#minimize), [`maximize()`](../../api/window.md#maximize),
-[`restore()`](../../api/window.md#restore) and [`close()`](../../api/window.md#close) do what they do.
+[`restore()`](../../api/window.md#restore) and [`quit()`](../../api/window.md#quit) do what they do. `quit()` doesn't
+call [`window._onbeforeclose`](../../api/window.md#_onbeforeclose), as the button of the system does: if you use it, ask
+the same question first. [`window.close()`](../../api/window.md#close) only hides the window.
 
 In full screen on macOS, the system brings its own bar down when the mouse is at the top of the display.
 
