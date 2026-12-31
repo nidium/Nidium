@@ -329,6 +329,43 @@ void UIInterface::fingerMomentumEnded()
     m_TouchScroll.momentumEnded();
 }
 
+/*
+    Files that were let go over the window, where no drag was followed. XDND on X11 and the shell
+    of Windows only name what is being dragged at the moment it is dropped, so the three steps the
+    callbacks of JS have -- they enter, they move, they are dropped -- all happen here and in that
+    order, and the application can still refuse at each of them. macOS follows a real drag and
+    calls the steps as they happen (osx/DragNSView.mm), which is also why it can say no to the
+    drag itself and show the cursor for it.
+*/
+bool UIInterface::filesDropped(const std::vector<std::string> &paths,
+                               int x,
+                               int y)
+{
+    JSWindow *window = this->eventWindow();
+
+    if (!window || paths.empty()) {
+        return false;
+    }
+
+    std::vector<const char *> list;
+
+    for (const std::string &path : paths) {
+        list.push_back(path.c_str());
+    }
+
+    const int top   = y - NIDIUM_TITLEBAR_HEIGHT;
+    const bool took = window->dragBegin(x, top, list.data(), list.size())
+                      && window->dragUpdate(x, top)
+                      && window->dragDroped(x, top);
+
+    /* Whatever was answered : dragBegin() marked a drag as going on */
+    window->dragEnd();
+
+    m_NidiumCtx->requestFrame();
+
+    return took;
+}
+
 void UIInterface::mouseMoved(int x, int y, int xrel, int yrel, bool byFinger)
 {
     this->userActs();

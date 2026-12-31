@@ -72,3 +72,23 @@ What the binding owes JS, in `JSWindow`:
 `JSWindow::dragBegin()`, `dragUpdate()`, `dragDroped()`, `dragLeave()` and `dragEnd()` are what a platform calls;
 they turn into `window._onFileDragEnter`, `_onFileDrag`, `_onFileDrop` and `_onFileDragLeave`, which return a
 boolean to accept or refuse (`docs/api/window.md`).
+
+Two ways in, since 2026-12-31 -- it was macOS alone until then, which is what the issue of 2017 said and what was
+still true:
+
+- **macOS follows the real drag.** `osx/DragNSView.mm` is a view registered for `NSFilenamesPboardType`, added
+  over the content view of the window of SDL, and it calls the steps as they happen: the files are named at
+  `draggingEntered:`, so the application can refuse while they move and the user sees the cursor say so.
+- **Linux and Windows get the drop only.** `SDL_EVENT_DROP_FILE` between a `BEGIN` and a `COMPLETE`, which SDL
+  sends once the files are let go: XDND and the shell of Windows name what is carried at the drop, not while it
+  moves. So `SDLUIInterface` collects the paths and `UIInterface::filesDropped()` asks the three questions one
+  after the other at `COMPLETE`, in order, each able to refuse. `_onFileDragLeave` never comes there -- nothing
+  was followed to leave. `SDL_EVENT_DROP_POSITION` gives a position during the drag and carries no file, so it
+  only moves the point the drop will be reported at.
+- macOS is left out of the SDL path (`followsDragsItself()`), or the same drop would arrive twice. A
+  `virtual bool` rather than an `#ifdef` in shared code, which is what issue 33 was about.
+
+`window.dropFiles(files, x, y)` is what the system reports, from a script, for tests, beside `window.mouse()` and
+`window.scrollWheel()`: a drag of the file manager can't be made from one. It covers everything below
+`filesDropped()` -- the order of the three questions, a refusal stopping the rest, the `File` objects and the
+point. What it doesn't cover is the collecting of the SDL events above it, which needs a real drag.

@@ -381,6 +381,13 @@ void SDLUIInterface::turnEvent(SDL_Event *event) const
             /* How it's turned is how the content goes, whichever way the display is */
             point(&event->wheel.mouse_x, &event->wheel.mouse_y, width, height);
             break;
+        case SDL_EVENT_DROP_FILE:
+        case SDL_EVENT_DROP_TEXT:
+        case SDL_EVENT_DROP_POSITION:
+        case SDL_EVENT_DROP_COMPLETE:
+            /* SDL_EVENT_DROP_BEGIN carries no position */
+            point(&event->drop.x, &event->drop.y, width, height);
+            break;
         default:
             break;
     }
@@ -467,6 +474,40 @@ void SDLUIInterface::handleEvent(const SDL_Event *event)
         case SDL_EVENT_TEXT_INPUT:
             if (event->text.text) {
                 this->textInput(event->text.text);
+            }
+            break;
+        /*
+            Files dragged from the file manager. SDL names them one event at a time, between a
+            BEGIN and a COMPLETE, and only once they are let go : XDND and the shell of Windows
+            say what is carried at the drop, not while it moves, so what the application is asked
+            happens at COMPLETE (UIInterface::filesDropped()). A platform that follows the drag
+            itself is left alone : macOS has a view registered for it over the window of SDL
+            (osx/DragNSView.mm), and this would be the same drop a second time.
+        */
+        case SDL_EVENT_DROP_BEGIN:
+            m_DroppedFiles.clear();
+            break;
+        case SDL_EVENT_DROP_FILE:
+            if (this->followsDragsItself()) {
+                break;
+            }
+            if (event->drop.data) {
+                m_DroppedFiles.push_back(event->drop.data);
+            }
+            [[fallthrough]];
+        case SDL_EVENT_DROP_POSITION:
+            /* The last one wins : COMPLETE isn't promised to carry one */
+            m_DropX = event->drop.x;
+            m_DropY = event->drop.y;
+            break;
+        case SDL_EVENT_DROP_COMPLETE:
+            if (this->followsDragsItself()) {
+                break;
+            }
+            if (!m_DroppedFiles.empty()) {
+                this->filesDropped(m_DroppedFiles, static_cast<int>(m_DropX),
+                                   static_cast<int>(m_DropY));
+                m_DroppedFiles.clear();
             }
             break;
         case SDL_EVENT_QUIT:

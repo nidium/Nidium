@@ -282,6 +282,21 @@ Checks if pressing the mouse at a point would move the window. A window without 
 
 See also: [`Canvas.windowDrag`](canvas.md#windowdrag)
 
+### dropFiles()
+
+```ts
+dropFiles(files: string[], x: number, y: number): boolean
+```
+
+Simulates files dropped on the window by the system, for tests: a drag from the file manager can't be made from a script. The callbacks below are called one after the other, and each can refuse.
+
+- `files`: The absolute paths of the files. An empty array drops nothing
+- `x`: Horizontal position in the window
+- `y`: Vertical position in the window
+- Returns: true if the application took them
+
+See also: [`_onFileDrop`](#_onfiledrop)
+
 ### exec()
 
 ```ts

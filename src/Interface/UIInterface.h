@@ -471,6 +471,13 @@ public:
     virtual void saveFileDialog(const SaveFileOptions &options, std::function<void(const char *path)> done)
         = 0;
     /*
+        Files that were let go over the window (absolute paths), where the platform doesn't follow
+        the drag itself : the application is asked whether they enter, whether they move and
+        whether it takes them, one after the other, and this answers whether it did
+    */
+    bool filesDropped(const std::vector<std::string> &paths, int x, int y);
+
+    /*
         Documents the system asks the application to open (absolute paths). They wait for the application to
         listen to "openfiles" : the ones that start it come before its JS runs
     */

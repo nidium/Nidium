@@ -1386,6 +1386,52 @@ void JSWindow::JS_touch(v8::Isolate *cx, v8::Local<v8::String> phase, double id,
 }
 
 /*
+    Files let go over the window, as the system reports them, for tests : a drag of the file
+    manager can't be made from a script, and only macOS follows a real one. |files| are their
+    paths, (x, y) where the pointer is in the window. Answers whether the application took them,
+    which is what the system is told.
+*/
+bool JSWindow::JS_dropFiles(v8::Isolate *cx,
+                            v8::Local<v8::Object> files,
+                            double x,
+                            double y)
+{
+    std::vector<std::string> paths;
+    uint32_t len = 0;
+    bool isarray = false;
+
+    if (!JSUtils::IsArrayObject(cx, files, &isarray) || !isarray) {
+        JSUtils::ReportError(cx, "The files must be an array of paths");
+        return false;
+    }
+
+    JSUtils::GetArrayLength(cx, files, &len);
+
+    for (uint32_t i = 0; i < len; i++) {
+        v8::Local<v8::Value> val;
+
+        if (!JSUtils::GetElement(cx, files, i, &val)) {
+            return false;
+        }
+        if (!val->IsString()) {
+            JSUtils::ReportError(cx, "The files must be an array of paths");
+            return false;
+        }
+
+        JSAutoByteString path(cx, val.As<v8::String>());
+
+        if (!path.ptr()) {
+            return false;
+        }
+
+        paths.push_back(path.ptr());
+    }
+
+    return Context::GetObject<Frontend::Context>(cx)->getUI()->filesDropped(
+        paths, static_cast<int>(x), static_cast<int>(y));
+}
+
+/*
     Whether a press at this point of the window would move it : what the system is answered, as
     of the last frame (canvas.windowDrag, "app-region" in CSS). For tests : a press can't be made
     from a script.
@@ -2464,6 +2510,7 @@ JSFunctionSpec *JSWindow::ListMethods()
             CLASSMAPPER_FN_TYPED(JSWindow, scrollWheel),
             CLASSMAPPER_FN_TYPED(JSWindow, pinch),
             CLASSMAPPER_FN_TYPED(JSWindow, dragsWindowAt),
+            CLASSMAPPER_FN_TYPED(JSWindow, dropFiles),
             CLASSMAPPER_FN_TYPED(JSWindow, minimize),
             CLASSMAPPER_FN_TYPED(JSWindow, maximize),
             CLASSMAPPER_FN_TYPED(JSWindow, restore),

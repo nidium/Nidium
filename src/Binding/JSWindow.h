@@ -179,6 +179,10 @@ protected:
                               double start,
                               double end);
     bool JS_dragsWindowAt(v8::Isolate *cx, double x, double y);
+    bool JS_dropFiles(v8::Isolate *cx,
+                      v8::Local<v8::Object> files,
+                      double x,
+                      double y);
     void JS_minimize(v8::Isolate *cx);
     void JS_maximize(v8::Isolate *cx);
     void JS_restore(v8::Isolate *cx);

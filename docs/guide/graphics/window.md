@@ -184,8 +184,8 @@ window.addEventListener("openfiles", (event) => {
 
 ## Files dropped on the window
 
-When files are dragged from the Finder onto the window, nidium calls these functions if they exist (macOS only; Windows and
-Linux don't support it yet):
+When files are dragged from the file manager onto the window, nidium calls these functions if they exist. On iOS
+nothing is dropped on a window, so none of them is called there:
 
 | Callback | |
 |---|---|
@@ -196,6 +196,11 @@ Linux don't support it yet):
 
 `e` contains `x`, `y` (`clientX`, `clientY`) and `files`, an array of `File` objects. Always return a boolean
 from the first three.
+
+On macOS the real drag is followed: the three first callbacks are called while the files move over the window, and
+refusing shows the user that the drop isn't accepted. On Windows and Linux the system only names the files once
+they are let go, so the three happen one after the other at that moment, and `_onFileDragLeave` is never called.
+[`dropFiles()`](../../api/window.md#dropfiles) does the same thing from a script, for tests.
 
 ```js
 window._onFileDragEnter = () => true;
