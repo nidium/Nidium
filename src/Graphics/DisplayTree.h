@@ -510,6 +510,8 @@ public:
         is laid out, a few times per frame at most
     */
     void layOutNow(bool position);
+    /* The same before it reads the size of its box, which is the one of now every time */
+    void sizeNow();
     /* The same before it reads a place in the window, which is the one of now every time */
     void placeNow();
     /*

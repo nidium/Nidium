@@ -125,8 +125,8 @@ The framework of 2016 (elements that were canvases, NSS styles, `.nc` components
 8. Animate with CSS transitions, `@keyframes`, `element.animate()` or [`Animate()`](guide/graphics/animation.md), which
    animates `el.style` as well as canvases (`transform` and `opacity` are the cheapest). In a loop of your own, change `el.style`
    rather than classes.
-9. `getBoundingClientRect()`, `offsetWidth`, `offsetTop`... include what you just changed, and lay it out if needed: read
-   first, change after. `clientWidth` and `clientHeight` are from the last layout. There is no `ResizeObserver`.
+9. `getBoundingClientRect()`, `offsetWidth`, `clientWidth`... include what you just changed, and lay it out if needed: read
+   first, change after. There is no `ResizeObserver`.
 10. Run tests and background applications with `NIDIUM_HIDDEN_WINDOW=1 NIDIUM_MUTE=1`.
 
 ## Examples

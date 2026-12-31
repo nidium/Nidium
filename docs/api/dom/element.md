@@ -283,7 +283,7 @@ Returns the descendants with these classes, or this tag name, as live lists.
 
 ## Size and scrolling
 
-Sizes are in points. `clientWidth` and `clientHeight` come from the last layout: an element you just added gets its size at the next frame. `getBoundingClientRect()`, `scrollWidth`, `scrollHeight` and the scroll positions include what you just changed. The [`offset…` properties](htmlelement.md#offsetwidth) are on `HTMLElement`.
+Sizes are in points. `getBoundingClientRect()`, `clientWidth`, `clientHeight`, `scrollWidth`, `scrollHeight` and the scroll positions include what you just changed: an element you just added has its size. The [`offset…` properties](htmlelement.md#offsetwidth) are on `HTMLElement`.
 
 ### getBoundingClientRect()
 

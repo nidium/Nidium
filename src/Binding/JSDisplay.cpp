@@ -1280,7 +1280,7 @@ DISPLAYNODE_POSITION(scrollTop, 1)
     {                                                                           \
         float size[2];                                                          \
                                                                                 \
-        content ? m_Node.layOutNow(false) : m_Node.makeNow();                   \
+        content ? m_Node.layOutNow(false) : m_Node.sizeNow();                   \
         m_Node.innerSize(content, &size[0], &size[1]);                          \
         vp.setNumber(size[index]);                                              \
                                                                                 \

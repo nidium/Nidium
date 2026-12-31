@@ -101,9 +101,8 @@ high `z-index`.
 - `scrollTop`, `scrollLeft`, `scrollTo(x, y)` (or `{ left, top }`), `scroll()`, `scrollBy()`, `scrollHeight`,
   `scrollWidth`, `clientHeight`, `clientWidth` work. `scrollTop` and `scrollLeft` aren't always whole numbers (half
   points on a display with a ratio of 2), as in a browser. To scroll the window, use `document.documentElement`
-  (`document.documentElement.scrollTop = 0`). `scrollTop` and `scrollHeight` include what you just changed, so
-  `box.scrollTop = box.scrollHeight` right after adding rows scrolls to the last of them. `clientHeight` and
-  `clientWidth` are those of the last layout.
+  (`document.documentElement.scrollTop = 0`). All of them include what you just changed, so
+  `box.scrollTop = box.scrollHeight` right after adding rows scrolls to the last of them.
 - What is in view stays in place when something above it is added, removed or resized, as in Chrome: `scrollTop`
   changes instead. Not at the very top, where what you add is shown. `overflow-anchor: none` on the box turns it off.
 - Not supported: `window.scrollX`/`scrollY`/`window.scrollTo()`, smooth scrolling, a bar for horizontal scrolling (the
@@ -237,15 +236,14 @@ A loaded URL stays in memory for the life of the application: an image that chan
   its transforms.
 - `offsetWidth`, `offsetHeight`, `offsetLeft`, `offsetTop`, `offsetParent`: the box as it was laid out, without
   transforms.
-- `clientWidth`, `clientHeight`: the size of the box inside its borders, from the last layout (0 before the first frame
-  that showed it).
+- `clientWidth`, `clientHeight`: the size of the box inside its borders.
 - `scrollWidth`, `scrollHeight`, `scrollTop`, `scrollLeft`, and `window.scrollX`, `window.scrollY`.
 - Mouse events: `clientX`/`clientY` (window) and `offsetX`/`offsetY` (inside the borders of the target).
 - The `resize` event, on a `<canvas autosize>` when its box changes size, and on `window`.
 
 There is no `getClientRects()`, `ResizeObserver` or `IntersectionObserver`.
 
-The first two include what you just changed: nidium styles and lays out the document before it answers, only if something
+The first four include what you just changed: nidium styles and lays out the document before it answers, only if something
 changed. Reading many elements in a row is cheap. Changing one, reading, changing the next and so on costs a layout each
 time, so read everything first, then change it.
 

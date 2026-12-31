@@ -38,7 +38,7 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
 - Where an element is (`src/Embed/dom/geometry.js`, 2026-12-24): `getBoundingClientRect()` is `DisplayNode.getBounds(true)` (the window, with the
   scrolls, the bounce and the transforms), `offsetLeft/Top/Width/Height` are `getOffset()` (the layout alone). Both start with `placeNow()`: the
   document is styled and laid out if something changed, every time, where `scrollHeight` stops after 8 layouts in a frame (`layOut()`): a place that is
-  wrong is worse than a slow loop. `clientWidth` still is the one of the last layout. Floating UI gives the coordinates it gives in
+  wrong is worse than a slow loop. `clientWidth` and `clientHeight` are the same since 2026-12-31 (`sizeNow()`; before, the last layout: 0 in the `onMounted()` of Vue). Floating UI gives the coordinates it gives in
   Chrome (flip, shift, in a positioned box, in one that scrolls, in a scaled one), the `layout` of Motion and the moves of
   `<TransitionGroup>` as well. A read is 1 to 2 us (Chrome: 0.2 to 0.4), a change and a read with 1,000 rows 0.4 ms (0.1).
 - Scrolling is the display tree's (`Graphics/DisplayScroll.cpp`, 2026-12-22, see "What a box scrolls" in [graphics.md](graphics.md)):

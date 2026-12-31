@@ -2733,6 +2733,24 @@ window.addEventListener("load", async () => {
             check("a box is scrolled as soon as it's added", `${added.scrollTop} ${rectOf(content)}`, `30 45,${added.getBoundingClientRect().top - 30} 200x100`);
             added.remove();
 
+            const sized = make(outer, "height: 40px; border: 5px solid #000"), within = make(sized, "height: 100%");
+            const inside = (element) => `${element.clientWidth}x${element.clientHeight}`;
+
+            check("the inside of a box as soon as it's added", `${inside(sized)} ${inside(within)}`, "190x40 190x40");
+
+            for (let i = 0; i < 20; i++) {
+                sized.style.height = `${60 + i}px`;
+
+                if (inside(sized) !== `190x${60 + i}`) {
+                    check(`however many times (${i})`, inside(sized), `190x${60 + i}`);
+                }
+            }
+
+            sized.style.display = "none";
+            check("nothing once it's hidden", `${inside(sized)} ${inside(within)}`, "0x0 0x0");
+            sized.remove();
+            check("nor out of the document", inside(sized), "0x0");
+
             const hidden = make(outer, "display: none");
             check("nothing for what isn't displayed", `${rectOf(hidden)} ${hidden.offsetWidth} ${hidden.offsetParent}`, "0,0 0x0 0 null");
             text.remove();

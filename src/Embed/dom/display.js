@@ -2442,10 +2442,9 @@ function scrollArguments(args) {
 }
 
 /*
-    What a script changed since the last frame counts, but for clientWidth and clientHeight, which are the ones of
-    the last layout : nidium is told of it here, and lays out when it's asked. A position that is set is kept in its
-    limits after that layout, and "scrollTop = scrollHeight" is the end, with what was just added
-    (DisplayNode::scrollTo()).
+    What a script changed since the last frame counts : nidium is told of it here, and lays out when it's asked. A
+    position that is set is kept in its limits after that layout, and "scrollTop = scrollHeight" is the end, with
+    what was just added (DisplayNode::scrollTo()).
 */
 function defineScrolling() {
     const settled = (element) => {

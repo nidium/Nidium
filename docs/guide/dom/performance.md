@@ -37,10 +37,10 @@ fields and other controls, and video.
 
 Consequences:
 
-- Making 1,000 changes in one task costs one style pass and one layout, not 1,000. Reading `clientWidth` or
-  `clientHeight` never forces a layout, but returns the values from the last one. Reading `scrollHeight`, or `scrollTop`
-  in a box that is scrolled, and setting `scrollTop`, lay out what you just changed: do it once, after your changes.
-  After 8 layouts in a frame, the next reads return the values of the last one.
+- Making 1,000 changes in one task costs one style pass and one layout, not 1,000. Reading a size or a place
+  (`clientWidth`, `offsetHeight`, `getBoundingClientRect()`, `scrollHeight`, `scrollTop` in a box that is scrolled) and
+  setting `scrollTop` lay out what you just changed: do it once, after your changes. After 8 layouts in a frame,
+  `scrollHeight` and `scrollTop` return the values of the last one; the others are always right.
 - An idle application costs nothing: no frame is drawn while nothing changes. A `requestAnimationFrame()` loop that
   never stops still runs its JS, the style pass and the layout at each display refresh, so stop it when there is
   nothing to animate.

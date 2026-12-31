@@ -396,6 +396,14 @@ bool DisplayTree::layOut(bool always)
     return true;
 }
 
+void DisplayNode::sizeNow()
+{
+    if (DisplayTree *tree = this->tree()) {
+        tree->layOut(true);
+        this->makeNow();
+    }
+}
+
 void DisplayNode::placeNow()
 {
     if (DisplayTree *tree = this->tree()) {

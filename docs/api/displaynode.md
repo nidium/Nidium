@@ -41,7 +41,7 @@ See also: [`DisplayTree.createElement()`](displaytree.md#createelement)
 readonly clientHeight: number
 ```
 
-The height of the box inside its borders, as of the last frame. 0 for a node without a box.
+The height of the box inside its borders. 0 for a node without a box. Reading it lays out what you just changed.
 
 ### clientWidth
 
@@ -49,7 +49,7 @@ The height of the box inside its borders, as of the last frame. 0 for a node wit
 readonly clientWidth: number
 ```
 
-The width of the box inside its borders, as of the last frame. 0 for a node without a box.
+The width of the box inside its borders. 0 for a node without a box. Reading it lays out what you just changed.
 
 ### data
 
@@ -226,7 +226,7 @@ list.scrollTop = 1e6;    // to the end
 readonly scrollWidth: number
 ```
 
-The width of the content of the box, or `clientWidth` if that's larger, as of the last frame.
+The width of the content of the box, or `clientWidth` if that's larger. Reading it lays out what you just changed.
 
 ### styleText
 

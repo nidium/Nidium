@@ -104,8 +104,8 @@ When a frame runs, it goes through these steps, in order:
   animates. A loop that runs but changes nothing costs its JS and the layout at each refresh, not a draw.
 - Update the display from `requestAnimationFrame()` callbacks or event handlers, never with a short
   `setInterval()`: you get one frame per refresh, at the right time.
-- When you read geometry (`getDimensions()`, `clientHeight`), you get the values of the last layout. Only `scrollHeight`
-  and `scrollTop` lay out what your script just changed.
+- When you read the geometry of a canvas (`getDimensions()`, `clientHeight`), you get the values of the last layout. The
+  elements of the DOM (`clientHeight`, `offsetWidth`, `scrollTop`...) lay out what your script just changed first.
 
 ## Canvases, surfaces and records
 
