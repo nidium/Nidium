@@ -99,6 +99,91 @@ Tests.registerAsync("Socket framing", function(next) {
 }, 3000);
 
 
+/*
+    A client of a server handles its own reads when it has an onread of its
+    own, and the server handles the reads of the clients that don't. Until
+    2026-12-31 the server handled every one of them, and what a client had was
+    never called (issue 76).
+*/
+Tests.registerAsync("Socket onread of the connection", function(next) {
+    var server = new Socket("127.0.0.1", 9033).listen();
+    var second = null;
+    var ownHandler = true;
+    var seen = [];
+
+    server.onaccept = function(peer) {
+        if (!ownHandler) {
+            return;
+        }
+
+        peer.onread = function(data) {
+            Assert.equal(this, peer, "the connection handles its own read");
+            seen.push("peer:" + data);
+
+            // The next one leaves its reads to the server
+            ownHandler = false;
+            second = new Socket("127.0.0.1", 9033).connect();
+            second.onconnect = function() {
+                this.write("b");
+            };
+        };
+    };
+
+    server.onread = function(peer, data) {
+        Assert.equal(typeof peer.onread, "undefined",
+            "the server reads for the connections that have no onread");
+        seen.push("server:" + data);
+
+        Assert.equal(seen.join(" "), "peer:a server:b");
+
+        first.disconnect();
+        second.disconnect();
+        server.disconnect();
+        next();
+    };
+
+    var first = new Socket("127.0.0.1", 9033).connect();
+    first.onconnect = function() {
+        this.write("a");
+    };
+}, 2000);
+
+// The frames of readline are given out by a path of their own
+Tests.registerAsync("Socket onread of the connection (readline)", function(next) {
+    var server = new Socket("127.0.0.1", 9034).listen();
+    var frames = [];
+    var serverRead = 0;
+
+    server.readline = true;
+
+    server.onaccept = function(peer) {
+        peer.onread = function(data) {
+            Assert.equal(this, peer);
+            frames.push(data);
+
+            if (frames.length < 2) {
+                return;
+            }
+
+            Assert.equal(frames.join(","), "one,two");
+            Assert.equal(serverRead, 0, "the server read none of the frames");
+
+            client.disconnect();
+            server.disconnect();
+            next();
+        };
+    };
+
+    server.onread = function(peer, data) {
+        serverRead++;
+    };
+
+    var client = new Socket("127.0.0.1", 9034).connect();
+    client.onconnect = function() {
+        this.write("one\ntwo\n");
+    };
+}, 2000);
+
 Tests.registerAsync("Socket sendFile between two writes", function(next) {
     // 2 MB : more than a socket takes at once, the rest is read as it's sent
     var path = __dirname + "../AV/test.mp3";

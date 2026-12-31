@@ -44,6 +44,23 @@ public:
 
     void onRead(const char *data, size_t len);
 
+    /*
+        What handles the event |name| of this socket, and whether the handler
+        is given the socket as its first argument.
+
+        A client of our own server handles its own events when it has a
+        handler of its own, and the server that accepted it does otherwise :
+        it's then given the client, as onread(client, data). Until 2026-12-31
+        the server handled every event of its clients, whatever they had
+        (issue 76).
+
+        False when neither of them has a handler.
+    */
+    bool getEventHandler(const char *name,
+                         v8::Local<v8::Object> *receiver,
+                         v8::Local<v8::Value> *handler,
+                         bool *takesSocket) const;
+
     JSSocketBase *getParentServer() const
     {
         return m_ParentServer;
