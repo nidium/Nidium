@@ -17,9 +17,17 @@ cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests
 
 Expected on macOS (2026-12-20): the 229 server tests pass, and 505 of the 507 frontend ones, with Metal as with OpenGL (see `NIDIUM_METAL` in [skia.md](skia.md)). Known frontend failures:
 
-- `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
-  screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
-  `Layout.js`, which checks the geometry computed by Yoga.
+- `Canvas.fillRect` and `Canvas.left` are the only two visual tests (`Tests.registerVisual()`), and they were read
+  as needing `skdiff` for years. They don't: `_reportTest(true)` passes a visual test as soon as its screenshot is
+  taken, and `_runSkDiff()` only builds a report afterwards, when every test is done -- it never decides anything.
+  What failed was `clear()`, which the runner calls before each visual test: `document.canvas.ctx` is null until
+  somebody asks the root canvas for a context, and `clear()` read `.ctx` directly, so both died in PREPARING on
+  every platform. `clear()` asks with `getContext("2d")` since `5d5939eb` (2026-12-29), and both
+  pass: the report of `skdiff` -- which is built, and was all along -- then says both screenshots are the bits
+  of the references (`gr/base/linux/`, 1x screenshots; `gr/base/darwin/` for macOS). What was wrong was only
+  ever the reason written here and in `CLAUDE.md`, found on 2026-12-31 while reading why they failed. Add new graphical tests to `CanvasPixels.js`,
+  which checks the color of some pixels, and layout tests to `Layout.js`, which checks the geometry computed by Yoga.
+  The fix is of the runner and not of a platform, so the count of every platform below goes up by these two.
 
 `tests/yoga/compare.py` compares the Yoga of `build/deps` with Chrome on random trees (macOS, with Chrome installed; nidium isn't needed).
 
