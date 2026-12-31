@@ -127,27 +127,32 @@ void UIX11Interface::openFileDialog(const char *files[],
     const char **lst = NULL;
     int i = 0;
     if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
-        GSList *filenames, *list;
-        filenames = gtk_file_chooser_get_filenames(GTK_FILE_CHOOSER(dialog));
+        GSList *filenames
+            = gtk_file_chooser_get_filenames(GTK_FILE_CHOOSER(dialog));
         guint len = g_slist_length(filenames);
 
-        lst = static_cast<const char **>(malloc(sizeof(char *) * len));
-        if (!lst) {
-            return;
-        }
+        /*
+            Whatever happens, |cb| is called and the dialog goes : returning here left the
+            application with a dialog nobody can close and a callback of JS that is never
+            answered. malloc() is also allowed to answer null for the no file that an ACCEPT
+            with nothing selected lists (2026-12-31).
+        */
+        lst = len > 0 ? static_cast<const char **>(malloc(sizeof(char *) * len))
+                      : NULL;
 
-        list = filenames;
-
-        while (list) {
+        for (GSList *list = filenames; list && lst; list = list->next) {
             if (list->data) {
-                lst[i] = strdup(static_cast<const char *>(list->data));
-                g_free(list->data);
-                i++;
+                char *path = strdup(static_cast<const char *>(list->data));
+
+                /* One that couldn't be copied is left out, not given as null */
+                if (path) {
+                    lst[i] = path;
+                    i++;
+                }
             }
-            list = list->next;
         }
 
-        g_slist_free(filenames);
+        g_slist_free_full(filenames, g_free);
     }
 
 

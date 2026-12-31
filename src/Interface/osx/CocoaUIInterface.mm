@@ -929,22 +929,34 @@ void UICocoaInterface::openFileDialog(const char *files[],
     // TODO: set a flag so that nidium can't be refreshed and unset after the block is called
 
     [openDlg beginSheetModalForWindow:NidiumCocoaWindow(m_Win) completionHandler:^(NSInteger result) {
-        if (result == NSFileHandlingPanelOKButton) {
-            uint32_t len = [openDlg.URLs count];
-            const char **lst = (const char **)malloc(sizeof(char **) * len);
-
-            int i = 0;
-            for (NSURL *url in openDlg.URLs) {
-                lst[i] = [[url relativePath] UTF8String];
-                i++;
-            }
-
-            cb(arg, lst, i);
-
-            free(lst);
-        } else {
+        if (result != NSFileHandlingPanelOKButton) {
             cb(arg, NULL, 0);
+            return;
         }
+
+        /*
+            Copies of its own, as Linux and Windows give : what UTF8String answers belongs to a
+            string that is autoreleased, and it was handed to JS as it was. -path, not
+            -relativePath, which is the one of a URL that has a base and nil for the rest
+            (2026-12-31).
+        */
+        std::vector<std::string> paths;
+
+        for (NSURL *url in openDlg.URLs) {
+            const char *path = [[url path] UTF8String];
+
+            if (path) {
+                paths.push_back(path);
+            }
+        }
+
+        std::vector<const char *> lst;
+
+        for (const std::string &path : paths) {
+            lst.push_back(path.c_str());
+        }
+
+        cb(arg, lst.empty() ? nullptr : lst.data(), static_cast<uint32_t>(lst.size()));
     }];
 
     this->makeMainGLCurrent();

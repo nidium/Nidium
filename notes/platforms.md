@@ -98,6 +98,23 @@ What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   times in one hidden run, which is how it was seen without opening one. The callback is called
   from inside the call there, as it already was on Linux with no display and on a cancel; only
   macOS answers a dialog later, which is a difference of the three platforms nobody has settled.
+- What the open dialog answered with was wrong in three ways until 2026-12-31, all of them read
+  rather than hit. On Linux it could answer nothing at all: the array of paths was allocated with
+  `malloc(sizeof(char *) * len)` and a null came back to `return;`, past both `cb()` and
+  `gtk_widget_destroy()` -- the callback of JS is never called and the dialog stays on screen with
+  nobody to close it. `len` is zero for an ACCEPT with no selection, and `malloc(0)` is allowed to
+  answer null, so it isn't only a machine out of memory. The list is now only allocated for a
+  file, a `strdup()` that fails leaves one out instead of giving null to
+  `JSFile::GenerateJSObject()`, and the dialog goes whatever happened. On macOS the paths handed
+  to the callback were `[[url relativePath] UTF8String]`: the buffer belongs to an autoreleased
+  string, and `-relativePath` is the path of a URL that has a base and nil for one that hasn't,
+  where `-path` is what a panel answers about. It builds `std::string`s of its own now, as
+  Windows does, and its `malloc()` -- `sizeof(char **)`, and never checked -- is gone with them.
+  In the binding, `JS_openFileDialog()` counted the bytes of the list of types in 32 bits:
+  `new Array(4294967295)` made `len + 1` zero, so `malloc()` gave back a few bytes and the
+  terminating NULL was written outside them. It is a `size_t` now, and the loops that walk the
+  array are `uint32_t` rather than `int`. The TODO above it about leaking on a cancel went too:
+  every platform calls the callback exactly once, which is what frees what waits.
 - `main()` sets the locale of the user but keeps `LC_NUMERIC` to "C", and GTK is told not to set it
   (`gtk_disable_setlocale()`): with a decimal comma (fr_FR, de_DE...) `strtod()` and `printf()` would read
   and write "0,5", and no `rgba()` color nor length would parse. nidium-server does the same since 2026-12-30

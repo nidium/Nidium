@@ -1340,7 +1340,7 @@ nidium_window_openfilecb(void *_nof, const char *lst[], uint32_t len)
 {
     struct _nidiumopenfile *nof = (struct _nidiumopenfile *)_nof;
     v8::Local<v8::Object> arr = JSUtils::NewArray(nof->m_Cx, len);
-    for (int i = 0; i < len; i++) {
+    for (uint32_t i = 0; i < len; i++) {
         v8::Local<v8::Value> val = (JSFile::GenerateJSObject(
                                            nof->m_Cx, lst[i]));
         JSUtils::SetElement(nof->m_Cx, arr, i, val);
@@ -1783,7 +1783,6 @@ bool JSWindow::JS_saveFileDialog(v8::Isolate *cx, v8::Local<v8::Value> options, 
     return true;
 }
 
-/* TODO: leak if the user click "cancel" */
 bool JSWindow::JS_openFileDialog(v8::Isolate *cx, JSCallArgs &args)
 {
     v8::Local<v8::Object> types;
@@ -1816,16 +1815,22 @@ bool JSWindow::JS_openFileDialog(v8::Isolate *cx, JSCallArgs &args)
     if (!types.IsEmpty()) {
         JSUtils::GetArrayLength(cx, types, &len);
 
-        ctypes = (char **)malloc(sizeof(char *) * (len + 1));
+        /*
+            Counted as a size_t : new Array(4294967295) made |len + 1| nothing at all, so the
+            NULL that ends the list was written past an allocation of no byte (2026-12-31)
+        */
+        const size_t bytes = sizeof(char *) * (static_cast<size_t>(len) + 1);
+
+        ctypes = static_cast<char **>(malloc(bytes));
 
         /* An array of JS says how much this is : new Array(4e9) asked for 32 GB */
         if (!ctypes) {
             return JSUtils::ReportOutOfMemory(cx);
         }
 
-        memset(ctypes, 0, sizeof(char *) * (len + 1));
-        int j = 0;
-        for (int i = 0; i < len; i++) {
+        memset(ctypes, 0, bytes);
+        uint32_t j = 0;
+        for (uint32_t i = 0; i < len; i++) {
             v8::Local<v8::Value> val;
             if (!NIDIUM_JS_QUIET(cx, JSUtils::GetElement(cx, types, i, &val))) {
                 continue;
@@ -1853,7 +1858,7 @@ bool JSWindow::JS_openFileDialog(v8::Isolate *cx, JSCallArgs &args)
     }
 
     if (ctypes) {
-        for (int i = 0; i < len; i++) {
+        for (uint32_t i = 0; i < len; i++) {
             free(ctypes[i]);
         }
         free(ctypes);
