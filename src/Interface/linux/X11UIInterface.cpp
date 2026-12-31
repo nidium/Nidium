@@ -56,138 +56,72 @@ void UIX11Interface::onWindowCreated()
 }
 
 
-void UIX11Interface::openFileDialog(const char *files[],
-                                    void (*cb)(void *nof,
-                                               const char *lst[],
-                                               uint32_t len),
-                                    void *arg,
-                                    int flags)
+void UIX11Interface::openFileDialog(
+    const OpenFileOptions &options,
+    std::function<void(const std::vector<std::string> &paths)> done)
 {
-    GtkWidget *dialog;
+    std::vector<std::string> chosen;
 
     if (!SystemUIReady()) {
-        cb(arg, NULL, 0);
+        done(chosen);
         return;
     }
 
     /*
-        What the caller asks for, which was read by nobody here until 2026-12-31 : the chooser
-        was always the one for files, with more than one selectable, so window.openDirDialog()
-        gave back files and no directory could be picked at all. A chooser of GTK does one or
-        the other, not both at once, so a caller that will take either gets the one for files --
-        the rule Windows derives FOS_PICKFOLDERS by (WindowsUIInterface.cpp).
+        A chooser of GTK does files or directories, not both at once, which is why
+        OpenFileOptions says which rather than carrying the two of NSOpenPanel. What was
+        asked for was read by nobody here until 2026-12-31 : the chooser was always the one
+        for files, with more than one selectable, so window.openDirDialog() gave back files.
     */
-    const bool directories
-        = (flags & kOpenFile_CanChooseDir) && !(flags & kOpenFile_CanChooseFile);
-
-    dialog = gtk_file_chooser_dialog_new(
-        directories ? "Open Folder" : "Open File", nullptr,
-        directories ? GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER
-                    : GTK_FILE_CHOOSER_ACTION_OPEN,
+    GtkWidget *dialog = gtk_file_chooser_dialog_new(
+        options.directories ? "Open Folder" : "Open File", nullptr,
+        options.directories ? GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER
+                            : GTK_FILE_CHOOSER_ACTION_OPEN,
         "_Cancel", GTK_RESPONSE_CANCEL, "_Open", GTK_RESPONSE_ACCEPT, nullptr);
+    GtkFileChooser *chooser = GTK_FILE_CHOOSER(dialog);
 
-    /* An extension says nothing about a directory */
-    if (files != NULL && !directories) {
-        GtkFileFilter *filter;
-        char names[256];
-        memset(names, 0, 256);
-        int nameLength = 0;
+    /*
+        Only once it has a pattern : a filter that carries none lets no file through, so the
+        dialog showed an empty directory and nothing could be chosen at all.
+        window.openFileDialog([], cb) arrives here with no type, which asks for every file, and
+        an extension says nothing about a directory. macOS (CocoaUIInterface.mm) and Windows
+        (WindowsUIInterface.cpp) ask the same question before they set theirs (2026-12-30).
+    */
+    if (!options.types.empty() && !options.directories) {
+        GtkFileFilter *filter = gtk_file_filter_new();
+        std::string names;
 
-        filter = gtk_file_filter_new();
+        for (const std::string &type : options.types) {
+            const std::string pattern = "*." + type;
 
-        for (int i = 0; files[i] != NULL; i++) {
-            char *name = static_cast<char *>(
-                calloc(sizeof(char), strlen(files[i]) + 3));
-            if (!name) continue;
-
-            strcat(name, "*.");
-            strcat(name, files[i]);
-
-            gtk_file_filter_add_pattern(filter, name);
-
-            nameLength += strlen(files[i]) + 4;
-
-            if (nameLength < 256) {
-                strcat(names, name);
-                strcat(names, " ");
-            }
-
-            free(name);
+            gtk_file_filter_add_pattern(filter, pattern.c_str());
+            names += (names.empty() ? "" : " ") + pattern;
         }
 
-        /*
-            Only one that got a pattern : a filter that has none lets no file through, so the
-            dialog showed an empty directory and nothing could be chosen at all.
-            window.openFileDialog([], cb) reaches this -- an array of JS that is empty isn't
-            null, so JS_openFileDialog() hands over a list of one NULL and the loop above adds
-            nothing. macOS (CocoaUIInterface.mm) and Windows (WindowsUIInterface.cpp) ask the
-            same question before they set theirs (2026-12-30).
-        */
-        if (nameLength > 0) {
-            gtk_file_filter_set_name(GTK_FILE_FILTER(filter),
-                                     (const gchar *)names);
-
-            gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(dialog),
-                                        GTK_FILE_FILTER(filter));
-        } else {
-            /* Nothing took its floating reference : sink it to drop it */
-            g_object_ref_sink(filter);
-            g_object_unref(filter);
-        }
+        gtk_file_filter_set_name(filter, names.c_str());
+        gtk_file_chooser_add_filter(chooser, filter);
     }
 
-    gtk_file_chooser_set_select_multiple(
-        GTK_FILE_CHOOSER(dialog),
-        flags & kOpenFile_AlloMultipleSelection ? TRUE : FALSE);
+    gtk_file_chooser_set_select_multiple(chooser,
+                                         options.multiple ? TRUE : FALSE);
 
-    const char **lst = NULL;
-    int i = 0;
     if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
-        GSList *filenames
-            = gtk_file_chooser_get_filenames(GTK_FILE_CHOOSER(dialog));
-        guint len = g_slist_length(filenames);
+        GSList *filenames = gtk_file_chooser_get_filenames(chooser);
 
-        /*
-            Whatever happens, |cb| is called and the dialog goes : returning here left the
-            application with a dialog nobody can close and a callback of JS that is never
-            answered. malloc() is also allowed to answer null for the no file that an ACCEPT
-            with nothing selected lists (2026-12-31).
-        */
-        lst = len > 0 ? static_cast<const char **>(malloc(sizeof(char *) * len))
-                      : NULL;
-
-        for (GSList *list = filenames; list && lst; list = list->next) {
+        for (GSList *list = filenames; list; list = list->next) {
             if (list->data) {
-                char *path = strdup(static_cast<const char *>(list->data));
-
-                /* One that couldn't be copied is left out, not given as null */
-                if (path) {
-                    lst[i] = path;
-                    i++;
-                }
+                chosen.push_back(static_cast<const char *>(list->data));
             }
         }
 
         g_slist_free_full(filenames, g_free);
     }
 
-
     gtk_widget_destroy(dialog);
 
     this->processGtkPendingEvents();
 
-    if (i > 0) {
-        cb(arg, lst, i);
-
-        for (int j = 0; j < i; j++) {
-            // TODO: new style cast
-            free((void *)(lst[j]));
-        }
-    } else {
-        cb(arg, NULL, 0);
-    }
-
-    free(lst);
+    done(chosen);
 }
 
 /* The name the file will have isn't the one that was typed : GTK would ask about the wrong one */

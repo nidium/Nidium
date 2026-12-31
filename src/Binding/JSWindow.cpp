@@ -1323,56 +1323,6 @@ bool JSWindow::JSSetter_title(v8::Isolate *cx,
     return true;
 }
 
-/* Made with new : the callback is a root, which memory that was only allocated isn't (the dialog lets the loop run) */
-struct _nidiumopenfile
-{
-    _nidiumopenfile(v8::Isolate *cx, v8::Local<v8::Value> callback)
-        : m_Cx(cx), m_Cb(cx, callback)
-    {
-    }
-
-    v8::Isolate *m_Cx;
-    JSPersistent<v8::Value> m_Cb;
-};
-
-static void
-nidium_window_openfilecb(void *_nof, const char *lst[], uint32_t len)
-{
-    struct _nidiumopenfile *nof = (struct _nidiumopenfile *)_nof;
-    v8::Local<v8::Object> arr = JSUtils::NewArray(nof->m_Cx, len);
-    for (uint32_t i = 0; i < len; i++) {
-        v8::Local<v8::Value> val = (JSFile::GenerateJSObject(
-                                           nof->m_Cx, lst[i]));
-        JSUtils::SetElement(nof->m_Cx, arr, i, val);
-    }
-
-    v8::Local<v8::Value> jarr[1];
-    jarr[0] = arr;
-    v8::Local<v8::Value> rval;
-    v8::Local<v8::Value> cb = nof->m_Cb;
-    v8::Local<v8::Object> global = nof->m_Cx->GetCurrentContext()->Global();
-    JSUtils::CallFunctionValue(nof->m_Cx, global, cb, jarr, &rval);
-
-    delete nof;
-}
-
-/*
-    Nobody is there to answer a dialog, as saveFileDialog() does : the dialogs of macOS and of
-    Windows are shown by a window that is never on screen, and the one of GTK blocks in
-    gtk_dialog_run() until somebody closes it. A run that shows nothing (a test, a CI job) opened
-    one on the desktop of whoever was there, and waited (2026-12-30).
-*/
-static bool AnswerWithNothing(struct _nidiumopenfile *nof)
-{
-    if (!SystemInterface::HidesWindow()) {
-        return false;
-    }
-
-    nidium_window_openfilecb(nof, NULL, 0);
-
-    return true;
-}
-
 /*
     What the wheel or the trackpad does, for tests (the system can't be asked to
     scroll): with the mouse at (x, y), a scroll of (dx, dy) points. |state| is
@@ -1623,27 +1573,59 @@ bool JSWindow::JS_alert(v8::Isolate *cx, JSCallArgs &args)
     return true;
 }
 
-bool JSWindow::JS_openDirDialog(v8::Isolate *cx, JSCallArgs &args)
+/*
+    What the two open dialogs share : the window is asked, or nobody is there to answer it, and
+    either way the callback is called at the next turn of the loop with the paths as File objects
+*/
+bool JSWindow::askToOpen(v8::Isolate *cx,
+                         const std::vector<std::string> &types,
+                         bool directories,
+                         v8::Local<v8::Value> callback)
 {
-    v8::Local<v8::Value> callback;
-    if (!ConvertArgs(cx, args, 1, &callback)) {
-        return false;
-    }
     /* Here, not once the dialog is answered : nothing looks at what is thrown from there */
     if (!callback->IsFunction()) {
         JSUtils::ReportError(cx, "The callback must be a function");
         return false;
     }
 
-    struct _nidiumopenfile *nof = new _nidiumopenfile(cx, callback);
+    UIInterface::OpenFileOptions options;
 
-    if (!AnswerWithNothing(nof)) {
+    options.types       = types;
+    options.directories = directories;
+    /*
+        More than one, for the files and for the directories alike : what the reference says of
+        openFileDialog(), and openDirDialog() answers with an array as well
+    */
+    options.multiple = true;
+
+    const DialogAnswer done
+        = this->armDialog(true, callback.As<v8::Function>());
+
+    /*
+        Nobody is there to answer a dialog : the panels of macOS and of Windows hang off a
+        window that is never on screen, and the one of GTK waits in gtk_dialog_run() until
+        somebody closes it. A run that shows nothing (a test, a CI job) opened one on the
+        desktop of whoever was there, and waited (2026-12-30). saveFileDialog() below asks the
+        same question.
+    */
+    if (SystemInterface::HidesWindow()) {
+        done({});
+    } else {
         Context::GetObject<Frontend::Context>(cx)->getUI()->openFileDialog(
-            NULL, nidium_window_openfilecb, nof,
-            UIInterface::kOpenFile_CanChooseDir);
+            options, done);
     }
 
     return true;
+}
+
+bool JSWindow::JS_openDirDialog(v8::Isolate *cx, JSCallArgs &args)
+{
+    v8::Local<v8::Value> callback;
+    if (!ConvertArgs(cx, args, 1, &callback)) {
+        return false;
+    }
+
+    return this->askToOpen(cx, {}, true, callback);
 }
 
 static bool ReadSaveOptions(v8::Isolate *cx, v8::Local<v8::Value> value, UIInterface::SaveFileOptions *options)
@@ -1713,11 +1695,20 @@ static bool ReadSaveOptions(v8::Isolate *cx, v8::Local<v8::Value> value, UIInter
     return true;
 }
 
-/* At the next turn of the loop, on every system : the dialog can have a loop of its own, or be a sheet */
-int JSWindow::SaveDialogDone(void *arg)
+/*
+    At the next turn of the loop, on every system and for the three dialogs : a dialog can run
+    a loop of its own (GTK, the dialogs of COM) or be a sheet that answers much later (macOS).
+    Inside either there is no HandleScope and no turn of the loop to run the jobs of the
+    promises, and a native that is still on the stack would see its own call end after the
+    callback of JS ran. openFileDialog() answered from in there until 2026-12-31, which is also
+    the difference of the platforms nobody had settled : Linux and Windows called back before
+    they returned, macOS long after.
+*/
+int JSWindow::DialogDone(void *arg)
 {
-    std::unique_ptr<std::weak_ptr<SaveDialog>> ref(static_cast<std::weak_ptr<SaveDialog> *>(arg));
-    std::shared_ptr<SaveDialog> dialog = ref->lock();
+    std::unique_ptr<std::weak_ptr<Dialog>> ref(
+        static_cast<std::weak_ptr<Dialog> *>(arg));
+    std::shared_ptr<Dialog> dialog = ref->lock();
 
     if (!dialog) {
         /* The application ended, or was loaded again */
@@ -1728,17 +1719,58 @@ int JSWindow::SaveDialogDone(void *arg)
     JSWindow *window = JSWindow::GetObject(cx);
     v8::HandleScope scope(cx);
     v8::Local<v8::Function> cb = dialog->m_Cb;
-    v8::Local<v8::Value> path  = v8::Null(cx), rval;
+    v8::Local<v8::Value> answer, rval;
 
-    if (dialog->m_Chosen) {
-        path = JSUtils::NewStringWithEncoding(cx, dialog->m_Path.data(), dialog->m_Path.size(), "utf8");
+    if (dialog->m_List) {
+        v8::Local<v8::Object> files
+            = JSUtils::NewArray(cx, static_cast<int>(dialog->m_Paths.size()));
+
+        for (size_t i = 0; i < dialog->m_Paths.size(); i++) {
+            JSUtils::SetElement(
+                cx, files, static_cast<int>(i),
+                JSFile::GenerateJSObject(cx, dialog->m_Paths[i].c_str()));
+        }
+
+        answer = files;
+    } else if (dialog->m_Paths.empty()) {
+        answer = v8::Null(cx);
+    } else {
+        answer = JSUtils::NewStringWithEncoding(
+            cx, dialog->m_Paths[0].data(), dialog->m_Paths[0].size(), "utf8");
     }
 
-    window->m_SaveDialogs.erase(std::find(window->m_SaveDialogs.begin(), window->m_SaveDialogs.end(), dialog));
+    window->m_Dialogs.erase(
+        std::find(window->m_Dialogs.begin(), window->m_Dialogs.end(), dialog));
 
-    JSUtils::CallFunctionValue(cx, cx->GetCurrentContext()->Global(), cb, JSCallValues(&path, 1), &rval);
+    JSUtils::CallFunctionValue(cx, cx->GetCurrentContext()->Global(), cb,
+                               JSCallValues(&answer, 1), &rval);
 
     return 0;
+}
+
+JSWindow::DialogAnswer JSWindow::armDialog(bool list,
+                                           v8::Local<v8::Function> cb)
+{
+    std::shared_ptr<Dialog> dialog = std::make_shared<Dialog>();
+    std::weak_ptr<Dialog> ref      = dialog;
+
+    dialog->m_Cb   = cb;
+    dialog->m_List = list;
+    m_Dialogs.push_back(dialog);
+    dialog.reset();
+
+    return [ref](const std::vector<std::string> &paths) {
+        std::shared_ptr<Dialog> dialog = ref.lock();
+
+        if (!dialog) {
+            return;
+        }
+
+        dialog->m_Paths = paths;
+
+        APE_timer_create(NidiumJS::GetNet(), 0, DialogDone,
+                         new std::weak_ptr<Dialog>(ref));
+    };
 }
 
 bool JSWindow::JS_saveFileDialog(v8::Isolate *cx, v8::Local<v8::Value> options, v8::Local<v8::Value> callback)
@@ -1753,28 +1785,15 @@ bool JSWindow::JS_saveFileDialog(v8::Isolate *cx, v8::Local<v8::Value> options, 
         return false;
     }
 
-    std::shared_ptr<SaveDialog> dialog = std::make_shared<SaveDialog>();
-    std::weak_ptr<SaveDialog> ref      = dialog;
-
-    dialog->m_Cb = callback.As<v8::Function>();
-    m_SaveDialogs.push_back(dialog);
-    dialog.reset();
-
-    const auto done = [ref](const char *path) {
-        std::shared_ptr<SaveDialog> dialog = ref.lock();
-
-        if (!dialog) {
-            return;
-        }
-
-        dialog->m_Chosen = path != nullptr;
-        dialog->m_Path   = path ? path : "";
-
-        APE_timer_create(NidiumJS::GetNet(), 0, SaveDialogDone, new std::weak_ptr<SaveDialog>(ref));
+    const DialogAnswer answered
+        = this->armDialog(false, callback.As<v8::Function>());
+    const auto done = [answered](const char *path) {
+        answered(path ? std::vector<std::string>{ path }
+                      : std::vector<std::string>());
     };
 
     if (SystemInterface::HidesWindow()) {
-        /* Nobody is there to answer */
+        /* Nobody is there to answer : askToOpen() above says what that is */
         done(nullptr);
     } else {
         Context::GetObject<Frontend::Context>(cx)->getUI()->saveFileDialog(what, done);
@@ -1791,11 +1810,6 @@ bool JSWindow::JS_openFileDialog(v8::Isolate *cx, JSCallArgs &args)
         return false;
     }
 
-    if (!callback->IsFunction()) {
-        JSUtils::ReportError(cx, "The callback must be a function");
-        return false;
-    }
-
     bool isarray = false;
 
     /*
@@ -1808,62 +1822,33 @@ bool JSWindow::JS_openFileDialog(v8::Isolate *cx, JSCallArgs &args)
         JSUtils::ReportError(cx, "First parameter must be an array or null");
         return false;
     }
-    uint32_t len = 0;
 
-    char **ctypes = NULL;
+    std::vector<std::string> extensions;
 
     if (!types.IsEmpty()) {
+        uint32_t len = 0;
+
         JSUtils::GetArrayLength(cx, types, &len);
 
-        /*
-            Counted as a size_t : new Array(4294967295) made |len + 1| nothing at all, so the
-            NULL that ends the list was written past an allocation of no byte (2026-12-31)
-        */
-        const size_t bytes = sizeof(char *) * (static_cast<size_t>(len) + 1);
-
-        ctypes = static_cast<char **>(malloc(bytes));
-
-        /* An array of JS says how much this is : new Array(4e9) asked for 32 GB */
-        if (!ctypes) {
-            return JSUtils::ReportOutOfMemory(cx);
-        }
-
-        memset(ctypes, 0, bytes);
-        uint32_t j = 0;
         for (uint32_t i = 0; i < len; i++) {
             v8::Local<v8::Value> val;
+
             if (!NIDIUM_JS_QUIET(cx, JSUtils::GetElement(cx, types, i, &val))) {
                 continue;
             }
-            if (val->IsString()) {
-                v8::Local<v8::String> valStr = JSUtils::ToString(cx, val);
-                v8::Local<v8::String> str = valStr;
-                JSAutoByteString chars(cx, str);
-                if (chars.ptr()) {
-                    ctypes[j] = strdup(chars.ptr());
-                    j++;
-                }
+            if (!val->IsString()) {
+                continue;
+            }
+
+            JSAutoByteString chars(cx, JSUtils::ToString(cx, val));
+
+            if (chars.ptr()) {
+                extensions.push_back(chars.ptr());
             }
         }
-        ctypes[j] = NULL;
     }
 
-    struct _nidiumopenfile *nof = new _nidiumopenfile(cx, callback);
-
-    if (!AnswerWithNothing(nof)) {
-        Context::GetObject<Frontend::Context>(cx)->getUI()->openFileDialog(
-            (const char **)ctypes, nidium_window_openfilecb, nof,
-            UIInterface::kOpenFile_CanChooseFile
-                | UIInterface::kOpenFile_AlloMultipleSelection);
-    }
-
-    if (ctypes) {
-        for (uint32_t i = 0; i < len; i++) {
-            free(ctypes[i]);
-        }
-        free(ctypes);
-    }
-    return true;
+    return this->askToOpen(cx, extensions, false, callback);
 }
 
 bool JSWindow::JS_requestAnimationFrame(v8::Isolate *cx, JSCallArgs &args)

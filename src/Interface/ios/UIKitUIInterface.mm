@@ -789,13 +789,11 @@ void UIKitUIInterface::quitApplication()
     Core::Utils::Exit(0);
 }
 
-void UIKitUIInterface::openFileDialog(const char *files[],
-                                      void (*cb)(void *nof, const char *lst[], uint32_t len),
-                                      void *arg,
-                                      int flags)
+void UIKitUIInterface::openFileDialog(const OpenFileOptions &options,
+                                      std::function<void(const std::vector<std::string> &paths)> done)
 {
     /* TODO: UIDocumentPickerViewController */
-    cb(arg, NULL, 0);
+    done({});
 }
 
 void UIKitUIInterface::getScreenSize(int *width, int *height)

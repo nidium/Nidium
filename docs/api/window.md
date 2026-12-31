@@ -424,7 +424,7 @@ openDirDialog(fn: (files: File[]) => void): void
 
 Lets the user pick a directory.
 
-- `fn`: Called with the choice. It must be a function
+- `fn`: Called with the choice, after `openDirDialog()` returned. It must be a function
   - `files`: The directory, in an array. Empty when the user cancels, when the window is hidden
     (`NIDIUM_HIDDEN_WINDOW`: nobody is there to answer), and always on iOS, which has no file dialog yet
 
@@ -437,7 +437,7 @@ openFileDialog(types: string[] | null, fn: (files: File[]) => void): void
 Lets the user pick files.
 
 - `types`: The extensions the user can pick, or null for all. An array that is empty asks for all too
-- `fn`: Called with the choice. It must be a function
+- `fn`: Called with the choice, after `openFileDialog()` returned. It must be a function
   - `files`: The files. Empty when the user cancels, when the window is hidden
     (`NIDIUM_HIDDEN_WINDOW`: nobody is there to answer), and always on iOS, which has no file dialog yet
 

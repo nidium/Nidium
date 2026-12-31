@@ -182,13 +182,6 @@ public:
         HIDDEN
     } m_CurrentCursor;
 
-    enum OPENFILE_FLAGS
-    {
-        kOpenFile_CanChooseDir          = 1 << 0,
-        kOpenFile_CanChooseFile         = 1 << 1,
-        kOpenFile_AlloMultipleSelection = 1 << 2
-    };
-
     inline Frontend::Context *getNidiumContext() const
     {
         return m_NidiumCtx;
@@ -439,11 +432,26 @@ public:
     {
         return nullptr;
     }
-    virtual void
-    openFileDialog(const char *files[],
-                   void (*cb)(void *nof, const char *lst[], uint32_t len),
-                   void *arg,
-                   int flags = 0)
+    struct OpenFileOptions
+    {
+        /* Extensions, without their dot. Empty : every file */
+        std::vector<std::string> types;
+        /*
+            Directories rather than files. A chooser of GTK and a dialog of Windows do one or
+            the other, never both at once, so this is which of the two it is
+        */
+        bool directories = false;
+        /* More than one may be chosen */
+        bool multiple = false;
+    };
+    /*
+        Asks which files to open, which aren't opened. |done| gets their paths, none of them
+        when nothing was chosen : before this returns, where the dialog has a loop of its own,
+        or later
+    */
+    virtual void openFileDialog(
+        const OpenFileOptions &options,
+        std::function<void(const std::vector<std::string> &paths)> done)
         = 0;
 
     struct SaveFileOptions

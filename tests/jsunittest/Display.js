@@ -739,6 +739,8 @@ Tests.register("Window.openFileDialog (what it refuses)", () => {
 /* Shows a dialog otherwise */
 if (process.env.NIDIUM_HIDDEN_WINDOW) {
     Tests.registerAsync("Window.openFileDialog (nobody to answer)", (next) => {
+        let returned = false;
+
         /*
             An array that is empty asks for every file, as null does : it is a list of no
             extension, not a filter that lets nothing through
@@ -746,6 +748,8 @@ if (process.env.NIDIUM_HIDDEN_WINDOW) {
         window.openFileDialog([], (files) => {
             Assert.equal(Array.isArray(files), true, "an array of files");
             Assert.equal(files.length, 0);
+            /* At the next turn of the loop, as saveFileDialog() has always answered */
+            Assert(returned, "called before openFileDialog() returned");
 
             window.openFileDialog(["png", "jpg"], (some) => {
                 Assert.equal(some.length, 0);
@@ -754,13 +758,19 @@ if (process.env.NIDIUM_HIDDEN_WINDOW) {
                 window.openFileDialog(null, (every) => {
                     Assert.equal(every.length, 0);
 
+                    let came = false;
+
                     window.openDirDialog((dirs) => {
+                        Assert.equal(Array.isArray(dirs), true, "an array of directories");
                         Assert.equal(dirs.length, 0);
+                        Assert(came, "called before openDirDialog() returned");
                         next();
                     });
+                    came = true;
                 });
             });
         });
+        returned = true;
     }, 2000);
 }
 

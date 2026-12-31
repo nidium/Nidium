@@ -95,9 +95,9 @@ What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   of Windows hangs off a window that is never on screen, and GTK waits in `gtk_dialog_run()` for
   somebody to close it, so a test or a CI job put a modal dialog on the desktop of whoever was
   there and stopped. A marker before `gtk_file_chooser_dialog_new()` showed it printing three
-  times in one hidden run, which is how it was seen without opening one. The callback is called
-  from inside the call there, as it already was on Linux with no display and on a cancel; only
-  macOS answers a dialog later, which is a difference of the three platforms nobody has settled.
+  times in one hidden run, which is how it was seen without opening one. What the callback is
+  called from is settled since 2026-12-31 -- the next turn of the loop, on every system and for
+  the three dialogs ([interface.md](interface.md)).
 - What the open dialog answered with was wrong in three ways until 2026-12-31, all of them read
   rather than hit. On Linux it could answer nothing at all: the array of paths was allocated with
   `malloc(sizeof(char *) * len)` and a null came back to `return;`, past both `cb()` and

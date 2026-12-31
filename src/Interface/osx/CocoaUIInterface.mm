@@ -890,73 +890,64 @@ void UICocoaInterface::applyTitleBar()
     leave();
 }
 
-void UICocoaInterface::openFileDialog(const char *files[],
-    void (*cb)(void *nof, const char *lst[], uint32_t len), void *arg, int flags)
+void UICocoaInterface::openFileDialog(const OpenFileOptions &options,
+    std::function<void(const std::vector<std::string> &paths)> done)
 {
     NSOpenPanel* openDlg = [NSOpenPanel openPanel];
 
-    if (files != NULL) {
-        NSMutableArray *fileTypesArray = [NSMutableArray arrayWithCapacity:0];
+    if (!options.types.empty()) {
+        NSMutableArray *fileTypesArray = [NSMutableArray arrayWithCapacity:options.types.size()];
 
-        for (int i = 0; files[i] != NULL; i++) {
+        for (const std::string &type : options.types) {
             /* UTF-8, as saveFileDialog() does : addObject: raises for the nil that ASCII
                answered with for any extension that isn't of it */
-            NSString *type = [NSString stringWithUTF8String:files[i]];
+            NSString *nstype = [NSString stringWithUTF8String:type.c_str()];
 
-            if (type) {
-                [fileTypesArray addObject:type];
+            if (nstype) {
+                [fileTypesArray addObject:nstype];
             }
         }
         /*
             Never an empty one : "If you specify an empty array for this parameter, the Save
             panel raises an exception" (the documentation of allowedFileTypes), and nil, which
             is not setting it at all, is what means every type. window.openFileDialog([], cb)
-            reaches this : an array of JS that is empty isn't null, so JS_openFileDialog()
-            hands over a list of one NULL rather than no list, and the loop above adds nothing.
-            Windows answers the same question the same way (WindowsUIInterface.cpp:895).
+            arrives with no type, which asks for every file. Windows answers the same question
+            the same way (WindowsUIInterface.cpp).
         */
         if (fileTypesArray.count > 0) {
             [openDlg setAllowedFileTypes:fileTypesArray];
         }
     }
 
-    [openDlg setCanChooseFiles:(flags & kOpenFile_CanChooseFile ? YES : NO)];
-    [openDlg setCanChooseDirectories:(flags & kOpenFile_CanChooseDir ? YES : NO)];
-    [openDlg setAllowsMultipleSelection:(flags & kOpenFile_AlloMultipleSelection ? YES : NO)];
-
-    //[openDlg runModal];
+    /*
+        A panel of AppKit takes the two apart, where a chooser of GTK and a dialog of Windows
+        are one or the other : OpenFileOptions says which, so this asks for exactly that
+    */
+    [openDlg setCanChooseFiles:(options.directories ? NO : YES)];
+    [openDlg setCanChooseDirectories:(options.directories ? YES : NO)];
+    [openDlg setAllowsMultipleSelection:(options.multiple ? YES : NO)];
 
     // TODO: set a flag so that nidium can't be refreshed and unset after the block is called
 
     [openDlg beginSheetModalForWindow:NidiumCocoaWindow(m_Win) completionHandler:^(NSInteger result) {
-        if (result != NSFileHandlingPanelOKButton) {
-            cb(arg, NULL, 0);
-            return;
-        }
+        std::vector<std::string> chosen;
 
-        /*
-            Copies of its own, as Linux and Windows give : what UTF8String answers belongs to a
-            string that is autoreleased, and it was handed to JS as it was. -path, not
-            -relativePath, which is the one of a URL that has a base and nil for the rest
-            (2026-12-31).
-        */
-        std::vector<std::string> paths;
+        if (result == NSFileHandlingPanelOKButton) {
+            for (NSURL *url in openDlg.URLs) {
+                /*
+                    -path, not -relativePath, which is the path of a URL that has a base and
+                    nil for one that hasn't. What UTF8String answers belongs to a string that
+                    is autoreleased, so the std::string is a copy and not a loan (2026-12-31).
+                */
+                const char *path = [[url path] UTF8String];
 
-        for (NSURL *url in openDlg.URLs) {
-            const char *path = [[url path] UTF8String];
-
-            if (path) {
-                paths.push_back(path);
+                if (path) {
+                    chosen.push_back(path);
+                }
             }
         }
 
-        std::vector<const char *> lst;
-
-        for (const std::string &path : paths) {
-            lst.push_back(path.c_str());
-        }
-
-        cb(arg, lst.empty() ? nullptr : lst.data(), static_cast<uint32_t>(lst.size()));
+        done(chosen);
     }];
 
     this->makeMainGLCurrent();

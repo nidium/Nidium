@@ -11,6 +11,7 @@
 #include "Frontend/InputHandler.h"
 #include "Binding/JSGlobal.h"
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -143,6 +144,14 @@ protected:
     NIDIUM_DECL_JSCALL(openFileDialog);
     NIDIUM_DECL_JSCALL(openDirDialog);
     bool JS_saveFileDialog(v8::Isolate *cx, v8::Local<v8::Value> options, v8::Local<v8::Value> callback);
+    /* The three of them answer the same way : the paths that were chosen, none when there are none */
+    using DialogAnswer
+        = std::function<void(const std::vector<std::string> &paths)>;
+    /* What openFileDialog() and openDirDialog() share, which differ only in what is asked for */
+    bool askToOpen(v8::Isolate *cx,
+                   const std::vector<std::string> &types,
+                   bool directories,
+                   v8::Local<v8::Value> callback);
     NIDIUM_DECL_JSCALL(setSize);
     NIDIUM_DECL_JSCALL(center);
     NIDIUM_DECL_JSCALL(setPosition);
@@ -237,17 +246,29 @@ private:
     uint64_t m_IdleEntries = 0;
     uint32_t m_LastFrameCallbackId = 0;
 
-    /* saveFileDialog() : what waits for its answer. It goes with the application, a dialog can stay after it */
-    struct SaveDialog
+    /*
+        A dialog that was asked where to save, or what to open : what waits for its answer. It
+        goes with the application, since a dialog of the system can stay after it
+    */
+    struct Dialog
     {
         JSPersistent<v8::Function> m_Cb;
-        std::string m_Path;
-        bool m_Chosen = false;
+        /* What was chosen. For a save, the one path, or nothing at all : no path is null */
+        std::vector<std::string> m_Paths;
+        /* An array of File (open), rather than a path or null (save) */
+        bool m_List = false;
     };
 
-    static int SaveDialogDone(void *arg);
+    static int DialogDone(void *arg);
 
-    std::vector<std::shared_ptr<SaveDialog>> m_SaveDialogs;
+    /*
+        Keeps |cb| until it is answered, and gives what answers it : a dialog calls that with
+        what was chosen, from wherever it runs, and the callback of JS is called at the next
+        turn of the loop (DialogDone)
+    */
+    DialogAnswer armDialog(bool list, v8::Local<v8::Function> cb);
+
+    std::vector<std::shared_ptr<Dialog>> m_Dialogs;
 
     bool m_Dragging;
     JSHeap<v8::Object> m_DraggedFiles;

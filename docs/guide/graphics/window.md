@@ -163,9 +163,10 @@ positive away from the user; `e.x`, `e.y`). `window.scrollWheel()` simulates a s
 | `exec(command)` | Runs a shell command (`/bin/sh -c`, `cmd /c` on Windows) and returns its standard output. Blocks the loop until it ends. |
 | `setSystemTray({ icon, menu })` | Shows an icon in the menu bar (macOS only; does nothing on Windows and Linux): `icon` an `Image`, `menu` an array of `{ title, id }`. A click calls `window._onsystemtrayclick({ id })`. |
 
-On macOS the file dialogs are sheets: the loop keeps running and the callback is called later. On Windows and
-Linux (GTK) they are modal, and block the loop. On iOS there is no file dialog yet (the callback gets an empty array, or
-`null` for `saveFileDialog()`), `alert()` only writes to the log, and `exec()` doesn't exist.
+The three file dialogs always call their callback after they returned, at the next turn of the loop, whichever
+system it is. On macOS they are sheets: the loop keeps running while one is open. On Windows and Linux (GTK) they
+are modal, and the loop is blocked until one is answered. On iOS there is no file dialog yet (the callback gets an
+empty array, or `null` for `saveFileDialog()`), `alert()` only writes to the log, and `exec()` doesn't exist.
 
 ## Documents opened with the application
 
