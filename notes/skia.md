@@ -370,6 +370,17 @@ The 2D context keeps its own text functions (`fillText()`, `measureText()`: one 
 - `patch/skia_emoji.patch`: on macOS and iOS (no ICU) Skia took whole blocks for emoji (U+2600 to U+27BF...), and only
   asked Apple Color Emoji for what the font lacks among them: ★ ☆ ✓ were boxes. The two tables are now the ones of
   Unicode 17 (`\p{Emoji}`, `\p{Emoji_Component}`, printed by a script of a few lines for node), as with ICU on Linux.
+- A line is as high as its highest text, and a `lineHeight` is a floor and not a ceiling. `setHeightOverride()`
+  scales each run to it, but a run splits it between its ascent and its descent as its own font does, and the line
+  takes the highest ascent and the highest descent of its runs: two fonts that split it differently make the line
+  taller than what was asked for. That is wanted -- "A line is as high as its highest text" and "The line is as
+  high as the box" in `tests/jsunittest/Paragraph.js`, where a 40px run inside a 20px paragraph gives 60 -- so a
+  `StrutStyle` with `setForceStrutHeight(true)` is **not** the answer: it was tried on 2026-12-31 and it gave the
+  line of the style for all of them, 30 where those two tests want 60. What falls out of the line is drawn, not
+  clipped (`Around()`), and `LineMetrics::fAscent + fDescent` is that text rather than the box of the line.
+  A system with no font at all for a character (no emoji font, and a family of three) falls back to one that is
+  taller than the others and the line grows: a test that wants a number there has to take it from the line.
+
 - `patch/skia_line_height.patch`: without a `line-height`, the ascent, the descent and the gap of each font are rounded, as in a browser
   ([dom-display.md](dom-display.md)). `TextStyle::getFontMetrics()` gives the same ones.
 - `patch/skia_word_breaking.patch`: what is done with a word longer than its line, `ParagraphStyle::setWordBreaking()`.

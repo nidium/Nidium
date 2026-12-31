@@ -1909,8 +1909,13 @@ Tests.register("The edges of a path are smoothed", function() {
         levels.add(data[p]);
     }
 
-    // 4 samples per pixel give 5 levels, 8 give 9
-    Assert(levels.size >= 9, levels.size + " levels");
+    /*
+        Smoothed : an edge that isn't has the two levels of a mask, 0 and 255. How many it has
+        beyond those is of the backend and not of the drawing -- 4 samples per pixel give 5
+        levels and 8 give 9 -- and 4 is all that some give (Windows, and an OpenGL with no GPU
+        under it: Skia asks for NIDIUM_SKIA_MSAA_SAMPLES and gets what the driver allows)
+    */
+    Assert(levels.size >= 5, levels.size + " levels");
 });
 
 // One circle or one round rectangle is given to Skia as what it is, whatever the matrix (SkiaContext::getPath())

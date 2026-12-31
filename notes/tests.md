@@ -31,6 +31,18 @@ Expected on macOS (2026-12-20): the 229 server tests pass, and 505 of the 507 fr
   Linux was re-measured (651 of 653 there, the two left being the 4 samples and, new on that machine, an emoji
   font that isn't installed).
 
+A test says what the engine does, not what the machine it runs on has. Two of them asked for the machine until
+2026-12-31, and both were read as "expected failures" of a platform for years:
+
+- "Paragraph characters" wanted a caret of exactly 30 in a paragraph whose `lineHeight` is 30. A line is as high
+  as its highest text ([skia.md](skia.md)), so a machine with no emoji font at all gives a taller line for a
+  family of three and a caret to match. It takes the height from `lines()` now, which is what its message says
+  ("A caret is as high as its line") and holds wherever the fonts come from.
+- "The edges of a path are smoothed" wanted 9 levels of alpha, which is 8 samples per pixel. Skia asks for
+  `NIDIUM_SKIA_MSAA_SAMPLES` and takes what the driver allows, and 4 is all that Windows and an OpenGL with no
+  GPU under it give, for 5 levels. It asks for more than the two levels of an edge that isn't smoothed now; the
+  samples per pixel are of the backend and belong in a test of the backend.
+
 `tests/yoga/compare.py` compares the Yoga of `build/deps` with Chrome on random trees (macOS, with Chrome installed; nidium isn't needed).
 
 The tests of `JS/JS_modules.js` need the `/http/module-*.js` routes of the tests server, and the PUT and DELETE ones of
