@@ -2751,6 +2751,34 @@ window.addEventListener("load", async () => {
             sized.remove();
             check("nor out of the document", inside(sized), "0x0");
 
+            /* The controls, as soon as they are added too : what they show gives their size, unless they are stretched */
+            const flex = make(document.body, "position: absolute; left: 0; top: 0; width: 400px; display: flex; flex-direction: column");
+            const plain = "margin: 0; border: 0; padding: 0; font: 13px/16px sans-serif;";
+            const fields = ["input", "textarea", "select"].map((name) => {
+                const field = document.createElement(name);
+
+                field.style.cssText = plain;
+                flex.appendChild(field);
+
+                return field;
+            });
+            const sizes = () => fields.map((field) => `${field.offsetWidth}x${field.offsetHeight}`).join(" ");
+
+            check("controls in a column", sizes(), "400x16 400x32 400x16");
+            flex.style.alignItems = "flex-start";
+            const [input, area, select] = fields.map((field) => field.offsetWidth);
+            check("that aren't stretched", `${input} ${area > 100 && area < 250} ${select} ${sizes().replace(/\d+x/g, "")}`, "150 true 100 16 32 16");
+            fields[0].style.alignSelf = "stretch";
+            check("but one", `${fields[0].offsetWidth} ${fields[1].offsetWidth === area}`, "400 true");
+            fields[0].style.alignSelf = "";
+            flex.style.cssText += "; align-items: stretch; flex-direction: row; height: 120px";
+            check("in a row", sizes(), `${input}x120 ${area}x120 ${select}x120`);
+            flex.style.display = "block";
+            check("in a block, as wide as what they show", fields.map((field) => field.offsetWidth).join(), [input, area, select].join());
+            fields[0].style.cssText = plain + "position: absolute; left: 10px; right: 20px";
+            check("between two sides", `${fields[0].offsetWidth}x${fields[0].offsetHeight}`, "370x16");
+            flex.remove();
+
             const hidden = make(outer, "display: none");
             check("nothing for what isn't displayed", `${rectOf(hidden)} ${hidden.offsetWidth} ${hidden.offsetParent}`, "0,0 0x0 0 null");
             text.remove();

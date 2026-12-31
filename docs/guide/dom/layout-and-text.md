@@ -32,7 +32,8 @@ and each box paints its own background, borders and shadows.
 - **Replaced elements** have their own size: `<img>` (its image, or its `width`/`height` attributes), `<video>` (the
   video, its poster, or 300x150), `<canvas>` (its bitmap, 300x150 by default), `<input>` (150 pixels wide, a line
   high; checkboxes and radios 13x13), `<textarea>` (`cols` and `rows`), `<select>` (100 pixels), buttons (their
-  label). CSS sizes override it. Setting only one size keeps the proportions of an image.
+  label). CSS sizes override it, and a flex container stretches form controls as any other item (`align-items`), but not
+  images, videos nor canvases. Setting only one size keeps the proportions of an image.
 - `<svg>` takes its size from its `width` and `height` attributes, or from its `viewBox` without them (300 by 150
   without either), and keeps its proportions when CSS sets only one size. It's drawn whole, in the middle of its box.
 - `<iframe>`, `<object>`, `<embed>`, `<math>`, `<progress>` and `<meter>` are boxes that draw nothing.

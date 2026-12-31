@@ -515,6 +515,17 @@ public:
     */
     void setMeasure(std::shared_ptr<Paragraph> paragraph);
 
+    /*
+        The size of what it shows (a control), for the sides its style leaves to the layout, which can stretch them.
+        False when Yoga can't ask for it : it has children, or a text gives its size.
+    */
+    bool setNaturalSize(float width, float height);
+    void clearNaturalSize();
+    SkSize getNaturalSize() const
+    {
+        return m_Natural;
+    }
+
     Paragraph *getMeasure() const {
         return m_Measure.get();
     }
@@ -1239,6 +1250,8 @@ private:
     bool m_Inside = false, m_InsideKnown = false;
     uint32_t m_InsideOf = 0;
     std::shared_ptr<Paragraph> m_Measure;
+    SkSize m_Natural  = SkSize::MakeEmpty();
+    bool m_HasNatural = false;
     /* The text of the box is another, or the box is : placeText() */
     bool m_TextMoved = false;
     void placeText(float width, float height);

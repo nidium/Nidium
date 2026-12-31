@@ -3280,6 +3280,7 @@ void DisplayTree::layout(DisplayNode *box, DisplayNode *parent, int itemOf)
     const bool replaced = box->m_HasIntrinsic;
     const int which = layouts && layouts->node(itemOf, replaced) ? itemOf : DisplayStyle::kInBlock;
     const bool another = box->m_ItemOf != itemOf;
+    bool measured      = false;
 
     box->m_Dirty        = false;
     box->m_LayoutParent = parent;
@@ -3314,6 +3315,12 @@ void DisplayTree::layout(DisplayNode *box, DisplayNode *parent, int itemOf)
         YGNodeSetMinContentHeight(node, tall + along);
 
         const bool hasRatio = !std::isnan(YGNodeStyleGetAspectRatio(node));
+        /*
+            A control can be stretched : by a flex container ("align-items"), or between its two sides when it's out of
+            the flow. Not in a block, where it's as wide as what it shows. A picture isn't, in nidium.
+        */
+        const bool free = !box->m_KeepsRatio && itemOf != DisplayStyle::kAtom
+                          && (itemOf == DisplayStyle::kInFlex || YGNodeStyleGetPositionType(node) == YGPositionTypeAbsolute);
 
         if (box->m_KeepsRatio && autoWidth != autoHeight && own > 0 && tall > 0) {
             /* An image that is given one of its sizes : the other follows */
@@ -3329,6 +3336,9 @@ void DisplayTree::layout(DisplayNode *box, DisplayNode *parent, int itemOf)
             } else if (!hasRatio) {
                 YGNodeStyleSetAspectRatio(node, own / tall);
             }
+        } else if (free && (autoWidth || autoHeight) && canvas->setNaturalSize(own, tall)) {
+            /* Yoga asks for it, or stretches it : a size in its style would never be */
+            measured = true;
         } else {
             if (autoWidth) {
                 YGNodeStyleSetWidth(node, own + (outer ? across : 0));
@@ -3341,6 +3351,10 @@ void DisplayTree::layout(DisplayNode *box, DisplayNode *parent, int itemOf)
     } else {
         YGNodeSetMinContentWidth(canvas->getYogaNode(), YGUndefined);
         YGNodeSetMinContentHeight(canvas->getYogaNode(), YGUndefined);
+    }
+
+    if (!measured) {
+        canvas->clearNaturalSize();
     }
 
     /* What it is in its parent is another thing : who has its canvas may lay something of it out */

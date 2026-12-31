@@ -41,6 +41,11 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
   wrong is worse than a slow loop. `clientWidth` and `clientHeight` are the same since 2026-12-31 (`sizeNow()`; before, the last layout: 0 in the `onMounted()` of Vue). Floating UI gives the coordinates it gives in
   Chrome (flip, shift, in a positioned box, in one that scrolls, in a scaled one), the `layout` of Motion and the moves of
   `<TransitionGroup>` as well. A read is 1 to 2 us (Chrome: 0.2 to 0.4), a change and a read with 1,000 rows 0.4 ms (0.1).
+- The size of a control (`giveSize()`, `setIntrinsicSize()`, 2026-12-31) is what Yoga measures (`CanvasHandler::setNaturalSize()`) for the sides
+  its style leaves out, in a flex container and out of the flow: written in the style of its Yoga node, as it was and still is in a block, nothing
+  stretched it. Compared with Chrome in 324 cases (container, `align-self`, sizes, margins). What keeps its proportions (`<img>`, `<video>`,
+  `<canvas>`, `<svg>`) isn't stretched, which Chrome does. A read of a place or a size gives the controls their size first (`tellSizes()`): one that was
+  just added had none until the next frame.
 - Scrolling is the display tree's (`Graphics/DisplayScroll.cpp`, 2026-12-22, see "What a box scrolls" in [graphics.md](graphics.md)):
   positions, limits, bars, `scrollTop`, `scrollHeight`, `clientWidth`... (the DOM reads the node), `scrollIntoView()`. The wheel and
   the trackpad are native (see "Scrolling" in [applications.md](applications.md)); the `mousewheel` event of the canvases is the

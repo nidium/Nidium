@@ -514,6 +514,19 @@ class Display {
         }
     }
 
+    /*
+        The same before a script reads a place or a size : what is drawn here has a size of its own, that depends on its
+        style (a control that was just added)
+    */
+    tellSizes() {
+        this.tellNow();
+        this.tree.flush();
+
+        if (this.takeChanged()) {
+            this.dirty = true;
+        }
+    }
+
     /* Nidium styles what changed since the last frame */
     settleStyles() {
         if (this.dirty) {
@@ -2451,7 +2464,7 @@ function defineScrolling() {
         const native = scrollerOf(element);
 
         if (native !== null) {
-            main.tellNow();
+            main.tellSizes();
         }
 
         return native;
@@ -2565,7 +2578,7 @@ function install(doc) {
     geometry.install(doc, {
         node: (element) => element[s_Display], root: main.tree.root,
         /* Everything is styled, or nidium only knows what to style : it does before it lays out */
-        settle: () => main.settleStyles(), tell: () => main.tellNow()
+        settle: () => main.settleStyles(), tell: () => main.tellSizes()
     });
 
     /* The fingers of a touch screen */

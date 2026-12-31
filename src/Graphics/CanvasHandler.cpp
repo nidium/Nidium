@@ -157,10 +157,57 @@ static float BaselineOfParagraph(YGNodeConstRef node, float width, float height)
     return text ? text->getAlphabeticBaseline() : height;
 }
 
+/* The same for a canvas that has a size of its own */
+static YGSize MeasureNatural(YGNodeConstRef node, float, YGMeasureMode, float, YGMeasureMode)
+{
+    const SkSize size = static_cast<CanvasHandler *>(YGNodeGetContext(node))->getNaturalSize();
+
+    return { size.width(), size.height() };
+}
+
+bool CanvasHandler::setNaturalSize(float width, float height)
+{
+    if (m_nChildren != 0 || m_Measure) {
+        this->clearNaturalSize();
+        return false;
+    }
+
+    const SkSize size = SkSize::Make(width, height);
+
+    if (!m_HasNatural || size != m_Natural) {
+        m_Natural    = size;
+        m_HasNatural = true;
+
+        YGNodeSetMeasureFunc(m_YogaRef, MeasureNatural);
+        /* (not rounded as a text is) */
+        YGNodeSetNodeType(m_YogaRef, YGNodeTypeDefault);
+        YGNodeMarkDirty(m_YogaRef);
+    }
+
+    return true;
+}
+
+void CanvasHandler::clearNaturalSize()
+{
+    if (!m_HasNatural) {
+        return;
+    }
+
+    m_HasNatural = false;
+    YGNodeMarkDirty(m_YogaRef);
+    YGNodeSetMeasureFunc(m_YogaRef, nullptr);
+}
+
 void CanvasHandler::setMeasure(std::shared_ptr<Paragraph> paragraph)
 {
     if (paragraph && m_nChildren != 0) {
         /* Yoga only measures leaves */
+        return;
+    }
+
+    if (paragraph) {
+        this->clearNaturalSize();
+    } else if (m_HasNatural) {
         return;
     }
 
@@ -577,6 +624,7 @@ void CanvasHandler::insertBefore(CanvasHandler *insert, CanvasHandler *ref)
         index = m_nChildren - index;
     }
 
+    this->clearNaturalSize();
     YGNodeInsertChild(m_YogaRef, insert->m_YogaRef, index);
 
     insert->m_Parent = this;
@@ -633,6 +681,7 @@ void CanvasHandler::addChild(CanvasHandler *insert,
     }
 
     /* The first child of Yoga too, when it's the first canvas */
+    this->clearNaturalSize();
     YGNodeInsertChild(m_YogaRef, insert->m_YogaRef, position == POSITION_BACK ? 0 : m_nChildren);
 
     insert->m_Parent = this;
