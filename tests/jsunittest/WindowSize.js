@@ -5,7 +5,7 @@
 */
 
 /*
-    The "resize" event of the window (issue 65).
+    The "resize" event and window.screenSize (issue 65).
 
     This runs in an application without the DOM (unittests.nml), the one that was never told that
     its window had been resized until 2026-12-31 : one with the DOM has an event of its own, fired
@@ -16,6 +16,36 @@
 
 const kWidth = window.innerWidth;
 const kHeight = window.innerHeight;
+
+Tests.register("Window.screenSize", function() {
+    const size = window.screenSize;
+
+    Assert.equal(typeof size, "object");
+    Assert.equal(typeof size.width, "number");
+    Assert.equal(typeof size.height, "number");
+    Assert(size.width > 0, `width ${size.width}`);
+    Assert(size.height > 0, `height ${size.height}`);
+    /* Points of the display, whole ones */
+    Assert.equal(size.width, Math.round(size.width));
+    Assert.equal(size.height, Math.round(size.height));
+});
+
+Tests.register("Window.screenSize is the display, not the window", function() {
+    const before = window.screenSize;
+
+    try {
+        window.setSize(kWidth - 40, kHeight - 30);
+
+        const after = window.screenSize;
+
+        Assert.equal(after.width, before.width);
+        Assert.equal(after.height, before.height);
+        /* And the window did change, so the test says something */
+        Assert.equal(window.innerWidth, kWidth - 40);
+    } finally {
+        window.setSize(kWidth, kHeight);
+    }
+});
 
 Tests.register("Window resize event", function() {
     const seen = [];

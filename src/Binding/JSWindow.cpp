@@ -946,6 +946,43 @@ bool JSWindow::JSGetter_keyboardRect(v8::Isolate *cx, JSRval vp)
 
     return true;
 }
+
+/*
+    screenSize : the size of the display the window is on, in points, { width, height } -- what the
+    window could fill, not what it fills (innerWidth, innerHeight). The display it is on now : a
+    window moved to another one answers with that one. On a phone, the screen of the application.
+
+    Not named "screen", as on the web : that one is an object with more in it (availWidth,
+    colorDepth, orientation), and every property of the window is an own property of the global
+    object that nothing can configure, so the name would be taken from whoever declares
+    "let screen" at the top of a script (as four of our own tests did, 2026-12-31).
+*/
+bool JSWindow::JSGetter_screenSize(v8::Isolate *cx, JSRval vp)
+{
+    int width = 0, height = 0;
+    v8::Local<v8::Object> obje = JSUtils::NewObject(cx);
+
+    if (obje.IsEmpty()) {
+        return false;
+    }
+
+    Context::GetObject<Frontend::Context>(cx)->getUI()->getScreenSize(&width,
+                                                                      &height);
+
+    JSObjectBuilder obj(cx, obje);
+
+    obj.set("width", static_cast<double>(width));
+    obj.set("height", static_cast<double>(height));
+
+    vp.set(obj.jsval());
+
+    return true;
+}
+
+/*
+    cacheBudget : how many bytes nidium keeps to draw faster (textures, decoded pictures). Over it, what
+    was used the longest ago is dropped. cacheUsage : what is kept now.
+*/
 bool JSWindow::JSGetter_cacheBudget(v8::Isolate *cx, JSRval vp)
 {
     vp.setDouble(static_cast<double>(Graphics::SkiaContext::GetCacheBudget()));
@@ -2409,6 +2446,7 @@ JSPropertySpec *JSWindow::ListProperties()
         = { CLASSMAPPER_PROP_G(JSWindow, devicePixelRatio),
             CLASSMAPPER_PROP_G(JSWindow, safeAreaInsets),
             CLASSMAPPER_PROP_G(JSWindow, keyboardRect),
+            CLASSMAPPER_PROP_G(JSWindow, screenSize),
             CLASSMAPPER_PROP_G(JSWindow, colorScheme),
             CLASSMAPPER_PROP_G(JSWindow, cacheUsage),
             CLASSMAPPER_PROP_GS(JSWindow, cacheBudget),

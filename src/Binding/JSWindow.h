@@ -197,6 +197,7 @@ protected:
     NIDIUM_DECL_JSGETTER(devicePixelRatio);
     NIDIUM_DECL_JSGETTER(safeAreaInsets);
     NIDIUM_DECL_JSGETTER(keyboardRect);
+    NIDIUM_DECL_JSGETTER(screenSize);
     NIDIUM_DECL_JSGETTER(colorScheme);
     NIDIUM_DECL_JSGETTER(cacheUsage);
     NIDIUM_DECL_JSGETTERSETTER(cacheBudget);
