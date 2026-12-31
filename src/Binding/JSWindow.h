@@ -66,6 +66,7 @@ public:
     void openFiles(const std::vector<std::string> &files);
     void onListenerAdded(const char *name) override;
     void windowMouseLeave();
+    /* The window has another size : "resize" */
     void resized(int width, int height);
     /* |modifiers| : held too, for the event (InputEvent::KeyModifiers) */
     void mouseWheel(double xrel, double yrel, int x, int y, int modifiers = 0);
@@ -251,6 +252,15 @@ private:
 
     bool m_Dragging;
     JSHeap<v8::Object> m_DraggedFiles;
+
+    /*
+        The size the application was last told of ("resize"), in points : setSize() and the like
+        ask for a size whether it is the one the window has or not, and resizing to the size it
+        already has is no resize (what the system tells goes through the same test, in
+        UIInterface::windowResized()). RegisterObject() starts it at the size of the window.
+    */
+    int m_ToldWidth  = -1;
+    int m_ToldHeight = -1;
 };
 
 } // namespace Binding

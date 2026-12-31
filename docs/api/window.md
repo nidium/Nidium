@@ -901,6 +901,35 @@ Fired when the layout of the application is ready. Scripts can add their content
 window.addEventListener("ready", () => console.log("ready"));
 ```
 
+### resize
+
+```ts
+addEventListener("resize", (event: {
+  /** The width of the window, in points */
+  width: number
+  /** Its height */
+  height: number
+}) => void)
+```
+
+Fired when the window has another size: an edge dragged by the user, the button that maximizes, a display
+of another size, and what the application asks for itself (`setSize()`, `setFrame()`, `maximize()`,
+`restore()`, `setFullscreen()`). Asking for the size the window already has fires nothing.
+
+`innerWidth` and `innerHeight` answer with the new size while the listener runs, and what the listener
+changes is drawn by the frame that follows. A call to `setSize()` fires it before returning; a size the
+system gives comes at a later turn of the loop.
+
+```js
+window.addEventListener("resize", (event) => {
+    canvas.width = event.width;
+    canvas.height = event.height;
+});
+```
+
+> An application with the DOM has this event too, fired after the layout of the next frame instead, so that
+> `matchMedia()` and the layout already answer with the new size.
+
 ### \_onafterlayout
 
 ```ts
