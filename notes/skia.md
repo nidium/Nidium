@@ -297,6 +297,16 @@ fonts of macOS elsewhere: `Families()` in `ComputedDisplayStyle.cpp`, `genericFo
 `contextFonts` in `dom/html.js`. `monospace` was "Menlo" on Linux, which fontconfig doesn't know (its default font, a
 proportional one), until 2026-12-20; not seen on Linux since (no Linux machine on the Mac that day).
 
+A family the system hasn't got is another matter, and the comment of `IsMonospaceName()` was wrong about it until
+2026-12-31: "fontconfig finds one of the same kind by itself". It does (`fc-match Consolas` gives DejaVu Sans
+Mono) but Skia never passes it on. `onMatchFamilyStyle()` removes the weak bindings of the pattern when a family
+was named -- `remove_weak(strongPattern, FC_FAMILY)`, with "in aliases, bindings are weak by default" in its own
+comment -- so only a strong alias survives: the metric-compatible ones of `30-metric-aliases.conf` arrive
+("Courier New" is Nimbus Mono PS), a plain alias doesn't. `legacyMakeTypeface()` then asks for the default font,
+a proportional one, and the columns of a code aren't aligned. Measured on Debian: "Consolas" and "Fira Code" were
+proportional (i 48, M 136 at 20px), "Courier New" and "monospace" monospaced. The `#else` of `setFontType()` now
+does for Linux what the two others do, with the generic of fontconfig as the target, which Skia does keep.
+
 Pictures are lazy images (`SkImages::DeferredFromGenerator()`): Skia decodes one when it's first drawn, on the
 thread that draws, then makes a texture of it. Since 2026-12-20 an `Image` loads on a worker first
 (`JSImage::decodeThenLoad()`, a task of the `JSImage`, which is `Managed`; `load` comes after): the generator

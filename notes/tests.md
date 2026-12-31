@@ -27,7 +27,9 @@ Expected on macOS (2026-12-20): the 229 server tests pass, and 505 of the 507 fr
   of the references (`gr/base/linux/`, 1x screenshots; `gr/base/darwin/` for macOS). What was wrong was only
   ever the reason written here and in `CLAUDE.md`, found on 2026-12-31 while reading why they failed. Add new graphical tests to `CanvasPixels.js`,
   which checks the color of some pixels, and layout tests to `Layout.js`, which checks the geometry computed by Yoga.
-  The fix is of the runner and not of a platform, so the count of every platform below goes up by these two.
+  The fix is of the runner and not of a platform, so the count of every platform below goes up by these two; only
+  Linux was re-measured (651 of 653 there, the two left being the 4 samples and, new on that machine, an emoji
+  font that isn't installed).
 
 `tests/yoga/compare.py` compares the Yoga of `build/deps` with Chrome on random trees (macOS, with Chrome installed; nidium isn't needed).
 
