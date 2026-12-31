@@ -77,6 +77,12 @@ framework and don't run anymore).
   and honours `preventDefault()`, has no callers on any platform, so those three events never happen. Both are
   reachable from JS, so removing them is an API change, not a cleanup.
 
+- `InputEvent_Names` (`Frontend/InputHandler.h`) had seventeen names for nineteen types: `GetName()` indexes it
+  by the type, so the two of the keys read past the end. Nothing makes an `InputEvent` of those two, which is why
+  it was never seen (2026-12-31) -- `JSCanvas.cpp` and `JSWindow.cpp` both name their events with it, so whoever
+  adds one would have found it. The names are there now, and a `static_assert` keeps the table as long as the
+  enum.
+
 - With native canvases (`dom="none"`): create the canvases added by scripts in the `ready` event of `window`.
   Nidium fires a `change` event on a canvas when a layout property changes: don't use this name for your own
   events. Mouse events go from the canvas under the mouse up to its parents, `e.target` is that first canvas,
