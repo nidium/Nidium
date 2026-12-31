@@ -115,6 +115,16 @@ What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   terminating NULL was written outside them. It is a `size_t` now, and the loops that walk the
   array are `uint32_t` rather than `int`. The TODO above it about leaking on a cancel went too:
   every platform calls the callback exactly once, which is what frees what waits.
+- Linux reads what the caller asks of the open dialog since 2026-12-31. The three
+  `kOpenFile_` flags were counted nowhere in `X11UIInterface.cpp` (macOS reads all three, Windows
+  all three): the chooser was always `GTK_FILE_CHOOSER_ACTION_OPEN` with
+  `gtk_file_chooser_set_select_multiple(..., TRUE)` hard-coded, so `window.openDirDialog()` put up
+  an *Open File* chooser and answered with files, and a caller that asked for one file could pick
+  several. It is `GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER` now when the caller wants directories and
+  not files -- the rule Windows derives `FOS_PICKFOLDERS` by -- with the filter of extensions left
+  off, since none says anything about a directory, and multiple selection follows its flag. A
+  chooser of GTK does files or directories, not both at once, where `NSOpenPanel` takes
+  `setCanChooseFiles:` and `setCanChooseDirectories:` apart; nothing in the tree asks for both.
 - `main()` sets the locale of the user but keeps `LC_NUMERIC` to "C", and GTK is told not to set it
   (`gtk_disable_setlocale()`): with a decimal comma (fr_FR, de_DE...) `strtod()` and `printf()` would read
   and write "0,5", and no `rgba()` color nor length would parse. nidium-server does the same since 2026-12-30

@@ -154,9 +154,9 @@ positive away from the user; `e.x`, `e.y`). `window.scrollWheel()` simulates a s
 
 | Method | |
 |---|---|
-| `openFileDialog(types, callback)` | Lets the user pick files. `types`: an array of extensions (`["png", "jpg"]`) or `null`. `callback(files)` gets an array of `File` objects ([Files and storage](../system/files.md)), empty when the user cancels (macOS, Windows). Multiple selection is allowed. |
+| `openFileDialog(types, callback)` | Lets the user pick files. `types`: an array of extensions (`["png", "jpg"]`) or `null`. `callback(files)` gets an array of `File` objects ([Files and storage](../system/files.md)), empty when the user cancels. Multiple selection is allowed. |
 | `saveFileDialog({ name, directory, types }, callback)` | Asks where to save a file. `callback(path)` gets an absolute path, or `null` when the user cancels. The application writes the file ([`node:fs`](../../api/node-fs.md)). |
-| `openDirDialog(callback)` | Lets the user pick a directory (macOS and Windows; on Linux it's the file dialog). |
+| `openDirDialog(callback)` | Lets the user pick a directory. |
 | `alert(message)` | A modal alert box: the loop is blocked until it's closed. |
 | `notify(title, body, sound)` | Shows a system notification; `sound` is a boolean. Does nothing on Windows yet. |
 | `openURL(url)` | Opens a URL in the system browser (only `http:`, `https:` and `mailto:` ones) |

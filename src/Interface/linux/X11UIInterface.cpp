@@ -70,11 +70,24 @@ void UIX11Interface::openFileDialog(const char *files[],
         return;
     }
 
-    dialog = gtk_file_chooser_dialog_new(
-        "Open File", nullptr, GTK_FILE_CHOOSER_ACTION_OPEN, "_Cancel",
-        GTK_RESPONSE_CANCEL, "_Open", GTK_RESPONSE_ACCEPT, nullptr);
+    /*
+        What the caller asks for, which was read by nobody here until 2026-12-31 : the chooser
+        was always the one for files, with more than one selectable, so window.openDirDialog()
+        gave back files and no directory could be picked at all. A chooser of GTK does one or
+        the other, not both at once, so a caller that will take either gets the one for files --
+        the rule Windows derives FOS_PICKFOLDERS by (WindowsUIInterface.cpp).
+    */
+    const bool directories
+        = (flags & kOpenFile_CanChooseDir) && !(flags & kOpenFile_CanChooseFile);
 
-    if (files != NULL) {
+    dialog = gtk_file_chooser_dialog_new(
+        directories ? "Open Folder" : "Open File", nullptr,
+        directories ? GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER
+                    : GTK_FILE_CHOOSER_ACTION_OPEN,
+        "_Cancel", GTK_RESPONSE_CANCEL, "_Open", GTK_RESPONSE_ACCEPT, nullptr);
+
+    /* An extension says nothing about a directory */
+    if (files != NULL && !directories) {
         GtkFileFilter *filter;
         char names[256];
         memset(names, 0, 256);
@@ -123,7 +136,10 @@ void UIX11Interface::openFileDialog(const char *files[],
         }
     }
 
-    gtk_file_chooser_set_select_multiple(GTK_FILE_CHOOSER(dialog), TRUE);
+    gtk_file_chooser_set_select_multiple(
+        GTK_FILE_CHOOSER(dialog),
+        flags & kOpenFile_AlloMultipleSelection ? TRUE : FALSE);
+
     const char **lst = NULL;
     int i = 0;
     if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {

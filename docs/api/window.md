@@ -422,7 +422,7 @@ Shows the window again after `close()`.
 openDirDialog(fn: (files: File[]) => void): void
 ```
 
-Lets the user pick a directory on macOS and Windows. On Linux, it opens the file dialog.
+Lets the user pick a directory.
 
 - `fn`: Called with the choice. It must be a function
   - `files`: The directory, in an array. Empty when the user cancels, when the window is hidden
