@@ -172,6 +172,13 @@ aren't written to be read by another thread.
   `native->m_X = object`; in a `Constructor()`, last. Until then nothing traces it, and a full collection frees it (reading it is then a crash:
   `DisplayTree.root`, one start in a few with `--gc-interval=2000`, until 2026-12-24. The first object of its kind is what
   allocates in the old generation, a loop that makes the same one again never showed it).
+- **A class with a `JSHeap` and no `jsTrace()` has a bug**, not a missing feature: the reference is never visited,
+  so a collection takes its node, and `reset()` then hits one that isn't in use (`node->is_in_use()`, which only a
+  Debug V8 checks). `JSWindow` was one -- `m_DraggedFiles`, the files that are over the window while they are
+  dragged, from `dragBegin()` to `dragEnd()`. It was never seen because a drag of the Finder lasts a moment and
+  macOS was the only platform that had one; a drop made from a test (`window.dropFiles()`) under
+  `--gc-interval=200` aborts on it every time (2026-12-31). Worth asking of a class that has one: `git grep -n
+  "JSHeap" -- src/Binding` against the classes that declare `jsTrace`.
 - A native object that keeps the JS object of another one alive (a node of a tree and its parent) can't trace
   `m_Instance`, which is weak: a class that says so (`kTracedByOthers`) keeps a `JSHeap` of its own object,
   which its cell traces, and the others call `native->traceInstance(trc)` (`JSDisplayNode`). A canvas has

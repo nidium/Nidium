@@ -88,6 +88,9 @@ still true:
 - macOS is left out of the SDL path (`followsDragsItself()`), or the same drop would arrive twice. A
   `virtual bool` rather than an `#ifdef` in shared code, which is what issue 33 was about.
 
+What the files are kept in between `dragBegin()` and `dragEnd()` is `JSWindow::m_DraggedFiles`, a `JSHeap`, and
+nothing traced it until 2026-12-31 -- a collection in the middle of a drag took it ([bindings.md](bindings.md)).
+
 `window.dropFiles(files, x, y)` is what the system reports, from a script, for tests, beside `window.mouse()` and
 `window.scrollWheel()`: a drag of the file manager can't be made from one. It covers everything below
 `filesDropped()` -- the order of the three questions, a refusal stopping the rest, the `File` objects and the

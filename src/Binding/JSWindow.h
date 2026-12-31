@@ -137,6 +137,18 @@ public:
     static JSWindow *GetObject(v8::Isolate *cx);
     static JSWindow *GetObject(NidiumJS *njs);
 
+    /*
+        Nothing visited m_DraggedFiles, the only JSHeap here, so a collection while files were
+        over the window took its node and dragEnd() reset one that is no longer in use ("Debug
+        check failed: node->is_in_use()", found by the drop of a test under --gc-interval=200).
+        A drag of the Finder is short and only macOS ever had one, which is why it was never
+        seen (2026-12-31).
+    */
+    void jsTrace(JSTracer *trc) override
+    {
+        m_DraggedFiles.trace(trc);
+    }
+
 protected:
 
     NIDIUM_DECL_JSCALL(requestAnimationFrame);
@@ -151,6 +163,7 @@ protected:
     bool askToOpen(v8::Isolate *cx,
                    const std::vector<std::string> &types,
                    bool directories,
+                   bool multiple,
                    v8::Local<v8::Value> callback);
     NIDIUM_DECL_JSCALL(setSize);
     NIDIUM_DECL_JSCALL(center);

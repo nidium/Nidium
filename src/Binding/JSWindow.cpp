@@ -1626,6 +1626,7 @@ bool JSWindow::JS_alert(v8::Isolate *cx, JSCallArgs &args)
 bool JSWindow::askToOpen(v8::Isolate *cx,
                          const std::vector<std::string> &types,
                          bool directories,
+                         bool multiple,
                          v8::Local<v8::Value> callback)
 {
     /* Here, not once the dialog is answered : nothing looks at what is thrown from there */
@@ -1638,11 +1639,7 @@ bool JSWindow::askToOpen(v8::Isolate *cx,
 
     options.types       = types;
     options.directories = directories;
-    /*
-        More than one, for the files and for the directories alike : what the reference says of
-        openFileDialog(), and openDirDialog() answers with an array as well
-    */
-    options.multiple = true;
+    options.multiple    = multiple;
 
     const DialogAnswer done
         = this->armDialog(true, callback.As<v8::Function>());
@@ -1671,7 +1668,8 @@ bool JSWindow::JS_openDirDialog(v8::Isolate *cx, JSCallArgs &args)
         return false;
     }
 
-    return this->askToOpen(cx, {}, true, callback);
+    /* One directory : what the reference says it answers with, in an array of one */
+    return this->askToOpen(cx, {}, true, false, callback);
 }
 
 static bool ReadSaveOptions(v8::Isolate *cx, v8::Local<v8::Value> value, UIInterface::SaveFileOptions *options)
@@ -1894,7 +1892,8 @@ bool JSWindow::JS_openFileDialog(v8::Isolate *cx, JSCallArgs &args)
         }
     }
 
-    return this->askToOpen(cx, extensions, false, callback);
+    /* More than one may be picked : what the reference says of it */
+    return this->askToOpen(cx, extensions, false, true, callback);
 }
 
 bool JSWindow::JS_requestAnimationFrame(v8::Isolate *cx, JSCallArgs &args)
