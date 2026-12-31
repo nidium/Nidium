@@ -653,6 +653,14 @@ Pan at 19%: 8.3 / 8.3, processor 57% / 36%. No frame above 11 ms, but one of
 20 to 35 ms 10 s after the start: the collection of V8 that compacts, not this. Five minutes of pans and zooms: the memory of the process stays at 1.27 GB. `getFrameStats().kept` counts the textures made, `NIDIUM_NO_KEPT_TEXTURE=1` to compare. Tests: the last
 section of `tests/dom/display`.
 
+Those tests ask for the pixels of the texture and the pixels of a straight draw of the same frame to be the same (`without()`): the property may not change
+what is shown. That holds where the rasteriser is exact, which is what they were written for. The software rasteriser of Mesa (`llvmpipe`) is not: the sides
+of a box inside a page come out a fraction over, so about 7500 pixels of that scene differ by more than 40 of 255 and the glyphs by up to 231, at the edges
+of the boxes and through the text, not at the edges of the shadows (measured on Debian 13, 2026-12-31). A probe at the top of the block asks the rasteriser
+the question (`without(0)` while a texture is live) and the comparisons stand down where the answer is no, which is said on the line of the result; the
+checks that don't read the texture back are made everywhere. The OpenGL of a GPU wasn't measured: on the machine of that measure, naming another EGL than
+the one of Mesa reads the whole window back as white (`notes/tests.md`), and two blank frames compare equal, which says nothing.
+
 ## A background that is hidden (`CanvasHandler::isCovered()`, 2026-12-29)
 
 A box that only has a color, whose first child that is drawn has the same place, the same size and an opaque background without rounded corners, isn't

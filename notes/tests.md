@@ -90,14 +90,23 @@ None of this is in the repository, and a suite that needs it fails without sayin
   `tests/dom/run.sh` doesn't set it, and without it the suites that read the window back say nothing about EGL:
   every pixel comes out white, so `display` gave 26 of its checks as failures with colors like `255,255,255,
   expected 30,60,200`, and `interact` the same, which reads exactly like a regression in what paints. With it,
-  `display` is 789 of 815 on this machine and `interact` passes; the 26 that are left are the `will-change`
-  ones, which ask for pixels that were not drawn again and get thousands on llvmpipe (2026-12-30). Export it
-  before `run.sh`, as for the other suites.
+  `display` is 815 of 815 on this machine and `interact` passes. Export it before `run.sh`, as for the other
+  suites. White is also what two frames of a comparison come back as: `will-change` asks whether a texture and
+  a straight draw give the same pixels, and blank frames answer yes, so a run without the variable can make
+  that part look right while nothing is drawn at all (2026-12-31).
+
+- The 26 of `display` that failed until 2026-12-31 were the environment, not the engine: 24 compared the pixels
+  of a texture with the pixels of a straight draw, which the software rasteriser of Mesa doesn't reproduce
+  exactly (`notes/graphics.md`, "What is kept as a texture"), and the suite now probes for that and says on the
+  line of its result how many it didn't make. The other 2 asked `getBoundingClientRect()` for a `left` of
+  120.5px, which the layout puts on the grid of the pixels of the display: 120.5 at a ratio of 2, 121 at a ratio
+  of 1, so they only held on a display of 2 and the check now reads the grid.
 
 ## What the suites give on Debian 13 (2026-12-29)
 
-With the window hidden, the EGL of Mesa named, and the packages of `tests/dom/apps` installed: `display` 789/815
-(the bullet above says what the 26 are; this said 726/726, which was measured before the EGL was named),
+With the window hidden, the EGL of Mesa named, and the packages of `tests/dom/apps` installed: `display` 815/815
+with 24 comparisons of a texture not made (the bullets above say why; this said 789/815, and 726/726 before the
+EGL was named),
 `styles` 75200/75200, `interact` 155/155, `reload` 1/1, `wpt` 22041/36677 over 1121 files (`better=0 worse=0`),
 `targets` 8/8, 8/8, 8/8 and 9/9, and the frontend of `jsunittest` 654 of 657 (2026-12-30).
 

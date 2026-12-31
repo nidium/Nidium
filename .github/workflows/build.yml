@@ -271,12 +271,17 @@ jobs:
           echo "::notice title=Every test of the frontend on ${{ matrix.name }} (exit $status)::$failed"
           exit $status
 
-      # What somebody who uses a document does, with the OpenGL of Mesa and no display
+      # What somebody who uses a document does and what is displayed, with the OpenGL of Mesa and no
+      # display. `display` reads the window back : the rasteriser there is the software one of Mesa,
+      # which doesn't reproduce a texture exactly, so the suite says which of its checks it didn't
+      # make (`tests/dom/display/display.js`, the probe of `will-change`).
       - name: Tests of the DOM
         if: runner.os == 'Linux'
-        run: >-
-          runuser -u ci -- env HOME=/home/ci NIDIUM=bin/nidium
-          xvfb-run -a -s "-screen 0 1600x1000x24" tests/dom/run.sh interact
+        run: |
+          runuser -u ci -- env HOME=/home/ci NIDIUM=bin/nidium \
+            xvfb-run -a -s "-screen 0 1600x1000x24" tests/dom/run.sh interact
+          runuser -u ci -- env HOME=/home/ci NIDIUM=bin/nidium \
+            xvfb-run -a -s "-screen 0 1600x1000x24" tests/dom/run.sh display
 
       # What macOS wrote of a crash
       - name: Reports of the crashes
