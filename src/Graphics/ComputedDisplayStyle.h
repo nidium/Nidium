@@ -97,6 +97,8 @@ struct ComputedValues
         kLineHeight,
         kLetterSpacing,
         kWordSpacing,
+        kFontVariantLigatures,
+        kFontFeatureSettings,
         kTextShadow,
         kTextDecorationLine,
         kTextDecorationStyle,

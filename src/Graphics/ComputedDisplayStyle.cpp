@@ -580,6 +580,63 @@ std::vector<SkString> Families(const std::string &list)
     return families;
 }
 
+/* What HarfBuzz is asked of the font : font-variant-ligatures, then font-feature-settings, which has the last word */
+void Features(const Computed &style, TextStyle *text)
+{
+    const std::string &ligatures = style[ComputedValues::kFontVariantLigatures],
+                      &settings  = style[ComputedValues::kFontFeatureSettings];
+    /* One value for each : given two, the fonts of Apple (AAT) keep the first one */
+    std::vector<std::pair<std::string, int>> features;
+    auto ask = [&features](const std::string &tag, int value) {
+        for (auto &known : features) {
+            if (known.first == tag) {
+                known.second = value;
+                return;
+            }
+        }
+
+        features.emplace_back(tag, value);
+    };
+
+    if (!ligatures.empty() && ligatures != "normal") {
+        static const struct
+        {
+            const char *name;
+            std::vector<const char *> features;
+        } kinds[] = { { "common-ligatures", { "liga", "clig" } },
+                      { "discretionary-ligatures", { "dlig" } },
+                      { "historical-ligatures", { "hlig" } },
+                      { "contextual", { "calt" } } };
+        const std::vector<std::string> words = Split(ligatures, ' ');
+
+        for (const auto &kind : kinds) {
+            const bool on  = std::find(words.begin(), words.end(), kind.name) != words.end();
+            const bool off = ligatures == "none" || std::find(words.begin(), words.end(), std::string("no-") + kind.name) != words.end();
+
+            for (const char *feature : kind.features) {
+                if (on || off) {
+                    ask(feature, on ? 1 : 0);
+                }
+            }
+        }
+    }
+
+    /* "liga" 0, "ss01" : a tag of four characters, and 1 when nothing follows ("normal" has none) */
+    for (const std::string &item : Split(settings, ',')) {
+        const std::string one = Trim(item);
+
+        if (one.size() >= 6 && one[0] == '"' && one[5] == '"') {
+            const std::string value = Trim(one.substr(6));
+
+            ask(one.substr(1, 4), value.empty() ? 1 : atoi(value.c_str()));
+        }
+    }
+
+    for (const auto &feature : features) {
+        text->addFontFeature(SkString(feature.first.c_str()), feature.second);
+    }
+}
+
 /* The style of its text, and what its paragraphs and its white space are */
 void Text(const Computed &style, DisplayStyle *out)
 {
@@ -629,6 +686,8 @@ void Text(const Computed &style, DisplayStyle *out)
     if (words != 0) {
         text.setWordSpacing(words);
     }
+
+    Features(style, &text);
 
     const std::string shadow = style[ComputedValues::kTextShadow];
 
@@ -852,6 +911,8 @@ static const struct
     { "line-height", ComputedValues::kTextPart },
     { "letter-spacing", ComputedValues::kTextPart },
     { "word-spacing", ComputedValues::kTextPart },
+    { "font-variant-ligatures", ComputedValues::kTextPart },
+    { "font-feature-settings", ComputedValues::kTextPart },
     { "text-shadow", ComputedValues::kTextPart },
     { "text-decoration-line", ComputedValues::kTextPart },
     { "text-decoration-style", ComputedValues::kTextPart },

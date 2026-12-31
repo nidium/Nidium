@@ -1172,7 +1172,7 @@ fn the_properties_are_in_the_struct_that_is_told() {
     let tried = ["1px", "7px", "50%", "3", "2", "0.5", "red", "none", "hidden", "scroll", "flex", "absolute", "border-box", "column",
                  "wrap", "center", "end", "solid", "underline", "dotted", "contain", "cover", "bold", "italic", "monospace", "nowrap",
                  "preserve", "anywhere", "break-all", "uppercase", "rtl", "ellipsis", "sub", "middle", "no-repeat", "content-box",
-                 "padding-box", "blur(2px)", "1px 1px red", "url(a.png)", "translateX(3px)", "1 / 2", "super", "pre"];
+                 "padding-box", "blur(2px)", "1px 1px red", "url(a.png)", "translateX(3px)", "1 / 2", "super", "pre", "\"liga\" 0"];
 
     assert!(names.len() > 70, "{} properties found", names.len());
 

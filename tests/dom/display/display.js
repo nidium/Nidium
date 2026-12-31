@@ -2779,6 +2779,28 @@ window.addEventListener("load", async () => {
             check("between two sides", `${fields[0].offsetWidth}x${fields[0].offsetHeight}`, "370x16");
             flex.remove();
 
+            if (process.platform === "darwin") {
+                /* A font of the system whose "fi" is one glyph, narrower than the two letters */
+                const line = make(document.body, "position: absolute; left: 0; top: 0; font: 40px 'Hoefler Text'; white-space: pre");
+                const width = (css) => {
+                    line.style.fontVariantLigatures = line.style.fontFeatureSettings = "";
+                    line.style.cssText += css;
+
+                    return line.getBoundingClientRect().width;
+                };
+
+                line.textContent = "fi fi fi";
+
+                const joined = width(""), apart = width("; font-variant-ligatures: none");
+
+                check("font-variant-ligatures: none", apart > joined + 1, true);
+                check("the common ones", `${width("; font-variant-ligatures: no-common-ligatures") === apart} `
+                      + `${width("; font-variant-ligatures: common-ligatures") === joined}`, "true true");
+                check("font-feature-settings", `${width("; font-feature-settings: 'liga' 0") === apart} `
+                      + `${width("; font-variant-ligatures: none; font-feature-settings: 'liga'") === joined}`, "true true");
+                line.remove();
+            }
+
             const hidden = make(outer, "display: none");
             check("nothing for what isn't displayed", `${rectOf(hidden)} ${hidden.offsetWidth} ${hidden.offsetParent}`, "0,0 0x0 0 null");
             text.remove();

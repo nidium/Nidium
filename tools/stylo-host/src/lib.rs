@@ -1360,7 +1360,8 @@ fn struct_bit(name: &str) -> u32 {
         "display" | "position" | "overflow-x" | "overflow-y" | "overscroll-behavior-x" | "overscroll-behavior-y"
         | "baseline-shift" | "alignment-baseline" | "line-clamp" | "will-change" => 2,
         "box-shadow" | "backdrop-filter" => 5,
-        "font-size" | "font-weight" | "font-style" | "font-family" | "line-height" => 6,
+        "font-size" | "font-weight" | "font-style" | "font-family" | "line-height" | "font-variant-ligatures"
+        | "font-feature-settings" => 6,
         "visibility" | "direction" => 7,
         "pointer-events" => 11,
         "color" | "white-space-collapse" | "text-wrap-mode" | "letter-spacing" | "word-spacing" | "text-shadow"

@@ -99,6 +99,8 @@ The element receives the [events of its animations](event.md#animationevent). Se
 | `font-weight` | numbers, `bold`. `bolder` is 700, `lighter` is 300 |
 | `font-style`, `font` | as in CSS |
 | `line-height`, `letter-spacing`, `word-spacing` | as in CSS |
+| `font-variant-ligatures` | as in CSS. `none` keeps `=>` or `!=` as they are written, with a font that has ligatures for programming |
+| `font-feature-settings` | as in CSS: the OpenType features of the font (`"tnum"`, `"ss01"`, `"liga" 0`) |
 | `text-align` | `start`, `end`, `left`, `right`, `center`, `justify` |
 | `direction` | `ltr`, `rtl` |
 | `white-space` | `normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line` |
@@ -140,5 +142,5 @@ The element receives the [events of its animations](event.md#animationevent). Se
 | `content` | an element: `::before` and `::after` have no box |
 | `list-style` | a text in the item |
 | `user-select`, `appearance`, `accent-color`, `resize` | style the controls with other CSS properties |
-| `text-indent`, `hyphens`, `tab-size`, `writing-mode`, `font-variant`, `font-feature-settings` | |
+| `text-indent`, `hyphens`, `tab-size`, `writing-mode`, `font-variant` (but its ligatures) | |
 | `isolation`, `zoom`, `scroll-behavior`, `scroll-snap-type` | |
