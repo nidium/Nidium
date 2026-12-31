@@ -59,6 +59,24 @@ framework and don't run anymore).
   `TextInputEvent`, `KeyEvent`, `NMLEvent`) were referenced nowhere and are gone; `NMLEvent` and `NidiumEvent`,
   the names of the old documentation, exist nowhere now.
 
+- **What the engine does with what a hook returns** (2026-12-31, issue 88). Of the twenty-four `_on*` names it
+  looks up -- twenty-three in `JSWindow.cpp`, `_onuncaught` in `JSUtils.cpp` -- only six have a return value it
+  reads, and two of those are about frames rather than events. `_onbeforelayout` returning `true`, and
+  `_onafterlayout` returning **`null`** (`true` there already means "lay it out again"), add the hook's JS
+  entries to `m_IdleEntries`, which `Context::needsFrame()` subtracts: a frame runs whenever JS was entered
+  since the last one, and the two hooks are entered every frame, so without that an application with layout
+  hooks never lets the engine rest. The others: `_onbeforeclose` (anything but `true` or nothing keeps the
+  window open), `_onFileDragEnter`, `_onFileDrag` and `_onFileDrop` (a literal `true` accepts) and
+  `_onuncaught` (`true` means handled). Everything else is asked for and thrown away, and
+  `_onsystemtrayclick` doesn't even ask (`JSOBJ_CALLFUNCNAME` passes no rval). Returning `false` from a mouse
+  or key hook changes nothing at all: `pushEvent()` queued the native event before the hook ran.
+
+- Left as it is, found while reviewing the events (2026-12-31): `JSEvent::forcePropagation()` is exposed to JS
+  and its body is `return true;` -- it sets nothing and nothing reads it (`tools/check_docs.py` already excludes
+  it, annotated "does nothing"); and `JSWindow::onHardwareKey()`, which fires `back`, `volumeup` or `volumedown`
+  and honours `preventDefault()`, has no callers on any platform, so those three events never happen. Both are
+  reachable from JS, so removing them is an API change, not a cleanup.
+
 - With native canvases (`dom="none"`): create the canvases added by scripts in the `ready` event of `window`.
   Nidium fires a `change` event on a canvas when a layout property changes: don't use this name for your own
   events. Mouse events go from the canvas under the mouse up to its parents, `e.target` is that first canvas,

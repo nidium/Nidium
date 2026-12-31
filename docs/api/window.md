@@ -926,6 +926,8 @@ _onafterlayout = () => boolean | void
 
 Called at each frame, after the layout. Return `true` to compute the layout again (at most 4 times per frame).
 
+Return `null` to say the call had nothing to do, which is what `true` says in `_onbeforelayout`: here `true` already means "lay it out again", so it can't mean both.
+
 The DOM uses this function: don't replace it in an application that has the DOM.
 
 ### \_onassetready
@@ -960,10 +962,12 @@ window._onbeforeclose = () => {
 ### \_onbeforelayout
 
 ```ts
-_onbeforelayout = () => void
+_onbeforelayout = () => boolean | void
 ```
 
 Called at each frame, after the `requestAnimationFrame()` callbacks and before the layout. Use it for code that places canvases.
+
+Return `true` when the call had nothing to do. A frame runs whenever JS was entered since the last one, and this hook and `_onafterlayout` are entered at every frame, so an application that never says they were idle keeps the engine drawing for nothing.
 
 The DOM uses this function: don't replace it in an application that has the DOM.
 
@@ -1119,6 +1123,16 @@ _onkeyup = (event: {
 
 Called when a key is released, with the fields of the [`keyup`](#keyup) event but in a plain object.
 
+### \_onloaded
+
+```ts
+_onloaded = () => void
+```
+
+Called once the module scripts of `<assets>` have run, after `_onready()`. The window shows the application from then on. In an application with the DOM this is what fires `DOMContentLoaded` and `ready`.
+
+The DOM uses this function: don't replace it in an application that has the DOM.
+
 ### \_onmousedown
 
 ```ts
@@ -1253,6 +1267,16 @@ Called when the wheel or the trackpad scrolls, and for a pinch on a trackpad, wi
 
 See also: [`Canvas.mousedown`](canvas.md#mousedown)
 
+### \_onready
+
+```ts
+_onready = (layout: object[]) => void
+```
+
+Called once the layout of the NML is ready and before the module scripts run, as a deferred script of HTML would be. `layout` is the tree the markup describes, which the DOM turns into the document; it's an empty array when the NML places nothing.
+
+The DOM uses this function: don't replace it in an application that has the DOM.
+
 ### \_onsystemtrayclick
 
 ```ts
@@ -1309,3 +1333,21 @@ _ontextselect = (event: {
 ```
 
 Called when the system moves the caret or changes the selection in the field. This happens when a finger moves the caret on the keyboard of a phone, and before a word is replaced (a correction, a prediction): the word is selected, then the new text arrives in `_ontextinput`.
+
+### \_onuncaught
+
+```ts
+_onuncaught = (
+  exception: any,
+  promise: Promise<any> | null,
+  script: string,
+  line: number,
+  column: number
+) => boolean | void
+```
+
+Called for an error nothing caught, and for a promise whose rejection nothing handled -- `promise` is that promise, and null for an error. Return `true` to say it was dealt with: the engine then says nothing about it.
+
+This one is a property of the global object rather than of a window, and `window` is the global object.
+
+The DOM uses this function: don't replace it in an application that has the DOM.
