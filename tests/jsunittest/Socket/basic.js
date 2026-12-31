@@ -184,6 +184,68 @@ Tests.registerAsync("Socket onread of the connection (readline)", function(next)
     };
 }, 2000);
 
+/*
+    A connection is told when its socket took what was written, and when it
+    closed. A server had no drain at all until 2026-12-31 : it was turned off
+    (a TODO of the initial import) because the one callback reads whichever
+    socket drained, and it read every one of them as the socket of a server.
+*/
+Tests.registerAsync("Socket ondrain and ondisconnect of the connection", function(next) {
+    var server = new Socket("127.0.0.1", 9035).listen();
+    // More than a socket takes at once : the rest waits, and drains
+    var big = new Uint8Array(16 * 1024 * 1024);
+    var drained = false;
+    var serverTold = 0;
+
+    server.onaccept = function(peer) {
+        peer.ondrain = function() {
+            Assert.equal(this, peer, "the connection is what drained");
+            drained = true;
+            this.disconnect();
+        };
+
+        peer.ondisconnect = function() {
+            Assert.equal(this, peer);
+            Assert.equal(drained, true, "it drained before it closed");
+            Assert.equal(serverTold, 0, "the server was told of neither");
+
+            client.disconnect();
+            server.disconnect();
+            next();
+        };
+
+        /*
+            In four parts, as the sendFile test writes it : Windows takes a
+            whole write while its buffer isn't full, and makes the next ones
+            wait. Whichever of them waits, the socket drains once it's sent.
+        */
+        var quarter = big.length / 4;
+        var queued = 0;
+
+        for (let i = 0; i < 4; i++) {
+            queued = Math.max(queued,
+                peer.write(big.buffer.slice(i * quarter, (i + 1) * quarter)));
+        }
+
+        Assert(queued > 0, "16 MB went out without any of it waiting");
+    };
+
+    server.ondrain = function(peer) {
+        serverTold++;
+    };
+
+    server.ondisconnect = function(peer) {
+        serverTold++;
+    };
+
+    var client = new Socket("127.0.0.1", 9035).connect();
+
+    client.binary = true;
+    client.onread = function(data) {
+        // Read it and drop it : the server drains once this has it all
+    };
+}, 20000);
+
 Tests.registerAsync("Socket sendFile between two writes", function(next) {
     // 2 MB : more than a socket takes at once, the rest is read as it's sent
     var path = __dirname + "../AV/test.mp3";

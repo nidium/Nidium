@@ -86,7 +86,23 @@ When the system buffer is full, the rest of the data waits in memory and `write(
 
 ## Events
 
-A connection reads for itself once you give it an `onread`, and the [`Socket`](socket.md) that accepted it reads for the ones it was given none of. Its `ondisconnect(client)` tells the server of every connection that closed.
+A connection handles its own events once you give it a handler, and the [`Socket`](socket.md) that accepted it handles the ones it was given none of — with `onread(client, data)`, `ondisconnect(client)` and `ondrain(client)`, which take the connection as their first argument.
+
+### ondisconnect
+
+```ts
+ondisconnect = () => void
+```
+
+Called when the connection is closed, by either side.
+
+### ondrain
+
+```ts
+ondrain = () => void
+```
+
+Called when everything that `write()` had to queue has been given to the system. The connection is then ready for more. Not called for what was sent at once.
 
 ### onread
 

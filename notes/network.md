@@ -177,6 +177,9 @@ redirections) and `redirected`. Each request of an `HTTP` starts from its own op
   the client (`JSSocketBase::getEventHandler()`, 2026-12-31): `onread`, `ondisconnect` and `ondrain` (issue 76). The server
   handled all of them before, and what a client was given was never called. `binary`, `readline` and `encoding` stay the
   server's, whichever of them reads: `getFlags()` and `getEncoding()` answer for the parent.
+- A server had no `on_drain` at all until 2026-12-31 (a TODO of the initial import): the one callback is called with whichever
+  socket drained, and it read every one of them as the socket of a server. That only worked because a client of a server and a
+  socket that connected both begin with `JSSocketBase`, which the read of a client counted on too.
 - `WebSocketServer` has the same shape and not the same answer: `onmessage(client, event)` is the server's, whatever the
   client was given (`JSWebSocket.cpp`).
 
