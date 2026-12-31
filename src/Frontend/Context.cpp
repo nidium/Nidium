@@ -241,7 +241,12 @@ void Context::setUIObject(Interface::UIInterface *ui)
 
 #ifndef NIDIUM_WINDOW_RENDERER
     /* Used to compile the shaders of the GLState */
-    this->initShaderLang();
+    if (!this->initShaderLang()) {
+        /* It logged what the driver gives ; this says it and ends the process */
+        m_UI->applicationFailed("its window needs OpenGL 3.2 core (GLSL 1.50), "
+                                "which this driver doesn't give");
+        return;
+    }
 
     GLState::CreateForContext(this);
 #endif
@@ -791,8 +796,9 @@ static int GetGLSLVersion()
     versionString = (const char *)tmp;
 
     if (!versionString) {
-        // This happens on the Android emulators. We'll just return 100
-        return 100;
+        // This happened on the Android emulators (gone since) : no version to
+        // read, which initShaderLang() tells apart from one below 1.50
+        return -1;
     }
 
     const auto fnSkipPrefix = [&versionString](const char *prefix) {
@@ -833,22 +839,20 @@ static int GetGLSLVersion()
 
     if (majorVersion <= 0 || majorVersion >= 100) {
         ndm_logf(NDM_LOG_ERROR, "Context", "Invalid major version.");
-        return false;
+        return -1;
     }
 
     if (minorVersion < 0 || minorVersion >= 100) {
         ndm_logf(NDM_LOG_ERROR, "Context", "Invalid minor version.");
-        return false;
+        return -1;
     }
 
     return (uint32_t)majorVersion * 100 + (uint32_t)minorVersion;
 }
 
 // From Mozilla dom/canvas/WebGLShaderValidator.cpp
-static ShShaderOutput GetShaderOutputVersion()
+static ShShaderOutput GetShaderOutputVersion(int version)
 {
-    int version = GetGLSLVersion();
-
     // nidium asks for a core profile : there is no GLSL before 1.50
     switch (version) {
         case 150:
@@ -873,10 +877,11 @@ static ShShaderOutput GetShaderOutputVersion()
             if (version > 450) {
                 return SH_GLSL_450_CORE_OUTPUT;
             }
-            ndm_logf(NDM_LOG_ERROR, "Context", "Unexpected GLSL version %d.", version);
+            /* Between the two : 1.50, which every later core context reads (lower was refused) */
+            ndm_logf(NDM_LOG_WARN, "Context", "Unexpected GLSL version %d.",
+                     version);
             return SH_GLSL_150_CORE_OUTPUT;
     }
-
 }
 
 // From Mozilla canvas/src/WebGLContextValidate.cpp
@@ -909,8 +914,36 @@ bool Context::initShaderLang()
     glGetIntegerv(GL_MAX_VERTEX_UNIFORM_COMPONENTS, &maxVertexUniformVectors);
     maxVertexUniformVectors /= 4;
 
-    m_ShShaderOutput = GetShaderOutputVersion();
+    const int glslVersion = GetGLSLVersion();
 
+    if (glslVersion < 0) {
+        /*
+            A driver that says no version, or says it in a way this can't read : its context was
+            asked for OpenGL 3.2 core, which EGL, GLX and Cocoa answer with that or with nothing at
+            all (they refuse), so 1.50 is written and compiles -- what happened before the two
+            cases were told apart.
+        */
+        ndm_log(NDM_LOG_WARN, "Context",
+                "The driver gives no GLSL version : the shaders are written "
+                "for 1.50");
+
+        m_ShShaderOutput = SH_GLSL_150_CORE_OUTPUT;
+    } else if (glslVersion < 150) {
+        /*
+            Below the 1.50 of OpenGL 3.2 core the translator has no output this driver could read
+            (notes/skia.md) : nothing would be drawn, and every shader would fail to parse one
+            after the other. Only a driver that gives a context lower than the one it was asked for
+            gets here.
+        */
+        ndm_logf(NDM_LOG_ERROR, "Context",
+                 "nidium needs GLSL 1.50 or later (OpenGL 3.2 core), and this "
+                 "driver gives %d.%02d",
+                 glslVersion / 100, glslVersion % 100);
+
+        return false;
+    } else {
+        m_ShShaderOutput = GetShaderOutputVersion(glslVersion);
+    }
 
     sh::Initialize();
 
