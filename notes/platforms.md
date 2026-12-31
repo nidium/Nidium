@@ -76,11 +76,19 @@ What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   other (checked in a headless weston only). The window has one pixel per point (no
   `SDL_WINDOW_HIGH_PIXEL_DENSITY` and a pixel ratio of 1): a compositor that scales enlarges it.
 - GTK (dialogs, the console window) is initialized with `gtk_init_check()` after the window exists; without a
-  display for it `System::initSystemUI()` returns false and an alert is written to stderr. `System::alert()` asks
-  for it only when a window may be shown: it answers `HidesWindow()` before `initSystemUI()` since 2026-12-30, so
+  display for it `InitSystemUI()` returns false and an alert is written to stderr. `System::alert()` asks
+  for it only when a window may be shown: it answers `HidesWindow()` before `InitSystemUI()` since 2026-12-30, so
   a run with `NIDIUM_HIDDEN_WINDOW=1` opens no display for a dialog nobody could answer (it did until then, which
-  a marker in `initSystemUI()` showed, as neither strace nor a quieter sign of it was at hand). The message is on
+  a marker in `InitSystemUI()` showed, as neither strace nor a quieter sign of it was at hand). The message is on
   stderr before either check, so what a run with no window has to say is said whatever happens.
+- `InitSystemUI()` and `SystemUIReady()` are free functions of `Interface/linux/System.h` over two statics of
+  `System.cpp`, as `ToWide()` and `PathOf()` are on Windows, since 2026-12-31. They were `System::initSystemUI()`
+  and `System::systemUIReady()` over two members until then, which put the toolkit of the desktop inside the class
+  that answers for the operating system and left `X11UIInterface` casting `SystemInterface::_interface` down to the
+  `System` of the platform to reach them -- the last two of the five such casts in the tree (issue 33). Nothing of
+  the state was ever per-instance: `gtk_init_check()` opens the library once for the process, and there is one
+  `System`, made before `main()` (`Frontend/app/linux/main.cpp:29`). `-fno-rtti` is PUBLIC
+  (`src/CMakeLists.txt:204`), so a `dynamic_cast` was never the alternative.
 - The dialogs that ask for a file answer with nothing when the window is hidden, decided in
   `JS_openFileDialog()` and `JS_openDirDialog()` (`AnswerWithNothing()`) rather than per platform,
   as `JS_saveFileDialog()` has always done. Until 2026-12-30 they opened: the panel of macOS and
@@ -279,8 +287,9 @@ the lists of the system. A key is its `UIKey`: the letters and digits are the on
   (`layoutSubviews`). Its safe area (what the status bar, the island and the indicator of home cover) is
   `env(safe-area-inset-*)` (`safeAreaInsetsDidChange`, `UIInterface::setSafeArea()`): seen right on the iPhone.
   A script, with or without the DOM, reads it in `window.safeAreaInsets` and is told by `safeareachange`
-  (`JSWindow::safeAreaChanged()`, which `setSafeArea()` calls; `dom/window.js` fires it as a DOM event). The scale of the screen is the pixel ratio (`System::setBackingStorePixelRatio()`,
-  given before the application runs) and the `contentsScale` of the layer.
+  (`JSWindow::safeAreaChanged()`, which `setSafeArea()` calls; `dom/window.js` fires it as a DOM event). The scale of the screen is the pixel ratio
+  (`SystemInterface::setBackingStorePixelRatio()`, on the base since 2026-12-31; given before the application
+  runs) and the `contentsScale` of the layer.
 - **The size of an application.** `<orientation>landscape</orientation>` (or `portrait`) is the only way the
   window turns (the controller's `supportedInterfaceOrientations`, and a request to the scene when it starts).
   An application that needs more than the screen (`<minsize>`) gets it, scaled down to fit:

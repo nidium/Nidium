@@ -380,7 +380,7 @@ void WindowsUIInterface::followScale()
     int width = 0, height = 0;
 
     m_Unit = scale;
-    static_cast<System *>(SystemInterface::GetInstance())->setBackingStorePixelRatio(scale);
+    SystemInterface::GetInstance()->setBackingStorePixelRatio(scale);
 
     if (SDL_GetWindowMinimumSize(m_Win, &width, &height) && width > 0) {
         SDL_SetWindowMinimumSize(m_Win, static_cast<int>(lroundf(width * by)), static_cast<int>(lroundf(height * by)));

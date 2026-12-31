@@ -13,8 +13,6 @@
 namespace Nidium {
 namespace Interface {
 
-class System;
-
 class SystemInterface
 {
 public:
@@ -27,6 +25,31 @@ public:
 
     /* The pixels of a point, on the display the window is on */
     virtual float backingStorePixelRatio() = 0;
+    /*
+        What the display answers with, or the one the window moved to. Not virtual and on the
+        base since 2026-12-31 -- it only writes the member the base already holds, and iOS and
+        Windows each carried the same four lines, which their window interface reached by
+        casting the instance down to the System of the platform.
+        It isn't always the scale of a display. iOS writes it twice -- the shell with the scale
+        of the scene (`app/ios/main.mm`), then `UIKitUIInterface::fitApplication()` with that
+        times the scale an application asking for more than the screen (`<minsize>`) is fitted
+        by, which is the value it keeps, so the layer and the ratio have the pixels of the screen
+        (`notes/platforms.md`, "The size of an application"). Windows writes the scale of the
+        display, in `followScale()`. Not macOS: the event of SDL does arrive
+        (`SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED`, dispatched by `SDLUIInterface.cpp:421` to the
+        empty `followScale()` of the base) and nothing overrides it, so a window moved to a
+        display of another scale keeps what its constructor read from
+        `[[NSScreen mainScreen] backingScaleFactor]` -- a gap, not a decision. Linux pins the
+        ratio to 1.0 on purpose for now (`linux/System.cpp:73`).
+        Writing it is not the whole of a change of scale, where a platform follows one: the
+        window has its own unit (`SDLUIInterface::m_Unit`) and what draws is told by
+        `Frontend::Context::pixelRatioChanged()` -- `WindowsUIInterface::followScale()` is the
+        complete example. Nothing follows a change on iOS, where canvases read the ratio once.
+    */
+    void setBackingStorePixelRatio(float ratio)
+    {
+        m_fBackingStorePixelRatio = ratio;
+    }
     virtual void openURLInBrowser(const char *url)
     {
         return;
@@ -106,8 +129,6 @@ private:
 
         return true;
     }
-
-    void operator=(System const &);
 
 protected:
     float m_fBackingStorePixelRatio;

@@ -22,17 +22,17 @@ class System : public SystemInterface
 public:
     System();
     ~System(){};
-    float backingStorePixelRatio();
-    const char *getCacheDirectory();
+    float backingStorePixelRatio() override;
+    const char *getCacheDirectory() override;
     const char *getDataDirectory() override;
-    const char *getEmbedDirectory();
-    const char *getUserDirectory();
-    void openURLInBrowser(const char *url);
-    void alert(const char *message, AlertType type = ALERT_INFO);
+    const char *getEmbedDirectory() override;
+    const char *getUserDirectory() override;
+    void openURLInBrowser(const char *url) override;
+    void alert(const char *message, AlertType type = ALERT_INFO) override;
     void sendNotification(const char *title,
                           const char *content,
-                          bool sound = false);
-    const char *execute(const char *cmd);
+                          bool sound = false) override;
+    const char *execute(const char *cmd) override;
 
 private:
     char m_EmbedPath[MAXPATHLEN];

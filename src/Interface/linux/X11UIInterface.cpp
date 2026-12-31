@@ -35,11 +35,6 @@ UIX11Interface::UIX11Interface()
 {
 }
 
-static bool SystemUIReady()
-{
-    return static_cast<System *>(SystemInterface::_interface)->systemUIReady();
-}
-
 void UIX11Interface::quitApplication()
 {
     this->processGtkPendingEvents();
@@ -57,7 +52,7 @@ void UIX11Interface::hitRefresh()
 void UIX11Interface::onWindowCreated()
 {
     m_Console = new UIX11Console(this);
-    static_cast<System *>(SystemInterface::_interface)->initSystemUI();
+    InitSystemUI();
 }
 
 

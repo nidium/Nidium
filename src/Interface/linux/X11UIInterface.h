@@ -50,18 +50,21 @@ class UIX11Interface : public SDLUIInterface
 
 public:
     UIX11Interface();
-    void runLoop();
-    void quitApplication();
-    void setTitleBarRGBAColor(uint8_t r, uint8_t g, uint8_t b, uint8_t a){};
-    void setWindowControlsOffset(double x, double y){};
+    void runLoop() override;
+    void quitApplication() override;
+    void setTitleBarRGBAColor(uint8_t r,
+                              uint8_t g,
+                              uint8_t b,
+                              uint8_t a) override {};
+    void setWindowControlsOffset(double x, double y) override {};
     void saveFileDialog(const SaveFileOptions &options, std::function<void(const char *path)> done) override;
     void openFileDialog(const char *files[],
                         void (*cb)(void *nof, const char *lst[], uint32_t len),
                         void *arg,
-                        int flags = 0);
-    void enableSysTray();
+                        int flags = 0) override;
+    void enableSysTray() override;
 
-    UIX11Console *getConsole(bool create = false, bool *created = NULL)
+    UIX11Console *getConsole(bool create = false, bool *created = NULL) override
     {
         return m_Console;
     }
@@ -90,9 +93,9 @@ protected:
     {
         return 64;
     }
-    void hitRefresh();
+    void hitRefresh() override;
     bool restDisplay() override;
-    void onWindowCreated();
+    void onWindowCreated() override;
 
 private:
     void processGtkPendingEvents();

@@ -30,7 +30,7 @@
 #endif
 #include "NidiumTextInput.h"
 #include "NidiumView.h"
-#include "System.h"
+#include "Interface/SystemInterface.h"
 
 /* The file is built without ARC : what is kept is retained by hand */
 
@@ -255,8 +255,8 @@ void UIKitUIInterface::fitApplication()
         scale = MAX(scale, [container scaleFor:CGSizeMake(size.height, size.width)]);
     }
 
-    static_cast<System *>(SystemInterface::GetInstance())
-        ->setBackingStorePixelRatio(static_cast<float>(screen * scale));
+    SystemInterface::GetInstance()->setBackingStorePixelRatio(
+        static_cast<float>(screen * scale));
 }
 
 bool UIKitUIInterface::createWindow(int width, int height)

@@ -62,7 +62,7 @@ struct Notify
 } // namespace
 
 // {{{ System
-System::System() : m_SystemUIReady(false), m_EmbedPath(nullptr)
+System::System() : m_EmbedPath(nullptr)
 {
     /*
         Nothing of the display here : this runs before main(), and the window
@@ -175,7 +175,7 @@ void System::openURLInBrowser(const char *url)
     }
 
     /* Its own GTK, as this is answered before a window exists too */
-    if (!this->initSystemUI()) {
+    if (!InitSystemUI()) {
         return;
     }
 
@@ -203,7 +203,7 @@ void System::alert(const char *message, AlertType type)
 
     /*
         No window on screen to answer a dialog, as on macOS and on Windows. Before GTK, as
-        initSystemUI() opens the display : a run that shows nothing has no use for it
+        InitSystemUI() opens the display : a run that shows nothing has no use for it
     */
     if (HidesWindow()) {
         return;
@@ -212,7 +212,7 @@ void System::alert(const char *message, AlertType type)
     // SystemUI (GTK/QT) must be initialized after SDL (or GTK crash)
     // Since System::alert() can be called before SDL is initialized
     // we initialize system UI on the fly if needed
-    if (!this->initSystemUI()) {
+    if (!InitSystemUI()) {
         return;
     }
 
@@ -241,14 +241,26 @@ void System::alert(const char *message, AlertType type)
     gtk_widget_destroy(dialog);
 }
 
-/* False when GTK has no display to open : no dialog, no console window */
-bool System::initSystemUI()
+/*
+    Of the process, not of the `System` : `gtk_init_check()` does nothing after the first call,
+    and there is one `System`, so the two flags said no more as members than they do here.
+*/
+static bool s_SystemUIReady  = false;
+static bool s_SystemUIFailed = false;
+
+bool SystemUIReady()
 {
-    if (m_SystemUIReady) {
+    return s_SystemUIReady;
+}
+
+/* False when GTK has no display to open : no dialog, no console window */
+bool InitSystemUI()
+{
+    if (s_SystemUIReady) {
         return true;
     }
 
-    if (m_SystemUIFailed) {
+    if (s_SystemUIFailed) {
         return false;
     }
 
@@ -260,11 +272,11 @@ bool System::initSystemUI()
 
     /* Not gtk_init() : it ends the process when there's no display */
     if (!gtk_init_check(0, NULL)) {
-        m_SystemUIFailed = true;
+        s_SystemUIFailed = true;
         return false;
     }
 
-    m_SystemUIReady = true;
+    s_SystemUIReady = true;
 
     return true;
 }

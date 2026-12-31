@@ -22,12 +22,8 @@ class System : public SystemInterface
 public:
     System();
     ~System(){};
+    /* The scale of the screen of the window (2 or 3), the shell sets it once it has one */
     float backingStorePixelRatio() override;
-    /* The scale of the screen of the window (2 or 3), given by the shell once it has one */
-    void setBackingStorePixelRatio(float ratio)
-    {
-        m_fBackingStorePixelRatio = ratio;
-    }
     const char *getCacheDirectory() override;
     const char *getEmbedDirectory() override;
     const char *getUserDirectory() override;

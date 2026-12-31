@@ -25,10 +25,6 @@ public:
     ~System() override = default;
     /* The one of the main display until there is a window, which follows its own (WindowsUIInterface) */
     float backingStorePixelRatio() override;
-    void setBackingStorePixelRatio(float ratio)
-    {
-        m_fBackingStorePixelRatio = ratio;
-    }
     void openURLInBrowser(const char *url) override;
     const char *execute(const char *cmd) override;
     const char *getCacheDirectory() override;
