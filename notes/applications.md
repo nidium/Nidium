@@ -43,6 +43,22 @@ framework and don't run anymore).
   [graphics.md](graphics.md): 0.12% of a core on macOS). A `requestAnimationFrame()` loop that never stops, or a timer, still runs
   its JS and the layout each time (the window is only drawn again if something visible changed): stop them when
   there is nothing to animate.
+- The window has **two ways of telling an application what happened, and they give different objects**
+  (2026-12-31, issue 88). `fireJSEvent()` goes to the listeners of `addEventListener()` with a `JSEvent`
+  (`JSEvents::CreateEventObject()`), which has `preventDefault()` and `stopPropagation()`: the key, composition
+  and `finger` events, `openfiles` and the `...change` ones. The `_on*` properties are called directly, with a
+  plain `JSUtils::NewObject()` and a `DefineProperty` per field: no prototype and no methods. Of the eight
+  `EVENT_PROP` macros two leave `JSPROP_READONLY` out, so the fields of `_onkeydown`, `_onkeyup` and
+  `_onassetready` can be written while every other one's cannot. So
+  `window._onmousedown` cannot be cancelled and `document`'s `mousedown` can, for one press of a button. Mouse
+  events have no `addEventListener()` on the window at all (the `wheel` of `mouseWheel()` is commented out), and
+  nothing native reads `defaultPrevented` for a key -- `finger` (`JSWindow::finger()`) and the canvases are what
+  read it. `window.fireEvent()` hands the listeners whatever JS passed, which is why `dom/window.js` asks
+  `typeof native.preventDefault == "function"` before calling it: the tests fire keys with a plain object literal.
+  The five `JSClass` structs of the SpiderMonkey days that named these objects (`MouseEvent`, `DragEvent`,
+  `TextInputEvent`, `KeyEvent`, `NMLEvent`) were referenced nowhere and are gone; `NMLEvent` and `NidiumEvent`,
+  the names of the old documentation, exist nowhere now.
+
 - With native canvases (`dom="none"`): create the canvases added by scripts in the `ready` event of `window`.
   Nidium fires a `change` event on a canvas when a layout property changes: don't use this name for your own
   events. Mouse events go from the canvas under the mouse up to its parents, `e.target` is that first canvas,
