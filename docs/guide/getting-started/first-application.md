@@ -68,6 +68,7 @@ NML is XML: well formed, attributes quoted, `<br/>` closed, `&amp;` for `&`.
         <statusbar>light</statusbar>     <!-- a phone: the text of the status bar, "dark", "light" or "hidden" -->
         <titlebar>hidden</titlebar>      <!-- no title bar: see "A window without title bar" below -->
         <windowbuttons>20,24</windowbuttons>  <!-- with it, on macOS: the left of the first button and their top -->
+        <corners>square</corners>        <!-- on macOS: the corners of the window aren't rounded (default: the system's) -->
         <identifier>org.example.myapp</identifier>  <!-- max 128 chars; names the private:// directory -->
         <icon>icon.png</icon>            <!-- its icon (default: icon.png next to this file, if it's there) -->
     </meta>

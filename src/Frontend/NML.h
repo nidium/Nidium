@@ -113,6 +113,11 @@ public:
     {
         return m_Meta.buttons.y;
     }
+    /* <corners>square</corners> : the corners of the window aren't rounded, where the system can (macOS) */
+    bool getMetaSquareCorners() const
+    {
+        return m_Meta.squareCorners;
+    }
     /* The smallest size the user can give the window, in points : 0 when the file doesn't say */
     int getMetaMinWidth() const
     {
@@ -197,6 +202,7 @@ private:
         bool loaded;
         bool resizable;
         bool titleBarHidden;
+        bool squareCorners;
         Orientation orientation;
         StatusBar statusBar;
         struct

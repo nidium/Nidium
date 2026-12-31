@@ -51,6 +51,8 @@ test("the page Vite builds", () => {
     assert.match(htmlToNML("<html><body></body></html>", { titleBar: "hidden", windowButtons: [20, 24] }),
                  /<titlebar>hidden<\/titlebar>\s*<windowbuttons>20,24<\/windowbuttons>/);
     assert.doesNotMatch(htmlToNML("<html><body></body></html>", { windowButtons: [20, 24] }), /windowbuttons/);
+    assert.doesNotMatch(nml, /corners/);
+    assert.match(htmlToNML("<html><body></body></html>", { corners: "square" }), /<corners>square<\/corners>/);
     assert.equal(assets(nml), '<script type="module" src="./assets/index-BZaL8Lq5.js"></script>');
     assert.equal(layout(nml), '<link rel="stylesheet" href="./assets/index-CsUDhMuy.css"/>\n        <div id="app"></div>');
 });

@@ -313,6 +313,9 @@ public:
     */
     virtual void setTitleBarHidden(int buttonsX, int buttonsY){};
 
+    /* Square corners for the window, or the ones of the system. Left alone where the system has no such thing */
+    virtual void setSquareCorners(bool square){};
+
     /*
         Whether a press at this point of a window without title bar is for the system, which
         resizes the window from there, whatever the application says (Context::isWindowDragAt())

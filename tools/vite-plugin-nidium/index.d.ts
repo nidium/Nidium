@@ -32,6 +32,8 @@ export interface NidiumOptions {
     titleBar?: "hidden";
     /** With `titleBar: "hidden"`: the left of the first button of the window and their top, in points */
     windowButtons?: [x: number, y: number];
+    /** "square": the corners of the window aren't rounded (macOS) */
+    corners?: "square";
     /**
      * The native modules linked into the application (NIDIUM_MODULES of the build of nidium): their names stay
      * imports for nidium (import greeter from "greeter"), as the ones of nidium (VM, DB) do

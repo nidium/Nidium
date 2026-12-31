@@ -850,6 +850,8 @@ void UIInterface::onNMLLoaded()
     this->setWindowResizable(this->m_Nml->getMetaResizable(), this->m_Nml->getMetaMinWidth(),
                              this->m_Nml->getMetaMinHeight());
 
+    this->setSquareCorners(this->m_Nml->getMetaSquareCorners());
+
     m_TitleBarButtons = kTitleBarButtons_Auto;
 
     if (this->m_Nml->getMetaTitleBarHidden()) {

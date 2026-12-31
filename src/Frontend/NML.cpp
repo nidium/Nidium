@@ -619,6 +619,9 @@ NML::nidium_xml_ret_t NML::loadMeta(rapidxml::xml_node<> &node)
                 Where the system has it (macOS) : the title bar stays elsewhere.
             */
             m_Meta.titleBarHidden = child->value_size() == 6 && strncasecmp(child->value(), "hidden", 6) == 0;
+        } else if (is("corners")) {
+            /* <corners>square</corners> : anything else, the ones of the system */
+            m_Meta.squareCorners = child->value_size() == 6 && strncasecmp(child->value(), "square", 6) == 0;
         } else if (is("windowbuttons")) {
             /* <windowbuttons>20,24</windowbuttons> : the left of the first button and their top, in points */
             std::string value(child->value(), child->value_size());

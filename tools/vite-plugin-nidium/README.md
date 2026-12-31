@@ -58,6 +58,7 @@ NIDIUM=/path/to/nidium/bin/nidium.app npx vite
 | `statusBar` | | `"dark"` or `"light"` (the color of its text) or `"hidden"`: the status bar of a phone from the start (`window.statusBarText` changes it) |
 | `titleBar` | | `"hidden"`: no title bar, the page fills the window and the buttons of the system stay over it (macOS, Windows). The window is moved from what has `app-region: drag` in CSS |
 | `windowButtons` | | with `titleBar: "hidden"`, `[x, y]`: the left of the first button and their top, in points (macOS) |
+| `corners` | | `"square"`: the corners of the window aren't rounded (macOS) |
 | `title` | the `<title>` of the page | title of the window |
 | `identifier` | | `<identifier>` of the NML file |
 | `icon` | `icon.png`, if it's there | `<icon>` of the NML file: the icon of the application, a file of `public/` |

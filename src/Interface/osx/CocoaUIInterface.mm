@@ -7,6 +7,7 @@
 #include "Interface/LoopTurn.h"
 
 #import <sys/stat.h>
+#import <objc/message.h>
 #import <objc/runtime.h>
 
 #import <Cocoa/Cocoa.h>
@@ -738,6 +739,53 @@ void UICocoaInterface::setTitleBarHidden(int buttonsX, int buttonsY)
             return nil;
         }];
     }
+}
+
+/*
+    AppKit has nothing public for the corners of a window that has a title bar (a borderless one has square corners, but
+    no buttons). It asks the window for their shape, an image that is stretched over it : -[NSWindow _cornerMask],
+    private, which the class of the windows of SDL then overrides. If a macOS hasn't it anymore, they stay round.
+*/
+void UICocoaInterface::setSquareCorners(bool square)
+{
+    if (square == m_SquareCorners || !m_Win) {
+        return;
+    }
+
+    static const char kSquare = 0;
+    static bool overridden    = false;
+
+    NSWindow *window = NidiumCocoaWindow(m_Win);
+    SEL mask         = NSSelectorFromString(@"_cornerMask");
+    SEL changed      = NSSelectorFromString(@"_cornerMaskChanged");
+
+    if (![window respondsToSelector:mask] || ![window respondsToSelector:changed]) {
+        ndm_log(NDM_LOG_WARN, "CocoaUI", "<corners>: this macOS can't have a window with square corners");
+        return;
+    }
+
+    if (!overridden) {
+        using Mask = id (*)(id, SEL);
+
+        Class type          = [window class];
+        const Mask original = reinterpret_cast<Mask>(class_getMethodImplementation(type, mask));
+        NSImage *full       = [[NSImage imageWithSize:NSMakeSize(1, 1)
+                                        flipped:NO
+                                 drawingHandler:^BOOL(NSRect rect) {
+                                     [[NSColor blackColor] set];
+                                     NSRectFill(rect);
+                                     return YES;
+                                 }] retain];
+
+        class_replaceMethod(type, mask, imp_implementationWithBlock(^id(id self) {
+            return objc_getAssociatedObject(self, &kSquare) ? full : original(self, mask);
+        }), "@@:");
+        overridden = true;
+    }
+
+    m_SquareCorners = square;
+    objc_setAssociatedObject(window, &kSquare, square ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    reinterpret_cast<void (*)(id, SEL)>(objc_msgSend)(window, changed);
 }
 
 /*

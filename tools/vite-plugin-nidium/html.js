@@ -211,7 +211,7 @@ function writeScript(script) {
 /* }}} */
 
 /*
-    |options| : { width, height, resizable, minWidth, minHeight, orientation, statusBar, titleBar, windowButtons, identifier, icon, documents, title }
+    |options| : { width, height, resizable, minWidth, minHeight, orientation, statusBar, titleBar, windowButtons, corners, identifier, icon, documents, title }
 */
 export function htmlToNML(html, options = {}, warn = () => {}) {
     const root = parse(html, warn);
@@ -289,6 +289,11 @@ export function htmlToNML(html, options = {}, warn = () => {}) {
         if (Array.isArray(options.windowButtons)) {
             meta.push(`        <windowbuttons>${options.windowButtons[0]},${options.windowButtons[1]}</windowbuttons>`);
         }
+    }
+
+    /* Square corners for the window (macOS) */
+    if (options.corners === "square") {
+        meta.push("        <corners>square</corners>");
     }
 
     if (options.identifier) {

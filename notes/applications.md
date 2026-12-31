@@ -182,6 +182,10 @@ framework and don't run anymore).
   drawn from there, and nothing else runs between two steps (while an edge is dragged AppKit keeps the loop:
   no timer, no frame of the display). `window.setSize()` goes another way: the root canvas is resized by the
   call and the next frame is an ordinary one.
+- `<corners>square</corners>` (macOS, 2026-12-31; `corners: "square"` in the plugin): `UICocoaInterface::setSquareCorners()` overrides
+  `-[NSWindow _cornerMask]`, private, with an image that is full; the buttons, the shadow and the edges stay the system's. Nothing public does it
+  for a window with a title bar. Tried on macOS 27: a nil mask changes nothing, `_cornerRadius` and the like only change the
+  radius a little, a borderless window is square but has no buttons. A macOS without this method logs a warning, and the corners stay round.
 - `<titlebar>hidden</titlebar>` on Windows (`WindowsUIInterface.cpp`, "A window without title bar", 2026-12-25): the
   window keeps the style of any window, so its shadow, corners, animations and edges are the system's; only
   `WM_NCCALCSIZE` gives the top of the frame to the client area. The system draws no buttons then: nidium does

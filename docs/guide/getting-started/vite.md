@@ -86,6 +86,7 @@ can open yourself: `nidium http://127.0.0.1:5173/index.nml`.
 | `statusBar` | | `"dark"`, `"light"` (the color of its text) or `"hidden"`: the status bar of a phone (`<statusbar>`) |
 | `titleBar` | | `"hidden"`: no title bar (`<titlebar>`), see [Getting started](first-application.md) |
 | `windowButtons` | | with `titleBar`, the position of the window's buttons on macOS, `[x, y]` (`<windowbuttons>`) |
+| `corners` | | `"square"`: the corners of the window aren't rounded, on macOS (`<corners>`) |
 | `title` | the `<title>` of the page | window title |
 | `identifier` | | `<identifier>` of the NML file: set it if the application uses `private://` |
 | `icon` | `icon.png`, if it's there | `<icon>` of the NML file: the icon of the application, a file of `public/` |
