@@ -366,7 +366,7 @@ aren't:
   and waits for its `load` event, which nidium fires, before importing the component.
 - **Packages**: a package that only contains CommonJS files can't be imported without a build; Vite converts them to
   ES modules. Some of [Node's built-in modules](../system/modules.md) exist (`fs`, `path`, `os`, `events`,
-  `stream`...), but not all: a package that needs `http` or `crypto` has to be bundled for the browser.
+  `stream`...), whether a package imports or requires them, but not all: a package that needs `http` or `crypto` has to be bundled for the browser.
 
 ## Pitfalls
 

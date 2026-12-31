@@ -39,8 +39,13 @@ import { htmlToNML } from "./html.js";
 const NODE_MODULES = ["os", "process", "path", "path/posix", "path/win32", "child_process", "events", "fs", "fs/promises",
     "buffer", "string_decoder", "stream", "stream/promises", "zlib"];
 
+const NODE_NAMES = new Set([...NODE_MODULES, ...NODE_MODULES.map((name) => `node:${name}`)]);
+
 /* The modules of nidium itself (JSModuleLoader::RegisterNative()): nidium gives them when the application runs */
-const NATIVE_MODULES = new Set(["VM", "DB", ...NODE_MODULES, ...NODE_MODULES.map((name) => `node:${name}`)]);
+const NATIVE_MODULES = new Set(["VM", "DB", ...NODE_NAMES]);
+
+/* What a CommonJS package gets for require("stream"), in a build: an import, as nidium has no require() */
+const REQUIRED = "\0nidium-required:";
 
 /* The executable: the option, $NIDIUM, or "nidium" of the PATH. The bundle of macOS has it inside */
 function executable(option) {
@@ -158,12 +163,25 @@ export default function nidium(options = {}) {
         /* import DB from "DB" isn't a package of npm: it stays an import, for nidium (as a linked module does) */
         resolveId: {
             order: "pre",
-            handler(source) {
+            handler(source, importer, resolving) {
                 if (source === DEV_CLIENT) {
                     return DEV_CLIENT;
                 }
 
-                return natives.has(source) ? { id: source, external: true } : null;
+                if (!natives.has(source)) {
+                    return null;
+                }
+
+                /*
+                    Rolldown leaves the require() of an external module as it is, and it throws when the application
+                    runs. Not for the dev server: Vite does the same as here when it bundles the packages. (Rollup, before
+                    Vite 8, gives no kind: its CommonJS plugin makes imports of them)
+                */
+                if (config?.command === "build" && resolving?.kind === "require-call") {
+                    return REQUIRED + source;
+                }
+
+                return { id: source, external: true };
             }
         },
 
@@ -171,6 +189,14 @@ export default function nidium(options = {}) {
         load(id) {
             if (id === DEV_CLIENT) {
                 return readFile(DEV_CLIENT_FILE, "utf8");
+            }
+
+            if (id.startsWith(REQUIRED)) {
+                const name = id.slice(REQUIRED.length);
+
+                /* As Vite does for the dev server: what Node.js gives is the default export (require("events") is a class) */
+                return `import * as all from ${JSON.stringify(name)};\n`
+                    + `module.exports = ${NODE_NAMES.has(name) ? "all.default" : "{ ...all }"};\n`;
             }
 
             /* The server reads what is imported before it's asked: a module of nidium is given below */

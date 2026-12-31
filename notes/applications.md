@@ -36,7 +36,8 @@ framework and don't run anymore).
   module and CommonJS packages work as they do for a browser. It sets `base: "./"`, `build.target: "esnext"`,
   `build.modulePreload: false`, and `hoistStatic: false` for `@vitejs/plugin-vue` (the compiler writes the static
   parts of templates as HTML for `innerHTML`, which nidium reads as XML). `DB` and `VM` stay imports
-  (`resolveId`, external), typed by `@nidium/vite-plugin/client` (`client.d.ts`). `run: true` starts nidium after each
+  (`resolveId`, external; the `require()` of one by a CommonJS package goes through a small module that imports it, in a
+  build: Rolldown leaves it as a `require()` that throws at run time, and Vite does the same as us for its dev server), typed by `@nidium/vite-plugin/client` (`client.d.ts`). `run: true` starts nidium after each
   build, again after each one of `vite build --watch`. Its dev server: below. Tested by
   `node --test tools/vite-plugin-nidium/test` and the `react-todo` and `vue-sfc` targets of `tests/dom`.
 - An application at rest draws nothing, runs no JS and isn't woken up by the display ("At rest" in
