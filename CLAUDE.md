@@ -73,10 +73,10 @@ tests/dom/run.sh wpt|interact|display|styles|changes|targets|reload|dev    # the
 tests/webgl/run.sh [--version 2]                        # WebGL conformance (see tests/webgl/README.md)
 ```
 
-Expected on macOS: the 315 server tests, and the 679 frontend ones. On Linux: 315, and all but 2 on a machine
-whose GL gives 4 samples per pixel and that has no emoji font installed (`notes/tests.md`: the two visual tests
-were failing on a null context, not on `skdiff`, fixed 2026-12-31 and re-measured on Linux only). On Windows: 640 of 643. On an iPhone the
-frontend: 431 of 433 (`notes/tests.md` says how). C++ tests (`-DNIDIUM_UNIT_TESTS=ON`): 150
+Expected on macOS: the 315 server tests, and the 679 frontend ones. On Linux: 315 and all 653, on a machine with
+no GPU and no emoji font included (three tests and two of their causes were fixed on 2026-12-31, `notes/tests.md`;
+only Linux was re-measured: the two visual ones were failing everywhere, and the samples one on Windows too).
+On Windows: 643. On an iPhone the frontend: 433 (`notes/tests.md` says how). C++ tests (`-DNIDIUM_UNIT_TESTS=ON`): 150
 and 100 (99 on Linux; 150 and 91 on Windows: `cmake --preset windows`, `notes/build.md`). The other counts are in `notes/tests.md` and in the note of each area.
 
 What to run after a change, beyond the suites of what changed:
