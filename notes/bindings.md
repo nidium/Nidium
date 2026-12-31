@@ -17,6 +17,16 @@ The other natives (`bool JS_foo(v8::Isolate *cx, JSCallArgs &args)`) convert wit
 &a, &b...)`, also chosen by the type of each variable; what isn't given is left untouched. A static native of a
 table that isn't a method of a class is listed as `JSNativeCall<fn>`.
 
+`ListProperties()` and `ListMethods()` are installed on the **prototype** template
+(`SetAccessorProperty()` and `Set()` on `tpl->PrototypeTemplate()`, `ClassMapper.h:235`), with
+`v8::DontDelete` and nothing else -- so they are enumerable, but an instance owns none of them. That is what
+browsers do with their host objects too, and it is worth knowing before answering a bug report about it:
+`Object.keys()`, `Object.values()`, `Object.getOwnPropertyNames()` and `JSON.stringify()` all report what an
+object owns, so every one of them comes back empty for a `File`, a `Canvas` or any other class of ours, while
+`for...in` lists everything and reading a property by name works. Issue 87 is exactly that, measured again on
+2026-12-31 and unchanged by the move to V8; the reference said nothing about it, and it says it now
+(`docs/api/file.md`, under its properties).
+
 A `v8::Local<v8::Object>` is the one to watch: null and undefined give an **empty handle**, not the null of JS
 (`JSArgs.h`), so a native that asks one of them whether it is null (`obj->IsNull()`) dereferences nothing and
 the process ends. `obj.IsEmpty()` is the question to ask -- `JSHTTP.cpp:104` is the shape -- or the parameter is

@@ -463,6 +463,9 @@ window.openFileDialog(["png", "jpg"], (files) => {
 });
 ```
 
+Read each one by name, as above: a [`File`](file.md#properties) keeps its properties on its
+prototype, so `Object.keys()` and `JSON.stringify()` show an empty object.
+
 ### saveFileDialog()
 
 ```ts
