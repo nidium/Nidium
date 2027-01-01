@@ -32,7 +32,10 @@ tests or applications nobody listens to sets it, as `tests/dom/run.sh` does.
 `NIDIUM_HIDDEN_WINDOW=1` never shows the window (nor, on macOS, a dialog: what `System::alert()` says goes to stderr), and on macOS the application has no icon and doesn't come to the
 front (`UIInterface::createWindow()`): everything else runs as usual, frames are drawn at each refresh and the
 window can be read back (`getScreenData()`), so the tests that read pixels pass with it. For test runs on a
-desktop somebody uses: `tests/webgl/run.sh` starts hundreds of them.
+desktop somebody uses: `tests/webgl/run.sh` starts hundreds of them. `tests/dom/run.sh` sets it itself, and for the
+DOM it isn't a convenience but what makes the suites repeatable (see its README): the mouse of whoever is at the
+desk lands on the window otherwise, and the suites drive a mouse of their own. `NIDIUM_HIDDEN_WINDOW=0` to watch
+them anyway.
 
 `tests/webgl` runs the WebGL conformance tests of Khronos against the WebGL of nidium (see its README):
 `setup.sh` fetches them, `run.sh` runs the 940 pages of WebGL 1, each in its own hidden nidium, and compares
@@ -48,6 +51,69 @@ then `-DNIDIUM_MODULES=` to go back): by its name, and with `nativeModule()`.
 C++ tests (gtest, `tests/gunittest` and `src/libapenetwork/tests`) are built by `-DNIDIUM_UNIT_TESTS=ON`:
 `libnidiumcore-unittests` (149 tests, 150 on Windows) and `network-unittests` (100 tests; 99 on Linux and 91 on Windows, which lack what some need) in the directory of the executables, all pass on macOS, Linux and Windows.
 Two runs of the suites at once (server and frontend) listen on the same ports: tests of sockets and servers then fail.
+
+## What has to be installed
+
+None of this is in the repository, and a suite that needs it fails without saying so (done on Debian 13,
+2026-12-29):
+
+- **The tests server**, for the network suites of `jsunittest` and nothing else. Its README has both ways; without
+  Docker:
+
+  ```sh
+  cd tests/tests-server
+  python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # autobahn, pyOpenSSL, service-identity, Twisted
+  .venv/bin/python server.py --ssl                                     # 8888, and 8443 with the certificate beside it
+  ```
+
+  `.venv` is ignored by git. The 39 tests of HTTP, the sockets and `Image.src` fail without it.
+
+- **`tests/dom/setup.sh`**, once, for `run.sh wpt`, `targets` and `dev`. It does two unrelated things: a sparse
+  `git clone` of web-platform-tests at a pinned commit into `tests/dom/wpt/` (218 MB, a minute or two; without it
+  every file of `wpt` reports `Failed to open`), then `npm ci` in `tests/dom/apps/` for React, Vue, three.js and
+  the Vite toolchain. All four targets need that second half, not only the two a `vite.config.ts` has built for
+  them: `vue-todo` imports `vue` and `three-scene` imports `three/webgpu` from `node_modules`, so they fail to load
+  without it.
+
+  The script is `set -e` and the `npm ci` is its last line, so where git is there but npm isn't (a `node` on its own
+  isn't enough, `npx` comes with npm) run everything but that line and `wpt` runs; `targets` and `dev` can't.
+
+  Debian 13 puts npm in neither `nodejs` nor `node`: either the `npm` package (9.2.0, which `node_modules` and
+  `npx --no-install` are all that is asked of) or `node-corepack`, whose `corepack enable npm --install-directory
+  <somewhere on PATH>` writes an `npm` and an `npx` that fetch one. Corepack takes the newest npm, which asks for
+  node 22 and says so on every call against the 20 of the distribution; `npm ci` and `npx --no-install` do their
+  work through the warning (2026-12-29).
+
+- Where glvnd has **more than one EGL**, the frontend needs `__EGL_VENDOR_LIBRARY_FILENAMES` pointed at one of them
+  for anything that draws with WebGL to pass (Linux in [platforms.md](platforms.md) says which and why).
+  `tests/dom/run.sh` doesn't set it, and without it the suites that read the window back say nothing about EGL:
+  every pixel comes out white, so `display` gave 26 of its checks as failures with colors like `255,255,255,
+  expected 30,60,200`, and `interact` the same, which reads exactly like a regression in what paints. With it,
+  `display` is 789 of 815 on this machine and `interact` passes; the 26 that are left are the `will-change`
+  ones, which ask for pixels that were not drawn again and get thousands on llvmpipe (2026-12-30). Export it
+  before `run.sh`, as for the other suites.
+
+## What the suites give on Debian 13 (2026-12-29)
+
+With the window hidden, the EGL of Mesa named, and the packages of `tests/dom/apps` installed: `display` 726/726,
+`styles` 75200/75200, `interact` 137/137, `reload` 1/1, `wpt` 22041/36677 over 1121 files (`better=0 worse=0`),
+`targets` 8/8, 8/8, 8/8 and 9/9, and the frontend of `jsunittest` 649 of 652.
+
+Those 3 are a font and the rasterizer, and they say which in the exception they throw: `Canvas2D font of another
+system` asks for Consolas, which Linux doesn't have; `The edges of a path are smoothed` counts 5 levels of grey
+where it wants more; and `Paragraph characters` gets a caret 31.08 high where the line is 30. The two visual tests
+that need `skdiff` pass since the visual tests take their canvas through `getContext()`, which is what the 5 of an
+earlier count were: those two, and these three.
+
+`dev` is 10 of 12, the same two every run: "the script of a component: only it starts again" leaves the counter at
+the 7 it had instead of the 1 the changed `ref()` gives it, so the script of the component wasn't run again, and
+"the server starts again" never sees the page load again after `vite.config.ts` changes, with
+`The server is being restarted or closed` and a `main.ts` answered with HTML in the log. Vite is the 8.4.2 the
+lockfile pins and node 20.19 is inside its `engines`, so neither is a version that drifted. Not looked into further,
+and not known on macOS.
+
+Two runs of the network suites at once take each other's ports: the sockets and the WebSockets bind fixed ones, so
+a second `jsunittest` on the same machine fails 14 to 17 tests that pass alone, whatever `--tests-server-port` says.
 
 ## On Windows (2026-12-25)
 

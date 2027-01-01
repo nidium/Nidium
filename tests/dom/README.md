@@ -47,6 +47,57 @@ tests/dom/run.sh bench
 passes less stages than the number written in `run.sh`. After making the DOM better: check that nothing went down,
 then `--update` and commit `wpt.expected` with the change.
 
+A check of `display.js` that names a font of macOS measures something else everywhere else: `Menlo` is unknown on
+Linux, where an unknown family falls back to the default sans (`20px Menlo` and `20px NoSuchFontAtAll` both give
+`m` 20 wide at 20px, against 12 for `20px monospace`), so its 0.6em advances were macOS's own. A generic family and
+the advances of a monospace (`m` as wide as `i`) say the same thing on any platform (2026-12-29).
+
+The card of `display.js` was the one box whose height came from a line of a system font: its plain line is 18 on
+macOS and 19 on Debian, so the card was 65 there and 66 here (DejaVu Sans has the same ascent and descent in regular
+and in bold, which is why the line holding `<b>bold</b>` was 19 on both). It is written in one of the fonts of
+`display/fonts` now, boxes reaching 0.8em over the baseline and 0.2em under it (`make.py`), so a 16px line is
+exactly 16px wherever it runs and the card is 44 with one line and 60 with two, on every platform (2026-12-29).
+Nothing else in the suite is given a font: what the rest measures is still the one of the system.
+
+`run.sh` hides the window (`NIDIUM_HIDDEN_WINDOW`, [tests.md](../../notes/tests.md)). The suites set the position of
+the mouse themselves and read what the hover, the cursor and the scroll bars do with it, so a real pointer over the
+window is a second mouse nobody accounts for: it holds a hover target, keeps a scroll bar shown, changes the cursor
+and keeps waking frames. `display` on a Debian desktop, 14 runs each way (2026-12-29): 5 of 14 reached its expected
+725 of 726 with the window shown, 13 of 14 with it hidden, and the 42 checks that failed across the first set were
+every one of them about the mouse ("which is over the box", "its thumb is dragged", "a cursor that changes under
+the mouse", "a document at rest runs no frame", "events"...), none of which failed once in the second.
+
+Left after that, in 2 of 38 runs: "with an object", and once the three checks of the animations around it ("a value
+that is set takes it back", "and only takes what it sets", "a transform out of view runs no frame"). The suite
+reaches 726 of 726 on Debian since (2026-12-29).
+
+"with an object" animates an object and a style in one block and compares them. They are never consistent while it
+runs: the object is written and the style is resolved at different points of the frame, so the two are a tick apart,
+and which leads depends on where the frame is sampled. Measured on the same 100 ms animation, 100 px wide, frames of
+8 ms (2026-12-29): from `requestAnimationFrame` the style trails the object by exactly one tick (`left` at each frame
+is the `5 + x * 10` of the frame before), while from the `setTimeout` the check uses it leads by 2 to 24 px, `left`
+landing in 60-64 across runs where `x` ranges over 3.1 to 5.6. A margin of 20 px is two and a half ticks of that
+animation, so the skew plus one long frame cleared it; the check takes the default of `near` now, 40, which a real
+decoupling (around 60 px) still fails. 24 runs after it, all at 725 of 726.
+
+The other three were seen once each and never again, in 48 runs. The two that failed together need an animation of
+400 ms to still be playing, and what came between its start and them was a wait of 150 ms, an animation of 60 ms and
+a wait of 20 ms: a timer runs late and a frame can be lost, so enough of them ended it first. Nothing waits for it
+now, it is put where it has to be (`pause()`, `currentTime`, `play()`, which the checks around it already used), and
+there is no deadline left to miss. That the deadline is what failed them is a reading of the sequence; it was never
+reproduced.
+
+"a transform out of view runs no frame" is a threshold rather than a deadline: `quiet()` asks for fewer than 6
+frames in 250 ms, and anything else still drawing, an animation left over from the block before included, puts it
+over. Why it went over once isn't known, and a `true` said nothing about how far: it gives the count it saw now, so
+the next failure says whether it was 7 frames or 70.
+
+`display/index.nml` is a window of 400 by 660, and `pixel(x, y)` in `display.js` reads it: a sample has to be inside
+it, whatever the box it is about. One at 403 was read as the pixel 400 to its left on the row below, which happened
+to be blue where the display has two pixels per point and the seam between a green button and a blue one where it
+has one, so the check passed on macOS and failed on Linux (2026-12-29). `pixel()` answers "is outside the window"
+now instead of reading another row.
+
 ## How the files of web-platform-tests are run
 
 One after the other in the same application (`wpt.nml`), not one document each as a browser does:
