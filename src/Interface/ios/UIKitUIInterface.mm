@@ -9,6 +9,8 @@
 #import <CoreHaptics/CoreHaptics.h>
 #import <QuartzCore/QuartzCore.h>
 #import <UIKit/UIKit.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <objc/runtime.h>
 
 #include <algorithm>
 #include <mach/mach_time.h>
@@ -789,14 +791,190 @@ void UIKitUIInterface::quitApplication()
     Core::Utils::Exit(0);
 }
 
-void UIKitUIInterface::openFileDialog(const char *files[],
-                                      void (*cb)(void *nof, const char *lst[], uint32_t len),
-                                      void *arg,
-                                      int flags)
+// {{{ The file dialogs
+/*
+    What the picker of the system answers to. -delegate is weak and the file is built without
+    ARC, so the picker keeps it as an associated object and it goes when the picker does, after
+    every call it could make -- releasing itself from the answer would leave the picker pointing
+    at it. |m_Done| is called exactly once : a sheet that is swiped away calls no delegate of the
+    picker, only the one of its presentation.
+*/
+@interface NidiumDocumentPicker
+    : NSObject <UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate>
 {
-    /* TODO: UIDocumentPickerViewController */
-    cb(arg, NULL, 0);
+@public
+    std::function<void(const std::vector<std::string> &paths)> m_Done;
+    /* Where to save : the name the file gets in the directory that is picked. Empty to open */
+    std::string m_Name;
+    /* The URLs are not copies : they can only be read while their scope is held */
+    bool m_Scoped;
 }
+@end
+
+@implementation NidiumDocumentPicker
+
+- (void)answer:(const std::vector<std::string> &)paths
+{
+    if (!m_Done) {
+        return;
+    }
+
+    std::function<void(const std::vector<std::string> &paths)> done;
+
+    /* Once : the delegate of the presentation can be called after the one of the picker */
+    std::swap(done, m_Done);
+    done(paths);
+}
+
+- (void)documentPicker:(UIDocumentPickerViewController *)controller
+    didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls
+{
+    std::vector<std::string> paths;
+
+    for (NSURL *url in urls) {
+        /*
+            Nothing stops holding it : the application is given a path and reads or writes it
+            whenever it likes, which is what the other platforms promise. A copy
+            (UIDocumentPickerModeImport) needs none of this -- the file is the application's own.
+        */
+        if (m_Scoped) {
+            [url startAccessingSecurityScopedResource];
+        }
+
+        const char *path = [[url path] UTF8String];
+
+        if (!path) {
+            continue;
+        }
+
+        paths.push_back(m_Name.empty() ? std::string(path)
+                                       : std::string(path) + "/" + m_Name);
+    }
+
+    [self answer:paths];
+}
+
+- (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller
+{
+    [self answer:std::vector<std::string>()];
+}
+
+- (void)presentationControllerDidDismiss:(UIPresentationController *)controller
+{
+    [self answer:std::vector<std::string>()];
+}
+
+@end
+
+/*
+    Content types of UTType since iOS 14, strings of UTI before it : an extension can only be
+    turned into a type with UniformTypeIdentifiers, so an older system is offered every file
+    rather than the ones that were asked for.
+*/
+/* The key the picker keeps its delegate under */
+static char kNidiumPickerDelegate;
+
+static UIDocumentPickerViewController *MakePicker(const std::vector<std::string> &types,
+                                                  bool directories,
+                                                  bool copies)
+{
+    if (@available(iOS 14.0, *)) {
+        NSMutableArray<UTType *> *wanted = [NSMutableArray arrayWithCapacity:types.size() + 1];
+
+        if (directories) {
+            [wanted addObject:UTTypeFolder];
+        } else {
+            for (const std::string &type : types) {
+                UTType *one = [UTType typeWithFilenameExtension:@(type.c_str())];
+
+                if (one) {
+                    [wanted addObject:one];
+                }
+            }
+            /* Nothing to filter on asks for every file, as it does on the other platforms */
+            if (wanted.count == 0) {
+                [wanted addObject:UTTypeItem];
+            }
+        }
+
+        return [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:wanted
+                                                                          asCopy:copies ? YES : NO];
+    }
+
+    return [[UIDocumentPickerViewController alloc]
+        initWithDocumentTypes:@[ directories ? @"public.folder" : @"public.item" ]
+                       inMode:copies ? UIDocumentPickerModeImport
+                                     : UIDocumentPickerModeOpen];
+}
+
+void UIKitUIInterface::pickDocuments(const std::vector<std::string> &types,
+                                     bool directories,
+                                     bool multiple,
+                                     const std::string &name,
+                                     std::function<void(const std::vector<std::string> &paths)> done)
+{
+    NidiumView *view             = static_cast<NidiumView *>(m_View);
+    UIViewController *controller = view ? view.window.rootViewController : nil;
+
+    if (!controller) {
+        /* No window of the system yet : nobody is there to answer */
+        done({});
+        return;
+    }
+
+    /*
+        A file is copied into the application, which is then its own and needs no scope to be
+        read; a directory can't be, so it is taken as it is
+    */
+    const bool copies                      = !directories;
+    UIDocumentPickerViewController *picker = MakePicker(types, directories, copies);
+    NidiumDocumentPicker *delegate         = [[NidiumDocumentPicker alloc] init];
+
+    delegate->m_Done   = done;
+    delegate->m_Name   = name;
+    delegate->m_Scoped = !copies;
+
+    picker.delegate                = delegate;
+    picker.allowsMultipleSelection = multiple ? YES : NO;
+
+    /* The picker owns it : it is released when the picker is, after any call it could make */
+    objc_setAssociatedObject(picker, &kNidiumPickerDelegate, delegate,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [delegate release];
+
+    [controller presentViewController:picker animated:YES completion:nil];
+
+    /* Once it is presented : the controller of the presentation is the one of the style it got */
+    picker.presentationController.delegate = delegate;
+
+    /* The controller of the view keeps it now */
+    [picker release];
+}
+
+void UIKitUIInterface::openFileDialog(const OpenFileOptions &options,
+                                      std::function<void(const std::vector<std::string> &paths)> done)
+{
+    this->pickDocuments(options.types, options.directories, options.multiple, "", done);
+}
+
+void UIKitUIInterface::saveFileDialog(const SaveFileOptions &options,
+                                      std::function<void(const char *path)> done)
+{
+    /*
+        iOS has no panel that asks where to save : the picker asks for the directory and the
+        name of the file goes in it. The file isn't made, as on the other platforms, and
+        nothing asks about one that is already there -- a picker of a directory doesn't list
+        what is in it, so there is nothing to ask about before the application writes.
+    */
+    const std::string name = UIInterface::WithExtension(
+        options.name.empty() ? std::string("Untitled") : options.name, options.types);
+
+    this->pickDocuments(options.types, true, false, name,
+                        [done](const std::vector<std::string> &paths) {
+                            done(paths.empty() ? nullptr : paths[0].c_str());
+                        });
+}
+// }}}
 
 void UIKitUIInterface::getScreenSize(int *width, int *height)
 {

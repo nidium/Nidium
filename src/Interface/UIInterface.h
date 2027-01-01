@@ -182,13 +182,6 @@ public:
         HIDDEN
     } m_CurrentCursor;
 
-    enum OPENFILE_FLAGS
-    {
-        kOpenFile_CanChooseDir          = 1 << 0,
-        kOpenFile_CanChooseFile         = 1 << 1,
-        kOpenFile_AlloMultipleSelection = 1 << 2
-    };
-
     inline Frontend::Context *getNidiumContext() const
     {
         return m_NidiumCtx;
@@ -439,11 +432,26 @@ public:
     {
         return nullptr;
     }
-    virtual void
-    openFileDialog(const char *files[],
-                   void (*cb)(void *nof, const char *lst[], uint32_t len),
-                   void *arg,
-                   int flags = 0)
+    struct OpenFileOptions
+    {
+        /* Extensions, without their dot. Empty : every file */
+        std::vector<std::string> types;
+        /*
+            Directories rather than files. A chooser of GTK and a dialog of Windows do one or
+            the other, never both at once, so this is which of the two it is
+        */
+        bool directories = false;
+        /* More than one may be chosen */
+        bool multiple = false;
+    };
+    /*
+        Asks which files to open, which aren't opened. |done| gets their paths, none of them
+        when nothing was chosen : before this returns, where the dialog has a loop of its own,
+        or later
+    */
+    virtual void openFileDialog(
+        const OpenFileOptions &options,
+        std::function<void(const std::vector<std::string> &paths)> done)
         = 0;
 
     struct SaveFileOptions
@@ -456,12 +464,19 @@ public:
     };
     /*
         Asks where to save a file, which isn't made. |done| gets its path, null when there is none :
-        before this returns, where the dialog has a loop of its own, or later
+        before this returns, where the dialog has a loop of its own, or later.
+        Pure, as openFileDialog() is : a default that answered with no path made the platform that
+        had none of this look like a user who cancelled, and iOS went that way for a year
     */
     virtual void saveFileDialog(const SaveFileOptions &options, std::function<void(const char *path)> done)
-    {
-        done(nullptr);
-    }
+        = 0;
+    /*
+        Files that were let go over the window (absolute paths), where the platform doesn't follow
+        the drag itself : the application is asked whether they enter, whether they move and
+        whether it takes them, one after the other, and this answers whether it did
+    */
+    bool filesDropped(const std::vector<std::string> &paths, int x, int y);
+
     /*
         Documents the system asks the application to open (absolute paths). They wait for the application to
         listen to "openfiles" : the ones that start it come before its JS runs

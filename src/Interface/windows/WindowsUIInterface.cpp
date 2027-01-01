@@ -861,34 +861,38 @@ void WindowsUIInterface::saveFileDialog(const SaveFileOptions &options, std::fun
 }
 
 /* The dialog of the system. It runs its own loop : the application waits for it */
-void WindowsUIInterface::openFileDialog(const char *files[],
-                                        void (*cb)(void *nof, const char *lst[], uint32_t len),
-                                        void *arg,
-                                        int flags)
+void WindowsUIInterface::openFileDialog(
+    const OpenFileOptions &options,
+    std::function<void(const std::vector<std::string> &paths)> done)
 {
     std::vector<std::string> chosen;
     ComPtr<IFileOpenDialog> dialog;
     HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
 
     if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)))) {
-        FILEOPENDIALOGOPTIONS options = 0;
+        FILEOPENDIALOGOPTIONS flags = 0;
         std::wstring patterns;
 
-        dialog->GetOptions(&options);
-        options |= FOS_FORCEFILESYSTEM;
+        dialog->GetOptions(&flags);
+        flags |= FOS_FORCEFILESYSTEM;
 
-        if (!(flags & kOpenFile_CanChooseFile) && (flags & kOpenFile_CanChooseDir)) {
-            options |= FOS_PICKFOLDERS;
+        /* One or the other, as a chooser of GTK is : OpenFileOptions says which */
+        if (options.directories) {
+            flags |= FOS_PICKFOLDERS;
         }
 
-        if (flags & kOpenFile_AlloMultipleSelection) {
-            options |= FOS_ALLOWMULTISELECT;
+        if (options.multiple) {
+            flags |= FOS_ALLOWMULTISELECT;
         }
 
-        dialog->SetOptions(options);
+        dialog->SetOptions(flags);
 
-        for (int i = 0; files && files[i]; i++) {
-            patterns += (patterns.empty() ? L"*." : L";*.") + ToWide(files[i]);
+        /* An extension says nothing about a directory */
+        if (!options.directories) {
+            for (const std::string &type : options.types) {
+                patterns += (patterns.empty() ? L"*." : L";*.")
+                            + ToWide(type.c_str());
+            }
         }
 
         if (!patterns.empty()) {
@@ -923,13 +927,7 @@ void WindowsUIInterface::openFileDialog(const char *files[],
         CoUninitialize();
     }
 
-    std::vector<const char *> list;
-
-    for (const std::string &path : chosen) {
-        list.push_back(path.c_str());
-    }
-
-    cb(arg, list.empty() ? nullptr : list.data(), static_cast<uint32_t>(list.size()));
+    done(chosen);
 }
 // }}}
 

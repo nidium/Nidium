@@ -739,6 +739,8 @@ Tests.register("Window.openFileDialog (what it refuses)", () => {
 /* Shows a dialog otherwise */
 if (process.env.NIDIUM_HIDDEN_WINDOW) {
     Tests.registerAsync("Window.openFileDialog (nobody to answer)", (next) => {
+        let returned = false;
+
         /*
             An array that is empty asks for every file, as null does : it is a list of no
             extension, not a filter that lets nothing through
@@ -746,6 +748,8 @@ if (process.env.NIDIUM_HIDDEN_WINDOW) {
         window.openFileDialog([], (files) => {
             Assert.equal(Array.isArray(files), true, "an array of files");
             Assert.equal(files.length, 0);
+            /* At the next turn of the loop, as saveFileDialog() has always answered */
+            Assert(returned, "called before openFileDialog() returned");
 
             window.openFileDialog(["png", "jpg"], (some) => {
                 Assert.equal(some.length, 0);
@@ -754,15 +758,105 @@ if (process.env.NIDIUM_HIDDEN_WINDOW) {
                 window.openFileDialog(null, (every) => {
                     Assert.equal(every.length, 0);
 
+                    let came = false;
+
                     window.openDirDialog((dirs) => {
+                        Assert.equal(Array.isArray(dirs), true, "an array of directories");
                         Assert.equal(dirs.length, 0);
+                        Assert(came, "called before openDirDialog() returned");
                         next();
                     });
+                    came = true;
                 });
             });
         });
+        returned = true;
     }, 2000);
 }
+
+/*
+    Files dropped on the window. window.dropFiles() is what the system reports, for tests : a drag
+    of the file manager can't be made from a script. Only macOS followed a real drag until
+    2026-12-31, so none of this was ever covered.
+*/
+Tests.register("Window.dropFiles", () => {
+    const calls = [];
+    const paths = ["/tmp/nidium-dropped.png", "/tmp/nidium-dropped two.txt"];
+    const clear = () => {
+        delete window._onFileDragEnter;
+        delete window._onFileDrag;
+        delete window._onFileDrop;
+        delete window._onFileDragLeave;
+        calls.length = 0;
+    };
+
+    /* Nobody listens : the files are refused, and nothing is reported as taken */
+    clear();
+    Assert.strictEqual(window.dropFiles(paths, 10, 20), false, "refused with no callback");
+
+    /* The application says no as they enter : nothing after it is asked */
+    clear();
+    window._onFileDragEnter = () => { calls.push("enter"); return false; };
+    window._onFileDrag = () => { calls.push("drag"); return true; };
+    window._onFileDrop = () => { calls.push("drop"); return true; };
+
+    Assert.strictEqual(window.dropFiles(paths, 10, 20), false, "refused as they enter");
+    Assert.equal(calls.join(" "), "enter", "nothing is asked after a no");
+
+    /* Taken : the three steps happen in that order, and the last one gets the files */
+    clear();
+
+    let dropped = null;
+
+    window._onFileDragEnter = (e) => { calls.push("enter"); return true; };
+    window._onFileDrag = (e) => { calls.push("drag"); return true; };
+    window._onFileDrop = (e) => { calls.push("drop"); dropped = e; return true; };
+
+    Assert.strictEqual(window.dropFiles(paths, 30, 40), true, "taken");
+    Assert.equal(calls.join(" "), "enter drag drop");
+    Assert(dropped !== null, "the drop was reported");
+    Assert.equal(dropped.x, 30);
+    Assert.equal(dropped.y, 40);
+    Assert.equal(dropped.clientX, 30);
+    Assert.equal(dropped.clientY, 40);
+    Assert.equal(Array.isArray(dropped.files), true, "an array of files");
+    Assert.equal(dropped.files.length, paths.length);
+    Assert.equal(dropped.files.map((f) => f.filename).join("|"), paths.join("|"));
+
+    /* The drag is over : another drop is a drag of its own, and asks again */
+    clear();
+    window._onFileDragEnter = () => { calls.push("enter"); return true; };
+    window._onFileDrag = () => { calls.push("drag"); return true; };
+    window._onFileDrop = () => { calls.push("drop"); return true; };
+
+    Assert.strictEqual(window.dropFiles(paths, 1, 2), true, "a second drop");
+    Assert.equal(calls.join(" "), "enter drag drop");
+
+    /* An empty drop is no drop at all */
+    clear();
+    window._onFileDragEnter = () => { calls.push("enter"); return true; };
+    Assert.strictEqual(window.dropFiles([], 0, 0), false, "no file");
+    Assert.equal(calls.join(" "), "", "nothing is asked for no file");
+
+    clear();
+
+    const throws = (message, ...args) => {
+        let error = null;
+
+        try {
+            window.dropFiles(...args);
+        } catch (e) {
+            error = e;
+        }
+
+        Assert(error !== null, "should have thrown : " + message);
+        Assert(error.message.includes(message), error.message);
+    };
+
+    throws("must be an array of paths", "/tmp/a", 0, 0);
+    throws("must be an array of paths", [5], 0, 0);
+    throws("must be an array of paths", { 0: "/tmp/a", length: 1 }, 0, 0);
+});
 
 /* What the system covers at the edges : nothing on a desktop, the same values as env() in CSS */
 Tests.register("Window.safeAreaInsets", () => {

@@ -36,6 +36,19 @@ Doesn't open the file: see `open()`. Throws for a path outside the application's
 
 ## Properties
 
+> Like every native class of nidium, and like `File` in a browser, these are accessors on
+> `File.prototype` rather than properties of the object itself. `Object.keys()`,
+> `Object.values()`, `Object.getOwnPropertyNames()` and `JSON.stringify()` only report what an
+> object owns, so they all come back empty. Read them by name, or walk them with `for...in`,
+> which goes up the prototype chain.
+>
+> ```js
+> Object.keys(file);         // []
+> JSON.stringify(file);      // "{}"
+> file.filename;             // "/Users/ada/notes.json"
+> for (const key in file) {} // "filesize", "filename", and the methods
+> ```
+
 ### filename
 
 ```ts

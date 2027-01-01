@@ -84,11 +84,26 @@ protected:
     /* The cursors of SDL */
     void setSystemCursor(CURSOR_TYPE cursor) override;
 
+    /*
+        Whether the platform follows a drag of the system itself, with the steps the callbacks of
+        JS have : macOS does, with a view registered for dragged types over the window of SDL
+        (osx/DragNSView.mm), so what SDL reports there would be the same drop a second time
+    */
+    virtual bool followsDragsItself() const
+    {
+        return false;
+    }
+
     /* Gives an event of SDL to UIInterface */
     void handleEvent(const SDL_Event *ev);
     /* An event of SDL as if the window wasn't shown turned (m_Turn) */
     void turnEvent(SDL_Event *event) const;
     static bool WatchEvents(void *arg, SDL_Event *event);
+
+    /* The files of the drop that is being reported, and where the pointer last was */
+    std::vector<std::string> m_DroppedFiles;
+    float m_DropX = 0;
+    float m_DropY = 0;
     /* The size of the window changed (in points), and what the system calls while the user drags its edge */
     virtual void sizeChanged(int width, int height)
     {

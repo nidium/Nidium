@@ -51,10 +51,13 @@ public:
     void stopApplication();
     void setWindowFrame(int x, int y, int w, int h);
     void saveFileDialog(const SaveFileOptions &options, std::function<void(const char *path)> done) override;
-    void openFileDialog(const char *files[],
-                        void (*cb)(void *nof, const char *lst[], uint32_t len),
-                        void *arg,
-                        int flags = 0);
+    void openFileDialog(const OpenFileOptions &options,
+                        std::function<void(const std::vector<std::string> &paths)> done) override;
+    /* DragNSView follows the drag itself, with every step the callbacks of JS have */
+    bool followsDragsItself() const override
+    {
+        return true;
+    }
     UICocoaConsole *getConsole(bool create = false, bool *created = NULL);
     void enableSysTray(const void *imgData = NULL, size_t imageDataSize = 0);
     void disableSysTray();

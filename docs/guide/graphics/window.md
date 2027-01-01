@@ -154,18 +154,21 @@ positive away from the user; `e.x`, `e.y`). `window.scrollWheel()` simulates a s
 
 | Method | |
 |---|---|
-| `openFileDialog(types, callback)` | Lets the user pick files. `types`: an array of extensions (`["png", "jpg"]`) or `null`. `callback(files)` gets an array of `File` objects ([Files and storage](../system/files.md)), empty when the user cancels (macOS, Windows). Multiple selection is allowed. |
+| `openFileDialog(types, callback)` | Lets the user pick files. `types`: an array of extensions (`["png", "jpg"]`) or `null`. `callback(files)` gets an array of `File` objects ([Files and storage](../system/files.md)), empty when the user cancels. Multiple selection is allowed. |
 | `saveFileDialog({ name, directory, types }, callback)` | Asks where to save a file. `callback(path)` gets an absolute path, or `null` when the user cancels. The application writes the file ([`node:fs`](../../api/node-fs.md)). |
-| `openDirDialog(callback)` | Lets the user pick a directory (macOS and Windows; on Linux it's the file dialog). |
+| `openDirDialog(callback)` | Lets the user pick a directory. |
 | `alert(message)` | A modal alert box: the loop is blocked until it's closed. |
 | `notify(title, body, sound)` | Shows a system notification; `sound` is a boolean. Does nothing on Windows yet. |
 | `openURL(url)` | Opens a URL in the system browser (only `http:`, `https:` and `mailto:` ones) |
 | `exec(command)` | Runs a shell command (`/bin/sh -c`, `cmd /c` on Windows) and returns its standard output. Blocks the loop until it ends. |
 | `setSystemTray({ icon, menu })` | Shows an icon in the menu bar (macOS only; does nothing on Windows and Linux): `icon` an `Image`, `menu` an array of `{ title, id }`. A click calls `window._onsystemtrayclick({ id })`. |
 
-On macOS the file dialogs are sheets: the loop keeps running and the callback is called later. On Windows and
-Linux (GTK) they are modal, and block the loop. On iOS there is no file dialog yet (the callback gets an empty array, or
-`null` for `saveFileDialog()`), `alert()` only writes to the log, and `exec()` doesn't exist.
+The three file dialogs always call their callback after they returned, at the next turn of the loop, whichever
+system it is. On macOS they are sheets: the loop keeps running while one is open. On Windows and Linux (GTK) they
+are modal, and the loop is blocked until one is answered. On iOS they are the document picker of the system: it
+hands the application a copy of the files that were picked, and `saveFileDialog()` asks for a directory and puts
+`name` in it, since iOS has no panel that asks where to save. There, `alert()` only writes to the log and
+`exec()` doesn't exist.
 
 ## Documents opened with the application
 
@@ -181,8 +184,8 @@ window.addEventListener("openfiles", (event) => {
 
 ## Files dropped on the window
 
-When files are dragged from the Finder onto the window, nidium calls these functions if they exist (macOS only; Windows and
-Linux don't support it yet):
+When files are dragged from the file manager onto the window, nidium calls these functions if they exist. On iOS
+nothing is dropped on a window, so none of them is called there:
 
 | Callback | |
 |---|---|
@@ -193,6 +196,11 @@ Linux don't support it yet):
 
 `e` contains `x`, `y` (`clientX`, `clientY`) and `files`, an array of `File` objects. Always return a boolean
 from the first three.
+
+On macOS the real drag is followed: the three first callbacks are called while the files move over the window, and
+refusing shows the user that the drop isn't accepted. On Windows and Linux the system only names the files once
+they are let go, so the three happen one after the other at that moment, and `_onFileDragLeave` is never called.
+[`dropFiles()`](../../api/window.md#dropfiles) does the same thing from a script, for tests.
 
 ```js
 window._onFileDragEnter = () => true;

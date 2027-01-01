@@ -165,6 +165,7 @@ Releases and documentation:
 | Versions of the dependencies, how to update one, Yoga and SDL | `cmake/Dependencies.cmake`, `patch/` | `notes/dependencies.md` |
 | Packages, signing, releases, CI, size of the executables | `tools/package.py`, `tools/release.py`, `.github/workflows` | `notes/release.md` |
 | Linux (building in OrbStack, the Linux of a release, x86_64, what is specific), arm64 macOS pitfalls | `src/Interface/linux`, `tools/ci` | `notes/platforms.md` |
+| The window and the OS: what the four platforms owe each other, the file dialogs, dropped files | `src/Interface` | `notes/interface.md` |
 | Tests: suites, tests server, sanitizers, how to write a test | `tests/` | `notes/tests.md` |
 | Style, benchmark, tracing frames, profiling natives and JS | `tests/bench`, `Binding/NativeProfile.h` | `notes/tools.md` |
 | Tasks, messages between threads, the event loop, timers | `src/Core`, `src/libapenetwork` (C) | `notes/core.md` |
@@ -184,8 +185,7 @@ Releases and documentation:
 | The documentation | `docs/`, `tools/check_docs.py` | `notes/docs.md` |
 | What isn't done | | `ROADMAP.md` |
 
-Not in a note: `src/Interface` is the window and the OS, one directory per platform (`sdl/` is the window and the events of
-macOS and Linux, which the two derive from; `UIInterface` has no SDL); `src/Embed` is the JS of the
+Not in a note: `src/Embed` is the JS of the
 frontend (`preload.js`, the first module of an application, `dom/`, and `additions/` to the native classes).
 `examples/` is published with the code (`dom-showcase`: every part of the DOM). Other applications are in `~/dev/nidium-demo/demos/` (`slingshot`, `kitchen`, `dom-form`, `onde-vue`, `vite-vue`).
 

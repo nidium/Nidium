@@ -32,10 +32,10 @@ public:
     void runLoop() override;
     void quitApplication() override;
     void saveFileDialog(const SaveFileOptions &options, std::function<void(const char *path)> done) override;
-    void openFileDialog(const char *files[],
-                        void (*cb)(void *nof, const char *lst[], uint32_t len),
-                        void *arg,
-                        int flags = 0) override;
+    void openFileDialog(
+        const OpenFileOptions &options,
+        std::function<void(const std::vector<std::string> &paths)> done)
+        override;
     void onNMLLoaded() override;
     void setTitleBarHidden(int buttonsX, int buttonsY) override;
     /* None : what an application logs goes to the terminal it was started from, if any */

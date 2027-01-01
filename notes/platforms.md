@@ -95,9 +95,36 @@ What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   of Windows hangs off a window that is never on screen, and GTK waits in `gtk_dialog_run()` for
   somebody to close it, so a test or a CI job put a modal dialog on the desktop of whoever was
   there and stopped. A marker before `gtk_file_chooser_dialog_new()` showed it printing three
-  times in one hidden run, which is how it was seen without opening one. The callback is called
-  from inside the call there, as it already was on Linux with no display and on a cancel; only
-  macOS answers a dialog later, which is a difference of the three platforms nobody has settled.
+  times in one hidden run, which is how it was seen without opening one. What the callback is
+  called from is settled since 2026-12-31 -- the next turn of the loop, on every system and for
+  the three dialogs ([interface.md](interface.md)).
+- What the open dialog answered with was wrong in three ways until 2026-12-31, all of them read
+  rather than hit. On Linux it could answer nothing at all: the array of paths was allocated with
+  `malloc(sizeof(char *) * len)` and a null came back to `return;`, past both `cb()` and
+  `gtk_widget_destroy()` -- the callback of JS is never called and the dialog stays on screen with
+  nobody to close it. `len` is zero for an ACCEPT with no selection, and `malloc(0)` is allowed to
+  answer null, so it isn't only a machine out of memory. The list is now only allocated for a
+  file, a `strdup()` that fails leaves one out instead of giving null to
+  `JSFile::GenerateJSObject()`, and the dialog goes whatever happened. On macOS the paths handed
+  to the callback were `[[url relativePath] UTF8String]`: the buffer belongs to an autoreleased
+  string, and `-relativePath` is the path of a URL that has a base and nil for one that hasn't,
+  where `-path` is what a panel answers about. It builds `std::string`s of its own now, as
+  Windows does, and its `malloc()` -- `sizeof(char **)`, and never checked -- is gone with them.
+  In the binding, `JS_openFileDialog()` counted the bytes of the list of types in 32 bits:
+  `new Array(4294967295)` made `len + 1` zero, so `malloc()` gave back a few bytes and the
+  terminating NULL was written outside them. It is a `size_t` now, and the loops that walk the
+  array are `uint32_t` rather than `int`. The TODO above it about leaking on a cancel went too:
+  every platform calls the callback exactly once, which is what frees what waits.
+- Linux reads what the caller asks of the open dialog since 2026-12-31. The three
+  `kOpenFile_` flags were counted nowhere in `X11UIInterface.cpp` (macOS reads all three, Windows
+  all three): the chooser was always `GTK_FILE_CHOOSER_ACTION_OPEN` with
+  `gtk_file_chooser_set_select_multiple(..., TRUE)` hard-coded, so `window.openDirDialog()` put up
+  an *Open File* chooser and answered with files, and a caller that asked for one file could pick
+  several. It is `GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER` now when the caller wants directories and
+  not files -- the rule Windows derives `FOS_PICKFOLDERS` by -- with the filter of extensions left
+  off, since none says anything about a directory, and multiple selection follows its flag. A
+  chooser of GTK does files or directories, not both at once, where `NSOpenPanel` takes
+  `setCanChooseFiles:` and `setCanChooseDirectories:` apart; nothing in the tree asks for both.
 - `main()` sets the locale of the user but keeps `LC_NUMERIC` to "C", and GTK is told not to set it
   (`gtk_disable_setlocale()`): with a decimal comma (fr_FR, de_DE...) `strtod()` and `printf()` would read
   and write "0,5", and no `rgba()` color nor length would parse. nidium-server does the same since 2026-12-30
@@ -339,9 +366,27 @@ the lists of the system. A key is its `UIKey`: the letters and digits are the on
   the `HandleEvents` timer from running frames: the GPU can't be used there. Measured in the simulator: 0% of the
   processor there, and the window drawn again when the application comes back. A memory warning runs the GC and
   empties the caches of Skia (its textures, its glyphs).
-- **The rest** of `UIInterface`: the clipboard is `UIPasteboard`, `openFileDialog()` and `saveFileDialog()` give nothing (TODO: a
-  document picker), `quitApplication()` ends the process (only tests ask for it), alerts are logged. The cache is
-  `Library/Caches/nidium`, the user directory `Documents`.
+- **The rest** of `UIInterface`: the clipboard is `UIPasteboard`, `quitApplication()` ends the process (only
+  tests ask for it), alerts are logged. The cache is `Library/Caches/nidium`, the user directory `Documents`.
+- **The file dialogs** are `UIDocumentPickerViewController`, since 2026-12-31; they answered with nothing until
+  then (`/* TODO: UIDocumentPickerViewController */`), and `saveFileDialog()` wasn't even overridden -- the
+  default of `UIInterface` answered "no path", which an application can't tell from a user who cancelled. That
+  default is gone: the virtual is pure, as `openFileDialog()` always was.
+  A file is asked for with `UIDocumentPickerModeImport` (`asCopy:YES`), so the system puts a copy in the
+  application's own temporary directory and the path needs no security scope to be read or written -- which is
+  what the path of the other three platforms promises. A directory can't be copied, so it is taken as it is
+  (`UIDocumentPickerModeOpen`) and `startAccessingSecurityScopedResource` is called and never stopped: the
+  application is given a path and reads it whenever it likes.
+  iOS has no panel that asks where to save, so `saveFileDialog()` asks for the directory and puts
+  `options.name` in it (`Untitled` when there is none), with `WithExtension()` as Windows does. Nothing asks
+  about a file that is already there: a picker of a directory doesn't list what is in it, so there is nothing to
+  ask about before the application writes, and the other platforms ask because their panel knows the name.
+  The extensions become `UTType`s (`UniformTypeIdentifiers`, linked for this, iOS 14), and an older system is
+  offered `public.item` instead -- `CMAKE_OSX_DEPLOYMENT_TARGET` is one variable for macOS 11 and iOS 11, which
+  nobody has split. The delegate keeps itself while the picker is up (the file has no ARC, and `-delegate` is
+  weak) and answers exactly once: a sheet swiped away calls no delegate of the picker, only
+  `presentationControllerDidDismiss:`, so it listens to both.
+  None of this was compiled or run: there is no Mac on this machine (2026-12-31).
 - **The application run** is the NML given as the first argument (relative to `Documents` if it isn't absolute
   nor a URL), else `embed://default.nml`. In the simulator a path of the Mac can be given: `xcrun simctl install <device> bin-ios-sim/nidium.app`, then
   `SIMCTL_CHILD_NIDIUM_MUTE=1 xcrun simctl launch <device> org.nidium.app ~/dev/nidium-demo/demos/dom-showcase/index.nml`

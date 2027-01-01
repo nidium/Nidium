@@ -596,7 +596,9 @@ if(NIDIUM_IOS)
 
     target_link_libraries(nidium PRIVATE nidiumfrontend
         "-framework UIKit" "-framework QuartzCore" "-framework Metal" "-framework IOSurface" "-framework CoreHaptics"
-        "-framework CoreVideo" "-framework Foundation")
+        "-framework CoreVideo" "-framework Foundation"
+        # UTType, what the file dialogs name the extensions they ask for with (UIKitUIInterface.mm)
+        "-framework UniformTypeIdentifiers")
     # The native modules of the application (NIDIUM_MODULES) : on iOS, the only way to have native code
     nidium_link_modules(nidium)
     # Nothing loads a library there : what nothing refers to goes, and nothing is exported but main

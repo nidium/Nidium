@@ -282,6 +282,21 @@ Checks if pressing the mouse at a point would move the window. A window without 
 
 See also: [`Canvas.windowDrag`](canvas.md#windowdrag)
 
+### dropFiles()
+
+```ts
+dropFiles(files: string[], x: number, y: number): boolean
+```
+
+Simulates files dropped on the window by the system, for tests: a drag from the file manager can't be made from a script. The callbacks below are called one after the other, and each can refuse.
+
+- `files`: The absolute paths of the files. An empty array drops nothing
+- `x`: Horizontal position in the window
+- `y`: Vertical position in the window
+- Returns: true if the application took them
+
+See also: [`_onFileDrop`](#_onfiledrop)
+
 ### exec()
 
 ```ts
@@ -422,11 +437,11 @@ Shows the window again after `close()`.
 openDirDialog(fn: (files: File[]) => void): void
 ```
 
-Lets the user pick a directory on macOS and Windows. On Linux, it opens the file dialog.
+Lets the user pick a directory.
 
-- `fn`: Called with the choice. It must be a function
-  - `files`: The directory, in an array. Empty when the user cancels, when the window is hidden
-    (`NIDIUM_HIDDEN_WINDOW`: nobody is there to answer), and always on iOS, which has no file dialog yet
+- `fn`: Called with the choice, after `openDirDialog()` returned. It must be a function
+  - `files`: The directory, in an array. Empty when the user cancels, and when the window is hidden
+    (`NIDIUM_HIDDEN_WINDOW`: nobody is there to answer)
 
 ### openFileDialog()
 
@@ -437,15 +452,19 @@ openFileDialog(types: string[] | null, fn: (files: File[]) => void): void
 Lets the user pick files.
 
 - `types`: The extensions the user can pick, or null for all. An array that is empty asks for all too
-- `fn`: Called with the choice. It must be a function
-  - `files`: The files. Empty when the user cancels, when the window is hidden
-    (`NIDIUM_HIDDEN_WINDOW`: nobody is there to answer), and always on iOS, which has no file dialog yet
+- `fn`: Called with the choice, after `openFileDialog()` returned. It must be a function
+  - `files`: The files. Empty when the user cancels, and when the window is hidden
+    (`NIDIUM_HIDDEN_WINDOW`: nobody is there to answer). On iOS they are copies the system put in the
+    application's own storage, not the files that were picked
 
 ```js
 window.openFileDialog(["png", "jpg"], (files) => {
     for (const file of files) console.log(file.filename);
 });
 ```
+
+Read each one by name, as above: a [`File`](file.md#properties) keeps its properties on its
+prototype, so `Object.keys()` and `JSON.stringify()` show an empty object.
 
 ### saveFileDialog()
 
@@ -464,7 +483,8 @@ Asks the user where to save a file. The file isn't created nor written: do it wi
   - `directory`: The path of the directory it opens in. By default, the system chooses
   - `types`: The extensions the file can have. The first one is added to a name that has none of them
 - `fn`: Called with the choice, after `saveFileDialog()` returned
-  - `path`: The absolute path of the file, or null when the user cancels. Always null on iOS, which has no file dialog yet
+  - `path`: The absolute path of the file, or null when the user cancels. On iOS the user picks the directory
+    and `name` is the file in it, since the system has no panel that asks where to save
 
 The system asks before it gives the path of a file that exists: writing to it replaces it.
 

@@ -17,6 +17,16 @@ The other natives (`bool JS_foo(v8::Isolate *cx, JSCallArgs &args)`) convert wit
 &a, &b...)`, also chosen by the type of each variable; what isn't given is left untouched. A static native of a
 table that isn't a method of a class is listed as `JSNativeCall<fn>`.
 
+`ListProperties()` and `ListMethods()` are installed on the **prototype** template
+(`SetAccessorProperty()` and `Set()` on `tpl->PrototypeTemplate()`, `ClassMapper.h:235`), with
+`v8::DontDelete` and nothing else -- so they are enumerable, but an instance owns none of them. That is what
+browsers do with their host objects too, and it is worth knowing before answering a bug report about it:
+`Object.keys()`, `Object.values()`, `Object.getOwnPropertyNames()` and `JSON.stringify()` all report what an
+object owns, so every one of them comes back empty for a `File`, a `Canvas` or any other class of ours, while
+`for...in` lists everything and reading a property by name works. Issue 87 is exactly that, measured again on
+2026-12-31 and unchanged by the move to V8; the reference said nothing about it, and it says it now
+(`docs/api/file.md`, under its properties).
+
 A `v8::Local<v8::Object>` is the one to watch: null and undefined give an **empty handle**, not the null of JS
 (`JSArgs.h`), so a native that asks one of them whether it is null (`obj->IsNull()`) dereferences nothing and
 the process ends. `obj.IsEmpty()` is the question to ask -- `JSHTTP.cpp:104` is the shape -- or the parameter is
@@ -172,6 +182,13 @@ aren't written to be read by another thread.
   `native->m_X = object`; in a `Constructor()`, last. Until then nothing traces it, and a full collection frees it (reading it is then a crash:
   `DisplayTree.root`, one start in a few with `--gc-interval=2000`, until 2026-12-24. The first object of its kind is what
   allocates in the old generation, a loop that makes the same one again never showed it).
+- **A class with a `JSHeap` and no `jsTrace()` has a bug**, not a missing feature: the reference is never visited,
+  so a collection takes its node, and `reset()` then hits one that isn't in use (`node->is_in_use()`, which only a
+  Debug V8 checks). `JSWindow` was one -- `m_DraggedFiles`, the files that are over the window while they are
+  dragged, from `dragBegin()` to `dragEnd()`. It was never seen because a drag of the Finder lasts a moment and
+  macOS was the only platform that had one; a drop made from a test (`window.dropFiles()`) under
+  `--gc-interval=200` aborts on it every time (2026-12-31). Worth asking of a class that has one: `git grep -n
+  "JSHeap" -- src/Binding` against the classes that declare `jsTrace`.
 - A native object that keeps the JS object of another one alive (a node of a tree and its parent) can't trace
   `m_Instance`, which is weak: a class that says so (`kTracedByOthers`) keeps a `JSHeap` of its own object,
   which its cell traces, and the others call `native->traceInstance(trc)` (`JSDisplayNode`). A canvas has
