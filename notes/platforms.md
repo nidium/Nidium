@@ -87,6 +87,13 @@ What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   2026-12-29, which nobody could free, as the caller only ever got a pointer inside it: a leak of the string and
   its buffer at each call, and of the string alone when `popen()` failed. macOS gives the `UTF8String` of an
   autoreleased `NSString`, which is what the FIXME meant by the implementations being different.
+- `System::getEmbedDirectory()` can answer null on Linux, and whoever reads it has to take that: the `System` of the
+  platform builds `m_EmbedPath` in its constructor from `readlink("/proc/self/exe")`, and leaves the null it was
+  given when that says nothing. Since 2026-12-29 an allocation that fails leaves it null too, rather than being
+  written through (`snprintf()` into a null pointer, checked with a failing `malloc()`: it crashed). Windows keeps
+  the same thing in a `std::string` and has none of this. Its destructor frees the buffer since 2026-12-29; until
+  then nothing did, which LeakSanitizer never showed, as the `System` is made once and outlives everything, so the
+  buffer it still points to is reachable rather than lost -- counting the allocations against the frees shows it.
 
 ## iOS
 
