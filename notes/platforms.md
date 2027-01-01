@@ -76,7 +76,11 @@ What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   other (checked in a headless weston only). The window has one pixel per point (no
   `SDL_WINDOW_HIGH_PIXEL_DENSITY` and a pixel ratio of 1): a compositor that scales enlarges it.
 - GTK (dialogs, the console window) is initialized with `gtk_init_check()` after the window exists; without a
-  display for it `System::initSystemUI()` returns false and an alert is written to stderr.
+  display for it `System::initSystemUI()` returns false and an alert is written to stderr. `System::alert()` asks
+  for it only when a window may be shown: it answers `HidesWindow()` before `initSystemUI()` since 2026-12-30, so
+  a run with `NIDIUM_HIDDEN_WINDOW=1` opens no display for a dialog nobody could answer (it did until then, which
+  a marker in `initSystemUI()` showed, as neither strace nor a quieter sign of it was at hand). The message is on
+  stderr before either check, so what a run with no window has to say is said whatever happens.
 - `main()` sets the locale of the user but keeps `LC_NUMERIC` to "C", and GTK is told not to set it
   (`gtk_disable_setlocale()`): with a decimal comma (fr_FR, de_DE...) `strtod()` and `printf()` would read
   and write "0,5", and no `rgba()` color nor length would parse. `navigator.language` (`__nidium__.language`, the frontend's) is a BCP 47 tag made from
