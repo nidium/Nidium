@@ -156,9 +156,13 @@ function(nidium_core target product)
     if(WIN32)
         # Core/System.cpp and Core/Files.cpp
         target_link_libraries(${target} PUBLIC iphlpapi psapi userenv)
-    elseif(APPLE AND NOT NIDIUM_IOS)
-        # The events of the files (Core/FileWatcher.cpp)
-        target_link_libraries(${target} PUBLIC "-framework CoreServices")
+    elseif(APPLE)
+        # The languages of the user (Core/System.cpp), on iOS too
+        target_link_libraries(${target} PUBLIC "-framework CoreFoundation")
+        if(NOT NIDIUM_IOS)
+            # The events of the files (Core/FileWatcher.cpp)
+            target_link_libraries(${target} PUBLIC "-framework CoreServices")
+        endif()
     endif()
     target_link_libraries(${target} PUBLIC
         nidium-options apenetwork dep::v8 dep::leveldb dep::llhttp dep::jsoncpp dep::ada dep::zlib dep::brotli)

@@ -65,6 +65,8 @@ std::vector<Address> GetAddresses();
 bool GetUser(User *user, int64_t *error);
 std::string GetHostname();
 std::string GetHome();
+/* The language of the user, a BCP 47 tag ("fr-FR"). "en-US" when the system names none */
+std::string GetLanguage();
 /* "Darwin", "27.2.0", "Darwin Kernel Version...", "arm64" */
 void GetName(std::string *type, std::string *release, std::string *version, std::string *machine);
 double GetUptime();

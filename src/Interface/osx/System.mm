@@ -84,8 +84,28 @@ const char *System::execute(const char *cmd)
 
 void System::openURLInBrowser(const char *url)
 {
-    NSString *nsurl = [NSString stringWithCString:url encoding:NSASCIIStringEncoding];
-    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:nsurl]];
+    if (!SystemInterface::OpensInBrowser(url)) {
+        return;
+    }
+
+    @autoreleasepool {
+        /*
+            @() is stringWithUTF8String:. What window.openURL() sends is always valid UTF-8
+            -- JSAutoByteString encodes with kReplaceInvalidUtf8, so a lone surrogate of JS
+            arrives as U+FFFD -- so @() answers a string for every URL of an application.
+            The nil is answered for because this is a virtual that C++ can call with other
+            bytes, and because URLWithString: raises on nil instead of answering nil: that is
+            what reading the URL as ASCII walked into until 2026-12-30, for any byte over
+            0x7f, and nothing catches it -- nidium runs its own loop, not [NSApp run], so the
+            exception reaches objc_terminate.
+        */
+        NSString *str = @(url);
+        NSURL *nsurl  = str ? [NSURL URLWithString:str] : nil;
+
+        if (nsurl) {
+            [[NSWorkspace sharedWorkspace] openURL:nsurl];
+        }
+    }
 }
 
 const char *System::getEmbedDirectory()
@@ -217,23 +237,6 @@ void System::alert(const char *message, AlertType type)
     [alert release];
 }
 
-
-const char *System::cwd()
-{
-    static char dir[MAXPATHLEN];
-
-    getcwd(dir, MAXPATHLEN);
-
-    return dir;
-}
-
-const char *System::getLanguage()
-{
-    NSString* language = [[NSLocale preferredLanguages] objectAtIndex:0];
-    const char *clang = [language cStringUsingEncoding:NSASCIIStringEncoding];
-
-    return clang;
-}
 
 void System::sendNotification(const char *title, const char *content, bool sound)
 {

@@ -41,9 +41,6 @@ System::System()
         NSString *documents
             = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
         CopyPath(documents, m_UserPath, "/");
-
-        NSString *language = [NSLocale preferredLanguages].firstObject;
-        snprintf(m_Language, sizeof(m_Language), "%s", language ? language.UTF8String : "en");
     }
 }
 
@@ -69,8 +66,14 @@ const char *System::getUserDirectory()
 
 void System::openURLInBrowser(const char *url)
 {
+    if (!SystemInterface::OpensInBrowser(url)) {
+        return;
+    }
+
     @autoreleasepool {
-        NSURL *nsurl = [NSURL URLWithString:@(url)];
+        /* The string before the URL, as on macOS : URLWithString: raises on nil */
+        NSString *str = @(url);
+        NSURL *nsurl  = str ? [NSURL URLWithString:str] : nil;
 
         if (nsurl) {
             dispatch_async(dispatch_get_main_queue(), ^{
@@ -78,22 +81,6 @@ void System::openURLInBrowser(const char *url)
             });
         }
     }
-}
-
-const char *System::cwd()
-{
-    static char dir[MAXPATHLEN];
-
-    if (!getcwd(dir, MAXPATHLEN)) {
-        dir[0] = '\0';
-    }
-
-    return dir;
-}
-
-const char *System::getLanguage()
-{
-    return m_Language;
 }
 
 void System::alert(const char *message, AlertType type)

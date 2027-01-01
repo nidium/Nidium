@@ -9,9 +9,6 @@
 #include "Core/Messages.h"
 #include "Net/HTTPStream.h"
 #include "IO/FileStream.h"
-#ifdef NIDIUM_PRODUCT_FRONTEND
-#include "Interface/SystemInterface.h"
-#endif
 
 using namespace Nidium::Binding;
 using namespace Nidium::Core;
@@ -137,11 +134,11 @@ void Context::onMessage(const SharedMessages::Message &msg)
         {
             const char *str = (char *)msg.dataPtr();
 
-#ifdef NIDIUM_PRODUCT_FRONTEND
-            Interface::SystemInterface::GetInstance()->print(str);
-#else
+            /*
+                The window of a console, when the frontend has one on screen, is served by
+                Frontend::Context::log() before anything reaches here (Frontend/Context.cpp)
+            */
             fwrite(str, 1, strlen(str), stdout);
-#endif
 
             free(msg.dataPtr());
         }

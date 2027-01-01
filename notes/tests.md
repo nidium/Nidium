@@ -90,15 +90,25 @@ None of this is in the repository, and a suite that needs it fails without sayin
   `tests/dom/run.sh` doesn't set it, and without it the suites that read the window back say nothing about EGL:
   every pixel comes out white, so `display` gave 26 of its checks as failures with colors like `255,255,255,
   expected 30,60,200`, and `interact` the same, which reads exactly like a regression in what paints. With it,
-  `display` is 789 of 815 on this machine and `interact` passes; the 26 that are left are the `will-change`
-  ones, which ask for pixels that were not drawn again and get thousands on llvmpipe (2026-12-30). Export it
-  before `run.sh`, as for the other suites.
+  `display` is 815 of 815 on this machine and `interact` passes. Export it before `run.sh`, as for the other
+  suites. White is also what two frames of a comparison come back as: `will-change` asks whether a texture and
+  a straight draw give the same pixels, and blank frames answer yes, so a run without the variable can make
+  that part look right while nothing is drawn at all (2026-12-31).
+
+- The 26 of `display` that failed until 2026-12-31 were the environment, not the engine: 24 compared the pixels
+  of a texture with the pixels of a straight draw, which the software rasteriser of Mesa doesn't reproduce
+  exactly (`notes/graphics.md`, "What is kept as a texture"), and the suite now probes for that and says on the
+  line of its result how many it didn't make. The other 2 asked `getBoundingClientRect()` for a `left` of
+  120.5px, which the layout puts on the grid of the pixels of the display: 120.5 at a ratio of 2, 121 at a ratio
+  of 1, so they only held on a display of 2 and the check now reads the grid.
 
 ## What the suites give on Debian 13 (2026-12-29)
 
-With the window hidden, the EGL of Mesa named, and the packages of `tests/dom/apps` installed: `display` 726/726,
-`styles` 75200/75200, `interact` 137/137, `reload` 1/1, `wpt` 22041/36677 over 1121 files (`better=0 worse=0`),
-`targets` 8/8, 8/8, 8/8 and 9/9, and the frontend of `jsunittest` 649 of 652.
+With the window hidden, the EGL of Mesa named, and the packages of `tests/dom/apps` installed: `display` 815/815
+with 24 comparisons of a texture not made (the bullets above say why; this said 789/815, and 726/726 before the
+EGL was named),
+`styles` 75200/75200, `interact` 155/155, `reload` 1/1, `wpt` 22041/36677 over 1121 files (`better=0 worse=0`),
+`targets` 8/8, 8/8, 8/8 and 9/9, and the frontend of `jsunittest` 654 of 657 (2026-12-30).
 
 Those 3 are a font and the rasterizer, and they say which in the exception they throw: `Canvas2D font of another
 system` asks for Consolas, which Linux doesn't have; `The edges of a path are smoothed` counts 5 levels of grey
@@ -106,7 +116,17 @@ where it wants more; and `Paragraph characters` gets a caret 31.08 high where th
 that need `skdiff` pass since the visual tests take their canvas through `getContext()`, which is what the 5 of an
 earlier count were: those two, and these three.
 
-`dev` is 10 of 12, the same two every run: "the script of a component: only it starts again" leaves the counter at
+The debug build gives the same numbers (2026-12-30, `notes/bindings.md` for the run): frontend 654 of 657 with
+these three and the same assertions, server 316/316, `reload` 1/1. Its only output of its own is
+`[INFO:UIInterface] (SDLUIInterface.cpp:261) OpenGL version : 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1`, which a
+Debug build prints because it raises the level of the logger to `APE_LOG_DEBUG` (`src/Core/Context.cpp:40`);
+`NIDIUM_VERBOSITY=0` puts it back to the one of a release, which the runner wants -- its summary is placed with
+carriage returns and a line printed into it garbles the box. `NIDIUM_GL_DEBUG`, on by default there, logged no
+`GLError`: it reads `GL_SAMPLER_BINDING` (`src/Binding/JSCanvas2DContext.cpp:1570`), which needs GL 3.3 where
+SDL asks for 3.2 core, and Mesa grants 4.5.
+
+`dev` is 10 of 12, though not quite "every run": one run of 2026-12-30 gave 11, with only "the
+server starts again" left, and the next gave 10 again, so one of the two comes and goes. Both: "the script of a component: only it starts again" leaves the counter at
 the 7 it had instead of the 1 the changed `ref()` gives it, so the script of the component wasn't run again, and
 "the server starts again" never sees the page load again after `vite.config.ts` changes, with
 `The server is being restarted or closed` and a `main.ts` answered with HTML in the log. Vite is the 8.4.2 the

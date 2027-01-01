@@ -899,9 +899,25 @@ void UICocoaInterface::openFileDialog(const char *files[],
         NSMutableArray *fileTypesArray = [NSMutableArray arrayWithCapacity:0];
 
         for (int i = 0; files[i] != NULL; i++) {
-            [fileTypesArray addObject:[NSString stringWithCString:files[i] encoding:NSASCIIStringEncoding]];
+            /* UTF-8, as saveFileDialog() does : addObject: raises for the nil that ASCII
+               answered with for any extension that isn't of it */
+            NSString *type = [NSString stringWithUTF8String:files[i]];
+
+            if (type) {
+                [fileTypesArray addObject:type];
+            }
         }
-        [openDlg setAllowedFileTypes:fileTypesArray];
+        /*
+            Never an empty one : "If you specify an empty array for this parameter, the Save
+            panel raises an exception" (the documentation of allowedFileTypes), and nil, which
+            is not setting it at all, is what means every type. window.openFileDialog([], cb)
+            reaches this : an array of JS that is empty isn't null, so JS_openFileDialog()
+            hands over a list of one NULL rather than no list, and the loop above adds nothing.
+            Windows answers the same question the same way (WindowsUIInterface.cpp:895).
+        */
+        if (fileTypesArray.count > 0) {
+            [openDlg setAllowedFileTypes:fileTypesArray];
+        }
     }
 
     [openDlg setCanChooseFiles:(flags & kOpenFile_CanChooseFile ? YES : NO)];
@@ -943,10 +959,17 @@ void UICocoaInterface::saveFileDialog(const SaveFileOptions &options, std::funct
         NSMutableArray *types = [NSMutableArray arrayWithCapacity:options.types.size()];
 
         for (const std::string &type : options.types) {
-            [types addObject:[NSString stringWithUTF8String:type.c_str()]];
+            NSString *nstype = [NSString stringWithUTF8String:type.c_str()];
+
+            if (nstype) {
+                [types addObject:nstype];
+            }
         }
-        /* The panel adds the first one, and asks about the name it then has */
-        [panel setAllowedFileTypes:types];
+        /* The panel adds the first one, and asks about the name it then has. Not an empty
+           list, which raises, as openFileDialog() above says */
+        if (types.count > 0) {
+            [panel setAllowedFileTypes:types];
+        }
     }
     if (!options.name.empty()) {
         [panel setNameFieldStringValue:[NSString stringWithUTF8String:options.name.c_str()]];

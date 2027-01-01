@@ -16,6 +16,8 @@
 #include "Binding/JSFile.h"
 #include "Binding/JSUtils.h"
 
+#include "Core/System.h"
+
 #include "Interface/SystemInterface.h"
 #include "Interface/UIInterface.h"
 
@@ -1355,6 +1357,23 @@ nidium_window_openfilecb(void *_nof, const char *lst[], uint32_t len)
 }
 
 /*
+    Nobody is there to answer a dialog, as saveFileDialog() does : the dialogs of macOS and of
+    Windows are shown by a window that is never on screen, and the one of GTK blocks in
+    gtk_dialog_run() until somebody closes it. A run that shows nothing (a test, a CI job) opened
+    one on the desktop of whoever was there, and waited (2026-12-30).
+*/
+static bool AnswerWithNothing(struct _nidiumopenfile *nof)
+{
+    if (!SystemInterface::HidesWindow()) {
+        return false;
+    }
+
+    nidium_window_openfilecb(nof, NULL, 0);
+
+    return true;
+}
+
+/*
     What the wheel or the trackpad does, for tests (the system can't be asked to
     scroll): with the mouse at (x, y), a scroll of (dx, dy) points. |state| is
     0 for the start of a gesture, 1 while it moves (the default), 2 for its
@@ -1610,12 +1629,19 @@ bool JSWindow::JS_openDirDialog(v8::Isolate *cx, JSCallArgs &args)
     if (!ConvertArgs(cx, args, 1, &callback)) {
         return false;
     }
+    /* Here, not once the dialog is answered : nothing looks at what is thrown from there */
+    if (!callback->IsFunction()) {
+        JSUtils::ReportError(cx, "The callback must be a function");
+        return false;
+    }
 
     struct _nidiumopenfile *nof = new _nidiumopenfile(cx, callback);
 
-    Context::GetObject<Frontend::Context>(cx)->getUI()->openFileDialog(
-        NULL, nidium_window_openfilecb, nof,
-        UIInterface::kOpenFile_CanChooseDir);
+    if (!AnswerWithNothing(nof)) {
+        Context::GetObject<Frontend::Context>(cx)->getUI()->openFileDialog(
+            NULL, nidium_window_openfilecb, nof,
+            UIInterface::kOpenFile_CanChooseDir);
+    }
 
     return true;
 }
@@ -1766,9 +1792,19 @@ bool JSWindow::JS_openFileDialog(v8::Isolate *cx, JSCallArgs &args)
         return false;
     }
 
+    if (!callback->IsFunction()) {
+        JSUtils::ReportError(cx, "The callback must be a function");
+        return false;
+    }
+
     bool isarray = false;
 
-    if (!types->IsNull()
+    /*
+        Empty, never null : ConvertArgs() answers an empty handle for null and for undefined
+        (JSArgs.h), and reading one is a dereference of nothing. window.openFileDialog(null, cb),
+        which is how the reference asks for every type, ended the process here until 2026-12-30.
+    */
+    if (!types.IsEmpty()
         && (!JSUtils::IsArrayObject(cx, types, &isarray) || !isarray)) {
         JSUtils::ReportError(cx, "First parameter must be an array or null");
         return false;
@@ -1777,10 +1813,16 @@ bool JSWindow::JS_openFileDialog(v8::Isolate *cx, JSCallArgs &args)
 
     char **ctypes = NULL;
 
-    if (!types->IsNull()) {
+    if (!types.IsEmpty()) {
         JSUtils::GetArrayLength(cx, types, &len);
 
         ctypes = (char **)malloc(sizeof(char *) * (len + 1));
+
+        /* An array of JS says how much this is : new Array(4e9) asked for 32 GB */
+        if (!ctypes) {
+            return JSUtils::ReportOutOfMemory(cx);
+        }
+
         memset(ctypes, 0, sizeof(char *) * (len + 1));
         int j = 0;
         for (int i = 0; i < len; i++) {
@@ -1803,10 +1845,12 @@ bool JSWindow::JS_openFileDialog(v8::Isolate *cx, JSCallArgs &args)
 
     struct _nidiumopenfile *nof = new _nidiumopenfile(cx, callback);
 
-    Context::GetObject<Frontend::Context>(cx)->getUI()->openFileDialog(
-        (const char **)ctypes, nidium_window_openfilecb, nof,
-        UIInterface::kOpenFile_CanChooseFile
-            | UIInterface::kOpenFile_AlloMultipleSelection);
+    if (!AnswerWithNothing(nof)) {
+        Context::GetObject<Frontend::Context>(cx)->getUI()->openFileDialog(
+            (const char **)ctypes, nidium_window_openfilecb, nof,
+            UIInterface::kOpenFile_CanChooseFile
+                | UIInterface::kOpenFile_AlloMultipleSelection);
+    }
 
     if (ctypes) {
         for (int i = 0; i < len; i++) {
@@ -2476,7 +2520,7 @@ JSWindow *JSWindow::RegisterObject(v8::Isolate *cx,
 
     /* What navigator.language says */
     v8::Local<v8::String> jLanguage
-        = JSUtils::NewString(cx, Interface::SystemInterface::GetInstance()->getLanguage());
+        = JSUtils::NewString(cx, Core::System::GetLanguage().c_str());
     JSUtils::DefineProperty(cx, nidiumObj, "language", jLanguage,
                       JSPROP_PERMANENT | JSPROP_ENUMERATE | JSPROP_READONLY);
 

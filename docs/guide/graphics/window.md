@@ -159,7 +159,7 @@ positive away from the user; `e.x`, `e.y`). `window.scrollWheel()` simulates a s
 | `openDirDialog(callback)` | Lets the user pick a directory (macOS and Windows; on Linux it's the file dialog). |
 | `alert(message)` | A modal alert box: the loop is blocked until it's closed. |
 | `notify(title, body, sound)` | Shows a system notification; `sound` is a boolean. Does nothing on Windows yet. |
-| `openURL(url)` | Opens a URL in the system browser (on Windows, only `http:`, `https:` and `mailto:` ones). Does nothing on Linux. |
+| `openURL(url)` | Opens a URL in the system browser (only `http:`, `https:` and `mailto:` ones) |
 | `exec(command)` | Runs a shell command (`/bin/sh -c`, `cmd /c` on Windows) and returns its standard output. Blocks the loop until it ends. |
 | `setSystemTray({ icon, menu })` | Shows an icon in the menu bar (macOS only; does nothing on Windows and Linux): `icon` an `Image`, `menu` an array of `{ title, id }`. A click calls `window._onsystemtrayclick({ id })`. |
 
@@ -273,7 +273,7 @@ its value (`NIDIUM_NO_FRAME_SKIP=0` turns it on).
 
 | Variable | |
 |---|---|
-| `NIDIUM_HIDDEN_WINDOW=1` | The window is never shown; on macOS the application has no icon, doesn't come to the front, and writes the messages of dialogs (an NML that doesn't parse...) to stderr. Frames are still drawn and the window can be read back: useful for tests on a desktop somebody is using. `0` or empty: off. |
+| `NIDIUM_HIDDEN_WINDOW=1` | The window is never shown; on macOS the application has no icon, doesn't come to the front, and writes the messages of dialogs (an NML that doesn't parse...) to stderr. The dialogs that ask for a file (`openFileDialog()`, `openDirDialog()`, `saveFileDialog()`) answer with nothing instead of opening, on every platform. Frames are still drawn and the window can be read back: useful for tests on a desktop somebody is using. `0` or empty: off. |
 | `NIDIUM_MUTE=1` | The audio output is silent (the audio graph runs as usual). `0` or empty: off. |
 | `NIDIUM_CACHE_BUDGET=<megabytes>` | Replaces the default cache budget (`window.cacheBudget`), to try an application with less. |
 | `NIDIUM_TRACE_MEMORY=1` | Prints, at most once a second and only while frames run, the memory the system attributes to the process and the part of their budget the caches use (macOS and iOS). |

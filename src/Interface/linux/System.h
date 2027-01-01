@@ -13,29 +13,34 @@
 namespace Nidium {
 namespace Interface {
 
+/*
+    GTK, opened once for the process and not for a window : an alert of `System` before there
+    is a window asks for it, and so do the dialogs and the console of `UIX11Interface`.
+    `InitSystemUI()` answers false where there is no display to open. Free functions since
+    2026-12-31, as `ToWide()` and `PathOf()` are on Windows : the pair was on `System`, which
+    made the toolkit a member of what answers for the operating system, and left the window
+    interface casting the instance down to this class to reach it.
+*/
+bool InitSystemUI();
+bool SystemUIReady();
+
 class System : public SystemInterface
 {
 public:
     System();
     ~System();
-    float backingStorePixelRatio();
-    const char *getCacheDirectory();
-    const char *getEmbedDirectory();
-    const char *getUserDirectory();
-    void alert(const char *message, AlertType type = ALERT_INFO);
-    bool initSystemUI();
-    bool systemUIReady() const
-    {
-        return m_SystemUIReady;
-    }
-    const char *cwd();
-    const char *getLanguage();
-    void sendNotification(const char *title, const char *content, bool sound);
-    const char *execute(const char *cmd);
+    float backingStorePixelRatio() override;
+    const char *getCacheDirectory() override;
+    const char *getEmbedDirectory() override;
+    const char *getUserDirectory() override;
+    void openURLInBrowser(const char *url) override;
+    void alert(const char *message, AlertType type = ALERT_INFO) override;
+    void sendNotification(const char *title,
+                          const char *content,
+                          bool sound) override;
+    const char *execute(const char *cmd) override;
 
 private:
-    bool m_SystemUIReady;
-    bool m_SystemUIFailed = false;
     char *m_EmbedPath;
     std::string m_Output;
 };

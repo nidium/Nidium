@@ -59,7 +59,7 @@ int main(int argc, char **argv)
         The locale of the user, but not for numbers : the C library would
         then read and write them with the decimal separator of the language
         ("0,5"), where what nidium parses and prints is CSS and JS ("0.5").
-        GTK is told not to set it again (System::initSystemUI()).
+        GTK is told not to set it again (InitSystemUI()).
     */
     setlocale(LC_ALL, "");
     setlocale(LC_NUMERIC, "C");

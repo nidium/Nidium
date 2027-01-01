@@ -13,8 +13,6 @@
 namespace Nidium {
 namespace Interface {
 
-class System;
-
 class SystemInterface
 {
 public:
@@ -27,6 +25,31 @@ public:
 
     /* The pixels of a point, on the display the window is on */
     virtual float backingStorePixelRatio() = 0;
+    /*
+        What the display answers with, or the one the window moved to. Not virtual and on the
+        base since 2026-12-31 -- it only writes the member the base already holds, and iOS and
+        Windows each carried the same four lines, which their window interface reached by
+        casting the instance down to the System of the platform.
+        It isn't always the scale of a display. iOS writes it twice -- the shell with the scale
+        of the scene (`app/ios/main.mm`), then `UIKitUIInterface::fitApplication()` with that
+        times the scale an application asking for more than the screen (`<minsize>`) is fitted
+        by, which is the value it keeps, so the layer and the ratio have the pixels of the screen
+        (`notes/platforms.md`, "The size of an application"). Windows writes the scale of the
+        display, in `followScale()`. Not macOS: the event of SDL does arrive
+        (`SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED`, dispatched by `SDLUIInterface.cpp:421` to the
+        empty `followScale()` of the base) and nothing overrides it, so a window moved to a
+        display of another scale keeps what its constructor read from
+        `[[NSScreen mainScreen] backingScaleFactor]` -- a gap, not a decision. Linux pins the
+        ratio to 1.0 on purpose for now (`linux/System.cpp:73`).
+        Writing it is not the whole of a change of scale, where a platform follows one: the
+        window has its own unit (`SDLUIInterface::m_Unit`) and what draws is told by
+        `Frontend::Context::pixelRatioChanged()` -- `WindowsUIInterface::followScale()` is the
+        complete example. Nothing follows a change on iOS, where canvases read the ratio once.
+    */
+    void setBackingStorePixelRatio(float ratio)
+    {
+        m_fBackingStorePixelRatio = ratio;
+    }
     virtual void openURLInBrowser(const char *url)
     {
         return;
@@ -50,13 +73,9 @@ public:
         return "~/";
     };
     virtual void alert(const char *message, AlertType type = ALERT_INFO) = 0;
-    virtual const char *cwd() = 0;
-    virtual const char *getLanguage() = 0;
     virtual void sendNotification(const char *title,
                                   const char *content,
                                   bool sound = false) {};
-    virtual void showVirtualKeyboard(int flags) {}
-    virtual void hideVirtualKeyboard() {}
     static SystemInterface *GetInstance()
     {
         return SystemInterface::_interface;
@@ -73,15 +92,43 @@ public:
 
         return hidden && *hidden && strcmp(hidden, "0") != 0;
     }
+    /*
+        Whether openURLInBrowser() passes a URL on. Only what a browser or a mail program
+        opens : another scheme could name a program for the desktop to run, and the URL
+        comes from an application (window.openURL()). Every platform answers the same.
+    */
+    static bool OpensInBrowser(const char *url)
+    {
+        return url
+               && (SystemInterface::HasScheme(url, "http://")
+                   || SystemInterface::HasScheme(url, "https://")
+                   || SystemInterface::HasScheme(url, "mailto:"));
+    }
     virtual ~SystemInterface(){};
 
-    virtual void print(const char *buf)
-    {
-        fwrite(buf, 1, strlen(buf), stdout);
-    }
-
 private:
-    void operator=(System const &);
+    /*
+        "HTTPS://" has the scheme "https://" : what names a scheme is of ASCII and its case
+        means nothing (RFC 3986). Not strncasecmp(), which on Windows comes with Core/Port.h
+        and windows.h behind it, and this header is read by much of the frontend.
+    */
+    static bool HasScheme(const char *url, const char *scheme)
+    {
+        for (size_t i = 0; scheme[i] != '\0'; i++) {
+            char c = url[i];
+
+            if (c >= 'A' && c <= 'Z') {
+                c += 'a' - 'A';
+            }
+
+            /* A URL shorter than the scheme ends here, at its own '\0' */
+            if (c != scheme[i]) {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
 protected:
     float m_fBackingStorePixelRatio;

@@ -62,7 +62,7 @@ struct Notify
 } // namespace
 
 // {{{ System
-System::System() : m_SystemUIReady(false), m_EmbedPath(nullptr)
+System::System() : m_EmbedPath(nullptr)
 {
     /*
         Nothing of the display here : this runs before main(), and the window
@@ -162,6 +162,35 @@ const char *System::getUserDirectory()
     return retHome;
 }
 
+/*
+    The browser or the mail program of the desktop, the one GIO answers with
+    (gtk_show_uri_on_window()): not xdg-open, which the distributions nidium is tried on
+    don't all install (tools/ci/linux-distro-test.sh), and no shell for the URL to pass
+    through. macOS and Windows have had this; Linux did nothing at all until 2026-12-30.
+*/
+void System::openURLInBrowser(const char *url)
+{
+    if (!SystemInterface::OpensInBrowser(url)) {
+        return;
+    }
+
+    /* Its own GTK, as this is answered before a window exists too */
+    if (!InitSystemUI()) {
+        return;
+    }
+
+    GError *error = nullptr;
+
+    if (!gtk_show_uri_on_window(nullptr, url, GDK_CURRENT_TIME, &error)) {
+        ndm_logf(NDM_LOG_ERROR, "System", "Can't open %s : %s", url,
+                 error ? error->message : "nothing answers for it");
+    }
+
+    if (error) {
+        g_error_free(error);
+    }
+}
+
 void System::alert(const char *message, AlertType type)
 {
     /*
@@ -174,7 +203,7 @@ void System::alert(const char *message, AlertType type)
 
     /*
         No window on screen to answer a dialog, as on macOS and on Windows. Before GTK, as
-        initSystemUI() opens the display : a run that shows nothing has no use for it
+        InitSystemUI() opens the display : a run that shows nothing has no use for it
     */
     if (HidesWindow()) {
         return;
@@ -183,7 +212,7 @@ void System::alert(const char *message, AlertType type)
     // SystemUI (GTK/QT) must be initialized after SDL (or GTK crash)
     // Since System::alert() can be called before SDL is initialized
     // we initialize system UI on the fly if needed
-    if (!this->initSystemUI()) {
+    if (!InitSystemUI()) {
         return;
     }
 
@@ -212,14 +241,26 @@ void System::alert(const char *message, AlertType type)
     gtk_widget_destroy(dialog);
 }
 
-/* False when GTK has no display to open : no dialog, no console window */
-bool System::initSystemUI()
+/*
+    Of the process, not of the `System` : `gtk_init_check()` does nothing after the first call,
+    and there is one `System`, so the two flags said no more as members than they do here.
+*/
+static bool s_SystemUIReady  = false;
+static bool s_SystemUIFailed = false;
+
+bool SystemUIReady()
 {
-    if (m_SystemUIReady) {
+    return s_SystemUIReady;
+}
+
+/* False when GTK has no display to open : no dialog, no console window */
+bool InitSystemUI()
+{
+    if (s_SystemUIReady) {
         return true;
     }
 
-    if (m_SystemUIFailed) {
+    if (s_SystemUIFailed) {
         return false;
     }
 
@@ -231,60 +272,13 @@ bool System::initSystemUI()
 
     /* Not gtk_init() : it ends the process when there's no display */
     if (!gtk_init_check(0, NULL)) {
-        m_SystemUIFailed = true;
+        s_SystemUIFailed = true;
         return false;
     }
 
-    m_SystemUIReady = true;
+    s_SystemUIReady = true;
 
     return true;
-}
-
-
-const char *System::cwd()
-{
-    static char dir[MAXPATHLEN];
-
-    getcwd(dir, MAXPATHLEN);
-
-    return dir;
-}
-/*
-    The language of the messages as a BCP 47 tag ("fr-FR"), from the name of
-    the locale ("fr_FR.UTF-8@euro"). "en-US" when no language is set ("C").
-*/
-const char *System::getLanguage()
-{
-    static char tag[64];
-
-    const char *locale = setlocale(LC_MESSAGES, NULL);
-    size_t i           = 0;
-
-    if (!locale) {
-        return "en-US";
-    }
-
-    for (; locale[i] != '\0' && locale[i] != '.' && locale[i] != '@'
-           && i < sizeof(tag) - 1; i++) {
-        char c = locale[i];
-
-        if (c == '_') {
-            c = '-';
-        } else if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
-                     || (c >= '0' && c <= '9'))) {
-            return "en-US";
-        }
-
-        tag[i] = c;
-    }
-
-    tag[i] = '\0';
-
-    if (i < 2 || strcmp(tag, "POSIX") == 0) {
-        return "en-US";
-    }
-
-    return tag;
 }
 
 void System::sendNotification(const char *title,
@@ -315,10 +309,10 @@ const char *System::execute(const char *cmd)
 
     m_Output.clear();
 
-    while (!feof(fp)) {
-        if (fgets(buffer, sizeof(buffer), fp) != nullptr) {
-            m_Output.append(buffer);
-        }
+    /* Until fgets() answers null, which is the end of the file and an error alike : feof() stays
+       false when a read fails for another reason, and the loop had nothing left to end it */
+    while (fgets(buffer, sizeof(buffer), fp) != nullptr) {
+        m_Output.append(buffer);
     }
 
     pclose(fp);

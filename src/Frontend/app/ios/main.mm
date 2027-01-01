@@ -33,7 +33,6 @@ UIInterface *__NidiumUI;
 } // namespace Interface
 } // namespace Nidium
 
-using Nidium::Interface::System;
 using Nidium::Interface::UIKitUIInterface;
 
 // {{{ NidiumViewController
@@ -112,8 +111,8 @@ static UIKitUIInterface *g_UI = nullptr;
 /* The application, the first time a scene connects : it has a view to draw in */
 static void StartApplication(NidiumView *view, UIWindow *window)
 {
-    static_cast<System *>(Nidium::Interface::SystemInterface::GetInstance())
-        ->setBackingStorePixelRatio(window.traitCollection.displayScale);
+    Nidium::Interface::SystemInterface::GetInstance()->setBackingStorePixelRatio(
+        window.traitCollection.displayScale);
 
     g_UI                          = new UIKitUIInterface();
     Nidium::Interface::__NidiumUI = g_UI;

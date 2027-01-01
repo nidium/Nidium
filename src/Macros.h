@@ -9,7 +9,6 @@
 #ifdef __cplusplus
 
 #include <string.h>
-#include "Interface/UIInterface.h"
 #include <ape_log.h>
 
 #ifdef __FILE_NAME__

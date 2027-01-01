@@ -25,21 +25,15 @@ public:
     ~System() override = default;
     /* The one of the main display until there is a window, which follows its own (WindowsUIInterface) */
     float backingStorePixelRatio() override;
-    void setBackingStorePixelRatio(float ratio)
-    {
-        m_fBackingStorePixelRatio = ratio;
-    }
     void openURLInBrowser(const char *url) override;
     const char *execute(const char *cmd) override;
     const char *getCacheDirectory() override;
     const char *getEmbedDirectory() override;
     const char *getUserDirectory() override;
     void alert(const char *message, AlertType type = ALERT_INFO) override;
-    const char *cwd() override;
-    const char *getLanguage() override;
 
 private:
-    std::string m_Embed, m_Cache, m_User, m_Cwd, m_Language, m_Output;
+    std::string m_Embed, m_Cache, m_User, m_Output;
 };
 
 } // namespace Interface

@@ -40,6 +40,7 @@
 #include <time.h>
 #endif
 #ifdef __APPLE__
+#include <CoreFoundation/CoreFoundation.h>
 #include <mach-o/dyld.h>
 #include <mach/mach.h>
 #include <net/if_dl.h>
@@ -202,6 +203,79 @@ std::string GetHome()
     }
 
     return GetUser(&user, &error) ? user.home : "";
+}
+
+/*
+    Of the environment rather than of setlocale() on Linux : setlocale() answers "C" for a
+    locale whose data the system hasn't got installed, and nidium-server asks for none at
+    all, while what somebody put in LANG is what they want to read either way -- which is
+    what ICU already answers the same question in JS (Intl, navigator.language)
+*/
+std::string GetLanguage()
+{
+#ifdef __APPLE__
+    /* An application started from the Finder has no LANG : the system keeps the list */
+    CFArrayRef languages = CFLocaleCopyPreferredLanguages();
+    std::string tag;
+
+    if (languages) {
+        if (CFArrayGetCount(languages) > 0) {
+            char name[64];
+            CFStringRef first = static_cast<CFStringRef>(
+                CFArrayGetValueAtIndex(languages, 0));
+
+            if (first
+                && CFStringGetCString(first, name, sizeof(name),
+                                      kCFStringEncodingUTF8)) {
+                tag = name;
+            }
+        }
+
+        CFRelease(languages);
+    }
+
+    return tag.empty() ? "en-US" : tag;
+#else
+    const char *locale = nullptr;
+
+    /* The order POSIX asks for */
+    for (const char *name : { "LC_ALL", "LC_MESSAGES", "LANG" }) {
+        const char *value = getenv(name);
+
+        if (value && *value) {
+            locale = value;
+            break;
+        }
+    }
+
+    if (!locale) {
+        return "en-US";
+    }
+
+    std::string tag;
+
+    /* "fr_FR.UTF-8@euro" is "fr-FR" : what comes before the encoding and the variant */
+    for (size_t i = 0;
+         locale[i] != '\0' && locale[i] != '.' && locale[i] != '@'; i++) {
+        char c = locale[i];
+
+        if (c == '_') {
+            c = '-';
+        } else if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                     || (c >= '0' && c <= '9') || c == '-')) {
+            return "en-US";
+        }
+
+        tag += c;
+    }
+
+    /* "C" and "POSIX" name no language */
+    if (tag.size() < 2 || tag == "POSIX") {
+        return "en-US";
+    }
+
+    return tag;
+#endif
 }
 
 void GetName(std::string *type, std::string *release, std::string *version, std::string *machine)
@@ -727,6 +801,20 @@ static std::string FromWide(const wchar_t *str)
     out.pop_back();
 
     return out;
+}
+
+std::string GetLanguage()
+{
+    wchar_t names[512] = L"";
+    ULONG count = 0, size = sizeof(names) / sizeof(names[0]);
+
+    /* The one of what the system displays, the first of the list */
+    if (GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &count, names, &size)
+        && count > 0) {
+        return FromWide(names);
+    }
+
+    return "en-US";
 }
 
 std::vector<Address> GetAddresses()

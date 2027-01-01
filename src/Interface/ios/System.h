@@ -22,18 +22,12 @@ class System : public SystemInterface
 public:
     System();
     ~System(){};
+    /* The scale of the screen of the window (2 or 3), the shell sets it once it has one */
     float backingStorePixelRatio() override;
-    /* The scale of the screen of the window (2 or 3), given by the shell once it has one */
-    void setBackingStorePixelRatio(float ratio)
-    {
-        m_fBackingStorePixelRatio = ratio;
-    }
     const char *getCacheDirectory() override;
     const char *getEmbedDirectory() override;
     const char *getUserDirectory() override;
     void openURLInBrowser(const char *url) override;
-    const char *cwd() override;
-    const char *getLanguage() override;
     /* Logged : an alert of UIKit doesn't wait, and nothing here is written to wait for it */
     void alert(const char *message, AlertType type = ALERT_INFO) override;
 
@@ -41,7 +35,6 @@ private:
     char m_EmbedPath[MAXPATHLEN];
     char m_CachePath[MAXPATHLEN];
     char m_UserPath[MAXPATHLEN];
-    char m_Language[64];
 };
 
 } // namespace Interface

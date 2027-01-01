@@ -46,6 +46,7 @@ class JSCanvas;
 class Canvas2DContext;
 }
 namespace Frontend {
+class Context;
 struct FrameSection;
 }
 namespace Graphics {

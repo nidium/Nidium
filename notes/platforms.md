@@ -76,21 +76,88 @@ What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   other (checked in a headless weston only). The window has one pixel per point (no
   `SDL_WINDOW_HIGH_PIXEL_DENSITY` and a pixel ratio of 1): a compositor that scales enlarges it.
 - GTK (dialogs, the console window) is initialized with `gtk_init_check()` after the window exists; without a
-  display for it `System::initSystemUI()` returns false and an alert is written to stderr. `System::alert()` asks
-  for it only when a window may be shown: it answers `HidesWindow()` before `initSystemUI()` since 2026-12-30, so
+  display for it `InitSystemUI()` returns false and an alert is written to stderr. `System::alert()` asks
+  for it only when a window may be shown: it answers `HidesWindow()` before `InitSystemUI()` since 2026-12-30, so
   a run with `NIDIUM_HIDDEN_WINDOW=1` opens no display for a dialog nobody could answer (it did until then, which
-  a marker in `initSystemUI()` showed, as neither strace nor a quieter sign of it was at hand). The message is on
+  a marker in `InitSystemUI()` showed, as neither strace nor a quieter sign of it was at hand). The message is on
   stderr before either check, so what a run with no window has to say is said whatever happens.
+- `InitSystemUI()` and `SystemUIReady()` are free functions of `Interface/linux/System.h` over two statics of
+  `System.cpp`, as `ToWide()` and `PathOf()` are on Windows, since 2026-12-31. They were `System::initSystemUI()`
+  and `System::systemUIReady()` over two members until then, which put the toolkit of the desktop inside the class
+  that answers for the operating system and left `X11UIInterface` casting `SystemInterface::_interface` down to the
+  `System` of the platform to reach them -- the last two of the five such casts in the tree (issue 33). Nothing of
+  the state was ever per-instance: `gtk_init_check()` opens the library once for the process, and there is one
+  `System`, made before `main()` (`Frontend/app/linux/main.cpp:29`). `-fno-rtti` is PUBLIC
+  (`src/CMakeLists.txt:204`), so a `dynamic_cast` was never the alternative.
+- The dialogs that ask for a file answer with nothing when the window is hidden, decided in
+  `JS_openFileDialog()` and `JS_openDirDialog()` (`AnswerWithNothing()`) rather than per platform,
+  as `JS_saveFileDialog()` has always done. Until 2026-12-30 they opened: the panel of macOS and
+  of Windows hangs off a window that is never on screen, and GTK waits in `gtk_dialog_run()` for
+  somebody to close it, so a test or a CI job put a modal dialog on the desktop of whoever was
+  there and stopped. A marker before `gtk_file_chooser_dialog_new()` showed it printing three
+  times in one hidden run, which is how it was seen without opening one. The callback is called
+  from inside the call there, as it already was on Linux with no display and on a cancel; only
+  macOS answers a dialog later, which is a difference of the three platforms nobody has settled.
 - `main()` sets the locale of the user but keeps `LC_NUMERIC` to "C", and GTK is told not to set it
   (`gtk_disable_setlocale()`): with a decimal comma (fr_FR, de_DE...) `strtod()` and `printf()` would read
-  and write "0,5", and no `rgba()` color nor length would parse. `navigator.language` (`__nidium__.language`, the frontend's) is a BCP 47 tag made from
-  `LC_MESSAGES` ("fr_FR.UTF-8" gives "fr-FR").
+  and write "0,5", and no `rgba()` color nor length would parse. nidium-server does the same since 2026-12-30
+  (`src/Server/app/main.cpp`). What the language of the user is doesn't come from here: see below.
+- `System::openURLInBrowser()`, what `window.openURL()` calls, hands the URL to the program the desktop has
+  registered for it, through `gtk_show_uri_on_window()` -- GIO, and no `xdg-open`, which none of the nine
+  distributions of `tools/ci/linux-distro-test.sh` installs. GTK is already linked, so nothing of what the
+  executable needs changes (`readelf -d`), and the URL is an argument and never a line for a shell. Which URL
+  is passed on is `SystemInterface::OpensInBrowser()`, one check for the four platforms since 2026-12-30
+  (beside `HidesWindow()`, and hand-rolled rather than `strncasecmp()`, which on Windows arrives with
+  `windows.h` behind it): `http:`, `https:` and `mailto:`, the case of the scheme ignored, because another
+  scheme could name a program for the desktop to run and the URL comes from an application. Windows and Linux
+  each had a copy of it and macOS and iOS had none. macOS read the URL as ASCII
+  (`NSASCIIStringEncoding`) until the same day and handed what it got to `[NSURL URLWithString:]`
+  without looking: a URL outside ASCII gave nil there, and nil raises `NSInvalidArgumentException`,
+  which nothing catches. It is `@(url)` now -- UTF-8, which is what a string of JS is encoded to
+  (`JSAutoByteString`), which encodes with `kReplaceInvalidUtf8`, so what an application sends
+  is always valid and the nil is for a C++ caller rather than for anything JS can say. Nothing
+  catches that exception: nidium runs its own loop, not `[NSApp run]`, so it reaches
+  `objc_terminate`. iOS asked `@()` and checked the URL it got back but not the string in
+  between, which is the step that raises; it has both since the same day, though nothing can
+  reach it there either.
+  The two others of the same family went the same day. `CocoaUIInterface::openFileDialog()`
+  built the extensions of its dialog with `NSASCIIStringEncoding`, so `window.openFileDialog(["ü"],
+  cb)` -- one line of an application -- gave nil to `addObject:`, which raises; it reads UTF-8 now,
+  as `saveFileDialog()` beside it always did. Neither panel is given an empty list any more either:
+  "If you specify an empty array for this parameter, the Save panel raises an exception" says the
+  documentation of `allowedFileTypes`, and `window.openFileDialog([], cb)` arrives exactly there,
+  since an empty array of JS isn't null and `JS_openFileDialog()` then hands over a list holding
+  one NULL. Windows has guarded that since before (`WindowsUIInterface.cpp:895`), and Linux
+  since the next day: it added a `GtkFileFilter` carrying no pattern at all, and a filter with
+  none lets no file through, so the dialog showed an empty directory and nothing could be
+  chosen. The filter now reaches the chooser only once it has a pattern, and is dropped
+  otherwise -- `gtk_file_filter_new()` answers a floating reference (`GtkFileFilter` derives
+  from `GInitiallyUnowned`, asked of the GTK of this machine rather than remembered), so
+  nothing taking it means `g_object_ref_sink()` and then `g_object_unref()`. What the dialog
+  shows is all that changes, so nothing of it is in a test: it was read, compiled and reasoned
+  about, no more. `UIConsole.mm` read what a process writes as ASCII, so a
+  line with one character outside it became nil and was dropped, and it leaked the string besides;
+  it reads UTF-8 now, falls back to Latin-1 for a read that ends in the middle of a character (the
+  whole of that chunk is then mojibake rather than lost -- carrying the tail over to the next
+  notification is what would be exact), and releases it. Nothing of that runs today: the observer
+  is registered only by `attachToStdout()`, and both of its calls are commented out
+  (`UIConsole.mm:165`, `Frontend/app/osx/AppDelegate.mm:180`). Linux had no body for it at all until
+  2026-12-30 -- the empty one of `SystemInterface` answered, so `window.openURL()` did nothing and said nothing.
+  A desktop with nothing registered for the URL is logged now, rather than passing in silence. Checked with a
+  program of its own put in an `XDG_DATA_HOME` of a test, which was given the URL unchanged, with `;` in it and
+  all: a scheme that isn't one of the three never reached it.
 - `System::execute()`, what `window.exec()` runs, keeps its output in `m_Output`, a member of the `System` of the
   platform like the one of Windows: it returns `m_Output.c_str()`, good until the next call, and `JSWindow::JS_exec`
   copies it into a JS string at once. It returned the `c_str()` of a `std::string` it had allocated until
   2026-12-29, which nobody could free, as the caller only ever got a pointer inside it: a leak of the string and
   its buffer at each call, and of the string alone when `popen()` failed. macOS gives the `UTF8String` of an
-  autoreleased `NSString`, which is what the FIXME meant by the implementations being different.
+  autoreleased `NSString`, which is what the FIXME meant by the implementations being different. It reads with
+  `while (fgets(...) != nullptr)` since 2026-12-30: it looped `while (!feof(fp))` with the `fgets()` inside, and
+  `feof()` only answers true at the end of the file, so a read that failed for any other reason (a signal between
+  `popen()` and the first byte, `EINTR`) left nothing to end the loop -- it spun at full CPU, appending nothing,
+  for as long as the application lived. Nothing in the tests reaches that: `window.exec()` has no test of its own
+  (`tests/testrunner.js:291` runs skdiff through it, which is the happy path), and a read that fails rather than
+  ending cannot be asked for from JS, so the fix is the shape of the loop, not something a test can show.
 - `System::getEmbedDirectory()` can answer null on Linux, and whoever reads it has to take that: the `System` of the
   platform builds `m_EmbedPath` in its constructor from `readlink("/proc/self/exe")`, and leaves the null it was
   given when that says nothing. Since 2026-12-29 an allocation that fails leaves it null too, rather than being
@@ -98,6 +165,22 @@ What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   the same thing in a `std::string` and has none of this. Its destructor frees the buffer since 2026-12-29; until
   then nothing did, which LeakSanitizer never showed, as the `System` is made once and outlives everything, so the
   buffer it still points to is reachable rather than lost -- counting the allocations against the frees shows it.
+- **The language of the user** is `Core::System::GetLanguage()` since 2026-12-30, a `std::string` of a BCP 47 tag
+  that both products link (`core_sources`); `SystemInterface` had a `getLanguage()` with a body on each of the four
+  platforms until then, and `__nidium__.language` was its only caller anywhere (`JSWindow::RegisterObject`), which
+  is what issue 33 was about. Of the environment on a system of POSIX (`LC_ALL`, `LC_MESSAGES`, `LANG`, in that
+  order) and no longer of `setlocale(LC_MESSAGES, NULL)`: `setlocale()` answers "C" for a locale whose data the
+  system hasn't got installed, so a desktop asking for `fr_FR.UTF-8` where only `en_US` is generated read "en-US",
+  while ICU answered "fr-FR" to `Intl` in the same process -- the two agree now. nidium-server never called
+  `setlocale()` at all, so moving the old body as it was would have answered "en-US" there for everybody. Apple
+  asks `CFLocaleCopyPreferredLanguages()` (an application started from the Finder has no `LANG`; CoreFoundation is
+  linked into both products for it, iOS included) and Windows `GetUserPreferredUILanguages()`. "en-US" is what
+  every platform answers when the system names none, "C" and "POSIX" included. `tests/gunittest/system.cpp` has
+  the environment it reads, platform by platform.
+- `cwd()` and the two of the virtual keyboard left `SystemInterface` on 2026-12-30: `cwd()` was implemented by the
+  four platforms and called by none (what JS reads comes from `Core::System` through `node:process`), and the
+  keyboard had no body anywhere. `MAXPATHLEN` went with it, but `<sys/param.h>` stays in `linux/System.cpp`: it is
+  what `PATH_MAX`, which `getEmbedDirectory()` uses, arrives through.
 
 ## iOS
 
@@ -204,8 +287,9 @@ the lists of the system. A key is its `UIKey`: the letters and digits are the on
   (`layoutSubviews`). Its safe area (what the status bar, the island and the indicator of home cover) is
   `env(safe-area-inset-*)` (`safeAreaInsetsDidChange`, `UIInterface::setSafeArea()`): seen right on the iPhone.
   A script, with or without the DOM, reads it in `window.safeAreaInsets` and is told by `safeareachange`
-  (`JSWindow::safeAreaChanged()`, which `setSafeArea()` calls; `dom/window.js` fires it as a DOM event). The scale of the screen is the pixel ratio (`System::setBackingStorePixelRatio()`,
-  given before the application runs) and the `contentsScale` of the layer.
+  (`JSWindow::safeAreaChanged()`, which `setSafeArea()` calls; `dom/window.js` fires it as a DOM event). The scale of the screen is the pixel ratio
+  (`SystemInterface::setBackingStorePixelRatio()`, on the base since 2026-12-31; given before the application
+  runs) and the `contentsScale` of the layer.
 - **The size of an application.** `<orientation>landscape</orientation>` (or `portrait`) is the only way the
   window turns (the controller's `supportedInterfaceOrientations`, and a request to the scene when it starts).
   An application that needs more than the screen (`<minsize>`) gets it, scaled down to fit:

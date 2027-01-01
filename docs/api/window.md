@@ -424,8 +424,9 @@ openDirDialog(fn: (files: File[]) => void): void
 
 Lets the user pick a directory on macOS and Windows. On Linux, it opens the file dialog.
 
-- `fn`: Called with the choice
-  - `files`: The directory, in an array
+- `fn`: Called with the choice. It must be a function
+  - `files`: The directory, in an array. Empty when the user cancels, when the window is hidden
+    (`NIDIUM_HIDDEN_WINDOW`: nobody is there to answer), and always on iOS, which has no file dialog yet
 
 ### openFileDialog()
 
@@ -435,9 +436,10 @@ openFileDialog(types: string[] | null, fn: (files: File[]) => void): void
 
 Lets the user pick files.
 
-- `types`: The extensions the user can pick, or null for all
-- `fn`: Called with the choice
-  - `files`: The files. Empty when the user cancels, and always empty on iOS, which has no file dialog yet
+- `types`: The extensions the user can pick, or null for all. An array that is empty asks for all too
+- `fn`: Called with the choice. It must be a function
+  - `files`: The files. Empty when the user cancels, when the window is hidden
+    (`NIDIUM_HIDDEN_WINDOW`: nobody is there to answer), and always on iOS, which has no file dialog yet
 
 ```js
 window.openFileDialog(["png", "jpg"], (files) => {
@@ -480,7 +482,8 @@ window.saveFileDialog({ name: "Drawing.json", types: ["json"] }, async (path) =>
 openURL(url: string): void
 ```
 
-Opens a URL in the user's browser. On Windows, only `http:`, `https:` and `mailto:` URLs are opened. Does nothing on Linux.
+Opens a URL in the user's browser. Only `http:`, `https:` and `mailto:` URLs are opened, whatever the system:
+another scheme could name a program to run. Nothing opens where the system has no program registered for the URL.
 
 ### quit()
 
