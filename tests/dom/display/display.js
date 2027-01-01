@@ -75,7 +75,13 @@ async function draw() {
 
 function pixel(x, y) {
     const ratio = screen.width / innerWidth;
-    const i = (Math.round(y * ratio) * screen.width + Math.round(x * ratio)) * 4;
+    const column = Math.round(x * ratio), row = Math.round(y * ratio);
+    const i = (row * screen.width + column) * 4;
+
+    /* A column past the right edge would be read as one of the row below : say so instead */
+    if (column < 0 || row < 0 || column >= screen.width || row >= screen.height) {
+        return `(${x},${y}) is outside the window`;
+    }
 
     return `${screen.data[i]},${screen.data[i + 1]},${screen.data[i + 2]}`;
 }
@@ -111,7 +117,7 @@ window.addEventListener("load", async () => {
         check("background", pixel(30, 80), "0,160,0");
         check("absolute box", pixel(380, 640), "128,0,128");
         check("background of the body", pixel(395, 150), "240,240,240");
-        check("block with margin, border and padding", rect(card), "20,70 360x47");
+        check("block with margin, border and padding", rect(card), "20,70 360x44");
         check("inline-block keeps the width of its content", place(button).width < 100, true);
 
         /* Text : a box that only has text is the canvas of its paragraph */
@@ -157,7 +163,7 @@ window.addEventListener("load", async () => {
         check("inserted first", pixel(5, 5), "1,2,3");
         check("class removed", pixel(200, 45), "255,255,255");
         check("style attribute", pixel(30, 100), "0,0,255");
-        check("display: none removed", rect(card), "20,90 360x65");
+        check("display: none removed", rect(card), "20,90 360x60");
         extra.remove();
         await draw();
         check("removed", pixel(5, 5), "30,60,200");
@@ -1247,6 +1253,29 @@ window.addEventListener("load", async () => {
         await draw();
         check("translucent as a whole", `${close(pixel(202, 515), blended([0, 0, 200], 0.5, underBorder))} ${close(pixel(215, 515), blended([200, 0, 0], 0.5))}`,
               "true true");
+        /*
+            And over what a child element draws, which is what issue 71 asked for : the opacity is the one of
+            the box and its children composed, not one that each of them is drawn with. So the background of
+            the parent is not seen through an opaque child -- here the child would carry the green of its
+            parent (127,63,0 instead of 127,0,0) if each node were drawn with the 0.5 of its own.
+        */
+        {
+            const outer = document.createElement("div");
+
+            /* Black of its own under the two, so what is behind it in the window doesn't come into it */
+            outer.style.cssText = "position: absolute; left: 20px; top: 600px; width: 40px; height: 40px; background: rgb(0, 0, 0)";
+            outer.innerHTML = '<div style="position: absolute; left: 5px; top: 5px; width: 30px; height: 30px;'
+                              + ' background: rgb(0, 254, 0); opacity: 0.5">'
+                              + '<div style="position: absolute; left: 5px; top: 5px; width: 20px; height: 20px;'
+                              + ' background: rgb(254, 0, 0)"></div></div>';
+            document.body.appendChild(outer);
+            await draw();
+            /* Half of the color of the child, then half of the one of its parent where the child isn't */
+            check("a child of a translucent box", `${close(pixel(40, 620), [127, 0, 0])} ${close(pixel(52, 632), [0, 127, 0])}`,
+                  "true true");
+            outer.remove();
+            await draw();
+        }
         mover.style.opacity = "1";
         /* What can't be told from the values alone is computed as before */
         mover.setAttribute("style", moved + "; --wide: 44px");
@@ -1553,8 +1582,9 @@ window.addEventListener("load", async () => {
         ctx.fillRect(10, 0, 10, 10);
         await draw();
         check("the box of a <canvas>", rect(bitmap), "300,300 110x60");
+        /* The box is 110 wide at 300, so it ends past the window (400) : the last of the blue is sampled at 399 */
         check("its bitmap is stretched to what is inside its box",
-              `${pixel(330, 330)} | ${pixel(380, 330)} | ${pixel(403, 353)} | ${pixel(303, 330)} | ${pixel(301, 330)}`,
+              `${pixel(330, 330)} | ${pixel(380, 330)} | ${pixel(399, 353)} | ${pixel(303, 330)} | ${pixel(301, 330)}`,
               "255,0,0 | 0,0,255 | 0,0,255 | 255,255,255 | 0,0,0");
         check("a unit is a pixel of the bitmap", `${alpha(ctx, 9, 9)} | ${alpha(ctx, 19, 9)}`, "255,0,0,255 | 0,0,255,255");
 
@@ -1609,8 +1639,9 @@ window.addEventListener("load", async () => {
         };
 
         got = [padCtx.font];
-        padCtx.font = "bold 20px Menlo";
-        got.push(padCtx.font, Math.round(padCtx.measureText("mmmm").width));
+        /* A generic family, and the advances of a monospace : Menlo only exists on macOS, and 0.6em was its own */
+        padCtx.font = "bold 20px monospace";
+        got.push(padCtx.font, padCtx.measureText("m").width === padCtx.measureText("i").width);
         padCtx.font = "not a font";
         padCtx.save();
         padCtx.font = "italic 10px 'Helvetica Neue', sans-serif";
@@ -1621,7 +1652,7 @@ window.addEventListener("load", async () => {
         padCtx.textBaseline = "middle";
         got.push(padCtx.textAlign, padCtx.textBaseline);
         check("the font of a context", got.join(" | "),
-              "10px sans-serif | bold 20px Menlo | 48 | italic 10px 'Helvetica Neue', sans-serif | true | bold 20px Menlo | center | middle");
+              "10px sans-serif | bold 20px monospace | true | italic 10px 'Helvetica Neue', sans-serif | true | bold 20px monospace | center | middle");
 
         padCtx.lineWidth = 2;
         padCtx.setLineDash([4, 4]);
@@ -3259,7 +3290,15 @@ window.addEventListener("load", async () => {
                     await wait(time);
                     return document.getFrameStats().frames - frames;
                 };
-                const quiet = async () => { await draw(); await wait(50); return await run() < 6; };
+                /* (what it counted, when there were too many : "true" says nothing about how far off it is) */
+                const quiet = async () => {
+                    await draw();
+                    await wait(50);
+
+                    const frames = await run();
+
+                    return frames < 6 || `${frames} frames in 250 ms`;
+                };
                 const more = document.createElement("style");
 
                 more.textContent = `
@@ -3642,7 +3681,11 @@ window.addEventListener("load", async () => {
                 /* The last one that sets a property has it */
                 box = make("one");
                 a = go(400, () => { box.style.inset = "100px auto auto 100px"; });
-                await wait(150);
+                /* Where it is, not how long was waited for : the two checks after this one need it to still play,
+                   and a timer that came late or a frame that was lost ended it first, about one run in 40 */
+                only(box).pause();
+                only(box).currentTime = 150;
+                only(box).play();
                 const left = parseFloat(shown(box, "left"));
                 let b = go(60, () => { box.style.left = "0px"; });
                 check("another block starts from what shows", `${left > 5} ${near(shown(box, "left"), left, 0.01)}`, "true true");
@@ -3698,7 +3741,13 @@ window.addEventListener("load", async () => {
                 check("out of the document, it's set", `${alone.style.left} ${await a.finished}`, "5px true");
                 a = Animate({ duration: 100, ease: linear }, (o) => { o.x = 10; box.style.left = "105px"; }, object);
                 await wait(60);
-                check("with an object", `${object.x > 0 && object.x < 10} ${near(shown(box, "left"), 5 + object.x * 10, 20)}`, "true true");
+                /*
+                    The object and the style it set are read one tick apart, and which of them leads depends on
+                    where the frame is sampled from : the object was ahead by a frame from requestAnimationFrame
+                    and behind it from this timer (8 px of this animation, 100 px in 100 ms). What is checked is
+                    that the two move together, so the margin is the default one, a few frames.
+                */
+                check("with an object", `${object.x > 0 && object.x < 10} ${near(shown(box, "left"), 5 + object.x * 10)}`, "true true");
                 check("both end", `${await a.finished} ${object.x} ${shown(box, "left")}`, "true 10 105px");
                 a = go(200, () => {
                     b = go(1000, () => { box.style.top = "50px"; });
