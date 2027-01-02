@@ -112,14 +112,36 @@ void NML::loadDefaultItems()
     m_Assets->addToPendingList(preload);
 }
 
+/* The codes of nidium_xml_ret_t, in the words of whoever wrote the file */
+static const char *NMLErrorString(NML::nidium_xml_ret_t ret)
+{
+    switch (ret) {
+        case NML::NIDIUM_XML_ERR_VIEWPORT_SIZE:
+            return "<viewport> is not a size (WIDTHxHEIGHT)";
+        case NML::NIDIUM_XML_ERR_IDENTIFIER_TOOLONG:
+            return "<identifier> is too long";
+        case NML::NIDIUM_XML_ERR_META_MISSING:
+            return "<meta> is missing";
+        case NML::NIDIUM_XML_ERR_META_MULTIPLE:
+            return "there is more than one <meta>";
+        default:
+            return "unknown error";
+    }
+}
+
 bool callNMLCallback(NML *instance, NML::tag_callback cbk, rapidxml::xml_node<> *node)
 {
     NML::nidium_xml_ret_t ret;
 
     if ((ret = (instance->*cbk)(*node)) != NML::NIDIUM_XML_OK) {
-        printf("XML : Nidium error (%d)\n", ret);
-        SystemInterface::GetInstance()->alert(
-            "NML ERROR", SystemInterface::ALERT_CRITIC);
+        char err[512];
+
+        /* Which tag, and what about it : it was "NML ERROR" and a number until 2026-12-30 */
+        snprintf(err, sizeof(err), "NML error in <%.*s> : %s",
+                 (int)node->name_size(), node->name(), NMLErrorString(ret));
+
+        SystemInterface::GetInstance()->alert(err,
+                                              SystemInterface::ALERT_CRITIC);
         return false;
     }
 
@@ -214,8 +236,15 @@ bool NML::loadData(char *data, size_t len, rapidxml::xml_document<> &doc)
         bool processed = false;
 
         for (int i = 0; m_NmlTags[i].str; i++) {
-            if (!strncasecmp(m_NmlTags[i].str, child->name(),
-                             child->name_size())) {
+            /*
+                The whole name has to match, not just its start : only as many characters as the
+                child's name has were compared, so <a> was taken for <assets> and the scripts in
+                it ran, <m> for <meta> (2026-12-30). What matches nothing is read as markup, by
+                the last entry of the table, which has no name and is reached through `processed`.
+            */
+            if (strlen(m_NmlTags[i].str) == child->name_size()
+                && !strncasecmp(m_NmlTags[i].str, child->name(),
+                                child->name_size())) {
                 if (callNMLCallback(this, m_NmlTags[i].cb, child)) {
                     processed = true;
                     break;
@@ -225,8 +254,27 @@ bool NML::loadData(char *data, size_t len, rapidxml::xml_document<> &doc)
             }
         }
 
-        if (!processed && !callNMLCallback(this, m_NmlTags[2].cb, child)) {
-            return false;
+        if (!processed) {
+            /*
+                Everything that isn't <assets> nor <meta> is read as markup, so a <script> put
+                next to them is an element of the layout and never runs : the scripts of an
+                application are the ones in <assets>. nidium took them anywhere until 2017, and
+                such a file still loads whole and shows its window, which leaves nothing to see
+                but an application that does nothing -- hence this line (2026-12-30). A <script>
+                deeper in the layout isn't looked for : only the one written where <assets> goes.
+            */
+            if (child->name_size() == 6
+                && strncasecmp(child->name(), "script", 6) == 0) {
+
+                ndm_logf(NDM_LOG_ERROR, "NML",
+                         "<script> at line %d is ignored: the scripts of an "
+                         "application go in <assets>",
+                         findLine(data, originalStr, child->name()));
+            }
+
+            if (!callNMLCallback(this, m_NmlTags[2].cb, child)) {
+                return false;
+            }
         }
     }
 
