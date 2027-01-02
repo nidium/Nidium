@@ -549,7 +549,7 @@ properties below, or all at once with `ctx.font` and a CSS font (`"bold 14px Men
 | Property | |
 |---|---|
 | `fontSize` | Size in points (12 by default). |
-| `fontFamily` | A font loaded with `document.loadFont()`, or a system font (`"Menlo"`, `"Helvetica Neue"`); an unknown name selects the default font (if the name contains `mono`, `consol` or `code`: Menlo on macOS, Consolas on Windows). Lookups are cached. |
+| `fontFamily` | A font loaded with `document.loadFont()`, or a system font (`"Menlo"`, `"Helvetica Neue"`); an unknown name selects the default font (if the name looks monospaced -- it contains `mono`, `consol`, `code`, `menlo` or `monaco` -- a monospaced one instead: Menlo on macOS, Consolas on Windows, the `monospace` of fontconfig on Linux). Lookups are cached. |
 | `fontStyle` | A string containing `"bold"` and/or `"italic"`: synthetic bold and slant, not the bold face of the family. |
 | `fontSkew` | The slant used for `"italic"`. |
 | `fontFile` | A path to a font file used directly (throws if it can't be read). |

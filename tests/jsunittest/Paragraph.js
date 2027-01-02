@@ -127,7 +127,12 @@ Tests.register("Paragraph characters", function() {
     var start = p.caret(1), end = p.caret(9), last = p.caret(10);
 
     Assert(start[0] > 0 && end[0] > start[0] && last[0] > end[0], "Carets follow the text");
-    near(start[2], 30, "A caret is as high as its line");
+    /*
+        As high as its line, which is what this checks : the line of a family is as high as the
+        font that draws it, and a system with no emoji font at all falls back to one that is
+        taller than the 30 of the style ("A line is as high as its highest text", below)
+    */
+    near(start[2], p.lines()[5], "A caret is as high as its line");
 
     var rects = p.rects(1, 9);
 

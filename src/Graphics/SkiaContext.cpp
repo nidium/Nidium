@@ -2043,18 +2043,23 @@ void SkiaContext::setFontStyle(const char *style)
     FONT->setSkewX(strcasestr(style, "italic") ? m_FontSkew : 0);
 }
 
-#if defined(__APPLE__) || defined(_WIN32)
 /*
     A font of another system (Consolas, DejaVu Sans Mono) : CoreText gives
     Helvetica for what it doesn't have, where the columns of a code aren't
-    aligned anymore. fontconfig finds one of the same kind by itself.
+    aligned anymore.
+
+    fontconfig does find one of the same kind -- fc-match Consolas gives DejaVu Sans Mono
+    -- but Skia never sees it: onMatchFamilyStyle() drops the weak bindings of the pattern
+    when a family was named (remove_weak(), "in aliases, bindings are weak by default"), and
+    an alias is weak unless it is metric-compatible. So "Courier New" arrives and "Consolas"
+    doesn't, and legacyMakeTypeface() then falls back to the default proportional font
+    (measured on Debian, 2026-12-31).
 */
 static bool IsMonospaceName(const char *name)
 {
     return strcasestr(name, "mono") || strcasestr(name, "consol") || strcasestr(name, "code") || strcasestr(name, "menlo")
            || strcasestr(name, "monaco");
 }
-#endif
 
 void SkiaContext::setFontType(const char *str, JSDocument *doc)
 {
@@ -2091,6 +2096,12 @@ void SkiaContext::setFontType(const char *str, JSDocument *doc)
 #elif defined(__APPLE__)
             if (IsMonospaceName(str) && !GetFontMgr()->matchFamilyStyle(str, SkFontStyle())) {
                 name = "Menlo";
+            }
+#else
+            /* The generic of fontconfig: the monospace the distribution prefers */
+            if (IsMonospaceName(str)
+                && !GetFontMgr()->matchFamilyStyle(str, SkFontStyle())) {
+                name = "monospace";
             }
 #endif
             /* Returns the default font when there is no font of this name */

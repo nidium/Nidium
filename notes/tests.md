@@ -17,9 +17,31 @@ cd ../../bin && ./nidium.app/Contents/MacOS/nidium ../tests/jsunittest/unittests
 
 Expected on macOS (2026-12-20): the 229 server tests pass, and 505 of the 507 frontend ones, with Metal as with OpenGL (see `NIDIUM_METAL` in [skia.md](skia.md)). Known frontend failures:
 
-- `Canvas.fillRect` and `Canvas.left` compare screenshots with `skdiff`, which isn't built (the references are also 1x
-  screenshots). Add new graphical tests to `CanvasPixels.js`, which checks the color of some pixels, and layout tests to
-  `Layout.js`, which checks the geometry computed by Yoga.
+- `Canvas.fillRect` and `Canvas.left` are the only two visual tests (`Tests.registerVisual()`), and they were read
+  as needing `skdiff` for years. They don't: `_reportTest(true)` passes a visual test as soon as its screenshot is
+  taken, and `_runSkDiff()` only builds a report afterwards, when every test is done -- it never decides anything.
+  What failed was `clear()`, which the runner calls before each visual test: `document.canvas.ctx` is null until
+  somebody asks the root canvas for a context, and `clear()` read `.ctx` directly, so both died in PREPARING on
+  every platform. `clear()` asks with `getContext("2d")` since `5d5939eb` (2026-12-29), and both
+  pass: the report of `skdiff` -- which is built, and was all along -- then says both screenshots are the bits
+  of the references (`gr/base/linux/`, 1x screenshots; `gr/base/darwin/` for macOS). What was wrong was only
+  ever the reason written here and in `CLAUDE.md`, found on 2026-12-31 while reading why they failed. Add new graphical tests to `CanvasPixels.js`,
+  which checks the color of some pixels, and layout tests to `Layout.js`, which checks the geometry computed by Yoga.
+  The fix is of the runner and not of a platform, so the count of every platform below goes up by these two; only
+  Linux was re-measured (651 of 653 there, the two left being the 4 samples and, new on that machine, an emoji
+  font that isn't installed).
+
+A test says what the engine does, not what the machine it runs on has. Two of them asked for the machine until
+2026-12-31, and both were read as "expected failures" of a platform for years:
+
+- "Paragraph characters" wanted a caret of exactly 30 in a paragraph whose `lineHeight` is 30. A line is as high
+  as its highest text ([skia.md](skia.md)), so a machine with no emoji font at all gives a taller line for a
+  family of three and a caret to match. It takes the height from `lines()` now, which is what its message says
+  ("A caret is as high as its line") and holds wherever the fonts come from.
+- "The edges of a path are smoothed" wanted 9 levels of alpha, which is 8 samples per pixel. Skia asks for
+  `NIDIUM_SKIA_MSAA_SAMPLES` and takes what the driver allows, and 4 is all that Windows and an OpenGL with no
+  GPU under it give, for 5 levels. It asks for more than the two levels of an edge that isn't smoothed now; the
+  samples per pixel are of the backend and belong in a test of the backend.
 
 `tests/yoga/compare.py` compares the Yoga of `build/deps` with Chrome on random trees (macOS, with Chrome installed; nidium isn't needed).
 
