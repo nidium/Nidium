@@ -773,7 +773,7 @@ private:
         m_Stats.resize++;
     }
 
-    void loadNativeObjects(int width, int height);
+    void loadNativeObjects();
 
     void initStats();
     bool initShaderLang();
