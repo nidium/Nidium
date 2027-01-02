@@ -25,6 +25,12 @@ The command runs an application (`nidium path/to/index.nml`), and also makes mac
 ## Linux
 
 nidium runs on x86_64, on distributions with glibc 2.35 or later (Ubuntu 22.04, Debian 12, Fedora 36 and newer ones).
+It draws its window with OpenGL, so it also needs a driver that gives an **OpenGL 3.2 core** context:
+`glxinfo | grep "core profile version"` says what a machine gives (on Intel integrated graphics that means Sandy
+Bridge, of 2011, or later). Where the driver of the hardware gives none, the software renderer of Mesa does
+(`LIBGL_ALWAYS_SOFTWARE=1`), slowly. Without one a dialog says `The application can't be run : its window needs
+OpenGL 3.2 core, which this driver doesn't give`, and nidium run from a terminal also prints what the driver does
+give.
 
 1. Download the [latest version for Linux](https://www.nidium.org/downloads/linux), a `.run` file.
 2. Run it. It asks where to install nidium: `~/nidium` by default, for your user only.

@@ -839,8 +839,13 @@ void UIInterface::onNMLLoaded()
     m_SizedWidth  = metaWidth;
     m_SizedHeight = metaHeight;
 
+    /* Whatever this one says, not what another attempt did */
+    m_WindowFailure = nullptr;
+
     if (!this->createWindow(width, height)) {
-        this->applicationFailed("no window could be made");
+        this->applicationFailed(m_WindowFailure != nullptr
+                                    ? m_WindowFailure
+                                    : "no window could be made");
         return;
     }
 

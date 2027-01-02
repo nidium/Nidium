@@ -416,6 +416,26 @@ aligned; fontconfig finds one of the same kind by itself.
 
 ## OpenGL (the compositor)
 
+- The window asks for **OpenGL 3.2 core** (`SDLUIInterface::setGLContextAttribute()`) and the driver answers with the
+  best context compatible with that: asking for 3.2 gives 4.5 core (Mesa 25, measured 2026-12-31). 3.2 is the floor
+  because core profiles don't exist below it, because the lowest core output of the translator is GLSL 1.50, and
+  because it's enough: with the context forced down to it (`MESA_GL_VERSION_OVERRIDE=3.2
+  MESA_GLSL_VERSION_OVERRIDE=150`) the frontend tests give the same 648 of 653 as a 4.5 one, while 3.1, 3.0 and 2.1
+  are refused by EGL (`EGL_BAD_MATCH`). Asking for more would gain nothing (the driver already gives its best) and
+  can't work on macOS, where SDL only knows the legacy and the 3.2 core profiles of Cocoa and fails when the context
+  it made reports less than was asked for. `SDL_GL_GetAttribute()` answers with what SDL has stored (2.1 until
+  something sets it), never with what the driver can do, which is what sank #46 in 2017 (issue 45).
+- When no such context can be made, `logGLContextFailure()` asks for one with no attribute at all, only to log what
+  the driver does give -- "2.1" : the machine is too old ; "4.5 (Compatibility Profile)" : it has the version but
+  not as core (`MESA_GLSL_VERSION_OVERRIDE=140` gives that) -- and the user is told `its window needs OpenGL 3.2
+  core, which this driver doesn't give` (`m_WindowFailure`, which `onNMLLoaded()` hands to `applicationFailed()`,
+  the alert of the platform). The reason is what the dialog says ; what the driver gives is only in the log, so a
+  run from a terminal is what shows both.
+- A driver that gives a 3.2 core context and then answers with a GLSL below 1.50 is told the same, by
+  `initShaderLang()` : the translator has no output it could read. One that answers with no version at all is not
+  (it can't be, since the context was asked for 3.2 core) : 1.50 is written, as before. Neither can be reached with
+  the overrides of Mesa, which won't give a core profile of 3.2 or more while GLSL is below 1.50 -- the context
+  fails first, which is `MESA_GLSL_VERSION_OVERRIDE=140` above.
 - With OpenGL, ANGLE has its own context of the driver on Linux ([webgl.md](webgl.md)), and Skia expects its own to be current whenever it's used, GC included.
   `GLContext::iface()` therefore wraps every GL function given to Skia to first switch the context. The list is in
   `GLInterfaceFunctions.inc`; `GLContext.cpp` doesn't compile if it doesn't match the one of Skia after an update.
@@ -423,7 +443,10 @@ aligned; fontconfig finds one of the same kind by itself.
   call `SkiaContext::resetGrBackendContext()`. `GLState` does when it makes its vertex array and buffers (a canvas with a
   shader or vertices that move) and when it moves vertices: Skia drew nothing more in that turn
   until 2026-12-20 (`CanvasPixels.js`, "changed the GL state").
-- `Graphics/GLHeader.h` only declares the core profile (OpenGL ES 3 with Metal). Set the attributes of the context after `SDL_Init()`, SDL ignores them before.
+- `Graphics/GLHeader.h` declares the core profile on macOS (`OpenGL/gl3.h`), and OpenGL ES 3 with Metal; on Linux its
+  `GL/gl.h` and `GL/glext.h` declare the legacy entry points too, so a call a core context doesn't have (`glBegin()`)
+  compiles there and fails at run time (`GL/glcorearb.h` would catch it, untried). Set the attributes of the context
+  after `SDL_Init()`, SDL ignores them before.
 - Write the shaders in the GLSL of WebGL and compile them with `CanvasContext::TranslateAndCompileShader()`.
 - ANGLE prefixes what a shader declares with `_u` (`uniform sampler2D texture` is valid in WebGL, `texture` is a function
   for OpenGL). Give the names to OpenGL through `ShaderMappedName()` and translate the ones it returns with

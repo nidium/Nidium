@@ -72,10 +72,58 @@ void SDLUIInterface::setGLContextAttribute()
     SDL_GL_SetAttribute(SDL_GL_BUFFER_SIZE, 32);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 
+    /*
+        OpenGL 3.2 core : the lowest nidium runs on, and the driver answers with the best context
+        compatible with it (Mesa 25 : 4.5, measured 2026-12-31 ; on macOS SDL only knows the legacy
+        and the 3.2 core profiles of Cocoa, so more can't be asked for there). Nothing asks for more : the
+        shaders are written in the GLSL of WebGL and translated to the GLSL of whatever context this
+        makes (notes/skia.md), and of 653 frontend tests none needs more than 3.2 (issue 45).
+    */
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,
                         SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
+#endif
+}
+
+/*
+    What the driver gives when no OpenGL 3.2 core context could be made : "2.1" says the machine is too
+    old for nidium, "4.5 (Compatibility Profile)" that it has the version but not as a core profile, and
+    "4.5 (Core Profile)" that something else went wrong (EGL, GLX, a driver that isn't loaded) -- which
+    the error of SDL alone doesn't tell apart. EGL, GLX and Cocoa never give a version lower than the one
+    asked for, they refuse (EGL_BAD_MATCH), so a context asked for with no attribute at all is the only
+    way to know. On macOS that one is the legacy profile, which says 2.1 whatever the Mac can do : hence
+    "without it", and not "at best".
+*/
+void SDLUIInterface::logGLContextFailure()
+{
+#ifndef NIDIUM_NO_OPENGL
+    SDL_GL_ResetAttributes();
+
+    SDL_GLContext any = SDL_GL_CreateContext(m_Win);
+
+    if (any == NULL) {
+        ndm_logf(NDM_LOG_ERROR, "UIInterface",
+                 "nidium needs an OpenGL 3.2 core context, and this system "
+                 "gives no OpenGL context at all");
+    } else {
+        /* The context SDL just made is the current one */
+        const char *version
+            = reinterpret_cast<const char *>(glGetString(GL_VERSION));
+        const char *renderer
+            = reinterpret_cast<const char *>(glGetString(GL_RENDERER));
+
+        ndm_logf(NDM_LOG_ERROR, "UIInterface",
+                 "nidium needs an OpenGL 3.2 core context : without it the "
+                 "driver gives \"%s\" (%s)",
+                 version != NULL ? version : "no version",
+                 renderer != NULL ? renderer : "no renderer");
+
+        SDL_GL_DestroyContext(any);
+    }
+
+    /* What the window asks for again, for whoever would ask for a context after this */
+    this->setGLContextAttribute();
 #endif
 }
 
@@ -230,6 +278,9 @@ bool SDLUIInterface::createWindow(int width, int height)
             == NULL) {
             ndm_logf(NDM_LOG_ERROR, "UIInterface",
                      "Failed to create OpenGL context : %s", SDL_GetError());
+            this->logGLContextFailure();
+            m_WindowFailure = "its window needs OpenGL 3.2 core, which this "
+                              "driver doesn't give";
             return false;
         }
 #endif

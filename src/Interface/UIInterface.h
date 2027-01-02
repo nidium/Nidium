@@ -906,6 +906,12 @@ protected:
     int m_SizedHeight = 0;
     bool m_Initialized;
     bool m_Hidden;
+    /*
+        Why no window could be made, for what the user is told (applicationFailed()), or NULL when
+        nothing more precise than "no window" is known. A literal, set by createWindow() before it
+        returns false.
+    */
+    const char *m_WindowFailure = nullptr;
 
     /* Events, then a frame if needed. |frameTime| : 0 if it's not known */
     void tick(uint64_t frameTime);

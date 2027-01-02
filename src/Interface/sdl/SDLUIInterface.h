@@ -75,6 +75,8 @@ protected:
 
     /* Attributes of the OpenGL context of the window */
     virtual void setGLContextAttribute();
+    /* What the driver does give, when it gives no OpenGL 3.2 core context : in the log */
+    void logGLContextFailure();
     bool pollEvents() override;
     /* The next event of the window, false when there is none (SDL_PollEvent()) */
     virtual bool nextEvent(SDL_Event *event);
