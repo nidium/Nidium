@@ -772,7 +772,11 @@ static int linenoise_pipefds[2] = { -1, -1 };
 
 /* allow linenoise to be interruptible */
 void linenoiseInit(void) {
-    if (pipe(linenoise_pipefds) < 0) ;
+    if (pipe(linenoise_pipefds) < 0) {
+        /* The prompt stays readable, it just cannot be woken : the
+           descriptors keep the -1 they were given, and the poll below
+           tests for it before it waits on them. */
+    }
 }
 
 /* Call before writing to stdout when linenoise may be active in
@@ -782,7 +786,11 @@ void linenoiseInit(void) {
 void linenoisePause(void) {
     pthread_mutex_lock(&linenoise_lock);
     if (linenoise_active) {
-        if (write(1, "\x1b[0G\x1b[0K", 8) < 0) ;
+        if (write(1, "\x1b[0G\x1b[0K", 8) < 0) {
+            /* Only the escape that blanks the line is lost, so what the
+               caller prints next lands on a row still showing the prompt.
+               Retrying is pointless when stdout is already failing. */
+        }
         disableRawMode(STDIN_FILENO);
     }
 }
@@ -794,7 +802,11 @@ void linenoiseResume(void) {
         char x = 0;
         linenoise_repaint = 1;
         enableRawMode(STDIN_FILENO);
-        if (write(linenoise_pipefds[1], &x, 1) < 0) ;
+        if (write(linenoise_pipefds[1], &x, 1) < 0) {
+            /* The byte that wakes the poll is lost, so the prompt repaints
+               at the next key rather than at once. A full pipe means a
+               wakeup is already waiting, which comes to the same thing. */
+        }
     }
     pthread_mutex_unlock(&linenoise_lock);
 }
@@ -837,7 +849,10 @@ ssize_t linenoiseRead(struct linenoiseState *l, void *ptr, int len) {
         if (r < 0) return -1;
         if (fds[1].revents & POLLIN) {
             char x;
-            if (read(linenoise_pipefds[0], &x, 1) < 0) ;
+            if (read(linenoise_pipefds[0], &x, 1) < 0) {
+                /* The byte is read only to empty the pipe; if it cannot be
+                   read the poll returns again and nothing is lost. */
+            }
             continue;
         }
         if (fds[0].revents & POLLIN) {
