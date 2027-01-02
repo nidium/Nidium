@@ -31,10 +31,11 @@ new BackgroundEffect(options: {
    */
   filter?: string
   /**
-   * Radius of its four corners in points, or a percentage of its smallest side ('50%'). For a
+   * Radius of its corners in points, or a percentage of its width and of its height ('50%'). An
+   * array has the ones of the top left, top right, bottom right and bottom left corners. For a
    * canvas that is a box, the default is the radius of the box
    */
-  radius?: number | string
+  radius?: number | string | (number | string)[]
   /** How far around the canvas it's drawn too, in points */
   spread?: number
   /**

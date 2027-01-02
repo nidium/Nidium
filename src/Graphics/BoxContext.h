@@ -37,12 +37,12 @@ struct BoxStyle
     std::shared_ptr<const std::vector<BoxLayer>> layers;
     /* Some of them are pictures */
     bool pictures = false;
-    /* The one of the four corners, in points or a percentage of the smallest side of the box */
-    double radius      = 0;
-    bool radiusPercent = false;
+    BoxCorners corners;
     /* Of the top, right, bottom and left sides */
     double borderWidths[4]   = { 0, 0, 0, 0 };
     uint32_t borderColors[4] = { 0, 0, 0, 0 };
+    BoxLine borderLines[4]
+        = { kSolid_BoxLine, kSolid_BoxLine, kSolid_BoxLine, kSolid_BoxLine };
     /* As in box-shadow : the first one is over the others */
     std::vector<Shadow> shadows;
     /* Behind all that : see CanvasHandler::setBackgroundEffect() */
@@ -51,6 +51,7 @@ struct BoxStyle
     double outlineWidth   = 0;
     double outlineOffset  = 0;
     uint32_t outlineColor = 0;
+    BoxLine outlineLine   = kSolid_BoxLine;
 
     bool hasBorders() const
     {

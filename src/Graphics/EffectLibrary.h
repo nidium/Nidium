@@ -40,7 +40,7 @@ struct LibraryEffect
     /*
         What setShader() takes, with one float uniform for each parameter that nidium declares, and also :
           uniform float2 extent    half the size of what is drawn, its spread included : its center is resolution / 2
-          uniform float corner     the radius of its corners, in points
+          uniform float4 corners   the radius of its corners, in points : top left, top right, bottom right, bottom left
         It doesn't have to cut its corners, what draws it does.
     */
     const char *shader;

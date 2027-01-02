@@ -376,7 +376,7 @@ needs no drawing code and no context:
 
 ```js
 const card = new BoxStyle({
-    background: "#ffffff", radius: 8,                 // or "50%" (of the smallest side)
+    background: "#ffffff", radius: 8,                 // or "50%" (of each side), or [8, 8, 0, 0]
     borderWidth: 1, borderColor: "#dddddd",           // or [top, right, bottom, left]
     shadows: [{ x: 0, y: 2, blur: 8, spread: 0, color: "rgba(0, 0, 0, 0.2)", inset: false }],
     outline: { width: 2, offset: 1, color: "#0a66e4" },
@@ -426,7 +426,7 @@ glass.backgroundEffect = null;
 |---|---|
 | `blur` | The standard deviation of the blur, in points, as for `blur()` in CSS. |
 | `filter` | The CSS functions `blur()`, `brightness()`, `contrast()`, `saturate()`, `grayscale()`, `sepia()`, `hue-rotate()`, `invert()`, `opacity()` (no `drop-shadow()` or `url()`), and the [built-in effects](effects.md) of nidium, such as `liquid-glass()`. The blur comes first wherever it's written. |
-| `radius` | The radius of the four corners, in points or as `"N%"` of the smallest side. The radius of the box by default. |
+| `radius` | The radius of the corners, in points or as `"N%"` of the width and of the height, or a list of four (top left, top right, bottom right, bottom left). The radius of the box by default. |
 | `spread` | The distance around the canvas where the effect is also drawn, in points. The canvas gets no mouse events there. |
 | `shader`, `uniforms` | See below. |
 

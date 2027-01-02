@@ -45,9 +45,14 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
   `TextStyle` of Skia (`Features()` in `ComputedDisplayStyle.cpp`), one value for each: the settings win over the ligatures. The rest of `font-variant` does nothing.
 - The size of a control (`giveSize()`, `setIntrinsicSize()`, 2026-12-31) is what Yoga measures (`CanvasHandler::setNaturalSize()`) for the sides
   its style leaves out, in a flex container and out of the flow: written in the style of its Yoga node, as it was and still is in a block, nothing
-  stretched it. Compared with Chrome in 324 cases (container, `align-self`, sizes, margins). What keeps its proportions (`<img>`, `<video>`,
-  `<canvas>`, `<svg>`) isn't stretched, which Chrome does. A read of a place or a size gives the controls their size first (`tellSizes()`): one that was
+  stretched it. Compared with Chrome in 324 cases (container, `align-self`, sizes, margins). A read of a place or a size gives the controls their size first (`tellSizes()`): one that was
   just added had none until the next frame.
+- What keeps its proportions (`<img>`, `<video>`, `<canvas>`, `<svg>`; 2027-01-02) is measured everywhere, blocks and texts included: `setNaturalSize()` with a
+  ratio, and `patch/yoga_proportions.patch` for the rest (`notes/dependencies.md`). Before, its two sizes were written in its style: `max-width: 100%`
+  made it narrower without making it lower. The `width=""` and `height=""` of an `<img>`, a `<video>` and an `<svg>` are presentational hints of the host of
+  Stylo (`size_of_attributes()`), so sizes of its style that any rule wins over, and an icon that has them isn't stretched; the ones of a `<canvas>` are its
+  natural size. `intrinsicSize()` only says the natural one, and the ratio of the attributes until an image is loaded. Compared with Chrome in 144 cases:
+  what differs is rounded to a pixel, or is in the roadmap (a height in percents in a text, the least a text with an image can be).
 - Scrolling is the display tree's (`Graphics/DisplayScroll.cpp`, 2026-12-22, see "What a box scrolls" in [graphics.md](graphics.md)):
   positions, limits, bars, `scrollTop`, `scrollHeight`, `clientWidth`... (the DOM reads the node), `scrollIntoView()`. The wheel and
   the trackpad are native (see "Scrolling" in [applications.md](applications.md)); the `mousewheel` event of the canvases is the
@@ -129,6 +134,9 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
     axis), `background-origin` and `background-clip`, clipped to the round corners of the box.
   - A gradient that repeats (2026-12-28) is the same shader with `kRepeat`, on a line made to go from its first color to its last one
     (`BoxLayer::shader()`); circles are a conical gradient whose first one can be out of the center. Without a length: its last color.
+  - `conic-gradient()` (2027-01-02): a sweep of Skia turned by 90 degrees less than its `from`; its angles are lengths on a line of 360. Colors out of
+    the line (`red -50%, blue 150%`): what is before its start is cut at a color between the two around it, and the line is made longer for what is
+    after its end (a circle shows more than its line, when it ends at the closest side).
   - Pictures: the tree gives each URL of a `background-image` it had in no style once (`tree.takePictures()`, asked
     by `Display.place()`), `display.js` loads it (`images.js`) and gives it (`tree.setPicture()`), and the
     boxes that have it are painted again. The styles with the same URL share one `BoxPicture`, forgotten with the
@@ -140,19 +148,24 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
     canvas of the box has a `coating` as wide as what its shadows and its outline need (`BoxStyle::reach()`).
   - Borders that are the same on the four sides are one stroke. The others are drawn by `ctx.boxBorders()`
     (native): what is between the round shape of the box and the one of what is inside, each side with its
-    color up to the diagonals of its corners (so borders of a box without size draw a triangle). Only
-    `solid` : the other styles (`dashed`, `dotted`, `double`...) are drawn as it.
+    color up to the diagonals of its corners (so borders of a box without size draw a triangle). Styles other
+    than `dashed` and `dotted` are drawn as `solid`.
+  - `dashed`, `dotted` (2027-01-02, `DrawBrokenBorders()`, `BreakStroke()`): as Chrome, dashes of 2 and 1 widths (3 and 2 when the line has less than 3
+    pixels of the screen), dots a width apart, and the space between them is adjusted for a side to end as it starts. Sides that are the same with round corners
+    are one stroke that closes; otherwise each side is a stroke, clipped to its part up to the diagonals.
+  - A radius per corner (2027-01-02): `BoxCorners` (`BoxLength.h`), lengths across and along, whose percentages are of the width and of the height; whatever
+    draws or clips takes the `SkRRect` of `of()`, `Inside()` the borders or `Around()` a shadow. A glass has the four in the uniform `corners`, the
+    shader takes the one of its quadrant.
   - Images (`dom/images.js`): each URL is loaded once with the `Image` of nidium and shared by what uses it,
     which is what keeps it (the cache has a `WeakRef`, and the last 100 asked, for what leaves a page and comes back);
     a box that waits for one is painted again when it comes. `<img>` is a leaf box that has the size of its
-    image, or the one its `width`/`height` attributes give (one of them alone, or one CSS size alone, keeps
-    the proportions through `aspectRatio`), drawn where `object-fit` and `object-position` put it. It has
+    image, or the one its attributes or its style give (see "What keeps its proportions"), drawn where `object-fit` and `object-position` put it. It has
     `naturalWidth`, `naturalHeight`, `complete`, `currentSrc`, `decode()`, and fires `load` or `error`.
     `width` and `height` are the attributes, and the size of the image without them (not the one of its box).
     `new Image(width, height)` makes an `<img>`, as in HTML (`standard.js`): the `Image` class of nidium, which
     `images.js` loads the pictures with, isn't a global of a standard application.
-  - Not done: `conic-gradient()`, `background-attachment`, `border-image`,
-    `srcset`/`<picture>`, `loading="lazy"`, one radius per corner, `filter`, `mask`, `clip-path`.
+  - Not done: `background-attachment`, `border-image`,
+    `srcset`/`<picture>`, `loading="lazy"`, `filter`, `mask`, `clip-path`.
 - `<canvas>` (`HTMLCanvasElement` in `dom/html.js`): `getContext("2d")`, `getContext("webgl")` and
   `getContext("webgpu")` (see [webgpu.md](webgpu.md)) give the
   contexts of nidium, of a canvas of nidium the element owns once one was asked (`s_Surface`): it's drawn
@@ -181,7 +194,7 @@ The rest of the DOM (nodes, events, selectors, markup, styles, the window) is in
   - The surface is the only child of the canvas of the box, in its flow: out of the flow Yoga would place it
     in the closest parent that is positioned, which isn't its box.
   - The rounded corners of the element cut its surface, as they do an `<img>` (2026-12-28): `addSurface()` marks the canvas
-    (`CanvasHandler::setInBox()`), `innerCorner()` is the radius inside the borders, and what draws it clips to it (`Context::frame()`, the
+    (`CanvasHandler::setInBox()`), `innerShape()` is the shape inside the borders, and what draws it clips to it (`Context::frame()`, the
     textures of what moves, `drawTo()`). A box that paints nothing has no `BoxStyle`: the radius comes from
     `DisplayStyle::content`, by `setCorners()`.
   - Mouse events have `offsetX`/`offsetY` (from the inside of the borders of the target, `Display.fire()`).

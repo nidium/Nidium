@@ -4,6 +4,7 @@
    that can be found in the LICENSE file.
 */
 #include "Graphics/SkiaContext.h"
+#include "Graphics/BoxLength.h"
 #ifdef NIDIUM_GRAPHITE
 #include "Graphics/GraphiteContext.h"
 #endif
@@ -73,6 +74,7 @@
 #include "include/core/SkMatrix.h"
 #include "include/core/SkRRect.h"
 #include "include/core/SkTypeface.h"
+#include "include/core/SkContourMeasure.h"
 #include "include/effects/SkDashPathEffect.h"
 #include "include/effects/SkImageFilters.h"
 #include "include/gpu/ganesh/GrBackendSurface.h"
@@ -1070,12 +1072,14 @@ void SkiaContext::roundRect(double x, double y, double width, double height, dou
     }
 }
 
-void SkiaContext::drawBoxShadow(double x, double y, double width, double height, double radius,
-                                double offsetX, double offsetY, double blur, double spread,
-                                uint32_t color, bool inset)
+void SkiaContext::drawBoxShadow(const SkRRect &shape,
+                                double offsetX,
+                                double offsetY,
+                                double blur,
+                                double spread,
+                                uint32_t color,
+                                bool inset)
 {
-    SkRect box = SkRect::MakeXYWH(x, y, width, height);
-    SkRRect shape = SkRRect::MakeRectXY(box, radius, radius);
     SkPaint paint;
 
     paint.setAntiAlias(true);
@@ -1101,12 +1105,37 @@ void SkiaContext::drawBoxShadow(double x, double y, double width, double height,
         hole.offset(offsetX, offsetY);
 
         canvas->clipRRect(shape, SkClipOp::kIntersect, true);
-        canvas->drawDRRect(SkRRect::MakeRect(box.makeOutset(reach, reach)), hole, paint);
+        canvas->drawDRRect(
+            SkRRect::MakeRect(shape.rect().makeOutset(reach, reach)), hole,
+            paint);
     } else {
         /* The shape, bigger and moved, seen around the box */
         SkRRect shadow = shape;
 
         shadow.outset(spread, spread);
+
+        if (spread > 0 && !shape.isRect()) {
+            /* A corner that is smaller than the spread grows less, or the one of a box that is almost square would be all round */
+            SkVector radii[4];
+
+            for (int i = 0; i < 4; i++) {
+                const SkVector own
+                    = shape.radii(static_cast<SkRRect::Corner>(i));
+                auto grow = [spread](double radius) {
+                    const double part = radius / spread - 1;
+
+                    return static_cast<float>(
+                        radius
+                        + (part < 0 ? spread * (1 + part * part * part)
+                                    : spread));
+                };
+
+                radii[i] = { grow(own.fX), grow(own.fY) };
+            }
+
+            shadow.setRectRadii(shadow.rect(), radii);
+        }
+
         shadow.offset(offsetX, offsetY);
 
         canvas->clipRRect(shape, SkClipOp::kDifference, true);
@@ -1116,36 +1145,183 @@ void SkiaContext::drawBoxShadow(double x, double y, double width, double height,
     canvas->restore();
 }
 
-void SkiaContext::drawBoxBorders(double x, double y, double width, double height, double radius,
-                                 const double widths[4], const uint32_t colors[4])
+/*
+    What makes a stroke of this length dashed or dotted, with the sizes browsers have : a whole number of dashes, and the gap between two that
+    is the closest to what it should be. |closed| : it ends where it starts. |scale| : the pixels of a point, a line that has few of them has longer
+    dashes, and dots that are squares. False when it's too short for two dashes.
+*/
+static bool BreakStroke(SkPaint *paint,
+                        BoxLine kind,
+                        float line,
+                        float length,
+                        bool closed,
+                        float scale)
 {
-    const SkScalar top = std::max(widths[0], 0.0), right = std::max(widths[1], 0.0);
-    const SkScalar bottom = std::max(widths[2], 0.0), left = std::max(widths[3], 0.0);
-    const SkRect box   = SkRect::MakeXYWH(x, y, width, height);
-    const SkRect inner = SkRect::MakeLTRB(box.fLeft + left, box.fTop + top,
-                                          std::max(box.fRight - right, box.fLeft + left),
-                                          std::max(box.fBottom - bottom, box.fTop + top));
-    const SkScalar r = std::max(radius, 0.0);
-    /* What is left of each corner inside the borders : top left, top right, bottom right, bottom left */
-    SkVector radii[4] = { { r - left, r - top }, { r - right, r - top }, { r - right, r - bottom }, { r - left, r - bottom } };
+    const bool round = kind == kDotted_BoxLine && line * scale > 3;
+    const float dash
+        = kind == kDotted_BoxLine ? line : line * (line * scale >= 3 ? 2 : 3);
+    const float gap
+        = kind == kDotted_BoxLine ? line : line * (line * scale >= 3 ? 1 : 2);
+    float between = gap;
 
-    for (SkVector &corner : radii) {
-        if (corner.fX <= 0 || corner.fY <= 0) {
-            corner.set(0, 0);
-        }
+    if (length <= dash * 2) {
+        return false;
     }
 
-    SkRRect outside = SkRRect::MakeRectXY(box, r, r), inside;
+    if (length <= dash * 2 + gap) {
+        const float part         = length / (dash * 2 + gap);
+        const float intervals[2] = { dash * part, gap * part };
 
-    inside.setRectRadii(inner, radii);
+        paint->setPathEffect(SkDashPathEffect::Make(intervals, 0));
+
+        return true;
+    }
+
+    const float least
+        = std::floor((closed ? length : length + gap) / (dash + gap));
+    const float fewer = (length - least * dash) / (closed ? least : least - 1),
+                more
+                = (length - (least + 1) * dash) / (closed ? least + 1 : least);
+
+    between = more <= 0 || std::fabs(fewer - gap) < std::fabs(more - gap)
+                  ? fewer
+                  : more;
+
+    /* A round dot is the end of a line that has no length. The last one has to be there, unless it's the first one again */
+    const float intervals[2]
+        = { round ? 0 : dash,
+            round ? dash + between + (closed ? 0.001f : -0.01f) : between };
+
+    if (round) {
+        paint->setStrokeCap(SkPaint::kRound_Cap);
+    }
+
+    paint->setPathEffect(SkDashPathEffect::Make(intervals, 0));
+
+    return true;
+}
+
+/* The borders of a box when some are dashed or dotted. |in|, |out| : where the sides meet, see drawBoxBorders() */
+static void DrawBrokenBorders(SkCanvas *canvas,
+                              const SkRRect &outside,
+                              const SkRRect &inside,
+                              const float lines[4],
+                              const uint32_t colors[4],
+                              const BoxLine kinds[4],
+                              const SkPoint in[4],
+                              const SkPoint out[4],
+                              bool opaque)
+{
+    const bool square = outside.isRect();
+    const float half[4]
+        = { lines[0] / 2, lines[1] / 2, lines[2] / 2, lines[3] / 2 };
+    const SkPath middle = SkPath::RRect(BoxCorners::Inside(outside, half),
+                                        SkPathDirection::kCW, 0);
+    const float scale   = canvas->getTotalMatrix().mapRadius(1);
+    bool one = !square, colored = false;
+
+    for (int side = 1; side < 4; side++) {
+        colored = colored || colors[side] != colors[0];
+        one     = one && lines[side] == lines[0] && colors[side] == colors[0]
+                  && kinds[side] == kinds[0];
+    }
+
+    SkAutoCanvasRestore all(canvas, true);
+
+    if (!square) {
+        canvas->clipRRect(outside, SkClipOp::kIntersect, true);
+        canvas->clipRRect(inside, SkClipOp::kDifference, true);
+    }
+
+    for (int side = 0; side < (one ? 1 : 4); side++) {
+        const float line = lines[side];
+
+        if (line <= 0 || SkColorGetA(colors[side]) == 0) {
+            continue;
+        }
+
+        const int next = (side + 1) % 4;
+        SkAutoCanvasRestore own(canvas, true);
+        SkPaint paint;
+
+        paint.setAntiAlias(true);
+        paint.setColor(colors[side]);
+
+        if (!one
+            && (!square || !opaque || colored
+                || kinds[side] == kSolid_BoxLine)) {
+            canvas->clipPath(
+                SkPath::Polygon(
+                    { { out[side], out[next], in[next], in[side] } }, true),
+                true);
+        }
+
+        paint.setStyle(SkPaint::kStroke_Style);
+        paint.setStrokeWidth(line);
+
+        if (!square) {
+            if (kinds[side] != kSolid_BoxLine) {
+                BreakStroke(&paint, kinds[side], line,
+                            SkContourMeasureIter(middle, true).next()->length(),
+                            true, scale);
+            } else {
+                /* As wide as it can be : what is out of the shape is cut */
+                paint.setStrokeWidth(*std::max_element(lines, lines + 4) * 2);
+            }
+
+            canvas->drawPath(middle, paint);
+            continue;
+        }
+
+        /* From one corner of the box to the other, in the middle of the line */
+        SkVector along     = out[next] - out[side];
+        const float length = along.length();
+
+        if (length <= 0) {
+            continue;
+        }
+
+        along.scale(1 / length);
+
+        const SkVector across = { -along.fY * line / 2, along.fX * line / 2 };
+        SkPoint from = out[side] + across, to = out[next] + across;
+
+        if (kinds[side] != kSolid_BoxLine
+            && BreakStroke(&paint, kinds[side], line, length, false, scale)
+            && paint.getStrokeCap() == SkPaint::kRound_Cap) {
+            from += along * (line / 2);
+            to -= along * (line / 2);
+        }
+
+        canvas->drawLine(from, to, paint);
+    }
+}
+
+void SkiaContext::drawBoxBorders(const SkRRect &outside,
+                                 const double widths[4],
+                                 const uint32_t colors[4],
+                                 const BoxLine kinds[4])
+{
+    const float top      = std::max(widths[0], 0.0),
+                right    = std::max(widths[1], 0.0);
+    const float bottom   = std::max(widths[2], 0.0),
+                left     = std::max(widths[3], 0.0);
+    const float lines[4] = { top, right, bottom, left };
+    const SkRRect inside = BoxCorners::Inside(outside, lines);
+    const SkRect &box = outside.rect(), &inner = inside.rect();
 
     SkPaint paint;
     paint.setAntiAlias(true);
 
-    const bool same = colors[0] == colors[1] && colors[0] == colors[2] && colors[0] == colors[3];
+    const bool solid = kinds[0] == kSolid_BoxLine && kinds[1] == kSolid_BoxLine
+                       && kinds[2] == kSolid_BoxLine
+                       && kinds[3] == kSolid_BoxLine;
+    const bool same  = solid && colors[0] == colors[1] && colors[0] == colors[2]
+                       && colors[0] == colors[3];
 
     /* Before the canvas is asked for : it may be another one after */
-    this->willDraw(r > 0 || !same ? CanvasRecord::kPathCost : 1, same);
+    this->willDraw(!outside.isRect() || !same ? CanvasRecord::kPathCost : 1,
+                   same);
 
     SkCanvas *canvas = getCanvas();
 
@@ -1180,6 +1356,13 @@ void SkiaContext::drawBoxBorders(double x, double y, double width, double height
 
     for (int side = 0; side < 4; side++) {
         opaque = opaque && (widths[side] <= 0 || SkColorGetA(colors[side]) == 255);
+    }
+
+    if (!solid) {
+        DrawBrokenBorders(canvas, outside, inside, lines, colors, kinds, in,
+                          out, opaque);
+
+        return;
     }
 
     canvas->save();
@@ -1634,6 +1817,20 @@ void SkiaContext::drawRect(double x,
         } else {
             canvas->drawRect(r, paint);
         }
+    };
+
+    if (stroke) {
+        this->willDraw();
+        draw(getCanvas(), *PAINT_STROKE);
+    } else {
+        drawWithShadow(*PAINT, draw);
+    }
+}
+
+void SkiaContext::drawRRect(const SkRRect &shape, int stroke)
+{
+    auto draw = [&](SkCanvas *canvas, const SkPaint &paint) {
+        canvas->drawRRect(shape, paint);
     };
 
     if (stroke) {

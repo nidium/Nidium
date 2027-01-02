@@ -182,7 +182,8 @@ void CanvasHandler::drawTo(SkCanvas *canvas,
             backdrop = effect->filter(surface, area, ofPoint, &kept);
         }
 
-        effect->draw(canvas, width, height, this->getBackgroundRadius(), backdrop, area.topLeft(), pixels, opacity);
+        effect->draw(canvas, width, height, this->getBackgroundShape(),
+                     backdrop, area.topLeft(), pixels, opacity);
     }
 
     if (m_Context && !this->isCovered()) {
@@ -192,8 +193,8 @@ void CanvasHandler::drawTo(SkCanvas *canvas,
 
         SkAutoCanvasRestore own(canvas, true);
 
-        if (const float corner = this->innerCorner(); corner > 0) {
-            canvas->clipRRect(SkRRect::MakeRectXY(SkRect::MakeWH(width, height), corner, corner), true);
+        if (const SkRRect shape = this->innerShape(); !shape.isEmpty()) {
+            canvas->clipRRect(shape, true);
         }
 
         /* In its pixels, from the corner of its coating */

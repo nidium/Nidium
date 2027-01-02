@@ -31,6 +31,8 @@ use style::values::computed::easing::TimingFunction;
 use style::animation::{AnimationSetKey, DocumentAnimationSet};
 use style::properties::animated_properties::AnimationValue;
 use style::applicable_declarations::ApplicableDeclarationBlock;
+use style::rule_tree::{CascadeLevel, CascadeOrigin, StyleSourceBorrow};
+use style::stylesheets::layer_rule::LayerOrder;
 use style::bloom::each_relevant_element_hash;
 use style::context::{
     RegisteredSpeculativePainter, RegisteredSpeculativePainters, SharedStyleContext, StyleContext,
@@ -189,6 +191,8 @@ pub struct Node {
     state: ElementState,
     has_text: bool,
     style_attribute: Option<Arc<Locked<PropertyDeclarationBlock>>>,
+    /// What its width="" and its height="" declare (see size_of_attributes())
+    hints: Option<Arc<Locked<PropertyDeclarationBlock>>>,
     changing: Option<Changing>,
     data: StyloData,
     flags: Cell<ElementSelectorFlags>,
@@ -227,6 +231,7 @@ impl Node {
             state: ElementState::READONLY,
             has_text: false,
             style_attribute: None,
+            hints: None,
             changing: None,
             moving_descendants: AtomicBool::new(false),
             animated: AtomicBool::new(false),
@@ -807,11 +812,18 @@ impl<'a> TElement for N<'a> {
     fn synthesize_presentational_hints_for_legacy_attributes<'h, V>(
         &self,
         _visited_handling: VisitedHandlingMode,
-        _hints: &mut V,
+        hints: &mut V,
     ) where
         V: Push<ApplicableDeclarationBlock<'h>>,
         Self: 'h,
     {
+        if let Some(block) = &self.0.hints {
+            hints.push(ApplicableDeclarationBlock::from_declarations(
+                StyleSourceBorrow::from_declarations(block.borrow_arc()),
+                CascadeLevel::new(CascadeOrigin::PresHints),
+                LayerOrder::root(),
+            ));
+        }
     }
 
     fn local_name(&self) -> &LocalName {
@@ -1076,6 +1088,8 @@ pub struct Doc {
     keyframes: std::collections::HashMap<String, Arc<KeyframesAnimation>>,
     /// The last easings of the scripts, by text
     easings: std::collections::HashMap<String, Option<TimingFunction>>,
+    /// What the attributes that are a size declare, by text : elements that have the same share their style
+    hints: std::collections::HashMap<String, Arc<Locked<PropertyDeclarationBlock>>>,
 }
 
 /// A property whose value is asked
@@ -1346,6 +1360,40 @@ impl Changing {
     }
 }
 
+/// The width="" and the height="" of an image, a video or an <svg>, as CSS : what any rule wins over
+/// ("height: auto"). The ones of a <canvas> are the size of its bitmap, not its own.
+fn size_of_attributes(node: &Node) -> String {
+    let svg = match &*node.name {
+        "svg" => true,
+        "img" | "video" => false,
+        _ => return String::new(),
+    };
+    let mut out = String::new();
+
+    for name in ["width", "height"] {
+        let Some((_, value)) = node.attrs.iter().find(|(own, _)| &**own == name) else { continue };
+        let value = value.trim();
+        let digits = value.find(|c: char| !c.is_ascii_digit() && c != '.').unwrap_or(value.len());
+        let (number, unit) = value.split_at(digits);
+
+        if number.parse::<f32>().is_err() {
+            continue;
+        }
+
+        /* A number is pixels. HTML only knows percentages, and ignores what else follows ; SVG has the units of CSS. */
+        let unit = match unit {
+            "" => "px",
+            unit if svg => if unit.chars().all(|c| c.is_ascii_alphanumeric() || c == '%') { unit } else { continue },
+            unit if unit.starts_with('%') => "%",
+            _ => "px",
+        };
+
+        out.push_str(&format!("{name}:{number}{unit};"));
+    }
+
+    out
+}
+
 fn parse_declarations(css: &str, url: &UrlExtraData) -> PropertyDeclarationBlock {
     style::properties::parse_style_attribute(css, url, None, QuirksMode::NoQuirks, style::stylesheets::CssRuleType::Style)
 }
@@ -1587,6 +1635,7 @@ impl Doc {
             ways: Default::default(),
             keyframes: Default::default(),
             easings: Default::default(),
+            hints: std::collections::HashMap::new(),
         });
         let pointer: *const Doc = &*doc;
 
@@ -2807,6 +2856,31 @@ impl Doc {
         }
     }
 
+    /// What the attributes of an element that are its size declare now. False when that's what they did.
+    fn hint_sizes(&mut self, index: u32) -> bool {
+        let text = size_of_attributes(&self.nodes[index as usize]);
+
+        if text.is_empty() {
+            return self.nodes[index as usize].hints.take().is_some();
+        }
+
+        if self.hints.len() >= 1024 && !self.hints.contains_key(&text) {
+            self.hints.clear();
+        }
+
+        let (guard, url) = (&self.guard, &self.url);
+        let block = self.hints.entry(text).or_insert_with_key(|text| Arc::new(guard.wrap(parse_declarations(text, url)))).clone();
+        let node = &mut self.nodes[index as usize];
+
+        if node.hints.as_ref().is_some_and(|old| Arc::ptr_eq(old, &block)) {
+            return false;
+        }
+
+        node.hints = Some(block);
+
+        true
+    }
+
     /// An attribute; None : it isn't there anymore
     pub fn set_attribute(&mut self, index: u32, name: &str, value: Option<&str>) {
         if name == "style" {
@@ -2884,6 +2958,10 @@ impl Doc {
 
         self.keep_attribute(index, &name, value);
         self.nth_changed(index, |data| data.might_have_nth_of_attribute_dependency(GenericAtomIdent::cast(&name)));
+
+        if (name == local_name!("width") || name == local_name!("height")) && self.hint_sizes(index) {
+            self.hint(index, RestyleHint::RESTYLE_SELF);
+        }
 
         if name == local_name!("lang") {
             /* What is in it speaks it too */

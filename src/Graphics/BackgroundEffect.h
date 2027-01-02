@@ -18,6 +18,8 @@
 #include "include/core/SkSurface.h"
 #include "include/effects/SkColorMatrix.h"
 
+#include "Graphics/BoxLength.h"
+
 class SkCanvas;
 class SkRuntimeEffect;
 
@@ -68,7 +70,7 @@ public:
     void setBlur(double points);
 
     /* The corners. Without it, the ones of the box of the canvas (CanvasHandler::setBox()) */
-    void setRadius(double radius, bool percent);
+    void setCorners(const BoxCorners &corners);
     /* How far around the canvas it's drawn, in points */
     void setSpread(double points);
 
@@ -120,8 +122,10 @@ public:
         return m_Spread;
     }
 
-    /* In points, with the spread, for a box of this size whose own corners are |fallback| */
-    double cornersOf(double width, double height, double fallback) const;
+    /* Where it's drawn for a box of this size at the origin, its spread included, in points. |fallback| : the corners of the box */
+    SkRRect shapeOf(double width,
+                    double height,
+                    const BoxCorners &fallback) const;
 
     /* Filters the pixels |rect| of |window|, where a point of the canvas has |pixels|. Null when it can't */
     sk_sp<SkImage> filter(SkSurface *window,
@@ -130,12 +134,18 @@ public:
                           Backdrop *kept) const;
 
     /*
-        Draws it at the origin of |canvas|, in points, around a box of this size. |radius| is what cornersOf() gave.
+        Draws it at the origin of |canvas|, in points, around a box of this size. |shape| is what shapeOf() gave.
         |backdrop| (null if it isn't read) is what filter() gave for the pixels from |from| on, and |pixels| goes from the
         same points to the pixels of what was filtered : it's turned back when the canvas is turned
     */
-    void draw(SkCanvas *canvas, double width, double height, double radius, const sk_sp<SkImage> &backdrop,
-              const SkIPoint &from, const SkMatrix &pixels, float opacity) const;
+    void draw(SkCanvas *canvas,
+              double width,
+              double height,
+              const SkRRect &shape,
+              const sk_sp<SkImage> &backdrop,
+              const SkIPoint &from,
+              const SkMatrix &pixels,
+              float opacity) const;
 
 private:
     /* Under it, a blur gives the pixels there were */
@@ -163,10 +173,9 @@ private:
     bool m_HasColors = false;
     SkColorMatrix m_Colors;
 
-    double m_Radius      = 0;
-    bool m_HasRadius     = false;
-    bool m_RadiusPercent = false;
-    double m_Spread      = 0;
+    /* Null : the ones of the box */
+    std::unique_ptr<BoxCorners> m_Corners;
+    double m_Spread = 0;
 
     sk_sp<SkRuntimeEffect> m_Shader;
     bool m_ShaderReads = false;

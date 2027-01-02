@@ -19,6 +19,7 @@
 #include "Core/Events.h"
 #include "Frontend/InputHandler.h"
 #include "Graphics/BackgroundEffect.h"
+#include "Graphics/BoxLength.h"
 #include "Graphics/Geometry.h"
 #include "Graphics/ScrollBounce.h"
 #include "Graphics/Transform.h"
@@ -517,13 +518,22 @@ public:
 
     /*
         The size of what it shows (a control), for the sides its style leaves to the layout, which can stretch them.
-        False when Yoga can't ask for it : it has children, or a text gives its size.
+        |ratio| : its width for a height of 1, for what keeps its proportions (an image) : one of its sides follows the
+        other. 0 for what doesn't, which can't have children. False when Yoga can't ask for it : it has some, or a text
+        gives its size.
     */
-    bool setNaturalSize(float width, float height);
+    bool setNaturalSize(float width, float height, float ratio = 0);
     void clearNaturalSize();
+    /* A child is put in it : only what keeps its proportions can have some (the bitmap of a <canvas>) */
+    void hasChild();
     SkSize getNaturalSize() const
     {
         return m_Natural;
+    }
+
+    float getNaturalRatio() const
+    {
+        return m_NaturalRatio;
     }
 
     Paragraph *getMeasure() const {
@@ -594,17 +604,17 @@ public:
     void setBackgroundEffect(std::shared_ptr<BackgroundEffect> effect);
     /* The one that is drawn */
     const BackgroundEffect *getBackgroundEffect() const;
-    /* The corners it has, in points, for the size of the canvas */
-    double getBackgroundRadius() const;
+    /* Where it's drawn, in points from the corner of the canvas */
+    SkRRect getBackgroundShape() const;
 
     /*
         What a <canvas> shows : it fills the inside of the box of its parent, whose rounded corners cut it as they do
-        an image. innerCorner() : their radius in points, 0 when nothing is cut
+        an image. innerShape() : what is left, in points from the corner of the canvas, empty when nothing is cut
     */
     void setInBox(bool in);
     /* Of the box of CSS this canvas is, for that : a box that paints nothing has them too */
-    void setCorners(double radius, bool percent);
-    float innerCorner() const;
+    void setCorners(const BoxCorners &corners);
+    SkRRect innerShape() const;
 
     BackgroundEffect::Backdrop &backdrop()
     {
@@ -808,7 +818,9 @@ public:
     static YGConfigRef LayoutConfig();
 
     /* The layout of a box of CSS, copied from a node that has it. Its overflow says whether what is out of the canvas is drawn */
-    void setLayoutFrom(YGNodeConstRef from);
+    /* |lengths| : what the style of |from| has that Yoga doesn't know (DisplayLayouts::lengths()) */
+    void setLayoutFrom(YGNodeConstRef from,
+                       std::shared_ptr<const MathLengths> lengths = nullptr);
 
     YGNodeRef getYogaNode() const
     {
@@ -1251,6 +1263,7 @@ private:
     uint32_t m_InsideOf = 0;
     std::shared_ptr<Paragraph> m_Measure;
     SkSize m_Natural  = SkSize::MakeEmpty();
+    float m_NaturalRatio = 0;
     bool m_HasNatural = false;
     /* The text of the box is another, or the box is : placeText() */
     bool m_TextMoved = false;
@@ -1260,8 +1273,10 @@ private:
     std::unique_ptr<BoxContext> m_Box;
     /* See wearBox() */
     std::shared_ptr<const BoxStyle> m_Worn;
-    bool m_InBox = false, m_RadiusPercent = false;
-    double m_Radius = 0;
+    bool m_InBox = false;
+    /* Null without any */
+    std::unique_ptr<BoxCorners> m_Corners;
+    std::shared_ptr<const MathLengths> m_Lengths;
     std::shared_ptr<BackgroundEffect> m_BackgroundEffect;
     BackgroundEffect::Backdrop m_Backdrop;
     DisplayTree *m_DisplayTree = nullptr;

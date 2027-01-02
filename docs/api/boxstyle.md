@@ -29,8 +29,11 @@ document.canvas.add(canvas);
 new BoxStyle(options?: {
   /** Color of the box */
   background?: string | number
-  /** Radius of its four corners in pixels, or a percentage of its smallest side ('50%') */
-  radius?: number | string
+  /**
+   * Radius of its corners in pixels, or a percentage of its width and of its height ('50%'). An
+   * array has the ones of the top left, top right, bottom right and bottom left corners
+   */
+  radius?: number | string | (number | string)[]
   /**
    * Width of its borders in pixels, or an array with the widths of the top, right, bottom and
    * left sides

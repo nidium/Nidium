@@ -331,6 +331,7 @@ add_library(nidiumfrontend STATIC EXCLUDE_FROM_ALL
     Graphics/BoxContext.cpp
     Graphics/KeptTextures.cpp
     Graphics/BoxLayers.cpp
+    Graphics/BoxLength.cpp
     Graphics/ComputedDisplayStyle.cpp
     Graphics/DisplayRows.cpp
     Graphics/DisplayScroll.cpp

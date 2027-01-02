@@ -111,6 +111,14 @@ function textWidth(text, look) {
     return Math.ceil(ruler.maxWidth);
 }
 
+/* The width and the height the attributes of an element say in pixels, null without both */
+function attributeSize(node) {
+    const pixels = /^\s*\d*\.?\d+(px)?\s*$/, width = getAttr(node, "width"), height = getAttr(node, "height");
+
+    return pixels.test(width) && pixels.test(height) && parseFloat(width) > 0 && parseFloat(height) > 0
+         ? [parseFloat(width), parseFloat(height)] : null;
+}
+
 /* The content size of what has no children to give it one */
 function intrinsicSize(node, look) {
     switch (node[s_Local]) {
@@ -133,67 +141,28 @@ function intrinsicSize(node, look) {
     case "select":
         return [100, look.lineHeight];
     case "img": {
-        /* The size of its image, or the one its attributes give : the third value says it keeps its proportions */
+        /*
+            The size of its image : the third value says it keeps its proportions. The ones its attributes give are
+            the size of its style (the host of Stylo) : both tell its proportions until it's loaded.
+        */
         const picture = node[s_Picture];
-        const ready = picture !== undefined && picture !== null && picture.state === images.READY;
-        const width = parseInt(getAttr(node, "width"), 10), height = parseInt(getAttr(node, "height"), 10);
-        const natural = ready ? [picture.width, picture.height] : [0, 0];
 
-        if (width >= 0 && height >= 0) {
-            return [width, height, true];
+        if (picture !== undefined && picture !== null && picture.state === images.READY) {
+            return [picture.width, picture.height, true];
         }
 
-        if (width >= 0) {
-            return [width, natural[0] > 0 ? width * natural[1] / natural[0] : 0, true];
-        }
-
-        if (height >= 0) {
-            return [natural[1] > 0 ? height * natural[0] / natural[1] : 0, height, true];
-        }
-
-        return [natural[0], natural[1], true];
+        return [...(attributeSize(node) || [0, 0]), true];
     }
     case "svg": {
-        /*
-            Its width and its height, the size of its viewBox without them, the size of HTML without
-            anything : it keeps its proportions
-        */
-        const width = parseFloat(getAttr(node, "width")), height = parseFloat(getAttr(node, "height"));
-        const percent = /%\s*$/;
-        const sized = [width >= 0 && !percent.test(getAttr(node, "width")), height >= 0 && !percent.test(getAttr(node, "height"))];
+        /* The size of its viewBox, the one its attributes give without it, the one of HTML without anything : it keeps its proportions */
         const box = (getAttr(node, "viewBox") || "").trim().split(/[\s,]+/).map(parseFloat);
-        const natural = box.length === 4 && box[2] > 0 && box[3] > 0 ? [box[2], box[3]] : [300, 150];
-
-        if (sized[0] && sized[1]) {
-            return [width, height, true];
-        }
-
-        if (sized[0]) {
-            return [width, width * natural[1] / natural[0], true];
-        }
-
-        if (sized[1]) {
-            return [height * natural[0] / natural[1], height, true];
-        }
+        const natural = box.length === 4 && box[2] > 0 && box[3] > 0 ? [box[2], box[3]] : attributeSize(node) || [300, 150];
 
         return [natural[0], natural[1], true];
     }
     case "video": {
         /* The size of the video, of its poster, or the one of HTML when neither is known */
-        const natural = media.sizeOf(node) || [300, 150];
-        const width = parseInt(getAttr(node, "width"), 10), height = parseInt(getAttr(node, "height"), 10);
-
-        if (width >= 0 && height >= 0) {
-            return [width, height, true];
-        }
-
-        if (width >= 0) {
-            return [width, width * natural[1] / natural[0], true];
-        }
-
-        if (height >= 0) {
-            return [height * natural[0] / natural[1], height, true];
-        }
+        const natural = media.sizeOf(node) || attributeSize(node) || [300, 150];
 
         return [natural[0], natural[1], true];
     }

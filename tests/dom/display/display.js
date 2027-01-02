@@ -687,7 +687,7 @@ window.addEventListener("load", async () => {
                 "background-image: linear-gradient(red, blue); background-size: 50% 12px; background-repeat: no-repeat; background-position: right 5px bottom 3px",
                 "background-image: linear-gradient(red, blue); background-clip: content-box; padding: 6px 4px; border: 2px solid black; border-radius: 10px",
                 "background-image: linear-gradient(90deg, red, transparent), linear-gradient(blue, lime); background-size: 20px auto, auto; background-repeat: repeat-y, repeat",
-                "background-image: radial-gradient(red, blue)",
+                "background-image: conic-gradient(from 30deg at 30% 60%, red -10%, lime, blue 400deg); border-radius: 12px",
                 "background-image: radial-gradient(circle at 20% 30%, red, lime 30px, blue)",
                 "background-image: radial-gradient(closest-side at 30px 20px, red, blue)",
                 "background-image: radial-gradient(circle closest-corner at 30px 20px, red, blue)",
@@ -4406,6 +4406,29 @@ window.addEventListener("load", async () => {
                 check("from under the center", await along("repeating-radial-gradient(circle, red -10px 0, blue 0 10px)", 55, 65, 75), [BLUE, RED, BLUE].join(" "));
                 check("ellipses that repeat", await along("repeating-radial-gradient(20px 40px, red 0 50%, blue 50% 100%)", 55, 65, 75, 85),
                       [RED, BLUE, RED, BLUE].join(" "));
+
+                /* Around the center, at 50,50 */
+                const around = async (image, ...at) => {
+                    await show(`width: 100px; height: 100px; background: ${image}`, "");
+                    return at.map(([x, y]) => pixel(100 + x, 100 + y)).join(" ");
+                };
+
+                check("a conic gradient", await around("conic-gradient(red 90deg, blue 0 180deg, lime 0.5turn 75%, black 0)", [75, 25], [75, 75], [25, 75], [25, 25]),
+                      [RED, BLUE, "0,255,0", "0,0,0"].join(" "));
+                check("from an angle, at a place", await around("conic-gradient(from -90deg at 20px 80%, red 25%, blue 0)", [10, 70], [30, 70], [10, 90]),
+                      [RED, BLUE, BLUE].join(" "));
+                check("one that repeats", await around("repeating-conic-gradient(red 0 45deg, blue 0 90deg)", [60, 20], [80, 40], [80, 60], [60, 80], [20, 60]),
+                      [RED, BLUE, RED, BLUE, BLUE].join(" "));
+
+                /* Colors out of the line : it's the same gradient, seen in part */
+                check("colors before and after the line", await along("linear-gradient(90deg, rgb(200, 0, 0) -50%, rgb(0, 0, 200) 150%)", 50)
+                      .then((color) => color.split(",").map((one) => Math.round(one / 10) * 10).join()), "100,0,100");
+                check("the same as on a longer one", await along("linear-gradient(90deg, red -50px, lime -20px, blue 180px)", 10, 90),
+                      await along("linear-gradient(90deg, red, lime 30px, blue 230px) -50px 0 / 230px 100%", 10, 90));
+                check("all before", await along("linear-gradient(90deg, red -50%, blue -10%)", 5, 95), `${BLUE} ${BLUE}`);
+                check("all after", await along("linear-gradient(90deg, red 120%, blue 150%)", 5, 95), `${RED} ${RED}`);
+                check("circles too", await along("radial-gradient(circle closest-side, red -100%, blue 300%)", 50, 99),
+                      await along("radial-gradient(circle 200px, red -50px, blue 150px)", 50, 99));
             }
             /* }}} */
 
@@ -4704,7 +4727,15 @@ window.addEventListener("load", async () => {
                 ["margin, padding", "", "height: 10px; margin: calc(10% - 10px) 0 0 calc(10% + 3px); padding-left: calc(20% + 1px); width: 5px; box-sizing: content-box", "33,20 66x10 0,30"],
                 ["left, bottom", "", "position: absolute; left: calc(50% - 10px); bottom: calc(10% + 2px); width: 20px; height: 20px", "140,158 20x20 0,0"],
                 ["gap, flex-basis", "display: flex; gap: calc(10% + 5px)", "flex: 0 0 calc(50% - 30px); height: 10px", "0,0 120x10 155,0"],
-                ["a variable", "--side: 60px", "width: calc(100% - var(--side)); height: 10px", "0,0 240x10 0,10"]
+                ["a variable", "--side: 60px", "width: calc(100% - var(--side)); height: 10px", "0,0 240x10 0,10"],
+                ["min()", "", "width: min(100%, 120px); height: min(10%, 50px)", "0,0 120x20 0,20"],
+                ["max()", "", "width: max(20%, 50px); height: max(10%, 50px)", "0,0 60x50 0,50"],
+                ["clamp()", "", "width: clamp(50px, 50%, 100px); height: clamp(none, 50%, 30px)", "0,0 100x30 0,30"],
+                ["one in the other", "", "width: calc(100% - max(20%, 70px) - 2 * min(5%, 10px)); height: min(50%, max(20px, 10% + 5px))", "0,0 210x25 0,25"],
+                ["min-width, max-height, with max()", "", "width: 10px; min-width: max(10%, 40px); height: 100px; max-height: min(10%, 30px)", "0,0 40x20 0,20"],
+                ["margin, padding, with min()", "", "height: 10px; margin: min(5%, 8px) 0 0 max(5%, 20px); padding-left: clamp(4px, 5%, 10px); width: 5px; box-sizing: content-box", "20,8 15x10 0,18"],
+                ["gap, flex-basis, with min()", "display: flex; gap: max(2%, 12px)", "flex: 0 0 min(60%, 90px); height: 10px", "0,0 90x10 102,0"],
+                ["left, right, with min()", "", "position: absolute; left: min(50%, 60px); right: clamp(5px, 10%, 90px); top: 0; height: 20px", "60,0 210x20 0,0"]
             ]) {
                 check(`calc() : ${name}`, await sizes(outer, inner), expected);
             }
@@ -4762,6 +4793,151 @@ window.addEventListener("load", async () => {
                 check("layout : a box at half a point", [[10, 25], [10.5, 25], [20.5, 25], [21, 25], [15, 20], [15, 20.5], [15, 30], [15, 30.5]].map(([x, y]) => pixel(x, y) === "255,0,0" ? 1 : 0).join(""), "01100110");
             }
 
+            host.remove();
+        }
+        /* }}} */
+
+        /* {{{ What keeps its proportions, in each kind of box (the sizes of Chrome) */
+        {
+            const host = document.createElement("div"), image = (css, more = "") => `<img src="pixels.png" ${more} style="${css}"/>`;
+            const row = "display: flex", column = "display: flex; flex-direction: column", tall = '<i style="width: 20px; height: 90px"></i>';
+
+            host.style.cssText = "position: absolute; left: 0; top: 0";
+            document.body.append(host);
+
+            /* (4x2) */
+            for (const [name, outer, inner, expected] of [
+                ["a block", "", image("display: block; width: 50px"), "50x25"],
+                ["a limit", "", image("display: block; min-width: 130px"), "130x65"],
+                ["a limit in percents", "", image("display: block; min-width: 50%"), "100x50"],
+                ["two limits", "", image("display: block; min-width: 130px; max-height: 20px"), "130x20"],
+                ["a limit, in a text", "", image("min-height: 20px"), "40x20"],
+                ["a limit, out of the flow", "position: relative", image("position: absolute; left: 0; right: 0; min-width: 40px"), "40x20"],
+                ["a row", row, image(""), "4x2"],
+                ["a row that has a height", `${row}; height: 20px`, image(""), "40x20"],
+                ["a row another item makes higher", row, image("") + tall, "4x90"],
+                ["a row, a width", `${row}; height: 100px`, image("width: 50px"), "50x100"],
+                ["a row, not stretched", `${row}; height: 100px; align-items: center`, image("width: 50px"), "50x25"],
+                ["a row, auto margins", `${row}; height: 100px`, image("margin: auto 0"), "4x2"],
+                ["a row that wraps", `${row}; height: 100px; flex-wrap: wrap`, image("") + tall, "4x100"],
+                ["a row that is narrower", `${row}; height: 100px; width: 60px`, image(""), "200x100"],
+                ["and may shrink it", `${row}; height: 100px; width: 60px`, image("min-width: 0"), "60x100"],
+                ["a column", column, image(""), "200x100"],
+                ["a column that is lower", `${column}; height: 60px`, image(""), "200x100"],
+                ["a column, a limit", column, image("max-width: 50px"), "50x25"],
+                ["a column, not stretched", `${column}; align-items: flex-start`, image("min-width: 30px"), "30x15"],
+                ["aspect-ratio", `${row}; height: 100px`, image("aspect-ratio: 1"), "100x100"],
+                ["its attributes are its size", `${row}; height: 100px`, image("", 'width="40" height="30"'), "40x30"],
+                ["that a rule wins over", "", image("display: block; height: auto", 'width="40" height="30"'), "40x20"],
+                ["one attribute", "", image("display: block", 'width="40"'), "40x20"],
+                ["an <svg>", `${row}; height: 100px; font-size: 10px`, '<svg viewBox="0 0 40 20" width="2em" height="1em"></svg>', "20x10"],
+                ["an <svg> without a size", `${row}; height: 100px`, '<svg viewBox="0 0 40 20"></svg>', "200x100"],
+                ["a <canvas>", `${row}; height: 100px`, '<canvas width="20" height="10"></canvas>', "200x100"],
+                ["a <canvas>, a limit", "", '<canvas width="20" height="10" style="display: block; max-width: 10px"></canvas>', "10x5"]
+            ]) {
+                host.innerHTML = `<div style="width: 200px; ${outer}">${inner}</div>`;
+
+                const shown = host.firstChild.firstChild;
+
+                if (shown.decode) {
+                    await shown.decode();
+                }
+
+                /* The bitmap of a <canvas> is a canvas in its box */
+                if (shown.getContext) {
+                    shown.getContext("2d").fillRect(0, 0, 20, 10);
+                }
+
+                await frames(2);
+
+                const rect = shown.getBoundingClientRect();
+
+                check(`proportions : ${name}`, `${rect.width}x${rect.height}`, expected);
+            }
+
+            /* The bitmap follows, and a limit in percents follows what it's in */
+            host.innerHTML = '<div style="width: 100px"><canvas width="200" height="100" style="display: block; max-width: 50%"></canvas></div>';
+
+            const canvas = host.querySelector("canvas"), context = canvas.getContext("2d");
+
+            context.fillStyle = "rgb(0, 0, 255)";
+            context.fillRect(0, 0, 200, 100);
+            await draw();
+            check("proportions : the bitmap of a <canvas>", `${pixel(47, 22)} ${pixel(47, 27) === "0,0,255"}`, "0,0,255 false");
+            host.firstChild.style.width = "200px";
+            await draw();
+            check("proportions : in something larger", `${canvas.offsetWidth}x${canvas.offsetHeight} ${pixel(97, 47)}`, "100x50 0,0,255");
+            host.remove();
+        }
+        /* }}} */
+
+        /* {{{ A radius per corner, lines that are dashed or dotted */
+        {
+            const host = document.createElement("div");
+
+            host.style.cssText = "position: absolute; left: 0; top: 0; width: 200px; height: 200px; background: rgb(255, 255, 255)";
+            document.body.append(host);
+
+            const show = async (css, inside = "") => {
+                host.innerHTML = `<div style="position: absolute; left: 20px; top: 20px; width: 80px; height: 40px; box-sizing: border-box; ${css}">${inside}</div>`;
+                await draw();
+            };
+            /* Which corners of the box are there : top left, top right, bottom right, bottom left */
+            const corners = (inset = 2) => [[inset, inset], [80 - inset, inset], [80 - inset, 40 - inset], [inset, 40 - inset]]
+                .map(([x, y]) => pixel(20 + x, 20 + y) === "255,255,255" ? "-" : "x").join("");
+            /* How many times a line goes from nothing to something, and how much of it there is */
+            const along = (length, at) => {
+                let parts = 0, there = 0, before = false;
+
+                for (let i = 0; i < length * 2; i++) {
+                    const now = pixel(...at(i / 2 + 0.25)) !== "255,255,255";
+
+                    parts += now && !before;
+                    there += now;
+                    before = now;
+                }
+
+                return [parts, there / (length * 2)];
+            };
+
+            await show("background: red; border-radius: 15px 0 15px 0");
+            check("corners : a background", corners(), "-x-x");
+            await show("background: red; border-top-right-radius: 50%");
+            check("corners : one, in percents of each side", `${corners()} ${pixel(20 + 70, 20 + 3) === "255,255,255"} ${pixel(20 + 45, 20 + 3)}`, "x-xx true 255,0,0");
+            await show("background: red; border-radius: 30px 10px / 10px 30px");
+            check("corners : ellipses", `${pixel(20 + 12, 20 + 1) === "255,255,255"} ${pixel(20 + 1, 20 + 12)}`, "true 255,0,0");
+            await show("border: 4px solid red; border-radius: 0 15px 15px 0");
+            check("corners : borders", corners(1), "x--x");
+            await show("", '<img src="pixels.png" style="display: block; width: 80px; height: 40px; border-radius: 0 0 20px 0"/>');
+            await host.querySelector("img").decode();
+            await draw();
+            check("corners : an image is clipped", corners(), "xx-x");
+            await show("border-radius: 0 0 20px 0; box-shadow: inset 0 0 0 40px red");
+            check("corners : a shadow inside", corners(), "xx-x");
+            await show("border-radius: 20px 0 0 0; box-shadow: 0 0 0 5px red");
+            check("corners : a shadow around", `${pixel(17, 17) === "255,255,255"} ${pixel(103, 17)} ${pixel(20 + 40, 20 + 20)}`, "true 255,0,0 255,255,255");
+            await show("border-radius: 20px 0 0 0; backdrop-filter: invert(1)");
+            check("corners : a backdrop", corners(), "-xxx");
+
+            const top = (x) => [20 + x, 22];
+
+            await show("border-top: 4px dashed red");
+
+            let [parts, there] = along(80, top);
+
+            check("a dashed border", `${parts} ${there > 0.6 && there < 0.75} ${pixel(21, 22)} ${pixel(99, 22)}`, "7 true 255,0,0 255,0,0");
+            await show("border-top: 4px dotted red");
+            [parts, there] = along(80, top);
+            check("a dotted one", `${parts} ${there > 0.45 && there < 0.65} ${pixel(22, 22)}`, "11 true 255,0,0");
+            await show("border: 4px dashed red; border-radius: 12px");
+            [parts] = along(56, (x) => [32 + x, 22]);
+            check("around round corners", parts >= 4 && parts <= 6, true);
+            await show("border: 4px solid blue; border-left: 4px dotted red");
+            [parts] = along(32, (y) => [22, 24 + y]);
+            check("one side", `${parts >= 3 && parts <= 5} ${along(72, (x) => [24 + x, 22]).join()}`, "true 1,1");
+            await show("outline: 4px dashed red; outline-offset: 2px");
+            [parts] = along(80, (x) => [20 + x, 16]);
+            check("an outline", parts >= 6 && parts <= 8, true);
             host.remove();
         }
         /* }}} */

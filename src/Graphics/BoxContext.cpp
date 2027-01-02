@@ -18,7 +18,9 @@ namespace Graphics {
 bool BoxStyle::hasUniformBorders() const
 {
     for (int side = 1; side < 4; side++) {
-        if (borderWidths[side] != borderWidths[0] || borderColors[side] != borderColors[0]) {
+        if (borderWidths[side] != borderWidths[0]
+            || borderColors[side] != borderColors[0]
+            || borderLines[side] != borderLines[0]) {
             return false;
         }
     }
@@ -92,62 +94,86 @@ void BoxContext::getSize(int *width, int *height) const
 void BoxContext::PaintStyle(SkiaContext *skia, const BoxStyle &style, double width, double height,
                             const float insets[4])
 {
-    double radius = style.radiusPercent ? std::min(width, height) * style.radius / 100 : style.radius;
+    const SkRRect box     = style.corners.of(SkRect::MakeWH(width, height));
+    const double *borders = style.borderWidths;
+    const float lines[4]
+        = { static_cast<float>(borders[0]), static_cast<float>(borders[1]),
+            static_cast<float>(borders[2]), static_cast<float>(borders[3]) };
 
-    radius = std::max(std::min({ radius, width / 2, height / 2 }), 0.);
-
-    auto drawShadows = [&](bool inset, double x, double y, double w, double h, double r) {
+    auto drawShadows = [&](bool inset, const SkRRect &shape) {
         /* The first one is over the others */
         for (auto shadow = style.shadows.rbegin(); shadow != style.shadows.rend(); ++shadow) {
             if (shadow->inset == inset) {
-                skia->drawBoxShadow(x, y, w, h, r, shadow->x, shadow->y, shadow->blur, shadow->spread,
-                                    shadow->color, inset);
+                skia->drawBoxShadow(shape, shadow->x, shadow->y, shadow->blur,
+                                    shadow->spread, shadow->color, inset);
             }
         }
     };
 
-    drawShadows(false, 0, 0, width, height, radius);
+    if (!style.shadows.empty()) {
+        drawShadows(false, box);
+    }
 
     if (SkColorGetA(style.background) != 0) {
         skia->setFillColor(style.background);
-        skia->drawRect(0, 0, width, height, radius, radius, 0);
+        skia->drawRRect(box, 0);
     }
-
-    const double *borders = style.borderWidths;
 
     if (style.layers) {
-        const float lines[4] = { static_cast<float>(borders[0]), static_cast<float>(borders[1]),
-                                 static_cast<float>(borders[2]), static_cast<float>(borders[3]) };
-
         for (auto layer = style.layers->rbegin(); layer != style.layers->rend(); ++layer) {
-            layer->paint(skia, width, height, radius, lines, insets);
+            layer->paint(skia, width, height, box, lines, insets);
         }
     }
 
-    drawShadows(true, borders[3], borders[0], width - borders[3] - borders[1],
-                height - borders[0] - borders[2], std::max(radius - borders[3], 0.));
+    if (!style.shadows.empty()) {
+        drawShadows(true, BoxCorners::Inside(box, lines));
+    }
 
-    if (style.hasBorders()) {
-        if (!style.hasUniformBorders()) {
-            /* Sides that differ : they follow the corners, and meet on their diagonals */
-            skia->drawBoxBorders(0, 0, width, height, radius, borders, style.borderColors);
-        } else if (SkColorGetA(style.borderColors[0]) != 0) {
-            const double line  = borders[0];
-            const double inner = std::max(radius - line / 2, 0.);
+    /* A line along |shape|, as a stroke when the curves of its two sides are the ones of its middle */
+    auto drawLine = [&](const SkRRect &shape, float line, uint32_t color) {
+        const SkVector corner = shape.radii(SkRRect::kUpperLeft_Corner);
+        const bool circles
+            = shape.isRect() || shape.isSimple() || shape.isOval();
 
-            skia->setLineWidth(line);
-            skia->setStrokeColor(style.borderColors[0]);
-            skia->drawRect(line / 2, line / 2, width - line, height - line, inner, inner, 1);
+        if (!circles
+            || (!shape.isRect()
+                && (corner.fX != corner.fY || corner.fX < line / 2))) {
+            return false;
         }
+
+        skia->setLineWidth(line);
+        skia->setStrokeColor(color);
+        skia->drawRRect(BoxCorners::Around(shape, -line / 2), 1);
+
+        return true;
+    };
+
+    if (style.hasBorders()
+        /* Sides that differ : they follow the corners, and meet on their diagonals */
+        && (!style.hasUniformBorders() || style.borderLines[0] != kSolid_BoxLine
+            || (SkColorGetA(style.borderColors[0]) != 0
+                && !drawLine(box, lines[0], style.borderColors[0])))) {
+        skia->drawBoxBorders(box, borders, style.borderColors,
+                             style.borderLines);
     }
 
     if (style.outlineWidth > 0 && SkColorGetA(style.outlineColor) != 0) {
-        const double out   = style.outlineOffset + style.outlineWidth / 2;
-        const double outer = std::max(radius + out, 0.);
+        const float line = style.outlineWidth;
+        const SkRRect outer
+            = BoxCorners::Around(box, style.outlineOffset + line);
 
-        skia->setLineWidth(style.outlineWidth);
-        skia->setStrokeColor(style.outlineColor);
-        skia->drawRect(-out, -out, width + out * 2, height + out * 2, outer, outer, 1);
+        if (style.outlineLine != kSolid_BoxLine
+            || !drawLine(outer, line, style.outlineColor)) {
+            const double widths[4] = { line, line, line, line };
+            const uint32_t colors[4]
+                = { style.outlineColor, style.outlineColor, style.outlineColor,
+                    style.outlineColor };
+
+            const BoxLine kinds[4] = { style.outlineLine, style.outlineLine,
+                                       style.outlineLine, style.outlineLine };
+
+            skia->drawBoxBorders(outer, widths, colors, kinds);
+        }
     }
 }
 
@@ -161,7 +187,7 @@ bool BoxContext::isOnlyColor() const
 
 bool BoxContext::isOpaque() const
 {
-    if (!m_Style || m_Style->radius > 0 || m_ScaleX != 1 || m_ScaleY != 1) {
+    if (!m_Style || m_Style->corners.any() || m_ScaleX != 1 || m_ScaleY != 1) {
         return false;
     }
 

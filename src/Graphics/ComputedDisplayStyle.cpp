@@ -45,10 +45,11 @@ float Number(const std::string &value)
     return end == value.c_str() || std::isnan(number) ? 0 : number;
 }
 
-/* A length for Yoga : pixels, a percentage, both, "auto", or nothing it can take (min(), a keyword) */
+/* A length for Yoga : pixels, a percentage, both, "auto", or nothing it can take (a keyword). A min()... is added to |kept|, for who has the node */
 using Length = YogaLength;
 
-Length ToLength(const std::string &value)
+Length ToLength(const std::string &value,
+                std::shared_ptr<const MathLengths> *kept)
 {
     if (EndsWith(value, "px")) {
         char *end          = nullptr;
@@ -61,12 +62,22 @@ Length ToLength(const std::string &value)
         return { Length::kPercent, Number(value) };
     }
 
-    if (value.rfind("calc(", 0) == 0) {
-        BoxLength sum;
+    if (!value.empty() && value.back() == ')') {
+        std::optional<BoxLength> sum;
+        std::shared_ptr<const MathLength> math = MathLength::Parse(value, &sum);
 
-        return BoxLength::Parse(value, &sum)
-                   ? Length{ Length::kCalc, sum.px, sum.percent }
-                   : Length();
+        if (math) {
+            auto all = *kept ? std::make_shared<MathLengths>(**kept)
+                             : std::make_shared<MathLengths>();
+
+            all->push_back(math);
+            *kept = std::move(all);
+
+            return { Length::kCalc, static_cast<float>(math->id()),
+                     YGCalcExpression };
+        }
+
+        return sum ? Length{ Length::kCalc, sum->px, sum->percent } : Length();
     }
 
     return value == "auto" ? Length{ Length::kAuto, 0 } : Length();
@@ -201,7 +212,10 @@ YGAlign Align(const std::string &value, YGAlign fallback)
     The style of the Yoga node of a box that is a child of a block, an atom of a text or an item of a
     flex container
 */
-YGNodeRef Layout(const Computed &style, int itemOf, bool replaced)
+YGNodeRef Layout(const Computed &style,
+                 int itemOf,
+                 bool replaced,
+                 std::shared_ptr<const MathLengths> *kept)
 {
     static const YGEdge edges[4] = { YGEdgeTop, YGEdgeRight, YGEdgeBottom, YGEdgeLeft };
 
@@ -245,7 +259,9 @@ YGNodeRef Layout(const Computed &style, int itemOf, bool replaced)
         YGNodeStyleSetAlignItems(node, Align(Keyword(style[ComputedValues::kAlignItems], "stretch"), YGAlignStretch));
         YGNodeStyleSetAlignContent(node, Align(Keyword(style[ComputedValues::kAlignContent], "stretch"), YGAlignFlexStart));
 
-        const Length rows = ToLength(style[ComputedValues::kRowGap]), columns = ToLength(style[ComputedValues::kColumnGap]);
+        const Length rows = ToLength(style[ComputedValues::kRowGap], kept),
+                     columns
+                     = ToLength(style[ComputedValues::kColumnGap], kept);
 
         NIDIUM_YOGA_LENGTH(node, Gap, rows, 0, YGGutterRow);
         NIDIUM_YOGA_LENGTH(node, Gap, columns, 0, YGGutterColumn);
@@ -263,12 +279,16 @@ YGNodeRef Layout(const Computed &style, int itemOf, bool replaced)
     Length width;
 
     if (display != "inline" || replaced) {
-        const Length height = ToLength(style[ComputedValues::kHeight]);
+        const Length height = ToLength(style[ComputedValues::kHeight], kept);
 
-        width = ToLength(style[ComputedValues::kWidth]);
+        width = ToLength(style[ComputedValues::kWidth], kept);
 
-        const Length minWidth = ToLength(style[ComputedValues::kMinWidth]), minHeight = ToLength(style[ComputedValues::kMinHeight]);
-        const Length maxWidth = ToLength(style[ComputedValues::kMaxWidth]), maxHeight = ToLength(style[ComputedValues::kMaxHeight]);
+        const Length minWidth
+            = ToLength(style[ComputedValues::kMinWidth], kept),
+            minHeight = ToLength(style[ComputedValues::kMinHeight], kept);
+        const Length maxWidth
+            = ToLength(style[ComputedValues::kMaxWidth], kept),
+            maxHeight = ToLength(style[ComputedValues::kMaxHeight], kept);
 
         NIDIUM_YOGA_LENGTH_OR_AUTO(node, Width, width);
         NIDIUM_YOGA_LENGTH_OR_AUTO(node, Height, height);
@@ -297,7 +317,8 @@ YGNodeRef Layout(const Computed &style, int itemOf, bool replaced)
     }
 
     for (int side = 0; side < 4; side++) {
-        const Length margin = ToLength(style.margin[side]), padding = ToLength(style.padding[side]);
+        const Length margin  = ToLength(style.margin[side], kept),
+                     padding = ToLength(style.padding[side], kept);
 
         if (margin.kind == Length::kAuto) {
             YGNodeStyleSetMarginAuto(node, edges[side]);
@@ -312,7 +333,8 @@ YGNodeRef Layout(const Computed &style, int itemOf, bool replaced)
         }
 
         if (style.position != "static" && !atom) {
-            const Length place = ToLength(style[ComputedValues::kTop + side]);
+            const Length place
+                = ToLength(style[ComputedValues::kTop + side], kept);
 
             NIDIUM_YOGA_LENGTH_OR_AUTO(node, Position, place, edges[side]);
         }
@@ -343,7 +365,7 @@ YGNodeRef Layout(const Computed &style, int itemOf, bool replaced)
 
     if (itemOf == DisplayStyle::kInFlex) {
         const std::string shrink = style[ComputedValues::kFlexShrink];
-        const Length basis       = ToLength(style[ComputedValues::kFlexBasis]);
+        const Length basis = ToLength(style[ComputedValues::kFlexBasis], kept);
 
         YGNodeStyleSetFlexGrow(node, Number(style[ComputedValues::kFlexGrow]));
         YGNodeStyleSetFlexShrink(node, shrink.empty() ? 1 : Number(shrink));
@@ -456,6 +478,25 @@ std::shared_ptr<const std::vector<BoxLayer>> Layers(const Computed &style, bool 
     return known[key] = layers->empty() ? nullptr : std::move(layers);
 }
 
+/* (the other styles are drawn solid) */
+BoxLine Line(const std::string &style)
+{
+    return style == "dashed"   ? kDashed_BoxLine
+           : style == "dotted" ? kDotted_BoxLine
+                               : kSolid_BoxLine;
+}
+
+BoxCorners Corners(const Computed &style)
+{
+    BoxCorners corners;
+
+    for (int i = 0; i < 4; i++) {
+        corners.set(i, style[ComputedValues::kBorderTopLeftRadius + i]);
+    }
+
+    return corners;
+}
+
 /* What a box paints of itself, null for nothing */
 std::shared_ptr<const BoxStyle> Paint(const Computed &style)
 {
@@ -477,13 +518,12 @@ std::shared_ptr<const BoxStyle> Paint(const Computed &style)
         for (int side = 0; side < 4; side++) {
             box->borderWidths[side] = style.borders[side];
             box->borderColors[side] = Color(style[ComputedValues::kBorderTopColor + side], style.color);
+            box->borderLines[side]
+                = Line(style[ComputedValues::kBorderTopStyle + side]);
         }
     }
 
-    const std::string radius = style[ComputedValues::kBorderRadius];
-
-    box->radius        = std::max(Number(radius), 0.f);
-    box->radiusPercent = Has(radius, "%");
+    box->corners = Corners(style);
 
     const std::string outline = style[ComputedValues::kOutlineStyle];
 
@@ -492,6 +532,7 @@ std::shared_ptr<const BoxStyle> Paint(const Computed &style)
 
         box->outlineWidth  = Number(style[ComputedValues::kOutlineWidth]);
         box->outlineColor  = Color(color == "auto" || color == "invert" ? style.color : color, style.color);
+        box->outlineLine   = Line(outline);
         box->outlineOffset = Number(style[ComputedValues::kOutlineOffset]);
 
         if (box->outlineWidth <= 0 || box->outlineColor == 0) {
@@ -892,6 +933,9 @@ static const struct
     { "border-bottom-color", ComputedValues::kPaintPart },
     { "border-left-color", ComputedValues::kPaintPart },
     { "border-top-left-radius", ComputedValues::kPaintPart },
+    { "border-top-right-radius", ComputedValues::kPaintPart },
+    { "border-bottom-right-radius", ComputedValues::kPaintPart },
+    { "border-bottom-left-radius", ComputedValues::kPaintPart },
     { "outline-style",
       ComputedValues::kPaintPart | ComputedValues::kOtherPart },
     { "outline-width",
@@ -971,9 +1015,11 @@ static std::shared_ptr<const DisplayLayouts> Layouts(std::shared_ptr<const Compu
 {
     auto layouts = std::make_shared<DisplayLayouts>();
 
-    layouts->make = [values = std::move(values)](int item, bool replaced) {
-        return Layout(Computed(*values), item, replaced);
-    };
+    layouts->make =
+        [values = std::move(values)](int item, bool replaced,
+                                     std::shared_ptr<const MathLengths> *kept) {
+            return Layout(Computed(*values), item, replaced, kept);
+        };
 
     return layouts;
 }
@@ -1048,12 +1094,9 @@ std::shared_ptr<const DisplayStyle> DisplayStyleFromComputed(std::shared_ptr<con
 
     /* What it paints */
     if (changed & ComputedValues::kPaintPart) {
-        const std::string &radius = style[ComputedValues::kBorderRadius];
-
         out->box                   = Paint(style);
         out->content.fit           = BoxContent::ParseFit(style[ComputedValues::kObjectFit]);
-        out->content.radius        = std::max(Number(radius), 0.f);
-        out->content.radiusPercent = Has(radius, "%");
+        out->content.corners = Corners(style);
         BoxPosition::Parse(style[ComputedValues::kObjectPosition], &out->content.position);
     } else {
         out->box     = before->box;
@@ -1085,8 +1128,12 @@ std::shared_ptr<const DisplayStyle> DisplayStyleFromComputed(std::shared_ptr<con
                     && !style.scrollY;
 
     for (int side = 0; side < 4; side++) {
-        out->plain    = out->plain && Number(style.padding[side]) == 0 && Number(style.margin[side]) == 0;
-        out->ownsText = out->ownsText && !EndsWith(style.padding[side], "%");
+        /* (a calc() is something) */
+        out->plain    = out->plain && Number(style.padding[side]) == 0
+                        && Number(style.margin[side]) == 0
+                        && !Has(style.padding[side], "(")
+                        && !Has(style.margin[side], "(");
+        out->ownsText = out->ownsText && !Has(style.padding[side], "%");
     }
 
     /* As an atom : its margins */

@@ -14,26 +14,12 @@
 #include "include/core/SkPicture.h"
 #include "include/core/SkShader.h"
 
+#include "Graphics/BoxLength.h"
+
 namespace Nidium {
 namespace Graphics {
 
 class SkiaContext;
-
-/* A length of CSS : pixels and a percentage of what it's in */
-struct BoxLength
-{
-    float px = 0, percent = 0;
-
-    bool operator==(const BoxLength &other) const = default;
-
-    float resolve(float base) const
-    {
-        return px + percent * base / 100;
-    }
-
-    /* "10px", "50%", "0" or "calc(50% + 10px)", as Stylo computes them : false for anything else */
-    static bool Parse(const std::string &text, BoxLength *out);
-};
 
 /* background-position, object-position : the percentages are the ones of the room that is left */
 struct BoxPosition
@@ -136,13 +122,13 @@ struct BoxContent
     Fit fit = kFill;
     BoxPosition position;
     /* The corners of its box, which are its own when it has no border nor padding */
-    double radius      = 0;
-    bool radiusPercent = false;
+    BoxCorners corners;
 
     /* The same but for the image */
     bool samePlace(const BoxContent &other) const
     {
-        return fit == other.fit && position == other.position && radius == other.radius && radiusPercent == other.radiusPercent;
+        return fit == other.fit && position == other.position
+               && corners == other.corners;
     }
 
     static Fit ParseFit(const std::string &text);
@@ -154,12 +140,7 @@ struct BoxContent
 /* A layer of background-image : a gradient or a picture */
 struct BoxLayer
 {
-    enum Kind : uint8_t
-    {
-        kLinear,
-        kRadial,
-        kPicture
-    };
+    enum Kind : uint8_t { kLinear, kRadial, kConic, kPicture };
 
     enum Extent : uint8_t
     {
@@ -186,13 +167,13 @@ struct BoxLayer
 
     Kind kind = kLinear;
     std::vector<Stop> stops;
-    /* repeating-linear-gradient(), repeating-radial-gradient() */
+    /* repeating-linear-gradient()... */
     bool repeating = false;
-    /* {{{ linear : in radians, or the corner it goes to (cornerX is 0 without one) */
+    /* {{{ linear, conic (where it starts) : in radians, or the corner it goes to (cornerX is 0 without one) */
     float angle       = 0;
     int8_t cornerX = 0, cornerY = 0;
     /* }}} */
-    /* {{{ radial */
+    /* {{{ radial (and the center of a conic one) */
     bool circle   = false;
     Extent extent = kFarthestCorner;
     std::vector<BoxLength> radii;
@@ -219,10 +200,14 @@ struct BoxLayer
                       const std::string &origins, const std::string &clips, std::vector<BoxLayer> *out);
 
     /*
-        Paints it in a box at the origin whose corners have this radius. |borders| and |insets| (with the
+        Paints it in a box at the origin, whose shape is |box|. |borders| and |insets| (with the
         paddings) are in the order top, right, bottom, left.
     */
-    void paint(SkiaContext *skia, float width, float height, float radius, const float borders[4],
+    void paint(SkiaContext *skia,
+               float width,
+               float height,
+               const SkRRect &box,
+               const float borders[4],
                const float insets[4]) const;
 
     /* Nothing shows through it in such a box, without rounded corners : a gradient of opaque colors, in one piece */
@@ -254,6 +239,8 @@ private:
                Tiling *out) const;
     bool parseLinear(const std::vector<std::string> &args, const std::string &current);
     bool parseRadial(const std::vector<std::string> &args, const std::string &current);
+    bool parseConic(const std::vector<std::string> &args,
+                    const std::string &current);
     bool parseStops(const std::vector<std::string> &args, size_t from, const std::string &current);
     sk_sp<SkShader> shader(float width, float height) const;
     /* What repeats the tile from (x, y) */

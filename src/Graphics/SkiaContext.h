@@ -383,6 +383,7 @@ public:
     void drawImage(Image *image, double x, double y, double width, double height);
     void drawImage(Image *image, double sx, double sy, double swidth, double sheight,
                 double dx, double dy, double dwidth, double dheight);
+    void drawRRect(const SkRRect &shape, int stroke);
     void drawRect(double x, double y, double width, double height, int stroke);
     void drawRect(double x, double y, double width, double height,
         double rx, double ry, int stroke);
@@ -470,16 +471,22 @@ public:
         The shadow of a box with round corners, as box-shadow of CSS has it :
         around the box only (nothing under it), or inside it only with |inset|
     */
-    void drawBoxShadow(double x, double y, double width, double height, double radius,
-                       double offsetX, double offsetY, double blur, double spread,
-                       uint32_t color, bool inset);
+    void drawBoxShadow(const SkRRect &box,
+                       double offsetX,
+                       double offsetY,
+                       double blur,
+                       double spread,
+                       uint32_t color,
+                       bool inset);
     /*
         The borders of a box with round corners : |widths| and |colors| are
         the ones of its top, right, bottom and left sides, which meet on the
         line from the corner of the box to the one of what is inside
     */
-    void drawBoxBorders(double x, double y, double width, double height, double radius,
-                        const double widths[4], const uint32_t colors[4]);
+    void drawBoxBorders(const SkRRect &box,
+                        const double widths[4],
+                        const uint32_t colors[4],
+                        const BoxLine kinds[4] = kSolidLines);
     void arc(double x, double y, double r, double startAngle, double endAngle, int CCW);
     void arcTo(double x1, double y1, double x2, double y2, double r);
     void quadraticCurveTo(double cpx, double cpy, double x, double y);

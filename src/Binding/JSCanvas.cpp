@@ -435,7 +435,7 @@ bool JSCanvas::ApplyLayout(v8::Isolate *cx,
         Graphics::CanvasHandler *from = JSCanvas::GetInstanceUnsafe(style)->getHandler();
 
         if (from != nullptr && from != handler) {
-            handler->setLayoutFrom(from->m_YogaRef);
+            handler->setLayoutFrom(from->m_YogaRef, from->m_Lengths);
             handler->setClipsContent(!from->canOverflow());
         }
 

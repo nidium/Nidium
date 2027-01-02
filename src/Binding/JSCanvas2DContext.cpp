@@ -515,6 +515,18 @@ void Canvas2DContext::JS_roundRect(double x, double y, double width, double heig
     m_Skia->roundRect(x, y, width, height, radius.value_or(0));
 }
 
+static SkRRect RoundBox(double x,
+                        double y,
+                        double width,
+                        double height,
+                        double radius)
+{
+    const SkScalar corner = std::max(radius, 0.);
+
+    return SkRRect::MakeRectXY(SkRect::MakeXYWH(x, y, width, height), corner,
+                               corner);
+}
+
 void Canvas2DContext::JS_boxShadow(v8::Isolate *cx, double x, double y, double width, double height, double radius,
                                    double offsetX, double offsetY, double blur, double spread,
                                    v8::Local<v8::String> color, std::optional<bool> inset)
@@ -525,8 +537,9 @@ void Canvas2DContext::JS_boxShadow(v8::Isolate *cx, double x, double y, double w
         return;
     }
 
-    m_Skia->drawBoxShadow(x, y, width, height, radius, offsetX, offsetY, blur, spread,
-                          SkiaContext::ParseColor(text.ptr()), inset.value_or(false));
+    m_Skia->drawBoxShadow(
+        RoundBox(x, y, width, height, radius), offsetX, offsetY, blur, spread,
+        SkiaContext::ParseColor(text.ptr()), inset.value_or(false));
 }
 
 void Canvas2DContext::JS_boxBorders(v8::Isolate *cx, double x, double y, double width, double height, double radius,
@@ -565,7 +578,8 @@ void Canvas2DContext::JS_boxBorders(v8::Isolate *cx, double x, double y, double 
         }
     }
 
-    m_Skia->drawBoxBorders(x, y, width, height, radius, lines, paints);
+    m_Skia->drawBoxBorders(RoundBox(x, y, width, height, radius), lines,
+                           paints);
 }
 
 void Canvas2DContext::JS_arc(double x, double y, double radius, double startAngle, double endAngle, std::optional<bool> CCW)

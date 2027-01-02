@@ -14,35 +14,6 @@
 namespace Nidium {
 namespace Binding {
 
-/* |one|(value, side) for the four sides : one value for all, or a list of them (top, right, bottom, left) */
-template <typename F>
-static void EachSide(v8::Isolate *cx, v8::Local<v8::Object> options, const char *name, F one)
-{
-    v8::Local<v8::Value> value;
-    bool isArray = false;
-
-    if (!GetOption(cx, options, name, &value)) {
-        return;
-    }
-
-    if (!value->IsObject() || !JSUtils::IsArrayObject(cx, value, &isArray) || !isArray) {
-        for (int side = 0; side < 4; side++) {
-            one(value, side);
-        }
-
-        return;
-    }
-
-    v8::Local<v8::Object> list = value.As<v8::Object>();
-    v8::Local<v8::Value> item;
-
-    for (int side = 0; side < 4; side++) {
-        if (JSUtils::GetElement(cx, list, side, &item)) {
-            one(item, side);
-        }
-    }
-}
-
 JSBoxStyle *JSBoxStyle::Constructor(v8::Isolate *cx, JSCallArgs &args, v8::Local<v8::Object> obj)
 {
     JSBoxStyle *self = new JSBoxStyle();
@@ -54,16 +25,8 @@ JSBoxStyle *JSBoxStyle::Constructor(v8::Isolate *cx, JSCallArgs &args, v8::Local
 
         style->background = ColorOption(cx, options, "background").value_or(0);
 
-        if (auto percent = StringOption(cx, options, "radius")) {
-            style->radius        = strtod(percent->c_str(), nullptr);
-            style->radiusPercent = percent->find('%') != std::string::npos;
-        } else {
-            style->radius = NumberOption(cx, options, "radius").value_or(0);
-        }
-
-        if (!(style->radius >= 0 && std::isfinite(style->radius))) {
-            style->radius = 0;
-        }
+        style->corners = CornersOption(cx, options, "radius")
+                             .value_or(Graphics::BoxCorners());
 
         EachSide(cx, options, "borderWidth", [&](v8::Local<v8::Value> width, int side) {
             if (width->IsNumber() && std::isfinite(width.As<v8::Number>()->Value())) {

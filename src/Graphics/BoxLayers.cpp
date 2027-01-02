@@ -6,9 +6,9 @@
 #include "Graphics/BoxLayers.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
@@ -22,104 +22,6 @@ namespace Nidium {
 namespace Graphics {
 
 // {{{ Values
-/* The parts of a value between |separator|, out of any parentheses or quotes, without what is empty */
-static std::vector<std::string> Parts(const std::string &value, char separator)
-{
-    std::vector<std::string> parts;
-    std::string part;
-    int depth  = 0;
-    char quote = 0;
-
-    auto end = [&]() {
-        const size_t from = part.find_first_not_of(" \t\n"), to = part.find_last_not_of(" \t\n");
-
-        if (from != std::string::npos) {
-            parts.push_back(part.substr(from, to - from + 1));
-        }
-
-        part.clear();
-    };
-
-    for (size_t i = 0; i < value.size(); i++) {
-        const char c = value[i];
-
-        if (quote) {
-            part.push_back(c);
-
-            if (c == '\\' && i + 1 < value.size()) {
-                part.push_back(value[++i]);
-            } else if (c == quote) {
-                quote = 0;
-            }
-
-            continue;
-        }
-
-        if (c == '"' || c == '\'') {
-            quote = c;
-        } else if (c == '(') {
-            depth++;
-        } else if (c == ')') {
-            depth--;
-        }
-
-        if (c == separator && depth == 0) {
-            end();
-        } else {
-            part.push_back(c);
-        }
-    }
-
-    end();
-
-    return parts;
-}
-
-bool BoxLength::Parse(const std::string &text, BoxLength *out)
-{
-    if (text.rfind("calc(", 0) == 0 && text.back() == ')') {
-        /* As it's computed : a percentage and pixels, added or subtracted */
-        BoxLength sum;
-        float sign = 1;
-
-        for (const std::string &part : Parts(text.substr(5, text.size() - 6), ' ')) {
-            BoxLength length;
-
-            if (part == "+" || part == "-") {
-                sign = part == "+" ? 1 : -1;
-            } else if (Parse(part, &length)) {
-                sum.px += sign * length.px;
-                sum.percent += sign * length.percent;
-            } else {
-                return false;
-            }
-        }
-
-        *out = sum;
-
-        return true;
-    }
-
-    char *end          = nullptr;
-    const float number = strtof(text.c_str(), &end);
-
-    if (end == text.c_str() || !std::isfinite(number)) {
-        return false;
-    }
-
-    const std::string unit(end);
-
-    if (unit == "%") {
-        *out = { 0, number };
-    } else if (unit == "px" || (unit.empty() && number == 0)) {
-        *out = { number, 0 };
-    } else {
-        return false;
-    }
-
-    return true;
-}
-
 static bool IsColor(const std::string &text)
 {
     return text.rfind("rgb", 0) == 0 || text == "currentcolor" || text == "transparent";
@@ -338,16 +240,15 @@ void BoxContent::paint(SkiaContext *skia, float width, float height, const float
     const float scaleX = ownWidth / drawnWidth, scaleY = ownHeight / drawnHeight;
     const SkRect src = SkRect::MakeLTRB((dst.fLeft - x) * scaleX, (dst.fTop - y) * scaleY, (dst.fRight - x) * scaleX,
                                         (dst.fBottom - y) * scaleY);
-    double corner = radiusPercent ? std::min(width, height) * radius / 100 : radius;
+    const SkRRect inside
+        = BoxCorners::Inside(corners.of(SkRect::MakeWH(width, height)), insets);
 
-    corner = std::max(std::min({ corner, width / 2., height / 2. }) - insets[3], 0.);
     dst.offset(insets[3], insets[0]);
 
-    SkAutoCanvasRestore restore(skia->getCanvas(), corner > 0);
+    SkAutoCanvasRestore restore(skia->getCanvas(), !inside.isRect());
 
-    if (corner > 0) {
-        skia->getCanvas()->clipRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(insets[3], insets[0], inWidth, inHeight),
-                                                         corner, corner), true);
+    if (!inside.isRect()) {
+        skia->getCanvas()->clipRRect(inside, true);
     }
 
     image->draw(skia, src, dst);
@@ -355,6 +256,29 @@ void BoxContent::paint(SkiaContext *skia, float width, float height, const float
 // }}}
 
 // {{{ BoxLayer : the values
+/* "90deg", in any unit of CSS, as degrees */
+static bool ToDegrees(const std::string &text, float *out)
+{
+    static const struct
+    {
+        const char *unit;
+        double degrees;
+    } units[] = {
+        { "deg", 1 }, { "grad", 0.9 }, { "turn", 360 }, { "rad", 180 / M_PI }
+    };
+    char *end          = nullptr;
+    const float number = strtof(text.c_str(), &end);
+
+    for (const auto &one : units) {
+        if (end != text.c_str() && strcmp(end, one.unit) == 0) {
+            *out = number * one.degrees;
+            return true;
+        }
+    }
+
+    return false;
+}
+
 bool BoxLayer::parseStops(const std::vector<std::string> &args, size_t from, const std::string &current)
 {
     for (size_t i = from; i < args.size(); i++) {
@@ -366,13 +290,23 @@ bool BoxLayer::parseStops(const std::vector<std::string> &args, size_t from, con
         }
 
         Stop stop;
+        auto place = [this, &stop](const std::string &text) {
+            /* An angle is a length on a turn of 360 */
+            float degrees;
+
+            if (kind == kConic && ToDegrees(text, &degrees)) {
+                stop.at = { degrees, 0 };
+                return true;
+            }
+
+            return BoxLength::Parse(text, &stop.at);
+        };
 
         stop.color  = ToColor(tokens[0], current);
-        stop.placed
-            = tokens.size() > 1 && BoxLength::Parse(tokens[1], &stop.at);
+        stop.placed = tokens.size() > 1 && place(tokens[1]);
         stops.push_back(stop);
 
-        if (tokens.size() > 2 && BoxLength::Parse(tokens[2], &stop.at)) {
+        if (tokens.size() > 2 && place(tokens[2])) {
             stop.placed = true;
             stops.push_back(stop);
         }
@@ -411,18 +345,10 @@ bool BoxLayer::parseLinear(const std::vector<std::string> &args, const std::stri
             cornerX = cornerY = 0;
         }
     } else {
-        char *end          = nullptr;
-        const float number = strtof(args[0].c_str(), &end);
-        const std::string unit(end);
+        float degrees;
 
-        if (end != args[0].c_str() && unit == "deg") {
-            angle = number * M_PI / 180;
-        } else if (end != args[0].c_str() && unit == "grad") {
-            angle = number * M_PI / 200;
-        } else if (end != args[0].c_str() && unit == "turn") {
-            angle = number * M_PI * 2;
-        } else if (end != args[0].c_str() && unit == "rad") {
-            angle = number;
+        if (ToDegrees(args[0], &degrees)) {
+            angle = degrees * M_PI / 180;
         } else {
             from = 0;
         }
@@ -488,6 +414,45 @@ bool BoxLayer::parseRadial(const std::vector<std::string> &args, const std::stri
     return this->parseStops(args, from, current);
 }
 
+/* "from 45deg at 30% 50%", then the colors */
+bool BoxLayer::parseConic(const std::vector<std::string> &args,
+                          const std::string &current)
+{
+    if (args.empty()) {
+        return false;
+    }
+
+    const std::vector<std::string> tokens = Parts(args[0], ' ');
+    size_t i                              = 0;
+
+    kind = kConic;
+
+    if (tokens.size() > 1 && tokens[0] == "from") {
+        float degrees;
+
+        if (!ToDegrees(tokens[1], &degrees)) {
+            return false;
+        }
+
+        angle = degrees * M_PI / 180;
+        i     = 2;
+    }
+
+    if (i < tokens.size() && tokens[i] == "at") {
+        std::string at;
+
+        for (i++; i < tokens.size(); i++) {
+            at += tokens[i] + " ";
+        }
+
+        if (!BoxPosition::Parse(at, &center)) {
+            return false;
+        }
+    }
+
+    return this->parseStops(args, i > 0 ? 1 : 0, current);
+}
+
 /* What is in url(...) : as it is, or a string */
 static std::string Unquoted(const std::string &text)
 {
@@ -539,6 +504,9 @@ void BoxLayer::Parse(const std::string &images, const std::string &current, cons
                 known = layer.parseLinear(Parts(inside, ','), current);
             } else if (name == "radial-gradient" || name == "repeating-radial-gradient") {
                 known = layer.parseRadial(Parts(inside, ','), current);
+            } else if (name == "conic-gradient"
+                       || name == "repeating-conic-gradient") {
+                known = layer.parseConic(Parts(inside, ','), current);
             } else if (name == "url") {
                 layer.kind    = kPicture;
                 layer.picture = std::make_shared<BoxPicture>();
@@ -593,6 +561,10 @@ sk_sp<SkShader> BoxLayer::shader(float width, float height) const
         length    = std::fabs(width * sine) + std::fabs(height * cosine);
         points[0] = { x - sine * length / 2, y + cosine * length / 2 };
         points[1] = { x + sine * length / 2, y - cosine * length / 2 };
+    } else if (kind == kConic) {
+        length    = 360;
+        points[0] = points[1]
+            = { center.x.resolve(width), center.y.resolve(height) };
     } else {
         const float x = center.x.resolve(width), y = center.y.resolve(height);
 
@@ -660,11 +632,55 @@ sk_sp<SkShader> BoxLayer::shader(float width, float height) const
         at[i] = std::max(at[i], at[i - 1]);
     }
 
-    /* What repeats goes from the first color to the last one, wherever they are on the line */
     const float first = at[0], period = at[count - 1] - first;
+    /* How much of its line the colors take : more than all of it when the last one is further */
+    float reach = 1;
 
-    for (float &place : at) {
-        place = std::min(std::max(repeating && period > 0 ? (place - first) / period : place, 0.f), 1.f);
+    if (repeating) {
+        /* What repeats goes from the first color to the last one, wherever they are on the line */
+        for (float &place : at) {
+            place = period > 0 ? std::clamp((place - first) / period, 0.f, 1.f)
+                               : 0;
+        }
+    } else {
+        size_t inside = 0;
+
+        while (inside < count && at[inside] < 0) {
+            inside++;
+        }
+
+        if (inside > 0) {
+            /* The line starts between two colors, or after all of them */
+            if (inside < count) {
+                const float part
+                    = -at[inside - 1] / (at[inside] - at[inside - 1]);
+                const SkColor4f before = colors[inside - 1],
+                                after  = colors[inside];
+                const float alpha = before.fA + (after.fA - before.fA) * part;
+                /* Premultiplied, as the rest of the line */
+                auto mix = [&](float one, float other) {
+                    return alpha > 0 ? (one * before.fA * (1 - part)
+                                        + other * after.fA * part)
+                                           / alpha
+                                     : 0;
+                };
+
+                colors[inside - 1]
+                    = { mix(before.fR, after.fR), mix(before.fG, after.fG),
+                        mix(before.fB, after.fB), alpha };
+            }
+
+            for (size_t i = 0; i < inside; i++) {
+                at[i]     = 0;
+                colors[i] = colors[inside - 1];
+            }
+        }
+
+        reach = std::max(at[count - 1], 1.f);
+
+        for (float &place : at) {
+            place /= reach;
+        }
     }
 
     sk_sp<SkShader> made;
@@ -686,9 +702,20 @@ sk_sp<SkShader> BoxLayer::shader(float width, float height) const
 
                 points[0] += line * first;
                 points[1] = points[0] + line * period;
+            } else if (reach > 1) {
+                points[1] = points[0] + (points[1] - points[0]) * reach;
             }
 
             made = SkShaders::LinearGradient(points, gradient);
+        } else if (kind == kConic) {
+            /* CSS starts at the top, Skia on the right */
+            const SkMatrix matrix
+                = SkMatrix::RotateDeg(angle * 180 / M_PI - 90, points[0]);
+
+            made = SkShaders::SweepGradient(
+                points[0], repeating ? first * 360 : 0,
+                repeating ? (first + period) * 360 : reach * 360, gradient,
+                &matrix);
         } else {
             SkMatrix matrix;
 
@@ -700,7 +727,8 @@ sk_sp<SkShader> BoxLayer::shader(float width, float height) const
 
                 made = SkShaders::TwoPointConicalGradient(points[0], start, points[0], start + step, gradient, &matrix);
             } else {
-                made = SkShaders::RadialGradient(points[0], radiusX, gradient, &matrix);
+                made = SkShaders::RadialGradient(points[0], radiusX * reach,
+                                                 gradient, &matrix);
             }
         }
     }
@@ -847,7 +875,7 @@ bool BoxLayer::hides(float width,
 void BoxLayer::paint(SkiaContext *skia,
                      float boxWidth,
                      float boxHeight,
-                     float radius,
+                     const SkRRect &box,
                      const float borders[4],
                      const float insets[4]) const
 {
@@ -857,16 +885,16 @@ void BoxLayer::paint(SkiaContext *skia,
         return;
     }
 
-    const SkRect inside = tiling.inside;
     const float x = tiling.tile.fLeft, y = tiling.tile.fTop;
     const float tileWidth  = tiling.size.width(),
                 tileHeight = tiling.size.height();
     const double columns = tiling.columns, rows = tiling.rows;
 
-    SkCanvas *canvas      = skia->getCanvas();
-    const float edge      = clip == kBorderBox ? 0 : std::max(inside.fTop, inside.fLeft);
-    const float corner    = std::max(radius - edge, 0.f);
-    const SkRRect rounded = SkRRect::MakeRectXY(inside, corner, corner);
+    SkCanvas *canvas = skia->getCanvas();
+    const SkRRect rounded
+        = clip == kBorderBox
+              ? box
+              : BoxCorners::Inside(box, clip == kPaddingBox ? borders : insets);
     SkPaint paint;
 
     paint.setAntiAlias(true);

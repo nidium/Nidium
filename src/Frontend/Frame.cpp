@@ -200,6 +200,17 @@ void EnterScope(SkCanvas *canvas, const Nidium::Graphics::TransformScope *scope,
 namespace Nidium {
 namespace Frontend {
 
+static uint64_t MixCorners(uint64_t hash, const SkRRect &shape)
+{
+    for (int i = 0; i < 4; i++) {
+        const SkVector radii = shape.radii(static_cast<SkRRect::Corner>(i));
+
+        hash = MixFloat(MixFloat(hash, radii.fX), radii.fY);
+    }
+
+    return hash;
+}
+
 /*
     How many times the same picture is drawn before the frames are skipped.
     With OpenGL the window has two buffers that are swapped : both must have
@@ -1164,10 +1175,13 @@ void Context::ResolveEffect(const ComposeContext &com, const SkMatrix &toWindow,
         item->box    = box;
         key->effect  = mix(effect->version(), 1);
 
-        for (float value : { box.left(), box.top(), box.width(), box.height(),
-                             static_cast<float>(com.handler->getBackgroundRadius()) }) {
+        for (float value :
+             { box.left(), box.top(), box.width(), box.height() }) {
             key->effect = mixFloat(key->effect, value);
         }
+
+        key->effect
+            = MixCorners(key->effect, com.handler->getBackgroundShape());
 
         key->effect = mix(key->effect, key->transform);
 
@@ -1351,17 +1365,18 @@ void Context::resolveItem(Frame &frame,
         larger = larger || scale > 1.001f || scale < 0.5f;
     }
 
-    if (const float corner = com.kept ? 0 : com.handler->innerCorner();
-        corner > 0) {
+    if (const SkRRect shape
+        = com.kept ? SkRRect::MakeEmpty() : com.handler->innerShape();
+        !shape.isEmpty()) {
         const float coating = com.handler->p_Coating;
 
-        key.corner   = corner;
-        item.rounded = SkRRect::MakeRectXY(
-            SkRect::MakeXYWH((com.left + coating) * ratio,
-                             (com.top + coating) * ratio,
-                             com.handler->getComputedWidth() * ratio,
-                             com.handler->getComputedHeight() * ratio),
-            corner * ratio, corner * ratio);
+        key.corners = MixCorners(1, shape);
+        item.rounded
+            = shape
+                  .transform(SkMatrix::Translate((com.left + coating) * ratio,
+                                                 (com.top + coating) * ratio)
+                                 .preScale(ratio, ratio))
+                  .value_or(SkRRect::MakeEmpty());
     }
 
     if (com.kept) {
@@ -1863,11 +1878,14 @@ void Context::signBackdrops(Frame &frame)
             under = mix(under, before.moving);
             under = mix(under, static_cast<uint64_t>(before.x) << 32 | static_cast<uint32_t>(before.y));
 
-            for (float value : { before.left, before.top, before.opacity, before.clip[0], before.clip[1], before.clip[2],
-                                 before.clip[3], before.stretchWidth, before.stretchHeight,
-                                 before.corner }) {
+            for (float value :
+                 { before.left, before.top, before.opacity, before.clip[0],
+                   before.clip[1], before.clip[2], before.clip[3],
+                   before.stretchWidth, before.stretchHeight }) {
                 under = mixFloat(under, value);
             }
+
+            under = mix(under, before.corners);
         };
 
         for (size_t j = 0; sure && j < i; j++) {
@@ -2455,9 +2473,12 @@ void Context::compose(Frame &frame, SkCanvas *canvas, const SkIRect *area, bool 
 
             pixels.preScale(ratio, ratio);
 
-            item.effect->draw(canvas, item.box.width() / ratio, item.box.height() / ratio,
-                              com.handler->getBackgroundRadius(), item.backdrop.isEmpty() ? nullptr : kept.image,
-                              item.backdrop.topLeft(), pixels, static_cast<float>(com.opacity));
+            item.effect->draw(canvas, item.box.width() / ratio,
+                              item.box.height() / ratio,
+                              com.handler->getBackgroundShape(),
+                              item.backdrop.isEmpty() ? nullptr : kept.image,
+                              item.backdrop.topLeft(), pixels,
+                              static_cast<float>(com.opacity));
 
             canvas->restore();
         }

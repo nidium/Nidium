@@ -195,10 +195,7 @@ JavaScript, with values you compute, use [`element.animate()`](performance.md#an
 All CSS units work: `px`, `em`, `rem`, `%`, `vw`, `vh`... with `calc()`, `min()`, `max()` and `clamp()`.
 
 Percentages and pixels can be mixed in the layout: `width: calc(100% - 200px)`, and the same for heights, positions,
-margins, paddings, gaps and `flex-basis`.
-
-**`min()`, `max()` and `clamp()` can't have a percentage in the layout.** `width: min(100%, 600px)` is ignored, and the
-box keeps `auto`. Use the limits instead: `width: 100%; max-width: 600px`.
+margins, paddings, gaps and `flex-basis`. So can they in `min()`, `max()` and `clamp()`: `width: min(100%, 600px)`.
 
 To fill the remaining space, flexbox needs no computation:
 
@@ -290,7 +287,5 @@ See [`CSSStyleDeclaration`](../../api/dom/cssstyledeclaration.md) and [`CSSStyle
 
 - A page made for a browser can look wrong without any error: look for properties that are [not
   applied](#what-doesnt).
-- Only the first radius of `border-radius` is used, for the four corners.
-- `dashed` and `dotted` borders are drawn `solid`.
 - A `<style>` in the `<layout>` is in an XML file. Write `&lt;` for a `<`, as in `(width &lt; 600px)`, or put it in a
   `.css` file.

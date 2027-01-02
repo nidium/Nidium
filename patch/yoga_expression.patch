@@ -1,0 +1,116 @@
+diff --color -ruN a/yoga/YGNodeStyle.cpp b/yoga/YGNodeStyle.cpp
+--- a/yoga/YGNodeStyle.cpp	2027-01-02 08:36:27
++++ b/yoga/YGNodeStyle.cpp	2027-01-02 08:36:27
+@@ -7,6 +7,7 @@
+ 
+ #include <algorithm>
+ 
++#include <yoga/style/CalcExpression.h>
+ #include <yoga/Yoga.h>
+ #include <yoga/debug/AssertFatal.h>
+ #include <yoga/node/Node.h>
+@@ -237,6 +238,12 @@
+ void YGNodeStyleSetFlexBasisCalc(YGNodeRef node, float points, float percent) {
+   updateStyle<&Style::flexBasis, &Style::setFlexBasis>(
+       node, StyleSizeLength::calc(points, percent));
++}
++
++YGCalcExpressionFunc facebook::yoga::calcExpressionFunc = nullptr;
++
++void YGSetCalcExpressionFunc(YGCalcExpressionFunc func) {
++  calcExpressionFunc = func;
+ }
+ 
+ void YGNodeStyleSetFlexBasisAuto(const YGNodeRef node) {
+diff --color -ruN a/yoga/YGNodeStyle.h b/yoga/YGNodeStyle.h
+--- a/yoga/YGNodeStyle.h	2027-01-02 08:36:27
++++ b/yoga/YGNodeStyle.h	2027-01-02 08:36:27
+@@ -79,6 +79,16 @@
+ YG_EXPORT void YGNodeStyleSetFlexBasisPercent(YGNodeRef node, float flexBasis);
+ YG_EXPORT void
+ YGNodeStyleSetFlexBasisCalc(YGNodeRef node, float points, float percent);
++/**
++ * A length only the host can work out: YGCalcExpression as the percentage of
++ * any YGNodeStyleSet...Calc(), and a number of its own (up to 2^24) as the
++ * points. The function gives its value for a reference length, which is
++ * undefined when the percentages can't be resolved.
++ */
++#define YGCalcExpression 3.0e38f
++typedef float (*YGCalcExpressionFunc)(uint32_t expression, float reference);
++YG_EXPORT void YGSetCalcExpressionFunc(YGCalcExpressionFunc func);
++
+ YG_EXPORT void YGNodeStyleSetFlexBasisAuto(YGNodeRef node);
+ YG_EXPORT void YGNodeStyleSetFlexBasisMaxContent(YGNodeRef node);
+ YG_EXPORT void YGNodeStyleSetFlexBasisFitContent(YGNodeRef node);
+diff --color -ruN a/yoga/style/CalcExpression.h b/yoga/style/CalcExpression.h
+--- a/yoga/style/CalcExpression.h	1970-01-01 01:00:00
++++ b/yoga/style/CalcExpression.h	2027-01-02 08:36:27
+@@ -0,0 +1,28 @@
++/*
++ * Copyright (c) Meta Platforms, Inc. and affiliates.
++ *
++ * This source code is licensed under the MIT license found in the
++ * LICENSE file in the root directory of this source tree.
++ */
++
++#pragma once
++
++#include <yoga/YGNodeStyle.h>
++
++namespace facebook::yoga {
++
++// What YGSetCalcExpressionFunc() was given
++extern YGCalcExpressionFunc calcExpressionFunc;
++
++// calc(<points>px + <percent>%), or what the host knows by the number `points`
++// (min(), max(), clamp()...) when `percent` is YGCalcExpression
++inline float resolveCalcTerms(float points, float percent, float reference) {
++  if (percent == YGCalcExpression) [[unlikely]] {
++    return calcExpressionFunc != nullptr
++        ? calcExpressionFunc(static_cast<uint32_t>(points), reference)
++        : YGUndefined;
++  }
++  return points + percent * reference * 0.01f;
++}
++
++} // namespace facebook::yoga
+diff --color -ruN a/yoga/style/StyleLength.h b/yoga/style/StyleLength.h
+--- a/yoga/style/StyleLength.h	2027-01-02 08:36:27
++++ b/yoga/style/StyleLength.h	2027-01-02 08:36:27
+@@ -9,6 +9,7 @@
+ 
+ #include <yoga/enums/Unit.h>
+ #include <yoga/numeric/FloatOptional.h>
++#include <yoga/style/CalcExpression.h>
+ #include <yoga/style/StyleLengthUnit.h>
+ 
+ namespace facebook::yoga {
+@@ -114,7 +115,7 @@
+       return FloatOptional{value_.unwrap() * referenceLength * 0.01f};
+     }
+     return FloatOptional{
+-        value_.unwrap() + calcPercent() * referenceLength * 0.01f};
++        resolveCalcTerms(value_.unwrap(), calcPercent(), referenceLength)};
+   }
+ 
+   explicit constexpr operator YGValue() const {
+diff --color -ruN a/yoga/style/StyleSizeLength.h b/yoga/style/StyleSizeLength.h
+--- a/yoga/style/StyleSizeLength.h	2027-01-02 08:36:27
++++ b/yoga/style/StyleSizeLength.h	2027-01-02 08:36:27
+@@ -9,6 +9,7 @@
+ 
+ #include <yoga/enums/Unit.h>
+ #include <yoga/numeric/FloatOptional.h>
++#include <yoga/style/CalcExpression.h>
+ #include <yoga/style/StyleLengthUnit.h>
+ 
+ namespace facebook::yoga {
+@@ -155,7 +156,7 @@
+     // A size cannot be negative, and a math function's result is clamped
+     // to the range its property allows (css-values-4 §10.12)
+     const float value =
+-        value_.unwrap() + calcPercent() * referenceLength * 0.01f;
++        resolveCalcTerms(value_.unwrap(), calcPercent(), referenceLength);
+     return FloatOptional{value < 0.0f ? 0.0f : value};
+   }
+ 

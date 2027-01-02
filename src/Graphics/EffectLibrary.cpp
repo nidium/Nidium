@@ -24,6 +24,8 @@ namespace Graphics {
 static const char *const kLiquidGlass = R"(
 // How far a point is from the edge of a rounded rectangle : negative inside
 float edge(float2 p) {
+    float2 side = p.x < 0.0 ? corners.xw : corners.yz;
+    float corner = p.y < 0.0 ? side.x : side.y;
     float2 q = abs(p) - extent + float2(corner);
     return length(max(q, float2(0.0))) + min(max(q.x, q.y), 0.0) - corner;
 }
@@ -112,7 +114,8 @@ sk_sp<SkRuntimeEffect> LibraryEffect::program() const
         return found->second;
     }
 
-    std::string source = "uniform float2 resolution; uniform shader backdrop; uniform float2 extent; uniform float corner; ";
+    std::string source = "uniform float2 resolution; uniform shader backdrop; "
+                         "uniform float2 extent; uniform float4 corners; ";
 
     for (const Parameter &one : parameters) {
         source += "uniform float ";

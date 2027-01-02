@@ -41,7 +41,7 @@ ctx.fillRect(10, 10, 100, 50);
   inside the element's padding and borders.
 - **`width` and `height` are the pixels of the bitmap**, 300x150 by default, and the size of the box when CSS doesn't
   set one (one CSS size alone keeps the proportions, unless flexbox sets the other: a canvas with
-  `width: 100%; flex: 1` in a column fills it). The bitmap is stretched to the box. A unit of the context is a pixel
+  `width: 100%; flex: 1` in a column fills it, and one without a size is stretched). The bitmap is stretched to the box. A unit of the context is a pixel
   of the bitmap. For a sharp drawing on a Retina display, make the bitmap `devicePixelRatio` times the size of the box
   and scale, as on the web.
 - Setting `width` or `height` creates a new, empty bitmap (even with the same value). The state of a 2D context is

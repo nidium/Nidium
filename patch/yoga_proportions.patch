@@ -1,0 +1,537 @@
+diff --color -ruN a/yoga/YGNode.cpp b/yoga/YGNode.cpp
+--- a/yoga/YGNode.cpp	2027-01-02 08:40:35
++++ b/yoga/YGNode.cpp	2027-01-02 08:47:37
+@@ -150,7 +150,7 @@
+ 
+   yoga::assertFatalWithNode(
+       owner,
+-      !owner->hasMeasureFunc(),
++      !owner->hasMeasureFunc() || owner->keepsProportions(),
+       "Cannot add child: Nodes with measure functions cannot have children.");
+ 
+   owner->insertChild(child, index);
+@@ -366,6 +366,10 @@
+ 
+ bool YGNodeIsReferenceBaseline(YGNodeConstRef node) {
+   return resolveRef(node)->isReferenceBaseline();
++}
++
++void YGNodeSetKeepsProportions(YGNodeRef node, bool keeps) {
++  resolveRef(node)->setKeepsProportions(keeps);
+ }
+ 
+ void YGNodeSetNodeType(YGNodeRef node, YGNodeType nodeType) {
+diff --color -ruN a/yoga/YGNode.h b/yoga/YGNode.h
+--- a/yoga/YGNode.h	2027-01-02 08:40:35
++++ b/yoga/YGNode.h	2027-01-02 08:47:37
+@@ -343,6 +343,15 @@
+ YG_EXPORT void YGNodeSetNodeType(YGNodeRef node, YGNodeType nodeType);
+ 
+ /**
++ * For a node with a measure function whose content keeps its proportions (an
++ * image): the function is asked for its natural size, or for the size it has
++ * when one side is exact, and never with the space that is available. Unlike
++ * any other node with a measure function, it may have children, which are laid
++ * out in that size. To set before the measure function.
++ */
++YG_EXPORT void YGNodeSetKeepsProportions(YGNodeRef node, bool keeps);
++
++/**
+  * Whether a leaf node's layout results may be truncated during layout
+  * rounding.
+  */
+diff --color -ruN a/yoga/algorithm/AbsoluteLayout.cpp b/yoga/algorithm/AbsoluteLayout.cpp
+--- a/yoga/algorithm/AbsoluteLayout.cpp	2027-01-02 08:40:35
++++ b/yoga/algorithm/AbsoluteLayout.cpp	2027-01-02 08:40:35
+@@ -302,7 +302,9 @@
+   } else {
+     // If the child doesn't have a specified width, compute the width based on
+     // the left/right offsets if they're defined.
+-    if (child->style().isFlexStartPositionDefined(
++    // (nidium: what keeps its proportions isn't stretched between them)
++    if (!child->keepsProportions() &&
++        child->style().isFlexStartPositionDefined(
+             FlexDirection::Row, direction) &&
+         child->style().isFlexEndPositionDefined(
+             FlexDirection::Row, direction) &&
+@@ -341,7 +343,9 @@
+   } else {
+     // If the child doesn't have a specified height, compute the height based
+     // on the top/bottom offsets if they're defined.
+-    if (child->style().isFlexStartPositionDefined(
++    // (nidium: what keeps its proportions isn't stretched between them)
++    if (!child->keepsProportions() &&
++        child->style().isFlexStartPositionDefined(
+             FlexDirection::Column, direction) &&
+         child->style().isFlexEndPositionDefined(
+             FlexDirection::Column, direction) &&
+diff --color -ruN a/yoga/algorithm/CalculateLayout.cpp b/yoga/algorithm/CalculateLayout.cpp
+--- a/yoga/algorithm/CalculateLayout.cpp	2027-01-02 08:40:35
++++ b/yoga/algorithm/CalculateLayout.cpp	2027-01-02 08:47:37
+@@ -31,6 +31,7 @@
+ #include <yoga/algorithm/FlexLine.h>
+ #include <yoga/algorithm/MinContent.h>
+ #include <yoga/algorithm/PixelGrid.h>
++#include <yoga/algorithm/Proportions.h>
+ #include <yoga/algorithm/SizingMode.h>
+ #include <yoga/algorithm/TrailingPosition.h>
+ #include <yoga/algorithm/grid/GridLanesLayout.h>
+@@ -117,6 +118,23 @@
+       node->hasMeasureFunc(),
+       "Expected node to have custom measure function");
+ 
++  if (node->keepsProportions()) {
++    const YGSize size = proportionalSize(
++        node,
++        direction,
++        widthSizingMode == SizingMode::StretchFit
++            ? FloatOptional{availableWidth}
++            : FloatOptional{},
++        heightSizingMode == SizingMode::StretchFit
++            ? FloatOptional{availableHeight}
++            : FloatOptional{},
++        ownerWidth,
++        ownerHeight);
++    node->setLayoutMeasuredDimension(size.width, Dimension::Width);
++    node->setLayoutMeasuredDimension(size.height, Dimension::Height);
++    return;
++  }
++
+   if (widthSizingMode == SizingMode::MaxContent) {
+     availableWidth = YGUndefined;
+   }
+@@ -584,6 +602,38 @@
+   return minContentInnerWidth;
+ }
+ 
++// nidium: the main size of an item that keeps its proportions, before it's
++// flexed: the one it has for the cross size of its style, or the one it's
++// stretched to
++static float proportionalMainSize(
++    yoga::Node* const child,
++    const FlexDirection mainAxis,
++    const Direction direction,
++    const float ownerWidth,
++    const float ownerHeight) {
++  const FlexDirection crossAxis =
++      isRow(mainAxis) ? FlexDirection::Column : FlexDirection::Row;
++  FloatOptional cross = child->getResolvedDimension(
++      direction,
++      dimension(crossAxis),
++      isRow(mainAxis) ? ownerHeight : ownerWidth,
++      ownerWidth);
++
++  if (cross.isUndefined()) {
++    cross = FloatOptional{child->getLayout().stretchedCrossSize};
++  }
++
++  const YGSize size = proportionalSize(
++      child,
++      direction,
++      isRow(mainAxis) ? FloatOptional{} : cross,
++      isRow(mainAxis) ? cross : FloatOptional{},
++      ownerWidth,
++      ownerHeight);
++
++  return isRow(mainAxis) ? size.width : size.height;
++}
++
+ // Computes the CSS Flexbox §4.5 automatic minimum main-axis size for
+ // `child`. Returns Undefined when no auto-min applies (feature off, explicit
+ // `min-{w,h}` already set, or `display:none`); 0 when the item's own
+@@ -655,10 +705,19 @@
+   }
+ 
+   // Content size suggestion: probe via min-content recursion.
++  // nidium: or the size that follows the cross one, when it's definite
+   const FloatOptional contentMain = FloatOptional{
+-      computeMinContentMainSize(
+-          child, mainAxis, direction, ownerWidth, ownerHeight, generationCount)
+-          .size};
++      child->keepsProportions()
++          ? proportionalMainSize(
++                child, mainAxis, direction, ownerWidth, ownerHeight)
++          : computeMinContentMainSize(
++                child,
++                mainAxis,
++                direction,
++                ownerWidth,
++                ownerHeight,
++                generationCount)
++                .size};
+ 
+   // Combine per §4.5: floor = min(content, specified) when specified is
+   // definite; otherwise floor = min(content, transferred) when transferred
+@@ -2202,7 +2261,13 @@
+           flexColumnDirection, direction, ownerWidth),
+       PhysicalEdge::Bottom);
+ 
+-  if (node->hasMeasureFunc()) {
++  // (nidium: with both of its sides, what keeps its proportions is a container as
++  // any other for the children it may have)
++  if (node->hasMeasureFunc() &&
++      !(node->keepsProportions() && performLayout &&
++        node->getLayoutChildCount() != 0 &&
++        widthSizingMode == SizingMode::StretchFit &&
++        heightSizingMode == SizingMode::StretchFit)) {
+     measureNodeWithMeasureFunc(
+         node,
+         direction,
+@@ -2215,6 +2280,25 @@
+         layoutMarkerData,
+         reason);
+ 
++    if (performLayout && node->getLayoutChildCount() != 0) {
++      return calculateLayoutImpl(
++          node,
++          node->getLayout().measuredDimension(Dimension::Width) + marginAxisRow,
++          node->getLayout().measuredDimension(Dimension::Height) +
++              marginAxisColumn,
++          ownerDirection,
++          SizingMode::StretchFit,
++          SizingMode::StretchFit,
++          ownerWidth,
++          ownerHeight,
++          true,
++          performLayout,
++          reason,
++          layoutMarkerData,
++          depth,
++          generationCount);
++    }
++
+     // Clean and update all display: contents nodes with a direct path to the
+     // current node as they will not be traversed
+     cleanupContentsNodesRecursively(node, performLayout);
+@@ -2402,6 +2486,26 @@
+     for (yoga::Node* const child : node->getLayoutChildren()) {
+       float least = 0;
+ 
++      if (child->keepsProportions()) {
++        // (the size it had may be of an earlier layout)
++        child->processDimensions();
++        child->getLayout().stretchedCrossSize =
++            sizingModeCrossDim == SizingMode::StretchFit &&
++                resolveChildAlignment(node, child) == Align::Stretch &&
++                canStretchAspectRatioItemForBasis(
++                    node,
++                    child,
++                    crossAxis,
++                    direction,
++                    isMainAxisRow ? ownerHeightForChildren
++                                  : availableInnerWidth) &&
++                (!isMainAxisRow || isHeightDefinite(node))
++            ? availableInnerCrossDim -
++                child->style().computeMarginForAxis(
++                    crossAxis, availableInnerWidth)
++            : YGUndefined;
++      }
++
+       if (child->style().positionType() != PositionType::Absolute &&
+           child->style().display() != Display::None) {
+         const auto basis = child->processFlexBasis();
+@@ -3105,8 +3209,11 @@
+   // dimensions. We handle nodes with measure functions specially here because
+   // they are the most expensive to measure, so it's worth avoiding redundant
+   // measurements if at all possible.
++  // (nidium: what keeps its proportions depends on the size of its owner in ways
++  // its cache doesn't know, and measuring it is nothing)
+   const bool needToVisitNode =
+-      isCacheStale(node, ownerDirection, generationCount);
++      isCacheStale(node, ownerDirection, generationCount) ||
++      node->keepsProportions();
+ 
+   if (needToVisitNode) {
+     // Invalidate the cached results.
+diff --color -ruN a/yoga/algorithm/FlexBasis.h b/yoga/algorithm/FlexBasis.h
+--- a/yoga/algorithm/FlexBasis.h	2027-01-02 08:40:35
++++ b/yoga/algorithm/FlexBasis.h	2027-01-02 08:42:09
+@@ -14,6 +14,7 @@
+ #include <yoga/algorithm/BoundAxis.h>
+ #include <yoga/algorithm/CalculateLayout.h>
+ #include <yoga/algorithm/FlexDirection.h>
++#include <yoga/algorithm/Proportions.h>
+ #include <yoga/algorithm/SizingMode.h>
+ #include <yoga/node/Node.h>
+ #include <yoga/numeric/Comparison.h>
+@@ -642,7 +643,7 @@
+           childWidthSizingMode != SizingMode::StretchFit;
+       if (!isMainAxisRow && !isRowStyleDimDefined && hasExactWidth &&
+           childWidthStretch &&
+-          (!aspectRatio.isDefined() ||
++          ((!aspectRatio.isDefined() && !child->keepsProportions()) ||
+            child->hasErrata(Errata::FlexAspectRatioOverridesCrossSize) ||
+            canStretchAspectRatioItemForBasis(
+                node, child, FlexDirection::Row, direction, ownerWidth))) {
+@@ -671,10 +672,11 @@
+       if (isMainAxisRow && hasExactHeight && childHeightStretch &&
+           hasStretchableCrossSize(
+               node, child, FlexDirection::Column, ownerHeight) &&
+-          (!aspectRatio.isDefined() ||
++          ((!aspectRatio.isDefined() && !child->keepsProportions()) ||
+            child->hasErrata(Errata::FlexAspectRatioOverridesCrossSize) ||
+            canStretchAspectRatioItemForBasis(
+-               node, child, FlexDirection::Column, direction, ownerHeight))) {
++               node, child, FlexDirection::Column, direction, ownerHeight)) &&
++          (!child->keepsProportions() || isHeightDefinite(node))) {
+         childHeight = height;
+         childHeightSizingMode = SizingMode::StretchFit;
+ 
+diff --color -ruN a/yoga/algorithm/MinContent.h b/yoga/algorithm/MinContent.h
+--- a/yoga/algorithm/MinContent.h	2027-01-02 08:40:35
++++ b/yoga/algorithm/MinContent.h	2027-01-02 08:40:35
+@@ -11,6 +11,7 @@
+ #include <optional>
+ #include <type_traits>
+ 
++#include <yoga/algorithm/Proportions.h>
+ #include <yoga/algorithm/BoundAxis.h>
+ #include <yoga/algorithm/Cache.h>
+ #include <yoga/algorithm/FlexBasis.h>
+@@ -169,6 +170,24 @@
+   const bool wantRow = isRow(requestedAxis);
+   LayoutResults& layout = node->getLayout();
+   const auto axisIndex = yoga::to_underlying(dimension(requestedAxis));
++
++  // nidium: the size it has, without the padding and the border
++  if (node->keepsProportions()) {
++    const Direction direction = node->resolveDirection(ownerDirection);
++    const YGSize size = styledProportionalSize(
++        node,
++        direction,
++        ownerWidth,
++        ownerHeight);
++    const float inner = (wantRow ? size.width : size.height) -
++        paddingAndBorderForAxis(node, requestedAxis, direction, ownerWidth);
++    layout.minContent[axisIndex] = inner;
++    layout.minContentOwnerWidth[axisIndex] = ownerWidth;
++    layout.setMinContentResolvesAgainstOwnerWidth(
++        dimension(requestedAxis), true);
++    layout.minContentGeneration[axisIndex] = generationCount;
++    return leafMinContentSize(node, requestedAxis, ownerDirection, ownerWidth);
++  }
+ 
+   if (node->hasMeasureFunc()) {
+     // 2. Dynamic min-content callback if set (for Primitives whose
+diff --color -ruN a/yoga/algorithm/Proportions.h b/yoga/algorithm/Proportions.h
+--- a/yoga/algorithm/Proportions.h	1970-01-01 01:00:00
++++ b/yoga/algorithm/Proportions.h	2027-01-02 08:41:56
+@@ -0,0 +1,166 @@
++/*
++ * Copyright (c) Meta Platforms, Inc. and affiliates.
++ *
++ * This source code is licensed under the MIT license found in the
++ * LICENSE file in the root directory of this source tree.
++ */
++
++#pragma once
++
++#include <yoga/algorithm/Align.h>
++#include <yoga/algorithm/BoundAxis.h>
++#include <yoga/node/Node.h>
++
++namespace facebook::yoga {
++
++// Whether the height of `node` is known before its content is laid out: an item
++// is only stretched to such a one before its width follows. Yoga can't tell, it
++// lays out a second time, with an exact height, what its content sized.
++inline bool isHeightDefinite(const yoga::Node* node) {
++  while (node != nullptr) {
++    const Style& style = node->style();
++    const auto height = style.dimension(Dimension::Height);
++    const yoga::Node* owner = node->getOwner();
++
++    while (owner != nullptr && owner->style().display() == Display::Contents) {
++      owner = owner->getOwner();
++    }
++    if (owner == nullptr) {
++      return true;
++    }
++    if (style.positionType() == PositionType::Absolute) {
++      return !(height.isAuto() || height.isUndefined()) ||
++          (style.isFlexStartPositionDefined(
++               FlexDirection::Column, Direction::LTR) &&
++           style.isFlexEndPositionDefined(
++               FlexDirection::Column, Direction::LTR));
++    }
++    if (height.isPoints()) {
++      return true;
++    }
++    // (an item that can't be flexed is as high as its content: a block)
++    if (!height.hasPercentage() &&
++        (isRow(owner->style().flexDirection())
++             ? resolveChildAlignment(owner, node) != Align::Stretch ||
++                 owner->style().flexWrap() != Wrap::NoWrap
++             : node->resolveFlexGrow() == 0 &&
++                 node->resolveFlexShrink() == 0)) {
++      return false;
++    }
++    node = owner;
++  }
++  return true;
++}
++
++// The border box of a node that keeps its proportions (an image). `width` and
++// `height` are the sides that are definite, if any: the other one follows, and
++// when there is none, its natural size does, whose limits keep the proportions
++// as long as they can (CSS 2.1 §10.4). The space that is available is no limit.
++inline YGSize proportionalSize(
++    yoga::Node* const node,
++    const Direction direction,
++    const FloatOptional width,
++    const FloatOptional height,
++    const float ownerWidth,
++    const float ownerHeight) {
++  const float across = paddingAndBorderForAxis(
++      node, FlexDirection::Row, direction, ownerWidth);
++  const float along = paddingAndBorderForAxis(
++      node, FlexDirection::Column, direction, ownerWidth);
++
++  const auto boundWidth = [&](const float value) {
++    return yoga::maxOrDefined(
++        boundAxisWithinMinAndMax(
++            node,
++            direction,
++            FlexDirection::Row,
++            FloatOptional{value},
++            ownerWidth,
++            ownerWidth)
++            .unwrap(),
++        across);
++  };
++  const auto boundHeight = [&](const float value) {
++    return yoga::maxOrDefined(
++        boundAxisWithinMinAndMax(
++            node,
++            direction,
++            FlexDirection::Column,
++            FloatOptional{value},
++            ownerHeight,
++            ownerWidth)
++            .unwrap(),
++        along);
++  };
++  const auto heightFor = [&](const float value) {
++    return along +
++        node->measure(
++                yoga::maxOrDefined(value - across, 0.0f),
++                MeasureMode::Exactly,
++                YGUndefined,
++                MeasureMode::Undefined)
++            .height;
++  };
++  const auto widthFor = [&](const float value) {
++    return across +
++        node->measure(
++                YGUndefined,
++                MeasureMode::Undefined,
++                yoga::maxOrDefined(value - along, 0.0f),
++                MeasureMode::Exactly)
++            .width;
++  };
++
++  if (width.isDefined() && height.isDefined()) {
++    return {boundWidth(width.unwrap()), boundHeight(height.unwrap())};
++  }
++  if (width.isDefined()) {
++    const float bounded = boundWidth(width.unwrap());
++    return {bounded, boundHeight(heightFor(bounded))};
++  }
++  if (height.isDefined()) {
++    const float bounded = boundHeight(height.unwrap());
++    return {boundWidth(widthFor(bounded)), bounded};
++  }
++
++  const YGSize natural = node->measure(
++      YGUndefined, MeasureMode::Undefined, YGUndefined, MeasureMode::Undefined);
++  float wide = natural.width + across;
++  float tall = natural.height + along;
++  const float boundedWide = boundWidth(wide);
++
++  if (boundedWide != wide) {
++    wide = boundedWide;
++    tall = heightFor(wide);
++  }
++
++  const float boundedTall = boundHeight(tall);
++
++  if (boundedTall != tall) {
++    tall = boundedTall;
++    wide = boundWidth(widthFor(tall));
++  }
++
++  return {wide, tall};
++}
++
++// The same, for the sides its style gives
++inline YGSize styledProportionalSize(
++    yoga::Node* const node,
++    const Direction direction,
++    const float ownerWidth,
++    const float ownerHeight) {
++  node->processDimensions();
++
++  return proportionalSize(
++      node,
++      direction,
++      node->getResolvedDimension(
++          direction, Dimension::Width, ownerWidth, ownerWidth),
++      node->getResolvedDimension(
++          direction, Dimension::Height, ownerHeight, ownerWidth),
++      ownerWidth,
++      ownerHeight);
++}
++
++} // namespace facebook::yoga
+diff --color -ruN a/yoga/node/LayoutResults.h b/yoga/node/LayoutResults.h
+--- a/yoga/node/LayoutResults.h	2027-01-02 08:40:35
++++ b/yoga/node/LayoutResults.h	2027-01-02 08:40:35
+@@ -47,6 +47,9 @@
+   // size (flexItemHypotheticalSize()). 0 for the others, whose basis is their
+   // content already. Set for each item before the lines are made.
+   float minOfFlexBasis = 0;
++  // nidium: the outer cross size a flex item that keeps its proportions is
++  // stretched to, when its container has a definite one
++  float stretchedCrossSize = YGUndefined;
+ 
+   // Memoized min-content sizes for §4.5, indexed by dimension, with the layout
+   // generation each was computed in (0 for none). Like `cachedMeasurements`,
+diff --color -ruN a/yoga/node/Node.cpp b/yoga/node/Node.cpp
+--- a/yoga/node/Node.cpp	2027-01-02 08:40:35
++++ b/yoga/node/Node.cpp	2027-01-02 08:47:44
+@@ -137,7 +137,7 @@
+   } else {
+     yoga::assertFatalWithNode(
+         this,
+-        children_.empty(),
++        children_.empty() || keepsProportions_,
+         "Cannot set measure function: Nodes with measure functions cannot have "
+         "children.");
+     // TODO: t18095186 Move nodeType to opt-in function and mark appropriate
+diff --color -ruN a/yoga/node/Node.h b/yoga/node/Node.h
+--- a/yoga/node/Node.h	2027-01-02 08:40:35
++++ b/yoga/node/Node.h	2027-01-02 08:40:35
+@@ -243,6 +243,15 @@
+     hasNewLayoutInside_ = hasNewLayoutInside;
+   }
+ 
++  // nidium: what it shows keeps its proportions (an image)
++  bool keepsProportions() const {
++    return keepsProportions_ && hasMeasureFunc();
++  }
++
++  void setKeepsProportions(bool keeps) {
++    keepsProportions_ = keeps;
++  }
++
+   void setNodeType(NodeType nodeType) {
+     nodeType_ = nodeType;
+   }
+@@ -400,6 +409,7 @@
+   bool isReferenceBaseline_ : 1 = false;
+   bool isDirty_ : 1 = true;
+   bool alwaysFormsContainingBlock_ : 1 = false;
++  bool keepsProportions_ : 1 = false;
+   NodeType nodeType_ : bitCount<NodeType>() = NodeType::Default;
+   void* context_ = nullptr;
+   YGMeasureFunc measureFunc_ = nullptr;

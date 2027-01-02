@@ -158,26 +158,43 @@ static float BaselineOfParagraph(YGNodeConstRef node, float width, float height)
 }
 
 /* The same for a canvas that has a size of its own */
-static YGSize MeasureNatural(YGNodeConstRef node, float, YGMeasureMode, float, YGMeasureMode)
+static YGSize MeasureNatural(YGNodeConstRef node,
+                             float width,
+                             YGMeasureMode widthMode,
+                             float height,
+                             YGMeasureMode heightMode)
 {
-    const SkSize size = static_cast<CanvasHandler *>(YGNodeGetContext(node))->getNaturalSize();
+    const CanvasHandler *handler
+        = static_cast<CanvasHandler *>(YGNodeGetContext(node));
+    const SkSize size = handler->getNaturalSize();
+    const float ratio = handler->getNaturalRatio();
+
+    if (ratio > 0 && widthMode == YGMeasureModeExactly) {
+        return { width, width / ratio };
+    }
+
+    if (ratio > 0 && heightMode == YGMeasureModeExactly) {
+        return { height * ratio, height };
+    }
 
     return { size.width(), size.height() };
 }
 
-bool CanvasHandler::setNaturalSize(float width, float height)
+bool CanvasHandler::setNaturalSize(float width, float height, float ratio)
 {
-    if (m_nChildren != 0 || m_Measure) {
+    if ((m_nChildren != 0 && ratio <= 0) || m_Measure) {
         this->clearNaturalSize();
         return false;
     }
 
     const SkSize size = SkSize::Make(width, height);
 
-    if (!m_HasNatural || size != m_Natural) {
-        m_Natural    = size;
-        m_HasNatural = true;
+    if (!m_HasNatural || size != m_Natural || ratio != m_NaturalRatio) {
+        m_Natural      = size;
+        m_NaturalRatio = ratio;
+        m_HasNatural   = true;
 
+        YGNodeSetKeepsProportions(m_YogaRef, ratio > 0);
         YGNodeSetMeasureFunc(m_YogaRef, MeasureNatural);
         /* (not rounded as a text is) */
         YGNodeSetNodeType(m_YogaRef, YGNodeTypeDefault);
@@ -187,14 +204,23 @@ bool CanvasHandler::setNaturalSize(float width, float height)
     return true;
 }
 
+void CanvasHandler::hasChild()
+{
+    if (m_NaturalRatio <= 0) {
+        this->clearNaturalSize();
+    }
+}
+
 void CanvasHandler::clearNaturalSize()
 {
     if (!m_HasNatural) {
         return;
     }
 
-    m_HasNatural = false;
+    m_HasNatural   = false;
+    m_NaturalRatio = 0;
     YGNodeMarkDirty(m_YogaRef);
+    YGNodeSetKeepsProportions(m_YogaRef, false);
     YGNodeSetMeasureFunc(m_YogaRef, nullptr);
 }
 
@@ -258,9 +284,11 @@ void CanvasHandler::SetLayoutRatio(float ratio)
     YGConfigSetPointScaleFactor(LayoutConfig(), ratio);
 }
 
-void CanvasHandler::setLayoutFrom(YGNodeConstRef from)
+void CanvasHandler::setLayoutFrom(YGNodeConstRef from,
+                                  std::shared_ptr<const MathLengths> lengths)
 {
     YGNodeCopyStyle(m_YogaRef, from);
+    m_Lengths = std::move(lengths);
     this->setFixedInParent(false);
     this->setClipsContent(YGNodeStyleGetOverflow(from) != YGOverflowVisible);
 
@@ -624,7 +652,7 @@ void CanvasHandler::insertBefore(CanvasHandler *insert, CanvasHandler *ref)
         index = m_nChildren - index;
     }
 
-    this->clearNaturalSize();
+    this->hasChild();
     YGNodeInsertChild(m_YogaRef, insert->m_YogaRef, index);
 
     insert->m_Parent = this;
@@ -681,7 +709,7 @@ void CanvasHandler::addChild(CanvasHandler *insert,
     }
 
     /* The first child of Yoga too, when it's the first canvas */
-    this->clearNaturalSize();
+    this->hasChild();
     YGNodeInsertChild(m_YogaRef, insert->m_YogaRef, position == POSITION_BACK ? 0 : m_nChildren);
 
     insert->m_Parent = this;
@@ -2928,14 +2956,15 @@ const BackgroundEffect *CanvasHandler::getBackgroundEffect() const
     return style ? style->effect.get() : nullptr;
 }
 
-double CanvasHandler::getBackgroundRadius() const
+SkRRect CanvasHandler::getBackgroundShape() const
 {
     const BackgroundEffect *effect = this->getBackgroundEffect();
-    const double width = this->getComputedWidth(), height = this->getComputedHeight();
-    const BoxStyle *style = this->boxStyle();
-    const double own = !style ? 0 : style->radiusPercent ? style->radius / 100 * std::min(width, height) : style->radius;
+    const BoxStyle *style          = this->boxStyle();
 
-    return effect ? effect->cornersOf(width, height, own) : 0;
+    return effect ? effect->shapeOf(this->getComputedWidth(),
+                                    this->getComputedHeight(),
+                                    style ? style->corners : BoxCorners())
+                  : SkRRect::MakeEmpty();
 }
 
 void CanvasHandler::setInBox(bool in)
@@ -2946,27 +2975,32 @@ void CanvasHandler::setInBox(bool in)
     }
 }
 
-void CanvasHandler::setCorners(double radius, bool percent)
+void CanvasHandler::setCorners(const BoxCorners &corners)
 {
-    if (radius != m_Radius || percent != m_RadiusPercent) {
-        m_Radius        = radius;
-        m_RadiusPercent = percent;
+    if (corners != (m_Corners ? *m_Corners : BoxCorners())) {
+        m_Corners
+            = corners.any() ? std::make_unique<BoxCorners>(corners) : nullptr;
         this->invalidate();
     }
 }
 
-float CanvasHandler::innerCorner() const
+SkRRect CanvasHandler::innerShape() const
 {
-    if (!m_InBox || !m_Parent || m_Parent->m_Radius <= 0) {
-        return 0;
+    if (!m_InBox || !m_Parent || !m_Parent->m_Corners) {
+        return SkRRect::MakeEmpty();
     }
 
-    const double width = m_Parent->getComputedWidth(), height = m_Parent->getComputedHeight();
-    const double radius = m_Parent->m_RadiusPercent ? std::min(width, height) * m_Parent->m_Radius / 100 : m_Parent->m_Radius;
+    const Insets insets = m_Parent->getInsets();
+    const float inside[4]
+        = { insets.top, insets.right, insets.bottom, insets.left };
+    SkRRect shape = BoxCorners::Inside(
+        m_Parent->m_Corners->of(SkRect::MakeWH(m_Parent->getComputedWidth(),
+                                               m_Parent->getComputedHeight())),
+        inside);
 
-    /* (as for an image, BoxLayers.cpp) */
-    return static_cast<float>(
-        std::max(std::min({ radius, width / 2, height / 2 }) - m_Parent->getInsets().left, 0.));
+    shape.offset(-insets.left, -insets.top);
+
+    return shape.isRect() ? SkRRect::MakeEmpty() : shape;
 }
 
 CanvasHandler::Insets CanvasHandler::getInsets() const

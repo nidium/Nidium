@@ -318,7 +318,8 @@ void BackgroundEffect::setProgram(sk_sp<SkRuntimeEffect> program, bool reads)
 
 bool BackgroundEffect::isOwnUniform(const std::string &name) const
 {
-    return name == "resolution" || (m_IsLibrary && (name == "extent" || name == "corner"));
+    return name == "resolution"
+           || (m_IsLibrary && (name == "extent" || name == "corners"));
 }
 
 static size_t CountOf(const SkRuntimeEffect::Uniform &uniform)
@@ -415,11 +416,9 @@ uint64_t BackgroundEffect::filterId() const
     return id;
 }
 
-void BackgroundEffect::setRadius(double radius, bool percent)
+void BackgroundEffect::setCorners(const BoxCorners &corners)
 {
-    m_Radius        = std::isfinite(radius) ? std::max(radius, 0.) : 0;
-    m_RadiusPercent = percent;
-    m_HasRadius     = true;
+    m_Corners = std::make_unique<BoxCorners>(corners);
 }
 
 void BackgroundEffect::setSpread(double points)
@@ -427,13 +426,16 @@ void BackgroundEffect::setSpread(double points)
     m_Spread = std::isfinite(points) ? std::max(points, 0.) : 0;
 }
 
-double BackgroundEffect::cornersOf(double width, double height, double fallback) const
+SkRRect BackgroundEffect::shapeOf(double width,
+                                  double height,
+                                  const BoxCorners &fallback) const
 {
-    const double side = std::min(width, height) + 2 * m_Spread;
-    /* Around the corners of the box, as a shadow */
-    const double radius = !m_HasRadius ? (fallback > 0 ? fallback + m_Spread : 0) : m_RadiusPercent ? m_Radius / 100 * side : m_Radius;
+    const SkRect box   = SkRect::MakeWH(width, height);
+    const float spread = static_cast<float>(m_Spread);
 
-    return std::min(radius, side / 2);
+    /* Around the corners of the box, as a shadow */
+    return m_Corners ? m_Corners->of(box.makeOutset(spread, spread))
+                     : BoxCorners::Around(fallback.of(box), spread);
 }
 
 SkVector BackgroundEffect::Pixels(const SkMatrix &matrix)
@@ -518,8 +520,13 @@ sk_sp<SkImage> BackgroundEffect::filter(SkSurface *window,
     return image ? image : kept->surface->makeImageSnapshot();
 }
 
-void BackgroundEffect::draw(SkCanvas *canvas, double width, double height, double radius,
-                            const sk_sp<SkImage> &backdrop, const SkIPoint &from, const SkMatrix &pixels,
+void BackgroundEffect::draw(SkCanvas *canvas,
+                            double width,
+                            double height,
+                            const SkRRect &shape,
+                            const sk_sp<SkImage> &backdrop,
+                            const SkIPoint &from,
+                            const SkMatrix &pixels,
                             float opacity) const
 {
     SkMatrix place;
@@ -531,8 +538,6 @@ void BackgroundEffect::draw(SkCanvas *canvas, double width, double height, doubl
 
     place.preTranslate(from.x(), from.y());
 
-    const float spread  = static_cast<float>(m_Spread);
-    const SkRRect shape = SkRRect::MakeRectXY(SkRect::MakeWH(width, height).makeOutset(spread, spread), radius, radius);
     sk_sp<SkShader> under;
     SkPaint paint;
 
@@ -554,7 +559,7 @@ void BackgroundEffect::draw(SkCanvas *canvas, double width, double height, doubl
 
     std::vector<uint8_t> uniforms = m_Uniforms;
     const SkRect &drawn = shape.rect();
-    const float corner  = shape.getSimpleRadii().x();
+    float corners[4];
     const float resolution[2] = { static_cast<float>(width), static_cast<float>(height) };
     const float extent[2]     = { drawn.width() / 2, drawn.height() / 2 };
     const SkRuntimeEffect::ChildPtr children[] = { under };
@@ -569,7 +574,15 @@ void BackgroundEffect::draw(SkCanvas *canvas, double width, double height, doubl
 
     if (m_IsLibrary) {
         give("extent", extent, sizeof(extent));
-        give("corner", &corner, sizeof(corner));
+
+        for (int i = 0; i < 4; i++) {
+            /* (the ones of an ellipse are a circle for it) */
+            const SkVector radii = shape.radii(static_cast<SkRRect::Corner>(i));
+
+            corners[i] = std::min(radii.fX, radii.fY);
+        }
+
+        give("corners", corners, sizeof(corners));
     }
 
     paint.setShader(m_Shader->makeShader(SkData::MakeWithCopy(uniforms.data(), uniforms.size()),

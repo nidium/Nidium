@@ -36,10 +36,10 @@ The logical names work too: `margin-inline`, `padding-block-start`, `inline-size
 | Property | Values |
 |---|---|
 | `background-color` | a color |
-| `background-image` | `linear-gradient()`, `radial-gradient()`, `repeating-linear-gradient()`, `repeating-radial-gradient()`, `url()`, as many as needed |
+| `background-image` | `linear-gradient()`, `radial-gradient()`, `conic-gradient()` and their `repeating-` variants, `url()`, as many as needed |
 | `background-size`, `background-position`, `background-repeat`, `background-origin`, `background-clip` | as in CSS |
-| `border`, `border-color`, `border-style` | any style but `none` is drawn `solid` |
-| `border-radius` | one radius for the four corners, taken from the top left one |
+| `border`, `border-color`, `border-style` | `solid`, `dashed` and `dotted`. Any other style but `none` is drawn `solid` |
+| `border-radius` | as in CSS: one or two radii per corner |
 | `box-shadow` | several shadows, with a blur, a spread, `inset` |
 | `outline`, `outline-offset` | as in CSS |
 | `backdrop-filter` | `blur()`, `brightness()`, `saturate()`... but not `drop-shadow()` or `url()`. Also `liquid-glass()`, one of the [effects of nidium](../../guide/graphics/effects.md) |

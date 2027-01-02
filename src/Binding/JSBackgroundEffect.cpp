@@ -90,10 +90,8 @@ JSBackgroundEffect *JSBackgroundEffect::Constructor(v8::Isolate *cx, JSCallArgs 
         }
     }
 
-    if (auto percent = StringOption(cx, options, "radius")) {
-        effect->setRadius(strtod(percent->c_str(), nullptr), percent->find('%') != std::string::npos);
-    } else if (auto radius = NumberOption(cx, options, "radius")) {
-        effect->setRadius(*radius, false);
+    if (auto corners = CornersOption(cx, options, "radius")) {
+        effect->setCorners(*corners);
     }
 
     effect->setSpread(NumberOption(cx, options, "spread").value_or(0));

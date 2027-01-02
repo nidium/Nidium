@@ -48,7 +48,7 @@ YGNodeConstRef DisplayLayouts::node(int item, bool replaced) const
         m_Made[slot] = true;
 
         if (make) {
-            m_Nodes[slot] = make(item, replaced);
+            m_Nodes[slot] = make(item, replaced, &m_Lengths);
         }
     }
 
@@ -942,7 +942,8 @@ void DisplayNode::setStyle(std::shared_ptr<const DisplayStyle> style, bool told)
     }
 
     /* (what a <canvas> shows is cut by corners its box may not paint) */
-    const bool corners = m_Foreign && (!old || old->content.radius != now.content.radius || old->content.radiusPercent != now.content.radiusPercent);
+    const bool corners
+        = m_Foreign && (!old || old->content.corners != now.content.corners);
 
     if (!old || old->box != now.box || corners
         || (m_Image && (old->hidden != now.hidden || !old->content.samePlace(now.content)))) {
@@ -2426,7 +2427,8 @@ void DisplayTree::Paints(DisplayNode *box)
     if (box->m_Foreign) {
         /* Painted by who gave the canvas */
         box->m_Canvas->wearBox(box->boxStyle());
-        box->m_Canvas->setCorners(box->m_Style ? box->m_Style->content.radius : 0, box->m_Style && box->m_Style->content.radiusPercent);
+        box->m_Canvas->setCorners(box->m_Style ? box->m_Style->content.corners
+                                               : BoxCorners());
         box->m_Canvas->invalidate();
 
         return;
@@ -3287,7 +3289,8 @@ void DisplayTree::layout(DisplayNode *box, DisplayNode *parent, int itemOf)
     box->m_ItemOf       = itemOf;
 
     if (layouts && layouts->node(which, replaced)) {
-        canvas->setLayoutFrom(layouts->node(which, replaced));
+        canvas->setLayoutFrom(layouts->node(which, replaced),
+                              layouts->lengths());
     }
 
     if (replaced) {
@@ -3317,12 +3320,32 @@ void DisplayTree::layout(DisplayNode *box, DisplayNode *parent, int itemOf)
         const bool hasRatio = !std::isnan(YGNodeStyleGetAspectRatio(node));
         /*
             A control can be stretched : by a flex container ("align-items"), or between its two sides when it's out of
-            the flow. Not in a block, where it's as wide as what it shows. A picture isn't, in nidium.
+            the flow. Not in a block, where it's as wide as what it shows. (an image is measured everywhere)
         */
         const bool free = !box->m_KeepsRatio && itemOf != DisplayStyle::kAtom
                           && (itemOf == DisplayStyle::kInFlex || YGNodeStyleGetPositionType(node) == YGPositionTypeAbsolute);
 
-        if (box->m_KeepsRatio && autoWidth != autoHeight && own > 0 && tall > 0) {
+        const float styled = YGNodeStyleGetAspectRatio(node);
+        const float ratio  = !box->m_KeepsRatio || own <= 0 || tall <= 0 ? 0
+                             : styled > 0 ? styled
+                                          : own / tall;
+
+        if (ratio > 0 && (autoWidth || autoHeight)
+            && canvas->setNaturalSize(own, styled > 0 ? own / ratio : tall,
+                                      ratio)) {
+            /* An image : the side it isn't given follows the other, and its limits keep its proportions (yoga_proportions.patch) */
+            measured = true;
+
+            YGNodeStyleSetAspectRatio(node, YGUndefined);
+            YGNodeSetMinContentWidth(node, YGUndefined);
+            YGNodeSetMinContentHeight(node, YGUndefined);
+
+            if (itemOf == DisplayStyle::kInBlock) {
+                /* A block doesn't stretch it */
+                YGNodeStyleSetAlignSelf(node, YGAlignFlexStart);
+            }
+        } else if (box->m_KeepsRatio && autoWidth != autoHeight && own > 0
+                   && tall > 0) {
             /* An image that is given one of its sizes : the other follows */
             const YGValue given = autoWidth ? height : width;
 
@@ -3336,7 +3359,8 @@ void DisplayTree::layout(DisplayNode *box, DisplayNode *parent, int itemOf)
             } else if (!hasRatio) {
                 YGNodeStyleSetAspectRatio(node, own / tall);
             }
-        } else if (free && (autoWidth || autoHeight) && canvas->setNaturalSize(own, tall)) {
+        } else if (free && (autoWidth || autoHeight)
+                   && canvas->setNaturalSize(own, tall)) {
             /* Yoga asks for it, or stretches it : a size in its style would never be */
             measured = true;
         } else {

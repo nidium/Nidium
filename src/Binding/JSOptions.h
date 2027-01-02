@@ -6,12 +6,15 @@
 #ifndef binding_jsoptions_h__
 #define binding_jsoptions_h__
 
+#include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <optional>
 #include <string>
 
 #include "Binding/JSApi.h"
 #include "Binding/JSUtils.h"
+#include "Graphics/BoxLength.h"
 #include "Graphics/SkiaContext.h"
 
 /*
@@ -95,6 +98,77 @@ inline std::optional<uint32_t> ColorOption(v8::Isolate *cx, v8::Local<v8::Object
     v8::Local<v8::Value> value;
 
     return GetOption(cx, obj, name, &value) ? ColorValue(cx, value) : std::nullopt;
+}
+
+/* |one|(value, side) for the four sides : one value for all, or a list of them (top, right, bottom, left) */
+template<typename F>
+void EachSide(v8::Isolate *cx,
+              v8::Local<v8::Object> options,
+              const char *name,
+              F one)
+{
+    v8::Local<v8::Value> value;
+    bool isArray = false;
+
+    if (!GetOption(cx, options, name, &value)) {
+        return;
+    }
+
+    if (!value->IsObject() || !JSUtils::IsArrayObject(cx, value, &isArray)
+        || !isArray) {
+        for (int side = 0; side < 4; side++) {
+            one(value, side);
+        }
+
+        return;
+    }
+
+    v8::Local<v8::Object> list = value.As<v8::Object>();
+    v8::Local<v8::Value> item;
+
+    for (int side = 0; side < 4; side++) {
+        if (JSUtils::GetElement(cx, list, side, &item)) {
+            one(item, side);
+        }
+    }
+}
+
+/* Round corners : a number of points or a string ("50%", of the width and of the height), one for all or a list (top left, top right, bottom right, bottom left) */
+inline std::optional<Graphics::BoxCorners>
+CornersOption(v8::Isolate *cx, v8::Local<v8::Object> obj, const char *name)
+{
+    Graphics::BoxCorners corners;
+    bool given = false;
+
+    EachSide(cx, obj, name, [&](v8::Local<v8::Value> value, int corner) {
+        if (value->IsNumber()) {
+            const double radius = value.As<v8::Number>()->Value();
+
+            if (std::isfinite(radius)) {
+                corners.across[corner].px = corners.along[corner].px
+                    = static_cast<float>(std::max(radius, 0.));
+                given = true;
+            }
+        } else if (value->IsString()) {
+            v8::Local<v8::String> str = value.As<v8::String>();
+            JSAutoByteString text;
+
+            text.encodeUtf8(cx, str);
+
+            if (text.ptr()) {
+                /* (a number without unit is points too) */
+                char *end          = nullptr;
+                const float radius = strtof(text.ptr(), &end);
+
+                corners.set(corner, *end == 0 && end != text.ptr()
+                                        ? std::to_string(radius) + "px"
+                                        : text.ptr());
+                given = true;
+            }
+        }
+    });
+
+    return given ? std::optional<Graphics::BoxCorners>(corners) : std::nullopt;
 }
 
 } // namespace Binding

@@ -85,12 +85,22 @@ public:
     void set(int item, YGNodeRef node);
 
     /* Makes the node of an item the first time it's asked : most styles are only one thing */
-    std::function<YGNodeRef(int item, bool replaced)> make;
+    std::function<YGNodeRef(int item,
+                            bool replaced,
+                            std::shared_ptr<const MathLengths> *kept)>
+        make;
+
+    /* What their lengths need, for who copies one of the nodes. Null for most */
+    const std::shared_ptr<const MathLengths> &lengths() const
+    {
+        return m_Lengths;
+    }
 
 private:
     /* The three items, then the same for a replaced element */
     mutable YGNodeRef m_Nodes[6] = { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
     mutable bool m_Made[6]       = { false, false, false, false, false, false };
+    mutable std::shared_ptr<const MathLengths> m_Lengths;
 };
 
 /*

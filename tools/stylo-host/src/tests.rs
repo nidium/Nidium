@@ -1066,6 +1066,33 @@ fn attributes_that_are_kept_apart() {
 }
 
 #[test]
+fn attributes_that_are_a_size() {
+    let mut doc = doc(".auto { height: auto }");
+    let root = add(&mut doc, 0, "div", "");
+    let size = |doc: &mut Doc, node: u32| {
+        doc.flush();
+        format!("{} {}", doc.computed(node, "width"), doc.computed(node, "height"))
+    };
+    let (img, svg, canvas) = (add(&mut doc, root, "img", ""), add(&mut doc, root, "svg", ""), add(&mut doc, root, "canvas", ""));
+
+    for node in [img, svg, canvas] {
+        doc.set_attribute(node, "width", Some("40"));
+        doc.set_attribute(node, "height", Some("2em"));
+    }
+
+    assert_eq!([size(&mut doc, img), size(&mut doc, svg), size(&mut doc, canvas)], ["40px 2px", "40px 32px", "auto auto"]);
+
+    /* Any rule wins, and a change is seen */
+    doc.set_classes(img, "auto");
+    doc.set_attribute(img, "width", Some("50%"));
+    assert_eq!(size(&mut doc, img), "50% auto");
+    doc.set_attribute(img, "width", None);
+    doc.set_classes(img, "");
+    doc.set_attribute(svg, "width", Some("1px;color:red"));
+    assert_eq!([size(&mut doc, img), size(&mut doc, svg)], ["auto 2px", "auto 32px"]);
+}
+
+#[test]
 fn attributes_that_are_empty() {
     let mut doc = doc("[class] { color: red } p[id] { color: red }");
     let root = add(&mut doc, 0, "div", "");

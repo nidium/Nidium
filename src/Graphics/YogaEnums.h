@@ -68,7 +68,7 @@ struct YogaLength
 {
     enum Kind { kUndefined, kPoints, kPercent, kCalc, kAuto } kind = kUndefined;
     float value = 0;
-    /* The percentage of a calc(), whose pixels are |value| */
+    /* The percentage of a calc(), whose pixels are |value|. Or YGCalcExpression, |value| is then the number of a MathLength */
     float percent = 0;
 };
 

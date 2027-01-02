@@ -69,11 +69,18 @@ anymore (unused or dead recipes), libnotify is the one of the system, loaded whe
   (`YGUnitCalc`, `YGNodeStyleSetWidthCalc()`...). One line isn't upstream's: `CalculateLayout.cpp`, where `yoga_flex_items.patch` asks if a basis is
   a percentage (`hasPercentage()`, not `isPercent()`); without it 557 trees of `compare.py --kind nested --auto-min --calc` differ from Chrome, 395 with it,
   377 with plain percentages. `ToLength()` (`ComputedDisplayStyle.cpp`) reads what Stylo computes, with the parser of the backgrounds
-  (`BoxLength::Parse()`), the steps of a transition between the two units included. `min()`, `max()` and `clamp()` with a percentage aren't done.
-  When a unit of Yoga is compared somewhere, `YGUnitCalc` counts as a size that is given.
+  (`BoxLength::Parse()`), the steps of a transition between the two units included. When a unit of Yoga is compared somewhere, `YGUnitCalc` counts as a size that is given.
 - `patch/yoga_inside.patch` (2026-12-30), on top of the ones of the rounding: `YGNodeGetHasNewLayoutInside()`, the layout went through the children of a node, or
   rounding moved something in it, since it was set to false. `YGNodeGetHasNewLayout()` doesn't tell the first from an answer of the cache, and wasn't set at all by the second.
   What reads it: "The sections of the list" in `notes/graphics.md`.
+- `patch/yoga_expression.patch` (2027-01-02), on top of `yoga_calc.patch`: `min()`, `max()` and `clamp()` with a percentage. A length of Yoga is two floats: with the percentage
+  `YGCalcExpression`, the points are a number nidium gives the value of (`YGSetCalcExpressionFunc()`). The expressions are `MathLength` (`BoxLength.h`), in a
+  table whose places are used again: who has a node with one keeps it (`DisplayLayouts::lengths()`, `CanvasHandler::setLayoutFrom()`).
+- `patch/yoga_proportions.patch` (2027-01-02): `YGNodeSetKeepsProportions()`, for an image. Its measure function gives its natural size, or the side that follows the other, and
+  Yoga does the rest (`algorithm/Proportions.h`): the limits that keep the proportions (the table of CSS 2.1 §10.4, in percents too), no stretching between `left` and
+  `right`, the automatic minimum from the side it's stretched to, and a height that is only "definite" when nothing waited for the content: Yoga lays out a
+  second time with an exact height what its content sized, and would give an image in a row the width of that height. Such a node can have children (the
+  bitmap of a `<canvas>`), and is measured each time its parent is laid out: what it depends on isn't in the keys of the cache.
 - `tests/yoga/compare.py` lays out random trees with one or more Yogas and with Chrome (its header says how): to run at
   each update. 2026-12-26, trees of 1,500 that differ from Chrome, with minimums of 0, then automatic ones: one line of items 217 and 217,
   nested boxes 450 and 400, ratios 98 and 394. What is left is in the roadmap.

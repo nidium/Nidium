@@ -32,10 +32,13 @@ and each box paints its own background, borders and shadows.
 - **Replaced elements** have their own size: `<img>` (its image, or its `width`/`height` attributes), `<video>` (the
   video, its poster, or 300x150), `<canvas>` (its bitmap, 300x150 by default), `<input>` (150 pixels wide, a line
   high; checkboxes and radios 13x13), `<textarea>` (`cols` and `rows`), `<select>` (100 pixels), buttons (their
-  label). CSS sizes override it, and a flex container stretches form controls as any other item (`align-items`), but not
-  images, videos nor canvases. Setting only one size keeps the proportions of an image.
-- `<svg>` takes its size from its `width` and `height` attributes, or from its `viewBox` without them (300 by 150
-  without either), and keeps its proportions when CSS sets only one size. It's drawn whole, in the middle of its box.
+  label). CSS sizes override it, and a flex container stretches them as any other item (`align-items`).
+- **Images, videos, canvases and `<svg>` keep their proportions**: the side you don't set follows the other, also with
+  `max-width: 100%` and the other limits. In a flex container, an image without a size is stretched, as in a browser: set
+  `align-self: flex-start` (or `align-items: center` on the container) to keep its size.
+- The `width` and `height` attributes of `<img>`, `<video>` and `<svg>` are sizes that any CSS rule overrides
+  (`height: auto`). Those of an `<svg>` can have a unit (`1em`). Without them it has the size of its `viewBox`, or 300 by
+  150. It's drawn whole, in the middle of its box.
 - `<iframe>`, `<object>`, `<embed>`, `<math>`, `<progress>` and `<meter>` are boxes that draw nothing.
 
 ## Layout
@@ -51,9 +54,9 @@ Layout is done by Yoga (flexbox), so it differs from CSS layout:
   Margins don't collapse.
 - **A run of text**: the text and inline boxes between two blocks form one paragraph. Yoga measures it, so the layout
   knows how high the wrapped text is. See [Text](#text).
-- Sizes: `width`, `height`, `min-*`, `max-*` in pixels, percentages or both (`calc(100% - 20px)`), `aspect-ratio`,
+- Sizes: `width`, `height`, `min-*`, `max-*` in pixels, percentages or both (`calc(100% - 20px)`, `min(100%, 600px)`), `aspect-ratio`,
   `box-sizing`, `margin` (`auto` margins center), `padding`, borders. A length the layout doesn't support
-  (`min(100%, 600px)`, `fit-content`, `min-content`) is ignored: the size is `auto`.
+  (`fit-content`, `min-content`) is ignored: the size is `auto`.
 - `align-content: center` (or `end`) on a block moves its content when the block is taller than the content. This is
   how the label of a `<button>` is centered, and the simplest way to center text vertically in a box of fixed height.
 - **Not laid out**: grids (`display: grid` is a block), floats, tables (a `table-row` is a row whose
@@ -193,21 +196,21 @@ Behind its content, a box draws, in this order: its outer shadows, its backgroun
 `background-image` (last layer first), its inner shadows and its borders. Its outline is then drawn around it.
 
 - **Backgrounds**: a color, and any number of layers (`linear-gradient()`, `radial-gradient()` with circles and
-  ellipses, their `repeating-` variants, `url()`), each with `background-size` (`cover`, `contain`, lengths, `auto`), `background-position`,
+  ellipses, `conic-gradient()`, their `repeating-` variants, `url()`), each with `background-size` (`cover`, `contain`, lengths, `auto`), `background-position`,
   `background-repeat` (per axis), `background-origin`, `background-clip`, clipped to the round corners.
 - **The window**: the background of the root element, or else of the body, fills the whole window.
-- **Borders**: widths and colors per side, drawn along the round corners; every style but `none`/`hidden` is
-  drawn as `solid`.
-- **`border-radius`**: one radius for the four corners (the top left one), in pixels or percent.
+- **Borders**: widths and colors per side, drawn along the round corners: `solid`, `dashed` or `dotted` (any
+  other style but `none` and `hidden` is drawn as `solid`).
+- **`border-radius`**: as in CSS, one or two radii per corner, in pixels or percent.
 - **`box-shadow`**: several, with offsets, blur, spread, and `inset`. As in CSS, an outer shadow is only drawn around
   the box (nothing shows under a transparent box).
-- **`outline`** (width, color, `outline-offset`), drawn solid, around the round corners. An inline element with
+- **`outline`** (width, style, color, `outline-offset`), around the round corners. An inline element with
   an outline becomes an atom.
 - **`opacity`**: applied to the box and its content.
 - `visibility: hidden` hides the background, borders and text of the box.
 
-Not supported: `conic-gradient()`, `background-attachment`, `border-image`,
-`filter`, `mask`, `clip-path`, one radius per corner, dashed or dotted borders.
+Not supported: `background-attachment`, `border-image`,
+`filter`, `mask`, `clip-path`.
 
 ## Images
 
@@ -219,8 +222,8 @@ size.
 
 `<img>`:
 
-- Its size is the size of its image, or the size set by its `width`/`height` attributes (one of them alone, or one CSS
-  size alone, keeps the proportions). Before the image is loaded it's 0x0 unless you set a size.
+- Its size is the size of its image, or the size set by its `width`/`height` attributes or by CSS (one of them
+  alone keeps the proportions). Before the image is loaded it's 0x0 unless you set a size.
 - `object-fit` (`fill` by default, `contain`, `cover`, `none`, `scale-down`) and `object-position` place the image in
   the box, and round corners clip it.
 - It supports `naturalWidth`, `naturalHeight`, `complete`, `currentSrc`, `decode()` (a promise), and the `load` and
@@ -283,9 +286,7 @@ track.addEventListener("pointerdown", (down) => {
   `flex-shrink: 0` on it.
 - `z-index` is ignored: order the document so that the elements on top come last.
 - `position: fixed` scrolls with its container: keep fixed overlays out of scrolling boxes.
-- `min()`, `max()` and `clamp()` are ignored for sizes when they have a percentage: use `min-width` and `max-width`.
 - A long word or URL goes out of a narrow box, over what is next to it. Set `overflow-wrap: anywhere` on text you don't
   control (messages, file names), or `white-space: nowrap`, `overflow: hidden` and `text-overflow: ellipsis` on a label.
 - An atom (inline-block, button, image in a text) never breaks across lines.
-- Only the top left corner radius counts.
 - The content of an `<svg>` is drawn from its attributes: CSS rules don't style it.
