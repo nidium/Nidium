@@ -37,6 +37,15 @@ void NameThread(const char *name)
 #endif
 }
 
+/*
+    Nothing on Linux, and not an oversight : a thread cannot raise its own priority there without
+    CAP_SYS_NICE. A real-time policy needs that capability (or RLIMIT_RTPRIO, 0 unless somebody
+    raised it) and nice only goes up, never back down, so a call would build and then fail with
+    EPERM where nobody is looking. The one thread it leaves alone there is the queue of the audio
+    (AV/Audio.cpp): the call of the UI is for Windows, and Graphics/GraphiteContext.cpp is built
+    only with NIDIUM_GRAPHITE, which is Metal. Lowering is always allowed, so DeprioritizeThread()
+    could be done on Linux, but nothing calls it there either.
+*/
 void PrioritizeThread()
 {
 #ifdef __APPLE__
