@@ -109,7 +109,9 @@ void NML::loadDefaultItems()
     /* A module: it imports the DOM (src/Embed/dom) */
     preload->m_IsModule = true;
 
-    m_Assets->addToPendingList(preload);
+    if (!m_Assets->addToPendingList(preload)) {
+        delete preload;
+    }
 }
 
 bool callNMLCallback(NML *instance, NML::tag_callback cbk, rapidxml::xml_node<> *node)
@@ -382,6 +384,21 @@ void NML::onGetContent(const char *data, size_t len)
 
     if (data[len] != '\0') {
         data_nullterminated = static_cast<char *>(malloc(len + 1));
+
+        /*
+            Nothing of the file can be read without it, so this ends the application the
+            way a file that isn't NML does, a few lines down. Nothing is torn down here:
+            `applicationFailed()` reaches `Core::Utils::Exit(1)`, which is `[[noreturn]]`,
+            so the stream and the assets of the lines after it are never reached -- the
+            `return` is there because `applicationFailed()` is virtual and its signature
+            doesn't say so.
+        */
+        if (data_nullterminated == NULL) {
+            Interface::__NidiumUI->applicationFailed(
+                "there is no memory for its file");
+            return;
+        }
+
         memcpy(data_nullterminated, data, len);
         data_nullterminated[len] = '\0';
         needRelease              = true;
@@ -724,12 +741,19 @@ NML::nidium_xml_ret_t NML::loadAssets(rapidxml::xml_node<> &node)
             /* Name could be automatically changed afterward */
             item->setName(src->value());
 
-            m_Assets->addToPendingList(item);
+            if (!m_Assets->addToPendingList(item)) {
+                delete item;
+                continue;
+            }
         } else {
             item = new Assets::Item(NULL, Assets::Item::ITEM_UNKNOWN, m_Net);
             item->setName("inline"); /* TODO: NML name */
             item->m_IsInline = true;
-            m_Assets->addToPendingList(item);
+
+            if (!m_Assets->addToPendingList(item)) {
+                delete item;
+                continue;
+            }
 
             /*
                 A script in a CDATA section can have what XML refuses (a < in the code), and one with a "]]>" is

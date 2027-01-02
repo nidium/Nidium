@@ -126,7 +126,7 @@ public:
     typedef void (*readyItem)(Assets::Item *item, void *arg);
     typedef void (*readyAssets)(Assets *m_Assets, void *arg);
 
-    void addToPendingList(Item *item);
+    bool addToPendingList(Item *item);
 
     Assets(readyItem cb, readyAssets rcb, void *arg);
     ~Assets();
