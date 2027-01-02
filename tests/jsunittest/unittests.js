@@ -116,6 +116,7 @@ if (args["file"]) {
 
     if (args["frontend"]) {
         Suites = Suites.concat([
+            'Window.js',
             'Navigator.js',
             'Image.js',
             'ImageFormats.js',
