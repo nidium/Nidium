@@ -86,6 +86,48 @@ When the system buffer is full, the rest of the data waits in memory and `write(
 
 ## Events
 
-You handle a client's events on the server, with `onread(client, data)` and `ondisconnect(client)` on the [`Socket`](socket.md) that accepted it.
+A connection handles its own events once you give it a handler, and the [`Socket`](socket.md) that accepted it handles the ones it was given none of — with `onread(client, data)`, `ondisconnect(client)` and `ondrain(client)`, which take the connection as their first argument.
+
+### ondisconnect
+
+```ts
+ondisconnect = () => void
+```
+
+Called when the connection is closed, by either side.
+
+### ondrain
+
+```ts
+ondrain = () => void
+```
+
+Called when everything that `write()` had to queue has been given to the system. The connection is then ready for more. Not called for what was sent at once.
+
+### onread
+
+```ts
+onread = (data: string | ArrayBuffer) => void
+```
+
+Called when the client sends data. The `onread` of the server isn't called for a connection that has one of its own, so a connection can answer for itself and keep what it needs in its own scope:
+
+```js
+var server = new Socket("0.0.0.0", 8008).listen();
+
+server.onaccept = function(clientSocket) {
+    var lines = 0;
+
+    clientSocket.onread = function(data) {
+        lines++;
+    };
+
+    clientSocket.ondisconnect = function() {
+        console.log("it sent", lines, "lines");
+    };
+}
+```
+
+What it receives is what the server asked for: [`Socket.binary`](socket.md#binary), [`Socket.readline`](socket.md#readline) and [`Socket.encoding`](socket.md#encoding) are the server's, and the same for every client it accepts.
 
 See also: [`Socket.binary`](socket.md#binary), [`Socket.readline`](socket.md#readline), [`Socket.onconnect`](socket.md#onconnect), [`Socket.onaccept`](socket.md#onaccept), [`Socket.onread`](socket.md#onread)

@@ -99,6 +99,153 @@ Tests.registerAsync("Socket framing", function(next) {
 }, 3000);
 
 
+/*
+    A client of a server handles its own reads when it has an onread of its
+    own, and the server handles the reads of the clients that don't. Until
+    2026-12-31 the server handled every one of them, and what a client had was
+    never called (issue 76).
+*/
+Tests.registerAsync("Socket onread of the connection", function(next) {
+    var server = new Socket("127.0.0.1", 9033).listen();
+    var second = null;
+    var ownHandler = true;
+    var seen = [];
+
+    server.onaccept = function(peer) {
+        if (!ownHandler) {
+            return;
+        }
+
+        peer.onread = function(data) {
+            Assert.equal(this, peer, "the connection handles its own read");
+            seen.push("peer:" + data);
+
+            // The next one leaves its reads to the server
+            ownHandler = false;
+            second = new Socket("127.0.0.1", 9033).connect();
+            second.onconnect = function() {
+                this.write("b");
+            };
+        };
+    };
+
+    server.onread = function(peer, data) {
+        Assert.equal(typeof peer.onread, "undefined",
+            "the server reads for the connections that have no onread");
+        seen.push("server:" + data);
+
+        Assert.equal(seen.join(" "), "peer:a server:b");
+
+        first.disconnect();
+        second.disconnect();
+        server.disconnect();
+        next();
+    };
+
+    var first = new Socket("127.0.0.1", 9033).connect();
+    first.onconnect = function() {
+        this.write("a");
+    };
+}, 2000);
+
+// The frames of readline are given out by a path of their own
+Tests.registerAsync("Socket onread of the connection (readline)", function(next) {
+    var server = new Socket("127.0.0.1", 9034).listen();
+    var frames = [];
+    var serverRead = 0;
+
+    server.readline = true;
+
+    server.onaccept = function(peer) {
+        peer.onread = function(data) {
+            Assert.equal(this, peer);
+            frames.push(data);
+
+            if (frames.length < 2) {
+                return;
+            }
+
+            Assert.equal(frames.join(","), "one,two");
+            Assert.equal(serverRead, 0, "the server read none of the frames");
+
+            client.disconnect();
+            server.disconnect();
+            next();
+        };
+    };
+
+    server.onread = function(peer, data) {
+        serverRead++;
+    };
+
+    var client = new Socket("127.0.0.1", 9034).connect();
+    client.onconnect = function() {
+        this.write("one\ntwo\n");
+    };
+}, 2000);
+
+/*
+    A connection is told when its socket took what was written, and when it
+    closed. A server had no drain at all until 2026-12-31 : it was turned off
+    (a TODO of the initial import) because the one callback reads whichever
+    socket drained, and it read every one of them as the socket of a server.
+*/
+Tests.registerAsync("Socket ondrain and ondisconnect of the connection", function(next) {
+    var server = new Socket("127.0.0.1", 9035).listen();
+    // More than a socket takes at once : the rest waits, and drains
+    var big = new Uint8Array(16 * 1024 * 1024);
+    var drained = false;
+    var serverTold = 0;
+
+    server.onaccept = function(peer) {
+        peer.ondrain = function() {
+            Assert.equal(this, peer, "the connection is what drained");
+            drained = true;
+            this.disconnect();
+        };
+
+        peer.ondisconnect = function() {
+            Assert.equal(this, peer);
+            Assert.equal(drained, true, "it drained before it closed");
+            Assert.equal(serverTold, 0, "the server was told of neither");
+
+            client.disconnect();
+            server.disconnect();
+            next();
+        };
+
+        /*
+            In four parts, as the sendFile test writes it : Windows takes a
+            whole write while its buffer isn't full, and makes the next ones
+            wait. Whichever of them waits, the socket drains once it's sent.
+        */
+        var quarter = big.length / 4;
+        var queued = 0;
+
+        for (let i = 0; i < 4; i++) {
+            queued = Math.max(queued,
+                peer.write(big.buffer.slice(i * quarter, (i + 1) * quarter)));
+        }
+
+        Assert(queued > 0, "16 MB went out without any of it waiting");
+    };
+
+    server.ondrain = function(peer) {
+        serverTold++;
+    };
+
+    server.ondisconnect = function(peer) {
+        serverTold++;
+    };
+
+    var client = new Socket("127.0.0.1", 9035).connect();
+
+    client.binary = true;
+    client.onread = function(data) {
+        // Read it and drop it : the server drains once this has it all
+    };
+}, 20000);
+
 Tests.registerAsync("Socket sendFile between two writes", function(next) {
     // 2 MB : more than a socket takes at once, the rest is read as it's sent
     var path = __dirname + "../AV/test.mp3";

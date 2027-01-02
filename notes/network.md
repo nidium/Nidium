@@ -173,6 +173,15 @@ redirections) and `redirected`. Each request of an `HTTP` starts from its own op
   11 with a mask); text with only accents takes 22 ms. A mask that is missing (server) or that shouldn't be there (client) is
   accepted. `tests/autobahn/run.sh` runs the suite of Autobahn on both sides (in Docker, 80 s): 301 of 301, about 203 before.
 - WebSocket: before the handshake is done, `close()` destroys the connection without a frame, `send()` and `ping()` do nothing.
+- The events of a client of a server are the client's when it has the handler, and the server's otherwise, which is then given
+  the client (`JSSocketBase::getEventHandler()`, 2026-12-31): `onread`, `ondisconnect` and `ondrain` (issue 76). The server
+  handled all of them before, and what a client was given was never called. `binary`, `readline` and `encoding` stay the
+  server's, whichever of them reads: `getFlags()` and `getEncoding()` answer for the parent.
+- A server had no `on_drain` at all until 2026-12-31 (a TODO of the initial import): the one callback is called with whichever
+  socket drained, and it read every one of them as the socket of a server. That only worked because a client of a server and a
+  socket that connected both begin with `JSSocketBase`, which the read of a client counted on too.
+- `WebSocketServer` has the same shape and not the same answer: `onmessage(client, event)` is the server's, whatever the
+  client was given (`JSWebSocket.cpp`).
 
 ## Bugs fixed on 2026-12-20
 

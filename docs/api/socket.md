@@ -264,15 +264,17 @@ socket.onconnect = function() {
 ondisconnect = (client?: SocketClientConnection) => void
 ```
 
-Called when a connection is closed. A server receives the client that disconnected. A client socket receives no argument.
+Called when a connection is closed. A server receives the client that disconnected, unless that client has an `ondisconnect` of its own. A client socket receives no argument.
 
 ### ondrain
 
 ```ts
-ondrain = () => void
+ondrain = (client?: SocketClientConnection) => void
 ```
 
-Called on a client socket when everything that `write()` had to queue has been given to the system. The socket is then ready for more. Not called for what was sent at once.
+Called when everything that `write()` had to queue has been given to the system. The socket is then ready for more. Not called for what was sent at once.
+
+A server receives the client whose socket drained, unless that client has an `ondrain` of its own.
 
 ### onmessage
 
@@ -297,4 +299,29 @@ onread = (data: string | ArrayBuffer) => void                                   
 onread = (client: SocketClientConnection, data: string | ArrayBuffer) => void   // a server
 ```
 
-Called when data is received.
+Called when data is received. A server reads for the clients it accepted, and is given the one that sent the data.
+
+A client that has an `onread` of its own reads for itself instead, as a connected socket does, and the server isn't called for it:
+
+```js
+var server = new Socket("0.0.0.0", 8005).listen();
+
+server.onaccept = function(clientSocket) {
+    // This connection answers for itself, and keeps what it needs
+    var lines = 0;
+
+    clientSocket.onread = function(data) {
+        lines++;
+        this.write("you said " + data);
+    };
+};
+
+// Every client that was given none is read here
+server.onread = function(clientSocket, data) {
+    clientSocket.write("the server says " + data);
+};
+```
+
+`binary`, `readline` and `encoding` are the server's, whichever of them reads: they're the same for every client it accepts.
+
+See also: [`SocketClientConnection.onread`](socketclientconnection.md#onread)

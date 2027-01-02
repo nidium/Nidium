@@ -37,6 +37,37 @@ JSSocketBase::JSSocketBase(v8::Isolate *cx, const char *host,
     m_Encoding = NULL;
 }
 
+bool JSSocketBase::getEventHandler(const char *name,
+                                   v8::Local<v8::Object> *receiver,
+                                   v8::Local<v8::Value> *handler,
+                                   bool *takesSocket) const
+{
+    *takesSocket = false;
+
+    if (isClientFromOwnServer()) {
+        v8::Local<v8::Object> self = this->getjsobj();
+
+        if (JSUtils::GetProperty(m_Cx, self, name, handler)
+            && (*handler)->IsFunction()) {
+            *receiver = self;
+
+            return true;
+        }
+    }
+
+    v8::Local<v8::Object> server = getReceiverJSObject();
+
+    if (!JSUtils::GetProperty(m_Cx, server, name, handler)
+        || !(*handler)->IsFunction()) {
+        return false;
+    }
+
+    *receiver    = server;
+    *takesSocket = isClientFromOwnServer();
+
+    return true;
+}
+
 void JSSocketBase::readFrame(const char *buf, size_t len)
 {
     v8::Local<v8::Value> onread;
@@ -57,26 +88,29 @@ void JSSocketBase::readFrame(const char *buf, size_t len)
         m_LineBuffer.pos = 0;
     }
 
-    if (isClientFromOwnServer()) {
+    v8::Local<v8::Object> obj;
+    bool takesSocket;
+
+    if (!this->getEventHandler("onread", &obj, &onread, &takesSocket)) {
+        return;
+    }
+
+    if (takesSocket) {
         jdata[0] = JSUtils::ObjectOrNullValue(m_Cx, this->getjsobj());
         jdata[1] = jstr;
     } else {
         jdata[0] = jstr;
     }
 
-    v8::Local<v8::Object> obj = getReceiverJSObject();
-    if (JSUtils::GetProperty(m_Cx, obj, "onread", &onread)
-        && onread->IsFunction()) {
-        /*
-            What the callback writes is sent at once. It can close the
-            socket : it's then released later, by a timer.
-        */
-        ape_socket *socket = m_Socket;
+    /*
+        What the callback writes is sent at once. It can close the
+        socket : it's then released later, by a timer.
+    */
+    ape_socket *socket = m_Socket;
 
-        APE_socket_cork(socket);
-        JSUtils::CallFunctionValue(m_Cx, obj, onread, jdata, &rval);
-        APE_socket_uncork(socket);
-    }
+    APE_socket_cork(socket);
+    JSUtils::CallFunctionValue(m_Cx, obj, onread, jdata, &rval);
+    APE_socket_uncork(socket);
 }
 
 bool JSSocketBase::isAttached()
@@ -125,21 +159,10 @@ void JSSocketBase::onRead(const char *data, size_t len)
         return;
     }
 
-    v8::Local<v8::Value> jparams[2];
-    int dataPosition = 0;
-
-    if (isClientFromOwnServer()) {
-        dataPosition = 1;
-        v8::Local<v8::Object> obj = this->getjsobj();
-        jparams[0] = JSUtils::ObjectOrNullValue(m_Cx, obj);
-    } else {
-        dataPosition = 0;
-    }
+    v8::Local<v8::Value> jdata;
 
     if (this->getFlags() & JSSocket::kSocketType_Binary) {
-        v8::Local<v8::Object> arrayBuffer = JSUtils::NewArrayBufferWithCopiedContents(m_Cx, len, data);
-
-        jparams[dataPosition] = arrayBuffer;
+        jdata = JSUtils::NewArrayBufferWithCopiedContents(m_Cx, len, data);
 
     } else if (this->getFlags() & JSSocket::kSocketType_Readline) {
         const char *pBuf = data;
@@ -169,21 +192,31 @@ void JSSocketBase::onRead(const char *data, size_t len)
 
         return;
     } else {
-        v8::Local<v8::String> jstr = JSUtils::NewStringWithEncoding(
-                                        m_Cx, data, len, this->getEncoding());
-
-        jparams[dataPosition] = jstr;
+        jdata = JSUtils::NewStringWithEncoding(m_Cx, data, len,
+                                               this->getEncoding());
     }
 
-    v8::Local<v8::Object> obj = getReceiverJSObject();
-    if (JSUtils::GetProperty(m_Cx, obj, "onread", &onread)
-        && onread->IsFunction()) {
-        ape_socket *socket = m_Socket;
+    v8::Local<v8::Object> obj;
+    bool takesSocket;
 
-        APE_socket_cork(socket);
-        JSUtils::CallFunctionValue(m_Cx, obj, onread, jparams, &rval);
-        APE_socket_uncork(socket);
+    if (!this->getEventHandler("onread", &obj, &onread, &takesSocket)) {
+        return;
     }
+
+    v8::Local<v8::Value> jparams[2];
+
+    if (takesSocket) {
+        jparams[0] = JSUtils::ObjectOrNullValue(m_Cx, this->getjsobj());
+        jparams[1] = jdata;
+    } else {
+        jparams[0] = jdata;
+    }
+
+    ape_socket *socket = m_Socket;
+
+    APE_socket_cork(socket);
+    JSUtils::CallFunctionValue(m_Cx, obj, onread, jparams, &rval);
+    APE_socket_uncork(socket);
 }
 
 void JSSocketBase::shutdown()
@@ -269,6 +302,45 @@ static void nidium_socket_wrapper_client_onmessage(ape_socket *socket_server,
         JSUtils::CallFunctionValue(cx, obj, onmessage, jparams, &rval);
     }
 }
+
+/*
+    The socket of a client took what was written : the one of a client of our
+    own server, or the one that connected. Until 2026-12-31 a server had none
+    (a TODO of the initial import), because this is called with whichever of
+    the two drained, and it read it as the socket of a server.
+*/
+static void nidium_socket_wrapper_client_ondrain(ape_socket *socket_client,
+                                                 ape_global *ape,
+                                                 void *socket_arg)
+{
+    v8::Isolate *cx;
+    JSSocketBase *nsocket = static_cast<JSSocketBase *>(socket_client->ctx);
+
+    if (nsocket == NULL || !nsocket->isJSCallable()) {
+        return;
+    }
+
+    cx = nsocket->m_Cx;
+
+    v8::Local<v8::Value> ondrain;
+    v8::Local<v8::Value> rval;
+    v8::Local<v8::Object> obj;
+    bool takesSocket;
+
+    if (!nsocket->getEventHandler("ondrain", &obj, &ondrain, &takesSocket)) {
+        return;
+    }
+
+    v8::Local<v8::Value> jparams[1];
+    JSCallValues params;
+
+    if (takesSocket) {
+        jparams[0] = JSUtils::ObjectOrNullValue(cx, nsocket->getjsobj());
+        params     = JSCallValues(jparams, 1);
+    }
+
+    JSUtils::CallFunctionValue(cx, obj, ondrain, params, &rval);
+}
 // }}}
 
 // {{{ Socket server callbacks
@@ -333,7 +405,13 @@ static void nidium_socket_wrapper_client_read(ape_socket *socket_client,
                                               ape_global *ape,
                                               void *socket_arg)
 {
-    JSSocket *client = static_cast<JSSocket *>(socket_client->ctx);
+    /*
+        Whichever of the two read : the socket of a client of our own server,
+        or the one of the server. They're both this, and nothing else of them
+        is read here (they were read as the socket of a server, which only
+        worked because they begin with it)
+    */
+    JSSocketBase *client = static_cast<JSSocketBase *>(socket_client->ctx);
 
     if (client == NULL) {
         return;
@@ -348,10 +426,10 @@ static void nidium_socket_wrapper_client_disconnect(ape_socket *socket_client,
 {
     v8::Isolate *cx;
 
-    JSSocketClientConnection *csocket =
-        static_cast<JSSocketClientConnection *>(socket_client->ctx);
+    /* The socket of the server itself is one too : it has these callbacks */
+    JSSocketBase *base = static_cast<JSSocketBase *>(socket_client->ctx);
 
-    if (!csocket) {
+    if (!base) {
         return;
     }
 
@@ -359,33 +437,38 @@ static void nidium_socket_wrapper_client_disconnect(ape_socket *socket_client,
         The loop frees the socket after this, whatever is done here : also the
         one of a server that is closed, which has the same callbacks
     */
-    csocket->dettach();
+    base->dettach();
 
-    if (!csocket->isClientFromOwnServer()) {
+    if (!base->isClientFromOwnServer()) {
         return;
     }
 
-    JSSocket *ssocket =
-        reinterpret_cast<JSSocket *>(csocket->getParentServer());
+    /* Only a client of our own server gets here, and it's one of these */
+    JSSocketClientConnection *csocket
+        = static_cast<JSSocketClientConnection *>(base);
 
-    if (ssocket == NULL || !ssocket->isJSCallable()) {
+    if (!csocket->isJSCallable()) {
         return;
     }
 
-    cx = ssocket->getJSContext();
+    cx = csocket->getJSContext();
 
     v8::Local<v8::Value> ondisconnect;
     v8::Local<v8::Value> rval;
+    v8::Local<v8::Object> obj;
+    bool takesSocket;
 
-    v8::Local<v8::Value> jparams[1];
+    if (csocket->getEventHandler("ondisconnect", &obj, &ondisconnect,
+                                 &takesSocket)) {
+        v8::Local<v8::Value> jparams[1];
+        JSCallValues params;
 
-    jparams[0] = csocket->getJSObject();
+        if (takesSocket) {
+            jparams[0] = csocket->getJSObject();
+            params     = JSCallValues(jparams, 1);
+        }
 
-    v8::Local<v8::Object> obj = ssocket->getJSObject();
-    if (JSUtils::GetProperty(cx, obj, "ondisconnect", &ondisconnect)
-        && ondisconnect->IsFunction()) {
-
-        JSUtils::CallFunctionValue(cx, obj, ondisconnect, jparams, &rval);
+        JSUtils::CallFunctionValue(cx, obj, ondisconnect, params, &rval);
     }
 
     csocket->unroot();
@@ -553,10 +636,9 @@ bool JSSocket::JS_listen(v8::Isolate *cx, JSCallArgs &args)
     socket->callbacks.on_read       = nidium_socket_wrapper_client_read;
     socket->callbacks.on_disconnect = nidium_socket_wrapper_client_disconnect;
     socket->callbacks.on_message    = nidium_socket_wrapper_client_onmessage;
-    /* TODO: need a drain for client socket */
-    // socket->callbacks.on_drain      = nidium_socket_wrapper_client_ondrain;
-    socket->callbacks.on_drain = NULL;
-    socket->ctx                = this;
+    socket->callbacks.on_drain      = nidium_socket_wrapper_client_ondrain;
+
+    socket->ctx = this;
 
     m_Socket = socket;
 
@@ -765,29 +847,6 @@ static void nidium_socket_wrapper_disconnect(ape_socket *s,
     nsocket->unroot();
 }
 
-static void nidium_socket_wrapper_client_ondrain(ape_socket *socket_server,
-                                                 ape_global *ape,
-                                                 void *socket_arg)
-{
-    v8::Isolate *cx;
-    JSSocket *nsocket = static_cast<JSSocket *>(socket_server->ctx);
-
-    if (nsocket == NULL || !nsocket->isJSCallable()) {
-        return;
-    }
-
-    cx = nsocket->getJSContext();
-
-    v8::Local<v8::Value> ondrain;
-    v8::Local<v8::Value> rval;
-    v8::Local<v8::Object> obj = nsocket->getJSObject();
-
-    if (JSUtils::GetProperty(cx, obj, "ondrain", &ondrain)
-        && ondrain->IsFunction()) {
-        JSUtils::CallFunctionValue(cx, obj, ondrain, JSCallValues(),
-                             &rval);
-    }
-}
 // }}}
 
 // {{{ Socket client implementation
