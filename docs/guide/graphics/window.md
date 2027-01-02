@@ -93,8 +93,11 @@ Keys and text go to the window, not to canvases.
 | `repeat` | Auto-repeat of a held key. |
 | `spaceKey` | `keyCode == 32`. |
 
-`preventDefault()` and `stopPropagation()` exist, but nothing native acts on them. The older callbacks
-`window._onkeydown(e)` / `_onkeyup(e)` get the same fields.
+`preventDefault()` and `stopPropagation()` are on the event -- it's a `JSEvent` -- but nothing native
+reads them for a key: calling them changes nothing here. The older callbacks `window._onkeydown(e)` /
+`_onkeyup(e)` get the same fields in a **plain object**, which has neither method; that is the whole
+difference between the two. (In a standard application the DOM replaces `window.addEventListener`, so
+a listener added there gets the events of the web instead, on the focused element.)
 
 **Typed text.** The text the user types (after the keyboard layout, dead keys and input methods)
 arrives as text, not keys:
@@ -297,7 +300,8 @@ its value (`NIDIUM_NO_FRAME_SKIP=0` turns it on).
 
 - In a standard application the window and the document are the DOM's: listen to DOM events there
   (`keydown` on the focused element, `resize` on `window`), and don't replace the `_on...` hooks the DOM
-  uses (`_ontextedit`, `_onfocus`, `_onblur`, `_onmouseleave`, `_onbeforelayout`, `_onafterlayout`).
+  uses (`_onready`, `_onloaded`, `_onuncaught`, `_onfocus`, `_onblur`, `_onmouseleave`, `_ontextedit`,
+  `_ontextselect`, `_onbeforelayout`, `_onafterlayout`).
 - Typed text doesn't come with `keydown`: `keyCode` identifies the key, not the character. Use `keypress` /
   `_ontextinput` for text, and `_ontextedit` for dead keys and input methods.
 - `getPasteBuffer()`/`setPasteBuffer()` use the real clipboard: replace them first in tests that copy or paste.

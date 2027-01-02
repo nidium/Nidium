@@ -44,6 +44,46 @@ framework and don't run anymore).
   [graphics.md](graphics.md): 0.12% of a core on macOS). A `requestAnimationFrame()` loop that never stops, or a timer, still runs
   its JS and the layout each time (the window is only drawn again if something visible changed): stop them when
   there is nothing to animate.
+- The window has **two ways of telling an application what happened, and they give different objects**
+  (2026-12-31, issue 88). `fireJSEvent()` goes to the listeners of `addEventListener()` with a `JSEvent`
+  (`JSEvents::CreateEventObject()`), which has `preventDefault()` and `stopPropagation()`: the key, composition
+  and `finger` events, `openfiles` and the `...change` ones. The `_on*` properties are called directly, with a
+  plain `JSUtils::NewObject()` and a `DefineProperty` per field: no prototype and no methods. Of the eight
+  `EVENT_PROP` macros two leave `JSPROP_READONLY` out, so the fields of `_onkeydown`, `_onkeyup` and
+  `_onassetready` can be written while every other one's cannot. So
+  `window._onmousedown` cannot be cancelled and `document`'s `mousedown` can, for one press of a button. Mouse
+  events have no `addEventListener()` on the window at all (the `wheel` of `mouseWheel()` is commented out), and
+  nothing native reads `defaultPrevented` for a key -- `finger` (`JSWindow::finger()`) and the canvases are what
+  read it. `window.fireEvent()` hands the listeners whatever JS passed, which is why `dom/window.js` asks
+  `typeof native.preventDefault == "function"` before calling it: the tests fire keys with a plain object literal.
+  The five `JSClass` structs of the SpiderMonkey days that named these objects (`MouseEvent`, `DragEvent`,
+  `TextInputEvent`, `KeyEvent`, `NMLEvent`) were referenced nowhere and are gone; `NMLEvent` and `NidiumEvent`,
+  the names of the old documentation, exist nowhere now.
+
+- **What the engine does with what a hook returns** (2026-12-31, issue 88). Of the twenty-four `_on*` names it
+  looks up -- twenty-three in `JSWindow.cpp`, `_onuncaught` in `JSUtils.cpp` -- only six have a return value it
+  reads, and two of those are about frames rather than events. `_onbeforelayout` returning `true`, and
+  `_onafterlayout` returning **`null`** (`true` there already means "lay it out again"), add the hook's JS
+  entries to `m_IdleEntries`, which `Context::needsFrame()` subtracts: a frame runs whenever JS was entered
+  since the last one, and the two hooks are entered every frame, so without that an application with layout
+  hooks never lets the engine rest. The others: `_onbeforeclose` (anything but `true` or nothing keeps the
+  window open), `_onFileDragEnter`, `_onFileDrag` and `_onFileDrop` (a literal `true` accepts) and
+  `_onuncaught` (`true` means handled). Everything else is asked for and thrown away, and
+  `_onsystemtrayclick` doesn't even ask (`JSOBJ_CALLFUNCNAME` passes no rval). Returning `false` from a mouse
+  or key hook changes nothing at all: `pushEvent()` queued the native event before the hook ran.
+
+- Left as it is, found while reviewing the events (2026-12-31): `JSEvent::forcePropagation()` is exposed to JS
+  and its body is `return true;` -- it sets nothing and nothing reads it (`tools/check_docs.py` already excludes
+  it, annotated "does nothing"); and `JSWindow::onHardwareKey()`, which fires `back`, `volumeup` or `volumedown`
+  and honours `preventDefault()`, has no callers on any platform, so those three events never happen. Both are
+  reachable from JS, so removing them is an API change, not a cleanup.
+
+- `InputEvent_Names` (`Frontend/InputHandler.h`) had seventeen names for nineteen types: `GetName()` indexes it
+  by the type, so the two of the keys read past the end. Nothing makes an `InputEvent` of those two, which is why
+  it was never seen (2026-12-31) -- `JSCanvas.cpp` and `JSWindow.cpp` both name their events with it, so whoever
+  adds one would have found it. The names are there now, and a `static_assert` keeps the table as long as the
+  enum.
+
 - With native canvases (`dom="none"`): create the canvases added by scripts in the `ready` event of `window`.
   Nidium fires a `change` event on a canvas when a layout property changes: don't use this name for your own
   events. Mouse events go from the canvas under the mouse up to its parents, `e.target` is that first canvas,

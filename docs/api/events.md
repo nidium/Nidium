@@ -6,7 +6,7 @@ group: Runtime
 
 # Events
 
-nidium's own objects that fire events (a `Canvas`, a `Video`, an `HTTP` request...) have the methods below. You can also listen to each event with a property: `video.onready = fn`.
+nidium's own objects that fire events (a `Canvas`, a `Video`, an `HTTP` request...) have the methods below. The event they hand a listener is a `JSEvent`, the one global of that name; it isn't the `Event` of the DOM, and an application never constructs one. You can also listen to each event with a property: `video.onready = fn`.
 
 ```js
 const video = new Video(canvas);
@@ -72,5 +72,5 @@ Stops the event from going up to the parents. Only the mouse events of canvases 
 preventDefault(): void
 ```
 
-Cancels the default action of the event. Two events support it: `scroll` (the canvas isn't scrolled) and `webglcontextlost` (the context can be restored).
+Cancels the default action of the event. Three events support it: `scroll` (the canvas isn't scrolled), `webglcontextlost` (the context can be restored) and the `finger` of a window (it scrolls nothing, and a prevented `start` produces no mouse events). On every other event it sets `defaultPrevented` and nothing reads it.
 

@@ -39,15 +39,6 @@ using namespace Nidium::Interface;
 namespace Nidium {
 namespace Binding {
 
-// {{{ Preamble
-static JSClass MouseEvent_class = { "MouseEvent", 0};
-static JSClass DragEvent_class = { "DragEvent", 0};
-static JSClass TextEvent_class = { "TextInputEvent", 0};
-static JSClass KeyEvent_class = { "KeyEvent", 0};
-static JSClass NMLEvent_class = { "NMLEvent", 0};
-
-// }}}
-
 // {{{ Implementation
 JSWindow::~JSWindow()
 {

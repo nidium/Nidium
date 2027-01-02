@@ -28,8 +28,9 @@ static const char *InputEvent_Names[]
     = { "mousemove", "mousedown", "mouseup", "dblclick", "dragstart",
         "dragend",   "dragover",  "drop",    "drag",     "mousewheel",
         "scroll",
-        "back", "volumeup", "volumedown", "compositionstart", 
-        "compositionupdate", "compositionend"};
+        "back", "volumeup", "volumedown", "compositionstart",
+        "compositionupdate", "compositionend",
+        "keyup", "keydown" };
 
 class InputEvent
 {
@@ -108,6 +109,15 @@ public:
     {
         return m_Type;
     }
+
+    /*
+        One name per type : GetName() indexes the table by the type, and the two
+        of the keys had none until 2026-12-31 (a read past the end, had anything
+        made such an event)
+    */
+    static_assert(sizeof(InputEvent_Names) / sizeof(*InputEvent_Names)
+                      == kKeyDown_type + 1,
+                  "InputEvent_Names and InputEvent::Type drifted apart");
 
     static const char *GetName(int type)
     {

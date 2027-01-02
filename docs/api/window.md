@@ -8,7 +8,7 @@ group: Window
 
 The application window, which is also the global object: `window.setSize()` is the same as `setSize()`.
 
-You don't create it: `window` is always there. In an application with the DOM (the default), it's also a standard [`Window`](dom/window.md): key, text and mouse input arrives there as DOM events, and the functions whose name starts with `_on` belong to the DOM.
+You don't create it: `window` is always there. In an application with the DOM (the default), it's also a standard [`Window`](dom/window.md): key, text and mouse input arrives there as DOM events. The DOM uses ten of the functions whose name starts with `_on` for that -- `_onready`, `_onloaded`, `_onuncaught`, `_onfocus`, `_onblur`, `_onmouseleave`, `_ontextedit`, `_ontextselect`, `_onbeforelayout` and `_onafterlayout` -- so don't replace those. The rest are free for the application.
 
 ```js
 window.title = "Notes";
@@ -749,7 +749,7 @@ addEventListener("keydown", (event: {
 }) => void)
 ```
 
-Fired when a key is pressed. `window._onkeydown` is also called, with the same fields.
+Fired when a key is pressed. `window._onkeydown` is also called, with the same fields, but with a plain object: `preventDefault()` is only on the event here.
 
 This event is for the key itself. For the text, see `Window.keypress` and `Window._ontextinput`.
 
@@ -879,7 +879,7 @@ addEventListener("keyup", (event: {
 }) => void)
 ```
 
-Fired when a key is released. `window._onkeyup` is also called, with the same fields.
+Fired when a key is released. `window._onkeyup` is also called, with the same fields, but with a plain object: `preventDefault()` is only on the event here.
 
 This event is for the key itself. For the text, see `Window.keypress` and `Window._ontextinput`.
 
@@ -901,6 +901,23 @@ Fired when the layout of the application is ready. Scripts can add their content
 window.addEventListener("ready", () => console.log("ready"));
 ```
 
+> The callbacks below are not events, and what they receive is not an [`Event`](events.md): the
+> engine calls the property itself, with a **plain object**. It has the fields listed and nothing
+> else -- no `preventDefault()`, no `stopPropagation()`, no `target`, and no prototype of its own.
+> Its fields are read-only, except on `_onkeydown`, `_onkeyup` and `_onassetready`, where they can be
+> written. `JSON.stringify()` gives you all of them either way.
+>
+> To cancel something, or to stop it going further, listen for an event instead of using a
+> callback. In an application with the DOM, `addEventListener()` on a node or on `document` gives
+> the event of the web, with its methods. On `window` itself, the events the engine fires -- the
+> key, composition and `finger` ones, `openfiles`, and those whose name ends in `change` -- are an
+> [`Event`](events.md), which has `preventDefault()` and `stopPropagation()`. `ready` is the one
+> exception: in an application without the DOM it carries a plain object too.
+>
+> One press of a mouse button calls `window._onmousedown` with a plain object **and** fires
+> `mousedown` on the document with a `MouseEvent`: use whichever suits, but only the second can be
+> cancelled.
+
 ### \_onafterlayout
 
 ```ts
@@ -908,6 +925,8 @@ _onafterlayout = () => boolean | void
 ```
 
 Called at each frame, after the layout. Return `true` to compute the layout again (at most 4 times per frame).
+
+Return `null` to say the call had nothing to do, which is what `true` says in `_onbeforelayout`: here `true` already means "lay it out again", so it can't mean both.
 
 The DOM uses this function: don't replace it in an application that has the DOM.
 
@@ -943,10 +962,12 @@ window._onbeforeclose = () => {
 ### \_onbeforelayout
 
 ```ts
-_onbeforelayout = () => void
+_onbeforelayout = () => boolean | void
 ```
 
 Called at each frame, after the `requestAnimationFrame()` callbacks and before the layout. Use it for code that places canvases.
+
+Return `true` when the call had nothing to do. A frame runs whenever JS was entered since the last one, and this hook and `_onafterlayout` are entered at every frame, so an application that never says they were idle keeps the engine drawing for nothing.
 
 The DOM uses this function: don't replace it in an application that has the DOM.
 
@@ -1000,13 +1021,13 @@ Called when files are dragged into the window (macOS). Return `true` to accept t
 
 ```ts
 _onFileDragLeave = (event: {
-  /** Horizontal position in the window */
+  /** Always 0: the system doesn't say where the files left */
   x: number
-  /** Vertical position in the window */
+  /** Always 0 */
   y: number
-  /** The same as `x` */
+  /** Always 0 */
   clientX: number
-  /** The same as `y` */
+  /** Always 0 */
   clientY: number
   /** The files */
   files: File[]
@@ -1051,6 +1072,67 @@ _onfocus = () => void
 
 Called when the window becomes the active one.
 
+### \_onkeydown
+
+```ts
+_onkeydown = (event: {
+  /** The `keyCode` of the DOM: 65 to 90 for the letters, 13 for Enter, 37 to 40 for the arrows */
+  keyCode: number
+  /** 1 for the left modifiers, 2 for the right ones, 3 for the numeric keypad, 0 otherwise */
+  location: number
+  /** Alt is held */
+  altKey: boolean
+  /** Ctrl is held */
+  ctrlKey: boolean
+  /** Shift is held */
+  shiftKey: boolean
+  /** Meta (Cmd) is held */
+  metaKey: boolean
+  /** It's the space bar */
+  spaceKey: boolean
+  /** The key is held and repeats */
+  repeat: boolean
+}) => void
+```
+
+Called when a key is pressed, with the fields of the [`keydown`](#keydown) event but in a plain
+object. Prefer the event: this is the older of the two.
+
+### \_onkeyup
+
+```ts
+_onkeyup = (event: {
+  /** The `keyCode` of the DOM: 65 to 90 for the letters, 13 for Enter, 37 to 40 for the arrows */
+  keyCode: number
+  /** 1 for the left modifiers, 2 for the right ones, 3 for the numeric keypad, 0 otherwise */
+  location: number
+  /** Alt is held */
+  altKey: boolean
+  /** Ctrl is held */
+  ctrlKey: boolean
+  /** Shift is held */
+  shiftKey: boolean
+  /** Meta (Cmd) is held */
+  metaKey: boolean
+  /** It's the space bar */
+  spaceKey: boolean
+  /** The key is held and repeats */
+  repeat: boolean
+}) => void
+```
+
+Called when a key is released, with the fields of the [`keyup`](#keyup) event but in a plain object.
+
+### \_onloaded
+
+```ts
+_onloaded = () => void
+```
+
+Called once the module scripts of `<assets>` have run, after `_onready()`. The window shows the application from then on. In an application with the DOM this is what fires `DOMContentLoaded` and `ready`.
+
+The DOM uses this function: don't replace it in an application that has the DOM.
+
 ### \_onmousedown
 
 ```ts
@@ -1073,6 +1155,10 @@ _onmousedown = (event: {
   altKey: boolean
   /** Meta (Command, Windows) is held */
   metaKey: boolean
+  /** Only there, and true, when a finger made it */
+  touch?: boolean
+  /** Only there, and true, when the system took the press back */
+  cancelled?: boolean
 }) => void
 ```
 
@@ -1143,6 +1229,10 @@ _onmouseup = (event: {
   altKey: boolean
   /** Meta (Command, Windows) is held */
   metaKey: boolean
+  /** Only there, and true, when a finger made it */
+  touch?: boolean
+  /** Only there, and true, when the system took the press back */
+  cancelled?: boolean
 }) => void
 ```
 
@@ -1176,6 +1266,16 @@ _onmousewheel = (event: {
 Called when the wheel or the trackpad scrolls, and for a pinch on a trackpad, with `ctrlKey` set.
 
 See also: [`Canvas.mousedown`](canvas.md#mousedown)
+
+### \_onready
+
+```ts
+_onready = (layout: object[]) => void
+```
+
+Called once the layout of the NML is ready and before the module scripts run, as a deferred script of HTML would be. `layout` is the tree the markup describes, which the DOM turns into the document; it's an empty array when the NML places nothing.
+
+The DOM uses this function: don't replace it in an application that has the DOM.
 
 ### \_onsystemtrayclick
 
@@ -1233,3 +1333,21 @@ _ontextselect = (event: {
 ```
 
 Called when the system moves the caret or changes the selection in the field. This happens when a finger moves the caret on the keyboard of a phone, and before a word is replaced (a correction, a prediction): the word is selected, then the new text arrives in `_ontextinput`.
+
+### \_onuncaught
+
+```ts
+_onuncaught = (
+  exception: any,
+  promise: Promise<any> | null,
+  script: string,
+  line: number,
+  column: number
+) => boolean | void
+```
+
+Called for an error nothing caught, and for a promise whose rejection nothing handled -- `promise` is that promise, and null for an error. Return `true` to say it was dealt with: the engine then says nothing about it.
+
+This one is a property of the global object rather than of a window, and `window` is the global object.
+
+The DOM uses this function: don't replace it in an application that has the DOM.
