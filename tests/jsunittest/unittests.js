@@ -134,6 +134,7 @@ if (args["file"]) {
             'HTTP/HTTPCache.js', // Only the frontend keeps what it loads by its URL
             'HTTP/Fetch.js', // fetch() is in the JS of the frontend (src/Embed/additions)
             'Modules/Modules_linked.js', // Native modules : nativeModule() is the frontend's
+            'WindowSize.js', // Resizes the window : after the suites laid out in its size
         ]);
 
         // A build option (NIDIUM_AUDIO)

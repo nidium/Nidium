@@ -800,9 +800,45 @@ void JSWindow::dragEnd()
     m_Dragging     = false;
 }
 
+/*
+    The "resize" event : { width, height }, the size of the window in points.
+
+    Fired by Frontend::Context::sizeChanged(), where every change of size goes : an edge dragged
+    by the user, the button that maximizes, a display of another size (UIInterface::windowResized()),
+    and what the application does itself (setSize(), setFrame(), maximize(), restore(),
+    setFullscreen()). The root canvas has the new size already, so innerWidth and innerHeight
+    answer with it.
+
+    Until 2026-12-31 nothing called this function : an application without the DOM was never told
+    that its window had been resized, though the reference said the event existed (issue 65). One
+    with the DOM has its own, fired after the layout of the frame that followed, by
+    Embed/dom/display.js, which compares the size at each frame -- and which keeps it, since the
+    DOM replaces addEventListener() with the one of its EventTarget (Embed/dom/window.js) : the two
+    never reach the same listener.
+*/
 void JSWindow::resized(int width, int height)
 {
-    Context::GetObject<Frontend::Context>(m_Cx)->sizeChanged(width, height);
+    if (width == m_ToldWidth && height == m_ToldHeight) {
+        return;
+    }
+
+    v8::Local<v8::Object> obje = JSEvents::CreateEventObject(m_Cx);
+
+    if (obje.IsEmpty()) {
+        return;
+    }
+
+    JSObjectBuilder obj(m_Cx, obje);
+
+    obj.set("width", static_cast<double>(width));
+    obj.set("height", static_cast<double>(height));
+
+    v8::Local<v8::Value> evVal = obj.jsval();
+
+    m_ToldWidth  = width;
+    m_ToldHeight = height;
+
+    this->fireJSEvent("resize", evVal);
 }
 
 void JSWindow::mouseMove(int x, int y, int xrel, int yrel)
@@ -905,6 +941,38 @@ bool JSWindow::JSGetter_keyboardRect(v8::Isolate *cx, JSRval vp)
     obj.set("y", static_cast<double>(rect[1]));
     obj.set("width", static_cast<double>(rect[2]));
     obj.set("height", static_cast<double>(rect[3]));
+
+    vp.set(obj.jsval());
+
+    return true;
+}
+
+/*
+    screenSize : the size of the display the window is on, in points, { width, height } -- what the
+    window could fill, not what it fills (innerWidth, innerHeight). The display it is on now : a
+    window moved to another one answers with that one. On a phone, the screen of the application.
+
+    Not named "screen", as on the web : that one is an object with more in it (availWidth,
+    colorDepth, orientation), and every property of the window is an own property of the global
+    object that nothing can configure, so the name would be taken from whoever declares
+    "let screen" at the top of a script (as four of our own tests did, 2026-12-31).
+*/
+bool JSWindow::JSGetter_screenSize(v8::Isolate *cx, JSRval vp)
+{
+    int width = 0, height = 0;
+    v8::Local<v8::Object> obje = JSUtils::NewObject(cx);
+
+    if (obje.IsEmpty()) {
+        return false;
+    }
+
+    Context::GetObject<Frontend::Context>(cx)->getUI()->getScreenSize(&width,
+                                                                      &height);
+
+    JSObjectBuilder obj(cx, obje);
+
+    obj.set("width", static_cast<double>(width));
+    obj.set("height", static_cast<double>(height));
 
     vp.set(obj.jsval());
 
@@ -2378,6 +2446,7 @@ JSPropertySpec *JSWindow::ListProperties()
         = { CLASSMAPPER_PROP_G(JSWindow, devicePixelRatio),
             CLASSMAPPER_PROP_G(JSWindow, safeAreaInsets),
             CLASSMAPPER_PROP_G(JSWindow, keyboardRect),
+            CLASSMAPPER_PROP_G(JSWindow, screenSize),
             CLASSMAPPER_PROP_G(JSWindow, colorScheme),
             CLASSMAPPER_PROP_G(JSWindow, cacheUsage),
             CLASSMAPPER_PROP_GS(JSWindow, cacheBudget),
@@ -2451,6 +2520,10 @@ JSWindow *JSWindow::RegisterObject(v8::Isolate *cx,
     v8::Local<v8::Object> windowObj = globalObj;
 
     JSWindow *jwin = new JSWindow(NidiumJS::GetObject(cx));
+
+    /* The size it starts with isn't a resize */
+    jwin->m_ToldWidth  = width;
+    jwin->m_ToldHeight = height;
 
     JSWindow::AssociateObject(cx, jwin, globalObj, true);
     jwin->setUniqueInstance();

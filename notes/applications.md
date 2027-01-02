@@ -182,6 +182,29 @@ framework and don't run anymore).
   drawn from there, and nothing else runs between two steps (while an edge is dragged AppKit keeps the loop:
   no timer, no frame of the display). `window.setSize()` goes another way: the root canvas is resized by the
   call and the next frame is an ordinary one.
+- The `resize` event of the window and `window.screenSize` (2026-12-31, issue 65, open since 2017). Both ways of
+  resizing end in `Frontend::Context::sizeChanged()` -- what the system tells
+  (`UIInterface::windowResized()`, which drops a size the window already has) and what the application asks
+  (`Context::setWindowSize()`, `setWindowFrame()`, so `setSize()`, `setFrame()`, `maximize()`, `restore()`,
+  `setFullscreen()`) -- so that is where it is fired, after the root canvas is resized and before the frame:
+  `innerWidth` answers with the new size while a listener runs, and what the listener changes is drawn by that
+  frame. `JSWindow::resized()` holds it; until then nothing called that function, though the reference already
+  said the event existed (`maximize()`, `setFullscreen()`). `JSWindow::m_ToldWidth`/`m_ToldHeight` keep the size
+  the application was told of: `setSize()` asks for a size whether the window has it or not, and resizing to the
+  size it already has is no resize.
+  An application **with the DOM keeps its own**, fired after the layout of the next frame by
+  `Embed/dom/display.js`, which compares the size at each frame -- so `matchMedia()` and the layout already
+  answer with the new size. The two never reach the same listener: `Embed/dom/window.js` replaces
+  `addEventListener` with the one of its `EventTarget` and keeps the native one for itself, so a DOM
+  application gets one event, not two (measured).
+- A property of the window is an own property of the global object that nothing can configure, so its name is
+  taken from whoever writes `let <name>` at the top of a *script* (a module has its own scope): that is a
+  `SyntaxError`, and it is true of `innerWidth` today as much as of anything added. `screenSize` is named that
+  and not `screen`, as on the web, for this: four of our own tests declared `let screen`
+  (`tests/dom/display/display.js`, `interact/interact.js`, `reload/reload.js`, `apps/three-scene/main.js`) and
+  the display suite stopped starting. The web gets away with `screen` because it is an accessor of
+  `Window.prototype`, not an own property of the global. The name is left free for an object with the rest of
+  what the web's has (`availWidth`, `colorDepth`, `orientation`).
 - `<corners>square</corners>` (macOS, 2026-12-31; `corners: "square"` in the plugin): `UICocoaInterface::setSquareCorners()` overrides
   `-[NSWindow _cornerMask]`, private, with an image that is full; the buttons, the shadow and the edges stay the system's. Nothing public does it
   for a window with a title bar. Tried on macOS 27: a nil mask changes nothing, `_cornerRadius` and the like only change the

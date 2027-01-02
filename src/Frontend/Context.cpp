@@ -378,6 +378,14 @@ void Context::sizeChanged(int w, int h)
     /* Skia GL */
     this->getRootHandler()->setSize(static_cast<int>(w), static_cast<int>(h));
 
+    /*
+        The application is told, with the size of the root canvas already set : whatever a listener
+        changes is drawn by the frame below. Every change of size goes through here (JSWindow::resized())
+    */
+    if (m_JSWindow != NULL) {
+        m_JSWindow->resized(w, h);
+    }
+
     /* Redraw */
     m_UI->refresh();
 }

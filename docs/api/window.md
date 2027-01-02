@@ -168,6 +168,23 @@ The values are the same as `env(safe-area-inset-*)` in CSS. If your application 
 const { top, bottom } = window.safeAreaInsets;
 ```
 
+### screenSize
+
+```ts
+readonly screenSize: { width: number, height: number }
+```
+
+The size of the display the window is on, in points: what the window could fill, not what it fills
+(`innerWidth` and `innerHeight` say that). A window moved to another display answers with that one. On a
+phone, the screen of the application.
+
+```js
+/* Fill the display, keeping the window */
+window.setSize(window.screenSize.width, window.screenSize.height);
+```
+
+> Not `screen`, as on the web: that is an object with more in it, and the name stays free for it.
+
 ### statusBarText
 
 ```ts
@@ -900,6 +917,35 @@ Fired when the layout of the application is ready. Scripts can add their content
 ```js
 window.addEventListener("ready", () => console.log("ready"));
 ```
+
+### resize
+
+```ts
+addEventListener("resize", (event: {
+  /** The width of the window, in points */
+  width: number
+  /** Its height */
+  height: number
+}) => void)
+```
+
+Fired when the window has another size: an edge dragged by the user, the button that maximizes, a display
+of another size, and what the application asks for itself (`setSize()`, `setFrame()`, `maximize()`,
+`restore()`, `setFullscreen()`). Asking for the size the window already has fires nothing.
+
+`innerWidth` and `innerHeight` answer with the new size while the listener runs, and what the listener
+changes is drawn by the frame that follows. A call to `setSize()` fires it before returning; a size the
+system gives comes at a later turn of the loop.
+
+```js
+window.addEventListener("resize", (event) => {
+    canvas.width = event.width;
+    canvas.height = event.height;
+});
+```
+
+> An application with the DOM has this event too, fired after the layout of the next frame instead, so that
+> `matchMedia()` and the layout already answer with the new size.
 
 ### \_onafterlayout
 
