@@ -77,6 +77,15 @@ What is specific to Linux (`src/Interface/linux`, `src/Frontend/app/linux`):
   `SDL_WINDOW_HIGH_PIXEL_DENSITY` and a pixel ratio of 1): a compositor that scales enlarges it.
 - GTK (dialogs, the console window) is initialized with `gtk_init_check()` after the window exists; without a
   display for it `System::initSystemUI()` returns false and an alert is written to stderr.
+- The console window (`UIX11Console`, what `console.show()` opens) is built once and then only shown and
+  hidden: `m_IsOpen` is what `Context::log()` reads through `hidden()` to choose between the window and the
+  standard output, and what `logShow()` and `logHide()` test before doing anything. `hide()` didn't clear it
+  (2026-12-29, issue 39), so after one `console.hide()` everything an application wrote was inserted into a
+  text buffer nobody could see and `console.show()` never showed the window again: the output was lost for
+  good. macOS always did clear it (`UICocoaConsole::hide()`). Its `delete-event` handler (the window closed
+  from the title bar) returned nothing at all where GTK reads a `gboolean`, so whether GTK went on to destroy
+  the window — and leave `m_Window` dangling for the next `show()` — was whatever a register held; it answers
+  TRUE now, which is "hidden, not destroyed". Test: `tests/console/run.sh` ([tests.md](tests.md)).
 - `main()` sets the locale of the user but keeps `LC_NUMERIC` to "C", and GTK is told not to set it
   (`gtk_disable_setlocale()`): with a decimal comma (fr_FR, de_DE...) `strtod()` and `printf()` would read
   and write "0,5", and no `rgba()` color nor length would parse. `navigator.language` (`__nidium__.language`, the frontend's) is a BCP 47 tag made from

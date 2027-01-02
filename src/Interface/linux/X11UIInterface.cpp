@@ -391,10 +391,17 @@ void UIX11Console::log(const char *str)
     }
 }
 
-static void consoleHidden(GtkWidget *widget, GdkEvent *ev, gpointer priv)
+/*
+    The window of the console is only hidden, never destroyed : show() shows the widgets it already has
+    again. TRUE is what says so to GTK, which would otherwise destroy it and leave m_Window dangling (the
+    handler returned nothing at all until then : delete-event answers gboolean).
+*/
+static gboolean consoleHidden(GtkWidget *widget, GdkEvent *ev, gpointer priv)
 {
     UIX11Console *console = static_cast<UIX11Console *>(priv);
     console->hide();
+
+    return TRUE;
 }
 
 void UIX11Console::show()
@@ -443,6 +450,9 @@ void UIX11Console::hide()
     ndm_log(NDM_LOG_DEBUG, "X11UI", "Hide");
 
     gtk_widget_hide(m_Window);
+
+    /* What log() writes goes back to the standard output, and show() shows the window again */
+    m_IsOpen = false;
 }
 // }}}
 

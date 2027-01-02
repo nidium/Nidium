@@ -125,3 +125,13 @@ display with that scale. Reads the pixels before and after; passes with 1.25, 1.
 
 `nidium tests/title-bar/index.nml` (macOS and Windows): a window without title bar, its size, the room its buttons leave and their colors;
 with `NIDIUM_CHANGE_SCALE=10:1.5` too on Windows. Ends with 0 when all is as expected.
+
+## The console window
+
+`tests/console/run.sh` (needs a display, says SKIPPED and passes without one): an application shows the
+console window, hides it, shows it again and hides it again, writing a marked line at each step. The lines
+written while the window is shown belong to that window, the ones written once it's hidden to the standard
+output, and `run.sh` reads what reached the standard output to tell which step did what. It's the test of
+issue 39; the console window of the system is what is being tested, so it does show up on the desktop for a
+second (the window of the application itself is hidden, as everywhere else). See the console in
+"What is specific to Linux" of [platforms.md](platforms.md).
